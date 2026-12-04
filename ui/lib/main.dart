@@ -35,14 +35,21 @@ class BooktaleApp extends StatelessWidget {
                   ),
                 ),
                 const SizedBox(height: 24),
-                Builder(
-                  builder: (context) => FilledButton(
-                    onPressed: () => Navigator.of(context).push(
-                      MaterialPageRoute<void>(builder: (_) => const ReaderSpike()),
+                for (final (label, asset, dir) in const [
+                  ('Bengali', 'assets/spike/gora.txt', TextDirection.ltr),
+                  ('English', 'assets/spike/alice.txt', TextDirection.ltr),
+                  ('Arabic', 'assets/spike/kalila.txt', TextDirection.rtl),
+                ])
+                  Builder(
+                    builder: (context) => TextButton(
+                      onPressed: () => Navigator.of(context).push(
+                        MaterialPageRoute<void>(
+                          builder: (_) => ReaderSpike(load: repeatedAsset(asset), direction: dir),
+                        ),
+                      ),
+                      child: Text('Open $label reader spike'),
                     ),
-                    child: const Text('Open Bengali reader spike'),
                   ),
-                ),
               ],
             ),
           ),

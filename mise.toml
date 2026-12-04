@@ -57,9 +57,6 @@ adb shell dumpsys meminfo app.booktale | grep -E 'Native Heap:|Code:|TOTAL (PSS|
 """
 
 [tasks.perf]
-description = "Scroll frame timings on a device (profile mode); summary in ui/build/scroll.timeline_summary.json. Pick device with ANDROID_SERIAL"
+description = "Reader scroll stress suite on a device (profile mode); report in ui/build/stress_report.json. Pick device with ANDROID_SERIAL"
 dir = "ui"
-run = """
-flutter drive --profile --no-dds --driver=test_driver/perf_driver.dart --target=integration_test/scroll_perf_test.dart -d "$ANDROID_SERIAL"
-python3 -c "import json; s=json.load(open('build/scroll.timeline_summary.json')); print({k: s[k] for k in ['average_frame_build_time_millis','90th_percentile_frame_build_time_millis','99th_percentile_frame_build_time_millis','worst_frame_build_time_millis','average_frame_rasterizer_time_millis','90th_percentile_frame_rasterizer_time_millis','99th_percentile_frame_rasterizer_time_millis','worst_frame_rasterizer_time_millis','missed_frame_build_budget_count','missed_frame_rasterizer_budget_count','frame_count'] if k in s})"
-"""
+run = "flutter drive --profile --no-dds --driver=test_driver/perf_driver.dart --target=integration_test/scroll_perf_test.dart -d \"$ANDROID_SERIAL\""
