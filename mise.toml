@@ -1,0 +1,45 @@
+# Booktale toolchain. Run `mise install` once, then `mise tasks` to see commands.
+[tools]
+rust = { version = "1.100.1", components = "clippy,rustfmt", targets = "aarch64-linux-android,armv7-linux-androideabi,x86_64-linux-android" }
+flutter = "3.50.1"
+java = "temurin-21" # Android Gradle builds; JDK 25 is too new for AGP
+"cargo:flutter_rust_bridge_codegen" = "2.13.0"
+cargo-deny = "0.22.3"
+
+
+[tasks.gen]
+description = "Regenerate Dart bindings after changing crates/bt-ffi/src/api"
+dir = "ui"
+run = "flutter_rust_bridge_codegen generate"
+
+[tasks.test]
+description = "Rust tests + Flutter analyze"
+run = ["cargo test --workspace --exclude bt_ffi", "cd ui && flutter analyze"]
+
+[tasks.deny]
+description = "License and advisory gate"
+run = "cargo deny check"
+
+[tasks.cli]
+description = "Run the headless CLI, e.g. `mise run cli hello`"
+run = "cargo run -q -p booktale-cli --"
+
+[tasks.linux]
+description = "Run the app on Linux (dev harness)"
+dir = "ui"
+run = "flutter run -d linux"
+
+[tasks.android]
+description = "Run the app on a connected Android device or emulator"
+dir = "ui"
+run = "flutter run -d android"
+
+[tasks.apk]
+description = "Build a debug APK"
+dir = "ui"
+run = "flutter build apk --debug"
+
+[tasks.it]
+description = "Integration test on a device, e.g. `mise run it linux` or `mise run it emulator-5554`"
+dir = "ui"
+run = "flutter test integration_test -d"

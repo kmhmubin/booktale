@@ -1,0 +1,11 @@
+[package]
+name = "bt-core"
+description = "Booktale core: model, storage, net, text, tts, sync (modules added per phase)"
+version.workspace = true
+edition.workspace = true
+rust-version.workspace = true
+license.workspace = true
+publish.workspace = true
+
+[lints]
+workspace = true

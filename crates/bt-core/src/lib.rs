@@ -1,0 +1,16 @@
+//! Booktale core. Modules (storage, net, text, tts, sync, ...) are added phase by phase.
+
+/// Hello-world probe used by the app and CLI to prove the Rust core is wired in.
+pub fn hello(name: &str) -> String {
+    format!("Hello, {name}! Booktale core v{}", env!("CARGO_PKG_VERSION"))
+}
+
+#[cfg(test)]
+mod tests {
+    #[test]
+    fn hello_names_caller_and_version() {
+        let s = super::hello("Tom");
+        assert!(s.starts_with("Hello, Tom!"));
+        assert!(s.contains(env!("CARGO_PKG_VERSION")));
+    }
+}
