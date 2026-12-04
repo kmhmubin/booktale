@@ -1,4 +1,4 @@
-package app.booktale.booktale
+package app.booktale
 
 import io.flutter.embedding.android.FlutterActivity
 

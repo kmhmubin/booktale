@@ -43,3 +43,15 @@ run = "flutter build apk --debug"
 description = "Integration test on a device, e.g. `mise run it linux` or `mise run it emulator-5554`"
 dir = "ui"
 run = "flutter test integration_test -d"
+
+[tasks.mem]
+description = "Release build on a device: cold start + memory after 10 s idle (pick device with ANDROID_SERIAL)"
+dir = "ui"
+run = """
+flutter build apk --release
+adb install -r build/app/outputs/flutter-apk/app-release.apk
+adb shell am force-stop app.booktale
+adb shell am start -W -n app.booktale/.MainActivity | grep TotalTime
+sleep 10
+adb shell dumpsys meminfo app.booktale | grep -E 'Native Heap:|Code:|TOTAL (PSS|RSS)'
+"""
