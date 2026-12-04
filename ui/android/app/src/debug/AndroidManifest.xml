@@ -4,4 +4,6 @@
          to allow setting breakpoints, to provide hot reload, etc.
     -->
     <uses-permission android:name="android.permission.INTERNET"/>
+    <!-- Test image server on the laptop (adb reverse); release builds stay HTTPS-only. -->
+    <application android:networkSecurityConfig="@xml/network_security_config" />
 </manifest>

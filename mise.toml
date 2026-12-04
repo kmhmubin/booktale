@@ -65,3 +65,16 @@ run = "flutter drive --profile --no-dds --driver=test_driver/perf_driver.dart --
 description = "Read-aloud stress suite on a device (plays audio ~5 min). Pick device with ANDROID_SERIAL"
 dir = "ui"
 run = "flutter test integration_test/tts_stress_test.dart -d \"$ANDROID_SERIAL\""
+
+[tasks.img-fetch]
+description = "Download real covers + make hi-res illustrations into build/test-images (once)"
+run = "python3 -I tools/fetch_test_images.py build/test-images 200"
+
+[tasks.img-perf]
+description = "Image stress suite on a device: serves build/test-images with latency via adb reverse. Pick device with ANDROID_SERIAL"
+run = """
+python3 -I tools/imgserver.py build/test-images 8765 & SERVER=$!
+trap 'kill $SERVER' EXIT
+adb reverse tcp:8765 tcp:8765
+cd ui && flutter drive --profile --no-dds --driver=test_driver/perf_driver.dart --target=integration_test/image_perf_test.dart -d "$ANDROID_SERIAL" \
+"""
