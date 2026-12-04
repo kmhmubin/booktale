@@ -4,13 +4,14 @@ import android.content.Intent
 import android.net.Uri
 import android.os.Handler
 import android.os.Looper
+import android.os.SystemClock
 import android.speech.tts.TextToSpeech
 import android.speech.tts.UtteranceProgressListener
-import android.util.Log
 import androidx.media3.common.AudioAttributes
 import androidx.media3.common.C
 import androidx.media3.common.MediaItem
 import androidx.media3.common.MediaMetadata
+import androidx.media3.common.PlaybackException
 import androidx.media3.common.Player
 import androidx.media3.exoplayer.ExoPlayer
 import androidx.media3.session.MediaSession
@@ -20,10 +21,13 @@ import java.util.Locale
 
 /**
  * Read-aloud playback that survives the UI closing.
- * Pulls sentences from Rust, synthesizes each to a file with Android TextToSpeech,
+ * Pulls segments from Rust, synthesizes each to a file with Android TextToSpeech,
  * and plays the files through one Media3 player (lock screen + headset controls for free).
+ *
+ * Utterance and media ids are "<generation>-<segment index>": every restart bumps the
+ * generation, so late callbacks from a previous run are ignored instead of corrupting this one.
  */
-// ponytail: Phase 0.5 spike. English voice only, 3 segments ahead, no cache reuse or engine router yet.
+// ponytail: Phase 0.5 spike. No engine router, WAV files (opus cache comes with Phase 3).
 class TtsService : MediaSessionService() {
     private lateinit var player: ExoPlayer
     private lateinit var session: MediaSession
@@ -31,13 +35,27 @@ class TtsService : MediaSessionService() {
     private val main = Handler(Looper.getMainLooper())
     private val dir by lazy { File(cacheDir, "tts") }
     private val texts = HashMap<String, String>()
+    private val defaultLocale = Locale.US
+    private var voiceLang = "" // language of the voice currently set ("" = default)
     private var ttsReady = false
+    private var generation = 0
     private var produced = 0
     private var inFlight = 0
     private var finished = false
+    private var resetting = false
+
+    // Stress-test metrics, read by Flutter through the "stats" channel call.
+    private val synthStart = HashMap<String, Long>()
+    private val synthMs = ArrayList<Long>()
+    private val errors = ArrayList<String>()
+    private var maxChars = 0
+    private var underruns = 0
+    private var underrunAt = 0L
+    private var gapMs = 0L
 
     override fun onCreate() {
         super.onCreate()
+        instance = this
         val speech = AudioAttributes.Builder()
             .setUsage(C.USAGE_MEDIA)
             .setContentType(C.AUDIO_CONTENT_TYPE_SPEECH)
@@ -48,12 +66,27 @@ class TtsService : MediaSessionService() {
             .build()
         player.addListener(object : Player.Listener {
             override fun onMediaItemTransition(item: MediaItem?, reason: Int) {
-                item?.mediaId?.toIntOrNull()?.let(RustTts::setPlaying)
+                item?.let { RustTts.setPlaying(indexOf(it.mediaId)) }
+                dropPlayed()
                 fill()
             }
 
             override fun onPlaybackStateChanged(state: Int) {
-                if (state == Player.STATE_ENDED && finished && inFlight == 0) stopSelf()
+                if (state != Player.STATE_ENDED || resetting) return
+                if (finished && inFlight == 0) {
+                    stopSelf()
+                } else {
+                    underruns++
+                    underrunAt = SystemClock.elapsedRealtime()
+                }
+            }
+
+            // One bad file must not silence the rest: skip it and keep going.
+            override fun onPlayerError(error: PlaybackException) {
+                errors += "player: ${error.errorCodeName}"
+                if (player.hasNextMediaItem()) player.seekToNextMediaItem()
+                player.prepare()
+                player.play()
             }
         })
         session = MediaSession.Builder(this, player).build()
@@ -62,15 +95,26 @@ class TtsService : MediaSessionService() {
         addSession(session)
         tts = TextToSpeech(this) { status ->
             if (status != TextToSpeech.SUCCESS) {
-                Log.e(TAG, "TextToSpeech init failed: $status")
+                errors += "tts init failed: $status"
                 return@TextToSpeech
             }
-            tts.language = Locale.US
+            tts.language = defaultLocale
             tts.setOnUtteranceProgressListener(object : UtteranceProgressListener() {
-                override fun onStart(id: String) {}
-                override fun onDone(id: String) = main.post { onSynthesized(id) }.let {}
+                override fun onStart(id: String) {
+                    main.post { if (isCurrent(id)) synthStart[id] = SystemClock.elapsedRealtime() }
+                }
+
+                override fun onDone(id: String) = main.post { if (isCurrent(id)) onSynthesized(id) }.let {}
+
+                override fun onError(id: String, errorCode: Int) = main.post {
+                    if (!isCurrent(id)) return@post
+                    errors += "synth $id (${texts[id]?.length} chars): code $errorCode"
+                    inFlight--
+                    fill()
+                }.let {}
+
                 @Deprecated("Deprecated in Java")
-                override fun onError(id: String) = main.post { inFlight--; fill() }.let {}
+                override fun onError(id: String) = onError(id, -1)
             })
             ttsReady = true
             fill()
@@ -85,42 +129,124 @@ class TtsService : MediaSessionService() {
     override fun onGetSession(controllerInfo: MediaSession.ControllerInfo) = session
 
     override fun onDestroy() {
+        instance = null
         session.release()
         player.release()
         tts.shutdown()
         super.onDestroy()
     }
 
+    fun control(method: String, arg: Any?) {
+        when (method) {
+            "speed" -> {
+                player.setPlaybackSpeed((arg as Number).toFloat())
+                fill() // faster playback needs more segments ready
+            }
+            "next" -> player.seekToNextMediaItem()
+            "pause" -> player.pause()
+            "play" -> player.play()
+        }
+    }
+
+    fun stats(): Map<String, Any?> {
+        val files = dir.listFiles().orEmpty()
+        return mapOf(
+            "synthesized" to synthMs.size,
+            "synth_avg_ms" to if (synthMs.isEmpty()) 0 else synthMs.average().toInt(),
+            "synth_max_ms" to (synthMs.maxOrNull() ?: 0),
+            "max_chars" to maxChars,
+            "underruns" to underruns,
+            "gap_ms" to gapMs,
+            "errors" to errors.toList(),
+            "items_in_player" to player.mediaItemCount,
+            "in_flight" to inFlight,
+            "cache_files" to files.size,
+            "cache_kb" to files.sumOf { it.length() } / 1024,
+            "speed" to player.playbackParameters.speed.toDouble(),
+            "playing" to player.isPlaying,
+            "bengali_voice" to tts.isLanguageAvailable(Locale.forLanguageTag("bn")),
+        )
+    }
+
+    private fun isCurrent(id: String) = id.substringBefore('-') == generation.toString()
+
+    private fun indexOf(id: String) = id.substringAfter('-').toInt()
+
     private fun reset() {
-        player.clearMediaItems()
+        generation++
+        // clearMediaItems() fires player listeners synchronously (fill(), ENDED -> stopSelf);
+        // ignore them until the new run's state is ready.
+        resetting = true
         tts.stop()
+        player.clearMediaItems()
         texts.clear()
         produced = 0
         inFlight = 0
-        finished = false
+        synthStart.clear()
+        synthMs.clear()
+        errors.clear()
+        maxChars = 0
+        underruns = 0
+        underrunAt = 0
+        gapMs = 0
         dir.deleteRecursively()
         dir.mkdirs()
+        finished = false
+        resetting = false
         fill()
     }
 
-    /** Keep [AHEAD] segments synthesized or in synthesis beyond the one playing. */
+    /** Keep the playlist and disk bounded: drop everything older than the previous item. */
+    private fun dropPlayed() {
+        while (player.currentMediaItemIndex > 1) {
+            val old = player.getMediaItemAt(0)
+            player.removeMediaItem(0)
+            File(dir, "${old.mediaId}.wav").delete()
+            texts.remove(old.mediaId)
+        }
+    }
+
+    /** Keep [AHEAD] x speed segments synthesized or in synthesis beyond the one playing. */
     private fun fill() {
-        if (!ttsReady) return
-        while (!finished && inFlight + player.mediaItemCount - player.currentMediaItemIndex - 1 < AHEAD) {
-            val text = RustTts.nextSegment()
-            if (text.isEmpty()) {
+        if (!ttsReady || resetting) return
+        val ahead = (AHEAD * maxOf(1f, player.playbackParameters.speed)).toInt()
+        while (!finished && inFlight + player.mediaItemCount - player.currentMediaItemIndex - 1 < ahead) {
+            val next = RustTts.nextSegment()
+            if (next.isEmpty()) {
                 finished = true
                 break
             }
-            val id = (produced++).toString()
+            val lang = next.substringBefore(':')
+            val text = next.substringAfter(':')
+            useVoice(lang)
+            val id = "$generation-${produced++}"
             texts[id] = text
+            maxChars = maxOf(maxChars, text.length)
             inFlight++
             tts.synthesizeToFile(text, null, File(dir, "$id.wav"), id)
         }
     }
 
+    /** Switch voice when the segment's language changes; report (once) when no voice exists. */
+    private fun useVoice(lang: String) {
+        if (lang == voiceLang) return
+        voiceLang = lang
+        val result = tts.setLanguage(if (lang.isEmpty()) defaultLocale else Locale.forLanguageTag(lang))
+        if (result < TextToSpeech.LANG_AVAILABLE) {
+            errors += "no voice for '$lang' ($result), using default"
+            tts.language = defaultLocale
+        }
+    }
+
     private fun onSynthesized(id: String) {
         inFlight--
+        synthStart.remove(id)?.let { synthMs += SystemClock.elapsedRealtime() - it }
+        // Some engines report success but write only a WAV header (e.g. voice data not downloaded).
+        if (File(dir, "$id.wav").length() <= WAV_HEADER_BYTES) {
+            errors += "empty audio for $id (voice '$voiceLang' missing data?)"
+            fill()
+            return
+        }
         val item = MediaItem.Builder()
             .setMediaId(id)
             .setUri(Uri.fromFile(File(dir, "$id.wav")))
@@ -129,17 +255,35 @@ class TtsService : MediaSessionService() {
             )
             .build()
         player.addMediaItem(item)
-        if (player.playbackState == Player.STATE_IDLE || player.playbackState == Player.STATE_ENDED) {
-            player.prepare()
-            player.play()
+        when (player.playbackState) {
+            Player.STATE_IDLE -> {
+                // Prime ~PRIME_CHARS of speech first: short opening lines ("Chapter 1.", a title)
+                // would otherwise finish before the next segment is synthesized and leave a gap.
+                val readyChars = (0 until player.mediaItemCount).sumOf { texts[player.getMediaItemAt(it).mediaId]?.length ?: 0 }
+                val bufferFull = player.mediaItemCount >= AHEAD // fill() won't add more: start now or never
+                if (readyChars >= PRIME_CHARS || bufferFull || (finished && inFlight == 0)) {
+                    player.prepare()
+                    player.play()
+                }
+            }
+            Player.STATE_ENDED -> { // ran dry: resume on the item that just arrived
+                if (underrunAt > 0) gapMs += SystemClock.elapsedRealtime() - underrunAt
+                underrunAt = 0
+                player.seekTo(player.mediaItemCount - 1, 0)
+                player.play()
+            }
         }
-        Log.i(TAG, "segment $id ready from Rust: ${texts[id]?.take(40)}")
         fill()
     }
 
     companion object {
         const val ACTION_START = "app.booktale.tts.START"
         private const val AHEAD = 3
-        private const val TAG = "BooktaleTts"
+        private const val WAV_HEADER_BYTES = 44L
+        private const val PRIME_CHARS = 150
+
+        /** Running service, for the spike's debug channel calls. */
+        var instance: TtsService? = null
+            private set
     }
 }

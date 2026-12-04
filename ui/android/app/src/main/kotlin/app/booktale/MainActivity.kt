@@ -15,6 +15,11 @@ class MainActivity : FlutterActivity() {
                         startService(Intent(this, TtsService::class.java).setAction(TtsService.ACTION_START))
                         result.success(null)
                     }
+                    "speed", "next", "pause", "play" -> {
+                        TtsService.instance?.control(call.method, call.arguments)
+                        result.success(null)
+                    }
+                    "stats" -> result.success(TtsService.instance?.stats())
                     "stop" -> {
                         stopService(Intent(this, TtsService::class.java))
                         result.success(null)

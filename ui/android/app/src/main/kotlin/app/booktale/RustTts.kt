@@ -7,7 +7,7 @@ object RustTts {
         System.loadLibrary("bt_ffi")
     }
 
-    /** Next sentence to synthesize, or "" when the queue is finished. */
+    /** Next segment as "<lang>:<text>" (lang may be empty), or "" when finished. */
     @JvmStatic external fun nextSegment(): String
 
     /** Tell Rust which segment is audible now. */

@@ -63,6 +63,51 @@ pub fn sentences(paragraph: &str) -> Vec<&str> {
     out
 }
 
+/// Break `sentence` into pieces of at most `max_chars` characters for speech engines
+/// (Android TTS rejects ~4,000+ chars; long pieces also delay the first audio).
+/// Prefers a clause break (`,` `;` `:` `،` `—`), then a space, then a hard cut.
+pub fn split_long(sentence: &str, max_chars: usize) -> Vec<&str> {
+    let mut out = Vec::new();
+    let mut rest = sentence.trim();
+    while rest.chars().count() > max_chars {
+        let limit = rest.char_indices().nth(max_chars).map_or(rest.len(), |(i, _)| i);
+        let head = &rest[..limit];
+        let cut = head
+            .rfind([',', ';', ':', '،', '—'])
+            .map(|i| i + head[i..].chars().next().map_or(1, char::len_utf8))
+            .or_else(|| head.rfind(char::is_whitespace))
+            .filter(|&i| i > 0)
+            .unwrap_or(limit);
+        out.push(rest[..cut].trim());
+        rest = rest[cut..].trim_start();
+    }
+    if !rest.is_empty() {
+        out.push(rest);
+    }
+    out
+}
+
+/// Language of the dominant script in `text`, as a BCP 47 tag the speech engine can use.
+/// Empty when the script does not pick a language (Latin etc.: use the book's language).
+// ponytail: script-based only (Bengali, Arabic); a real language detector comes with multi-language books.
+pub fn script_language(text: &str) -> &'static str {
+    let (mut bn, mut ar, mut other) = (0usize, 0usize, 0usize);
+    for c in text.chars().filter(|c| c.is_alphabetic()) {
+        match c as u32 {
+            0x0980..=0x09FF => bn += 1,
+            0x0600..=0x06FF | 0x0750..=0x077F | 0x08A0..=0x08FF | 0xFB50..=0xFDFF | 0xFE70..=0xFEFF => ar += 1,
+            _ => other += 1,
+        }
+    }
+    if bn > ar && bn > other {
+        "bn"
+    } else if ar > bn && ar > other {
+        "ar"
+    } else {
+        ""
+    }
+}
+
 #[cfg(test)]
 mod tests {
     use super::paragraphs;
@@ -91,6 +136,29 @@ mod tests {
         assert_eq!(sentences("ما اسمك؟ اسمي علي."), ["ما اسمك؟", "اسمي علي."]);
         assert_eq!(sentences("3.14 is pi"), ["3.14 is pi"]);
         assert!(sentences("  ").is_empty());
+    }
+
+    #[test]
+    fn split_long_prefers_clause_then_space_then_hard_cut() {
+        use super::split_long;
+        assert_eq!(split_long("short", 10), ["short"]);
+        assert_eq!(split_long("aaa bbb, ccc ddd", 10), ["aaa bbb,", "ccc ddd"]);
+        assert_eq!(split_long("aaaa bbbb cccc", 10), ["aaaa bbbb", "cccc"]);
+        assert_eq!(split_long("abcdefghijkl", 5), ["abcde", "fghij", "kl"]);
+        let long = "শব্দ ".repeat(500);
+        let parts = split_long(&long, 300);
+        assert!(parts.iter().all(|p| p.chars().count() <= 300));
+        assert_eq!(parts.join(" ").split_whitespace().count(), 500);
+    }
+
+    #[test]
+    fn script_language_picks_dominant_script() {
+        use super::script_language;
+        assert_eq!(script_language("আমি বাংলায় গান গাই"), "bn");
+        assert_eq!(script_language("مرحبا بالعالم"), "ar");
+        assert_eq!(script_language("Hello world"), "");
+        assert_eq!(script_language("Hello বাংলা"), ""); // tie: no strong signal
+        assert_eq!(script_language("12 34 !"), "");
     }
 
     #[test]

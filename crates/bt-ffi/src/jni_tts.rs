@@ -4,13 +4,16 @@ use jni::objects::{JClass, JString};
 use jni::sys::jint;
 use jni::EnvUnowned;
 
-/// Next sentence to synthesize, or "" when the queue is finished.
+/// Next segment as `"<lang>:<text>"` (lang may be empty, e.g. `":Hello."`), or "" when finished.
 #[unsafe(no_mangle)]
 pub extern "system" fn Java_app_booktale_RustTts_nextSegment<'caller>(
     mut env: EnvUnowned<'caller>,
     _class: JClass<'caller>,
 ) -> JString<'caller> {
-    let next = crate::tts().next_segment().map(|(_, s)| s.to_owned()).unwrap_or_default();
+    let next = crate::tts()
+        .next_segment()
+        .map(|(_, s)| format!("{}:{}", s.lang, s.text))
+        .unwrap_or_default();
     env.with_env(|env| JString::from_str(env, next))
         .resolve::<jni::errors::ThrowRuntimeExAndDefault>()
 }

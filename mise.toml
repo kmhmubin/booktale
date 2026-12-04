@@ -60,3 +60,8 @@ adb shell dumpsys meminfo app.booktale | grep -E 'Native Heap:|Code:|TOTAL (PSS|
 description = "Reader scroll stress suite on a device (profile mode); report in ui/build/stress_report.json. Pick device with ANDROID_SERIAL"
 dir = "ui"
 run = "flutter drive --profile --no-dds --driver=test_driver/perf_driver.dart --target=integration_test/scroll_perf_test.dart -d \"$ANDROID_SERIAL\""
+
+[tasks.tts-stress]
+description = "Read-aloud stress suite on a device (plays audio ~5 min). Pick device with ANDROID_SERIAL"
+dir = "ui"
+run = "flutter test integration_test/tts_stress_test.dart -d \"$ANDROID_SERIAL\""
