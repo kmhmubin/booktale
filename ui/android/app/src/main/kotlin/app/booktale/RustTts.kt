@@ -1,0 +1,15 @@
+package app.booktale
+
+/** JNI bridge to the Rust read-aloud queue (crates/bt-ffi/src/jni_tts.rs). */
+object RustTts {
+    init {
+        // Same library Flutter loads; safe to load twice. Lets the service run without the Flutter engine.
+        System.loadLibrary("bt_ffi")
+    }
+
+    /** Next sentence to synthesize, or "" when the queue is finished. */
+    @JvmStatic external fun nextSegment(): String
+
+    /** Tell Rust which segment is audible now. */
+    @JvmStatic external fun setPlaying(index: Int)
+}

@@ -1,6 +1,7 @@
 import 'package:material_ui/material_ui.dart';
 
 import 'spike/reader_spike.dart';
+import 'spike/tts_spike.dart';
 import 'src/rust/api/hello.dart';
 import 'src/rust/frb_generated.dart';
 
@@ -35,6 +36,8 @@ class BooktaleApp extends StatelessWidget {
                   ),
                 ),
                 const SizedBox(height: 24),
+                const TtsSpike(),
+                const SizedBox(height: 8),
                 for (final (label, asset, dir) in const [
                   ('Bengali', 'assets/spike/gora.txt', TextDirection.ltr),
                   ('English', 'assets/spike/alice.txt', TextDirection.ltr),

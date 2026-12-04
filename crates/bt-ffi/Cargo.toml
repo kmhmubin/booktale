@@ -19,3 +19,7 @@ flutter_rust_bridge.workspace = true
 # Not inheriting workspace lints: generated FRB glue needs `unsafe`.
 [lints.rust]
 unexpected_cfgs = { level = "warn", check-cfg = ['cfg(frb_expand)'] }
+
+# Kotlin TTS service calls the read-aloud queue directly (spec §8, JNI surface).
+[target.'cfg(target_os = "android")'.dependencies]
+jni = "0.22.4"

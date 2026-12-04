@@ -1,6 +1,7 @@
 //! Booktale core. Modules (storage, net, text, tts, sync, ...) are added phase by phase.
 
 pub mod text;
+pub mod tts;
 
 /// Hello-world probe used by the app and CLI to prove the Rust core is wired in.
 pub fn hello(name: &str) -> String {

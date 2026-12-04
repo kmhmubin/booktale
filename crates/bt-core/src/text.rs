@@ -26,6 +26,43 @@ pub fn paragraphs(text: &str) -> Vec<String> {
     out
 }
 
+/// Split a paragraph into sentences for read-aloud.
+///
+/// Ends a sentence after `.`, `!`, `?`, `।` (Bengali dari), `؟` (Arabic) or `…`,
+/// plus any closing quotes/brackets, when followed by whitespace.
+// ponytail: no abbreviation list ("Mr. Smith" splits); add one if TTS pauses sound wrong.
+pub fn sentences(paragraph: &str) -> Vec<&str> {
+    const ENDS: &[char] = &['.', '!', '?', '।', '؟', '…'];
+    const CLOSERS: &[char] = &['"', '\'', '”', '’', ')', ']', '»'];
+    let mut out = Vec::new();
+    let mut start = 0;
+    let mut chars = paragraph.char_indices().peekable();
+    while let Some((_, c)) = chars.next() {
+        if !ENDS.contains(&c) {
+            continue;
+        }
+        while let Some(&(_, n)) = chars.peek() {
+            if ENDS.contains(&n) || CLOSERS.contains(&n) {
+                chars.next();
+            } else {
+                break;
+            }
+        }
+        if let Some(&(j, n)) = chars.peek() {
+            if n.is_whitespace() {
+                out.push(paragraph[start..j].trim());
+                start = j;
+            }
+        }
+    }
+    let rest = paragraph[start..].trim();
+    if !rest.is_empty() {
+        out.push(rest);
+    }
+    out.retain(|s| !s.is_empty());
+    out
+}
+
 #[cfg(test)]
 mod tests {
     use super::paragraphs;
@@ -44,6 +81,16 @@ mod tests {
     #[test]
     fn whitespace_only_line_separates_paragraphs() {
         assert_eq!(paragraphs("a\n  \t\nb"), ["a", "b"]);
+    }
+
+    #[test]
+    fn sentences_in_three_scripts() {
+        use super::sentences;
+        assert_eq!(sentences("Hi there. \"Wait!\" she said... Ok?"), ["Hi there.", "\"Wait!\"", "she said...", "Ok?"]);
+        assert_eq!(sentences("আমি যাব। তুমি কি আসবে?"), ["আমি যাব।", "তুমি কি আসবে?"]);
+        assert_eq!(sentences("ما اسمك؟ اسمي علي."), ["ما اسمك؟", "اسمي علي."]);
+        assert_eq!(sentences("3.14 is pi"), ["3.14 is pi"]);
+        assert!(sentences("  ").is_empty());
     }
 
     #[test]
