@@ -1,5 +1,6 @@
 import 'package:material_ui/material_ui.dart';
 
+import 'spike/reader_spike.dart';
 import 'src/rust/api/hello.dart';
 import 'src/rust/frb_generated.dart';
 
@@ -31,6 +32,15 @@ class BooktaleApp extends StatelessWidget {
                   builder: (context, snap) => Text(
                     snap.hasError ? 'JS error: ${snap.error}' : snap.data ?? 'Running JS…',
                     key: const Key('js-greeting'),
+                  ),
+                ),
+                const SizedBox(height: 24),
+                Builder(
+                  builder: (context) => FilledButton(
+                    onPressed: () => Navigator.of(context).push(
+                      MaterialPageRoute<void>(builder: (_) => const ReaderSpike()),
+                    ),
+                    child: const Text('Open Bengali reader spike'),
                   ),
                 ),
               ],
