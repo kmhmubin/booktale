@@ -7,6 +7,7 @@
 // ignore_for_file: argument_type_not_assignable
 
 import 'api/hello.dart';
+import 'api/net.dart';
 import 'api/reader.dart';
 import 'api/tts.dart';
 
