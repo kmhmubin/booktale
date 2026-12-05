@@ -1,7 +1,9 @@
-/// Spike probe: plain fetch from the phone. Returns `OK status bytes`, `CHALLENGE ...` or `ERROR ...`.
+/// Spike probe: fetch from the phone, optionally replaying a WebView's cookie and User-Agent.
+/// Returns `OK status bytes`, `CHALLENGE ...` or `ERROR ...`.
 // ponytail: string result for the Phase 0.5 probe; sources get typed SourceError in Phase 2.
-pub fn fetch_probe(url: String) -> String {
-    match bt_core::net::get(&url, None, bt_core::net::DEFAULT_USER_AGENT) {
+pub fn fetch_probe(url: String, cookie: Option<String>, user_agent: Option<String>) -> String {
+    let ua = user_agent.as_deref().unwrap_or(bt_core::net::DEFAULT_USER_AGENT);
+    match bt_core::net::get(&url, cookie.as_deref(), ua) {
         Ok(p) => format!("OK {} {} bytes", p.status, p.body.len()),
         Err(e @ bt_core::net::FetchError::ChallengeRequired { .. }) => format!("CHALLENGE {e}"),
         Err(e) => format!("ERROR {e}"),

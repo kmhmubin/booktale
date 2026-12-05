@@ -84,7 +84,11 @@ class RustLib extends BaseEntrypoint<RustLibApi, RustLibApiImpl, RustLibWire> {
 }
 
 abstract class RustLibApi extends BaseApi {
-  Future<String> crateApiNetFetchProbe({required String url});
+  Future<String> crateApiNetFetchProbe({
+    required String url,
+    String? cookie,
+    String? userAgent,
+  });
 
   String crateApiHelloGreet({required String name});
 
@@ -108,12 +112,18 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
   });
 
   @override
-  Future<String> crateApiNetFetchProbe({required String url}) {
+  Future<String> crateApiNetFetchProbe({
+    required String url,
+    String? cookie,
+    String? userAgent,
+  }) {
     return handler.executeNormal(
       NormalTask(
         callFfi: (port_) {
           final serializer = SseSerializer(generalizedFrbRustBinding);
           sse_encode_String(url, serializer);
+          sse_encode_opt_String(cookie, serializer);
+          sse_encode_opt_String(userAgent, serializer);
           pdeCallFfi(
             generalizedFrbRustBinding,
             serializer,
@@ -126,14 +136,16 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
           decodeErrorData: null,
         ),
         constMeta: kCrateApiNetFetchProbeConstMeta,
-        argValues: [url],
+        argValues: [url, cookie, userAgent],
         apiImpl: this,
       ),
     );
   }
 
-  TaskConstMeta get kCrateApiNetFetchProbeConstMeta =>
-      const TaskConstMeta(debugName: "fetch_probe", argNames: ["url"]);
+  TaskConstMeta get kCrateApiNetFetchProbeConstMeta => const TaskConstMeta(
+    debugName: "fetch_probe",
+    argNames: ["url", "cookie", "userAgent"],
+  );
 
   @override
   String crateApiHelloGreet({required String name}) {
@@ -310,6 +322,12 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
   }
 
   @protected
+  String? dco_decode_opt_String(dynamic raw) {
+    // Codec=Dco (DartCObject based), see doc to use other codecs
+    return raw == null ? null : dco_decode_String(raw);
+  }
+
+  @protected
   int? dco_decode_opt_box_autoadd_u_32(dynamic raw) {
     // Codec=Dco (DartCObject based), see doc to use other codecs
     return raw == null ? null : dco_decode_box_autoadd_u_32(raw);
@@ -375,6 +393,17 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
     // Codec=Sse (Serialization based), see doc to use other codecs
     var len_ = sse_decode_i_32(deserializer);
     return deserializer.buffer.getUint8List(len_);
+  }
+
+  @protected
+  String? sse_decode_opt_String(SseDeserializer deserializer) {
+    // Codec=Sse (Serialization based), see doc to use other codecs
+
+    if (sse_decode_bool(deserializer)) {
+      return (sse_decode_String(deserializer));
+    } else {
+      return null;
+    }
   }
 
   @protected
@@ -454,6 +483,16 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
     // Codec=Sse (Serialization based), see doc to use other codecs
     sse_encode_i_32(self.length, serializer);
     serializer.buffer.putUint8List(self);
+  }
+
+  @protected
+  void sse_encode_opt_String(String? self, SseSerializer serializer) {
+    // Codec=Sse (Serialization based), see doc to use other codecs
+
+    sse_encode_bool(self != null, serializer);
+    if (self != null) {
+      sse_encode_String(self, serializer);
+    }
   }
 
   @protected

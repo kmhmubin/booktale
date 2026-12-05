@@ -7,6 +7,14 @@ import '../frb_generated.dart';
 
 import 'package:flutter_rust_bridge/flutter_rust_bridge_for_generated.dart';
 
-/// Spike probe: plain fetch from the phone. Returns `OK status bytes`, `CHALLENGE ...` or `ERROR ...`.
-Future<String> fetchProbe({required String url}) =>
-    RustLib.instance.api.crateApiNetFetchProbe(url: url);
+/// Spike probe: fetch from the phone, optionally replaying a WebView's cookie and User-Agent.
+/// Returns `OK status bytes`, `CHALLENGE ...` or `ERROR ...`.
+Future<String> fetchProbe({
+  required String url,
+  String? cookie,
+  String? userAgent,
+}) => RustLib.instance.api.crateApiNetFetchProbe(
+  url: url,
+  cookie: cookie,
+  userAgent: userAgent,
+);

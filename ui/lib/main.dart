@@ -1,5 +1,6 @@
 import 'package:material_ui/material_ui.dart';
 
+import 'spike/challenge_spike.dart';
 import 'spike/reader_spike.dart';
 import 'spike/tts_spike.dart';
 import 'src/rust/api/hello.dart';
@@ -20,7 +21,7 @@ class BooktaleApp extends StatelessWidget {
     return MaterialApp(
       title: 'Booktale',
       home: Scaffold(
-        body: Center(
+        body: SingleChildScrollView(
           child: Padding(
             padding: const EdgeInsets.all(24),
             child: Column(
@@ -37,6 +38,7 @@ class BooktaleApp extends StatelessWidget {
                 ),
                 const SizedBox(height: 24),
                 const TtsSpike(),
+                const ChallengeSpike(),
                 const SizedBox(height: 8),
                 for (final (label, asset, dir) in const [
                   ('Bengali', 'assets/spike/gora.txt', TextDirection.ltr),

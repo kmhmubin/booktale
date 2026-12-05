@@ -15,7 +15,7 @@ void main() {
       'https://www.wuxiabox.com/',
       'https://www.royalroad.com/',
     ]) {
-      final r = await t.runAsync(() => fetchProbe(url: url));
+      final r = await t.runAsync(() => fetchProbe(url: url, cookie: null, userAgent: null));
       // ignore: avoid_print
       print('PROBE $url -> $r');
       if (url.contains('example.com')) expect(r, startsWith('OK 200'));

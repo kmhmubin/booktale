@@ -6,6 +6,8 @@ import io.flutter.embedding.engine.FlutterEngine
 import io.flutter.plugin.common.MethodChannel
 
 class MainActivity : FlutterActivity() {
+    private var pendingChallenge: MethodChannel.Result? = null
+
     override fun configureFlutterEngine(flutterEngine: FlutterEngine) {
         super.configureFlutterEngine(flutterEngine)
         MethodChannel(flutterEngine.dartExecutor.binaryMessenger, "booktale/tts")
@@ -27,5 +29,36 @@ class MainActivity : FlutterActivity() {
                     else -> result.notImplemented()
                 }
             }
+        MethodChannel(flutterEngine.dartExecutor.binaryMessenger, "booktale/challenge")
+            .setMethodCallHandler { call, result ->
+                if (call.method != "solve") return@setMethodCallHandler result.notImplemented()
+                pendingChallenge?.success(null) // a newer request replaces an unanswered one
+                pendingChallenge = result
+                startActivityForResult(
+                    Intent(this, ChallengeActivity::class.java)
+                        .putExtra(ChallengeActivity.EXTRA_URL, call.argument<String>("url"))
+                        .putExtra(ChallengeActivity.EXTRA_FRESH, call.argument<Boolean>("fresh") ?: false),
+                    REQUEST_CHALLENGE,
+                )
+            }
+    }
+
+    @Deprecated("Deprecated in Java")
+    override fun onActivityResult(requestCode: Int, resultCode: Int, data: Intent?) {
+        super.onActivityResult(requestCode, resultCode, data)
+        if (requestCode != REQUEST_CHALLENGE) return
+        val solved = resultCode == RESULT_OK && data != null
+        pendingChallenge?.success(
+            if (!solved) null else mapOf(
+                "cookie" to data!!.getStringExtra("cookie"),
+                "userAgent" to data.getStringExtra("userAgent"),
+                "ms" to data.getLongExtra("ms", 0),
+            )
+        )
+        pendingChallenge = null
+    }
+
+    companion object {
+        private const val REQUEST_CHALLENGE = 7
     }
 }
