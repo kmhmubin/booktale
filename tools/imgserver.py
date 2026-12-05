@@ -2,10 +2,12 @@
 
 GET /<delay_ms>/<name>  ->  sleeps delay_ms, then returns <dir>/<name>.
 GET /list               ->  JSON list of file names.
-Usage: python3 -I imgserver.py <dir> [port]
+Usage: python3 -I imgserver.py <dir> [port] [cert.pem key.pem]
+With a cert/key it serves HTTPS (release builds forbid plain HTTP; the test trusts this cert for 127.0.0.1 only).
 """
 import json
 import os
+import ssl
 import sys
 import time
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
@@ -41,4 +43,9 @@ class Handler(BaseHTTPRequestHandler):
         pass
 
 
-ThreadingHTTPServer(("127.0.0.1", PORT), Handler).serve_forever()
+server = ThreadingHTTPServer(("127.0.0.1", PORT), Handler)
+if len(sys.argv) > 4:
+    ctx = ssl.SSLContext(ssl.PROTOCOL_TLS_SERVER)
+    ctx.load_cert_chain(sys.argv[3], sys.argv[4])
+    server.socket = ctx.wrap_socket(server.socket, server_side=True)
+server.serve_forever()

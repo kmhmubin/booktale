@@ -78,3 +78,19 @@ trap 'kill $SERVER' EXIT
 adb reverse tcp:8765 tcp:8765
 cd ui && flutter drive --profile --no-dds --driver=test_driver/perf_driver.dart --target=integration_test/image_perf_test.dart -d "$ANDROID_SERIAL" \
 """
+
+[tasks.scroll-abuse]
+description = "Abnormal-scroll suite as a RELEASE app (FrameTiming + PSS), results from logcat. Needs build/test-images (mise run img-fetch). ANDROID_SERIAL picks the device; SCENARIO=<name part> runs a subset"
+run = """
+set -e
+[ -f build/test-cert.pem ] || openssl req -x509 -newkey rsa:2048 -nodes -days 365 -subj /CN=127.0.0.1 \
+  -keyout build/test-key.pem -out build/test-cert.pem 2>/dev/null
+python3 -I tools/imgserver.py build/test-images 8766 build/test-cert.pem build/test-key.pem & SERVER=$!
+trap 'kill $SERVER' EXIT
+(cd ui && flutter build apk --release -t integration_test/scroll_abuse_test.dart --dart-define=SCENARIO="${SCENARIO:-}")
+adb install -r ui/build/app/outputs/flutter-apk/app-release.apk
+adb reverse tcp:8766 tcp:8766
+adb logcat -c
+adb shell am start -n app.booktale/.MainActivity
+timeout 2400 adb logcat -s flutter:I | tee build/scroll_abuse.log | grep --line-buffered -E 'ABUSE|EXCEPTION|failed' | sed -u '/ABUSE_DONE/q'
+"""

@@ -27,11 +27,16 @@ class ReaderSpike extends StatefulWidget {
   final double fontSize;
 
   @override
-  State<ReaderSpike> createState() => _ReaderSpikeState();
+  State<ReaderSpike> createState() => ReaderSpikeState();
 }
 
-class _ReaderSpikeState extends State<ReaderSpike> {
+class ReaderSpikeState extends State<ReaderSpike> {
   List<String>? _paras;
+  int _anchor = 0;
+
+  /// Jump by paragraph index: rebuild the list anchored at [index] (centre sliver), so the
+  /// paragraphs before it are never laid out. Jumping by scroll offset lays out everything in between.
+  void jumpToParagraph(int index) => setState(() => _anchor = index.clamp(0, (_paras?.length ?? 1) - 1));
   String _stats = 'Loading…';
 
   @override
@@ -53,6 +58,11 @@ class _ReaderSpikeState extends State<ReaderSpike> {
     });
   }
 
+  Widget _para(String text) => Padding(
+        padding: const EdgeInsets.only(bottom: 14),
+        child: Text(text, style: TextStyle(fontSize: widget.fontSize, height: 1.6)),
+      );
+
   @override
   Widget build(BuildContext context) {
     final paras = _paras;
@@ -64,13 +74,29 @@ class _ReaderSpikeState extends State<ReaderSpike> {
           ? const Center(child: CircularProgressIndicator())
           : Directionality(
               textDirection: widget.direction,
-              child: ListView.builder(
+              child: KeyedSubtree(
                 key: const Key('reader-list'),
-                padding: const EdgeInsets.symmetric(horizontal: 20, vertical: 16),
-                itemCount: paras.length,
-                itemBuilder: (context, i) => Padding(
-                  padding: const EdgeInsets.only(bottom: 14),
-                  child: Text(paras[i], style: TextStyle(fontSize: widget.fontSize, height: 1.6)),
+                child: CustomScrollView(
+                  key: ValueKey(_anchor), // new anchor = fresh scroll position at that paragraph
+                  center: const ValueKey('anchor'),
+                  slivers: [
+                    // Paragraphs before the anchor grow upwards, built only when scrolled into view.
+                    SliverPadding(
+                      padding: const EdgeInsets.symmetric(horizontal: 20),
+                      sliver: SliverList.builder(
+                        itemCount: _anchor,
+                        itemBuilder: (context, i) => _para(paras[_anchor - 1 - i]),
+                      ),
+                    ),
+                    SliverPadding(
+                      key: const ValueKey('anchor'),
+                      padding: const EdgeInsets.fromLTRB(20, 16, 20, 16),
+                      sliver: SliverList.builder(
+                        itemCount: paras.length - _anchor,
+                        itemBuilder: (context, i) => _para(paras[_anchor + i]),
+                      ),
+                    ),
+                  ],
                 ),
               ),
             ),
