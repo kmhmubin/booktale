@@ -29,6 +29,17 @@ class MainActivity : FlutterActivity() {
                     else -> result.notImplemented()
                 }
             }
+        MethodChannel(flutterEngine.dartExecutor.binaryMessenger, "booktale/webfetch")
+            .setMethodCallHandler { call, result ->
+                when (call.method) {
+                    "get" -> WebFetcher.get(this, call.argument<String>("url")!!) { result.success(it) }
+                    "destroy" -> {
+                        WebFetcher.destroy()
+                        result.success(null)
+                    }
+                    else -> result.notImplemented()
+                }
+            }
         MethodChannel(flutterEngine.dartExecutor.binaryMessenger, "booktale/challenge")
             .setMethodCallHandler { call, result ->
                 if (call.method != "solve") return@setMethodCallHandler result.notImplemented()
