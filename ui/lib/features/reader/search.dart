@@ -168,7 +168,7 @@ class _SearchSheetState extends State<_SearchSheet> {
               ),
             ),
             const SizedBox(height: 14),
-            _Segments(
+            Segments(
               labels: const ['This Chapter', 'Downloaded Chapters'],
               index: _all ? 1 : 0,
               onChanged: (i) => _scope(i == 1),
@@ -306,48 +306,6 @@ class _Empty extends StatelessWidget {
               ),
             ),
           ],
-        ],
-      ),
-    );
-  }
-}
-
-class _Segments extends StatelessWidget {
-  const _Segments({required this.labels, required this.index, required this.onChanged});
-
-  final List<String> labels;
-  final int index;
-  final ValueChanged<int> onChanged;
-
-  @override
-  Widget build(BuildContext context) {
-    final p = Palette.of(context);
-    return Container(
-      height: 36,
-      padding: const EdgeInsets.all(3),
-      decoration: BoxDecoration(color: p.fill, borderRadius: BorderRadius.circular(18)),
-      child: Row(
-        children: [
-          for (var i = 0; i < labels.length; i++)
-            Expanded(
-              child: GestureDetector(
-                key: Key('search-scope-$i'),
-                behavior: HitTestBehavior.opaque,
-                onTap: () => onChanged(i),
-                child: AnimatedContainer(
-                  duration: const Duration(milliseconds: 160),
-                  alignment: Alignment.center,
-                  decoration: i == index
-                      ? BoxDecoration(
-                          color: p.segmentOn,
-                          borderRadius: BorderRadius.circular(15),
-                          boxShadow: const [BoxShadow(color: Color(0x1F000000), offset: Offset(0, 2), blurRadius: 6)],
-                        )
-                      : null,
-                  child: Text(labels[i], style: Txt.footnote.copyWith(color: i == index ? p.fg : p.fg2)),
-                ),
-              ),
-            ),
         ],
       ),
     );

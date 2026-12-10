@@ -84,7 +84,7 @@ void main() {
     await tester.pumpAndSettle();
     await tester.tap(find.byKey(const Key('reader-contents')));
     await tester.pumpAndSettle();
-    await tester.tap(find.byKey(const Key('tab-bookmarks')));
+    await tester.tap(find.byKey(const Key('segment-bookmarks')));
     await tester.pumpAndSettle();
     expect(find.text('Today'), findsOneWidget);
     await tester.drag(find.byType(Dismissible), const Offset(-500, 0));
@@ -439,7 +439,7 @@ void main() {
 
     await search('alice');
     final inChapter = count();
-    await tester.tap(find.byKey(const Key('search-scope-1')));
+    await tester.tap(find.byKey(const Key('segment-downloaded chapters')));
     await Future<void>.delayed(const Duration(milliseconds: 300));
     await tester.pumpAndSettle();
     final all = count();
@@ -526,6 +526,8 @@ void main() {
     expect(find.byKey(const Key('reader-time-left')), findsNothing);
 
     // Chapter tools (Figma 2.18, 2.19, 2.23): search, sort, download.
+    await tester.ensureVisible(find.byKey(const Key('chapter-search')));
+    await tester.pumpAndSettle();
     await tester.tap(find.byKey(const Key('chapter-search')));
     await tester.pump(const Duration(milliseconds: 300));
     await tester.enterText(find.byKey(const Key('chapter-search-field')), 'Chapter 2:');
@@ -535,6 +537,8 @@ void main() {
     await tester.tap(find.text('Cancel'));
     await tester.pump(const Duration(milliseconds: 300));
 
+    await tester.ensureVisible(find.byKey(const Key('chapter-filter')));
+    await tester.pumpAndSettle();
     await tester.tap(find.byKey(const Key('chapter-filter')));
     await tester.pumpAndSettle();
     await tester.tap(find.byKey(const Key('chapters-newest')));
@@ -550,6 +554,16 @@ void main() {
     final id = (await libraryBooks(hidden: false, shelfId: null)).firstWhere((b) => b.title == title).id;
     final chapters = await bookChapters(bookId: id);
     expect(chapters.take(6).where((c) => c.downloaded).length, 6, reason: 'chapter 1 (read) + next 5');
+
+    // Notes and Similar tabs (Figma 2.16, 2.17).
+    await tester.ensureVisible(find.byKey(const Key('segment-notes')));
+    await tester.pumpAndSettle();
+    await tester.tap(find.byKey(const Key('segment-notes')));
+    await until(find.byKey(const Key('notes-empty')));
+    await tester.tap(find.byKey(const Key('segment-similar')));
+    await until(find.byKey(const Key('similar-0')));
+    await tester.tap(find.byKey(const Key('segment-chapters')));
+    await tester.pumpAndSettle();
 
     // Select chapters (Figma 2.20, 2.20b) and touch-and-hold (2.21).
     await tester.tap(find.byKey(const Key('chapter-filter')));

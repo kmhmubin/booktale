@@ -843,7 +843,7 @@ class _ReaderPageState extends State<ReaderPage> with SingleTickerProviderStateM
         child: Column(
           crossAxisAlignment: CrossAxisAlignment.stretch,
           children: [
-            _Tabs(
+            Segments(
               labels: const ['Chapters', 'Bookmarks', 'Notes'],
               index: tab,
               onChanged: (i) => setSheet(() => tab = i),
@@ -972,7 +972,7 @@ class _ReaderPageState extends State<ReaderPage> with SingleTickerProviderStateM
                             style: Txt.reading.copyWith(fontSize: 16, height: 24 / 16, color: p.fg2),
                           ),
                           const SizedBox(height: 3),
-                          Text(_when(m.createdAt), style: Txt.caption.copyWith(color: p.fg2)),
+                          Text(dayLabel(m.createdAt), style: Txt.caption.copyWith(color: p.fg2)),
                         ],
                       ),
                     ),
@@ -1675,64 +1675,4 @@ class _Ring extends CustomPainter {
 
   @override
   bool shouldRepaint(_Ring old) => old.fraction != fraction || old.track != track || old.fill != fill;
-}
-
-const _months = ['Jan', 'Feb', 'Mar', 'Apr', 'May', 'Jun', 'Jul', 'Aug', 'Sep', 'Oct', 'Nov', 'Dec'];
-
-/// "Today", "Yesterday", "3 days ago", "Oct 2", "Oct 2, 2025" (Figma 3.16).
-String _when(int unixSeconds, [DateTime? now]) {
-  final t = DateTime.fromMillisecondsSinceEpoch(unixSeconds * 1000);
-  final n = now ?? DateTime.now();
-  final days = DateTime(n.year, n.month, n.day).difference(DateTime(t.year, t.month, t.day)).inDays;
-  if (days <= 0) return 'Today';
-  if (days == 1) return 'Yesterday';
-  if (days < 7) return '$days days ago';
-  return '${_months[t.month - 1]} ${t.day}${t.year == n.year ? '' : ', ${t.year}'}';
-}
-
-/// Contents segmented control (Figma 3.16): full-width pill track, raised white segment.
-class _Tabs extends StatelessWidget {
-  const _Tabs({required this.labels, required this.index, required this.onChanged});
-
-  final List<String> labels;
-  final int index;
-  final ValueChanged<int> onChanged;
-
-  @override
-  Widget build(BuildContext context) {
-    final p = Palette.of(context);
-    return Container(
-      height: 36,
-      padding: const EdgeInsets.all(3),
-      decoration: BoxDecoration(color: p.fill, borderRadius: BorderRadius.circular(18)),
-      child: Row(
-        children: [
-          for (var i = 0; i < labels.length; i++)
-            Expanded(
-              child: Semantics(
-                button: true,
-                selected: i == index,
-                child: GestureDetector(
-                  key: Key('tab-${labels[i].toLowerCase()}'),
-                  behavior: HitTestBehavior.opaque,
-                  onTap: () => onChanged(i),
-                  child: AnimatedContainer(
-                    duration: const Duration(milliseconds: 160),
-                    alignment: Alignment.center,
-                    decoration: i == index
-                        ? BoxDecoration(
-                            color: p.segmentOn,
-                            borderRadius: BorderRadius.circular(15),
-                            boxShadow: const [BoxShadow(color: Color(0x1F000000), offset: Offset(0, 2), blurRadius: 6)],
-                          )
-                        : null,
-                    child: Text(labels[i], style: Txt.footnote.copyWith(color: i == index ? p.fg : p.fg2)),
-                  ),
-                ),
-              ),
-            ),
-        ],
-      ),
-    );
-  }
 }

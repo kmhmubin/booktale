@@ -84,46 +84,6 @@ class _BrowsePageState extends State<BrowsePage> {
   }
 }
 
-/// iOS segmented control (Figma "Segmented: For You | Sources").
-class Segments extends StatelessWidget {
-  const Segments({super.key, required this.labels, required this.index, required this.onChanged});
-
-  final List<String> labels;
-  final int index;
-  final ValueChanged<int> onChanged;
-
-  @override
-  Widget build(BuildContext context) => Container(
-    height: 38,
-    padding: const EdgeInsets.all(3),
-    decoration: BoxDecoration(color: Paper.selected, borderRadius: BorderRadius.circular(19)),
-    child: Row(
-      children: [
-        for (var i = 0; i < labels.length; i++)
-          Expanded(
-            child: GestureDetector(
-              key: Key('segment-${labels[i].toLowerCase()}'),
-              behavior: HitTestBehavior.opaque,
-              onTap: () => onChanged(i),
-              child: AnimatedContainer(
-                duration: const Duration(milliseconds: 160),
-                alignment: Alignment.center,
-                decoration: i == index
-                    ? BoxDecoration(
-                        color: Paper.panel,
-                        borderRadius: BorderRadius.circular(16),
-                        boxShadow: const [BoxShadow(color: Color(0x1F000000), offset: Offset(0, 2), blurRadius: 6)],
-                      )
-                    : null,
-                child: Text(labels[i], style: Txt.button.copyWith(color: i == index ? Paper.fg : Paper.fg2)),
-              ),
-            ),
-          ),
-      ],
-    ),
-  );
-}
-
 class _Card extends StatelessWidget {
   const _Card({required this.children});
 
@@ -310,7 +270,7 @@ class _SourcePageState extends State<SourcePage> {
                   ),
                   itemCount: _novels.length,
                   itemBuilder: (context, i) =>
-                      _NovelCell(key: Key('novel-$i'), novel: _novels[i], onTap: () => _openNovel(_novels[i])),
+                      NovelCell(key: Key('novel-$i'), novel: _novels[i], onTap: () => _openNovel(_novels[i])),
                 ),
               ),
               SliverToBoxAdapter(
@@ -332,7 +292,7 @@ class _SourcePageState extends State<SourcePage> {
                               overflow: TextOverflow.ellipsis,
                             ),
                             const SizedBox(height: 14),
-                            PillButton(label: 'Try Again', height: 44, onTap: _more),
+                            PillButton(label: 'Try Again', onTap: _more),
                           ],
                         )
                       : _loading
@@ -427,11 +387,13 @@ class _SearchField extends StatelessWidget {
   );
 }
 
-class _NovelCell extends StatelessWidget {
-  const _NovelCell({super.key, required this.novel, required this.onTap});
+/// Cover grid cell (Figma 5.37, 2.17): cover with In Library badge, title, optional source name.
+class NovelCell extends StatelessWidget {
+  const NovelCell({super.key, required this.novel, required this.onTap, this.source});
 
   final NovelCard novel;
   final VoidCallback onTap;
+  final String? source;
 
   @override
   Widget build(BuildContext context) => GestureDetector(
@@ -452,6 +414,7 @@ class _NovelCell extends StatelessWidget {
         ),
         const SizedBox(height: 8),
         Text(novel.title, style: Txt.novelTitleS, maxLines: 2, overflow: TextOverflow.ellipsis),
+        if (source != null) ...[const SizedBox(height: 2), Text(source!, style: Txt.footnote, maxLines: 1)],
       ],
     ),
   );

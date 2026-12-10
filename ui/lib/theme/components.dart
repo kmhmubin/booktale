@@ -127,7 +127,7 @@ class ShelfChip extends StatelessWidget {
 
 /// Primary action: inverse pill (Figma "Browse Novels").
 class PillButton extends StatelessWidget {
-  const PillButton({super.key, required this.label, required this.onTap, this.height = 50, this.padding = 28});
+  const PillButton({super.key, required this.label, required this.onTap, this.height = 48, this.padding = 28});
 
   final String label;
   final VoidCallback? onTap;
@@ -149,6 +149,104 @@ class PillButton extends StatelessWidget {
       ),
     ),
   );
+}
+
+/// Secondary capsule beside a primary [PillButton]: same 48 height, soft fill (Figma "Add to Library").
+/// [on] tints it accent (the "In Library" state).
+class SoftButton extends StatelessWidget {
+  const SoftButton({super.key, required this.label, required this.icon, required this.onTap, this.on = false});
+
+  final String label, icon;
+  final bool on;
+  final VoidCallback? onTap;
+
+  @override
+  Widget build(BuildContext context) {
+    final color = on ? Paper.accent : Paper.fg;
+    return Semantics(
+      button: true,
+      child: GestureDetector(
+        onTap: onTap,
+        child: Container(
+          height: 48,
+          padding: const EdgeInsets.symmetric(horizontal: 18),
+          decoration: BoxDecoration(
+            color: on ? Paper.accentTint : Paper.selected,
+            borderRadius: BorderRadius.circular(24),
+          ),
+          child: Row(
+            mainAxisSize: MainAxisSize.min,
+            children: [
+              BtIcon(icon, size: 18, color: color),
+              const SizedBox(width: 6),
+              Text(label, style: Txt.button.copyWith(color: color)),
+            ],
+          ),
+        ),
+      ),
+    );
+  }
+}
+
+/// Segmented control (Figma "Segmented": Browse 5.22, novel page tabs 2.1, reader Contents 3.16, search scope
+/// 3.19). One size everywhere: 38 tall track, raised segment, 14 pt labels. Segment keys: `segment-<label>`.
+class Segments extends StatelessWidget {
+  const Segments({super.key, required this.labels, required this.index, required this.onChanged});
+
+  final List<String> labels;
+  final int index;
+  final ValueChanged<int> onChanged;
+
+  @override
+  Widget build(BuildContext context) {
+    final p = Palette.of(context);
+    return Container(
+      height: 38,
+      padding: const EdgeInsets.all(3),
+      decoration: BoxDecoration(color: p.fill, borderRadius: BorderRadius.circular(19)),
+      child: Row(
+        children: [
+          for (var i = 0; i < labels.length; i++)
+            Expanded(
+              child: Semantics(
+                button: true,
+                selected: i == index,
+                child: GestureDetector(
+                  key: Key('segment-${labels[i].toLowerCase()}'),
+                  behavior: HitTestBehavior.opaque,
+                  onTap: () => onChanged(i),
+                  child: AnimatedContainer(
+                    duration: const Duration(milliseconds: 160),
+                    alignment: Alignment.center,
+                    decoration: i == index
+                        ? BoxDecoration(
+                            color: p.segmentOn,
+                            borderRadius: BorderRadius.circular(16),
+                            boxShadow: const [BoxShadow(color: Color(0x1F000000), offset: Offset(0, 2), blurRadius: 6)],
+                          )
+                        : null,
+                    child: Text(labels[i], maxLines: 1, style: Txt.subhead.copyWith(color: i == index ? p.fg : p.fg2)),
+                  ),
+                ),
+              ),
+            ),
+        ],
+      ),
+    );
+  }
+}
+
+const _months = ['Jan', 'Feb', 'Mar', 'Apr', 'May', 'Jun', 'Jul', 'Aug', 'Sep', 'Oct', 'Nov', 'Dec'];
+
+/// "Today", "Yesterday", "3 days ago", "Oct 2", "Oct 2, 2025" (Figma 3.16, 2.16).
+String dayLabel(int unixSeconds, [DateTime? now]) {
+  final t = DateTime.fromMillisecondsSinceEpoch(unixSeconds * 1000);
+  final n = now ?? DateTime.now();
+  final days = DateTime(n.year, n.month, n.day).difference(DateTime(t.year, t.month, t.day)).inDays;
+  if (days <= 0) return 'Today';
+  if (days == 1) return 'Yesterday';
+  if (days < 7) return '$days days ago';
+  return '${_months[t.month - 1]} ${t.day}${t.year == n.year ? '' : ', ${t.year}'}';
 }
 
 /// Secondary action: accent text button.
@@ -313,6 +411,9 @@ Future<T?> showPopover<T>(
                   ),
                 ),
               );
+              // Anchors in the lower half open upward so the menu stays on screen.
+              // ponytail: half-screen rule, not the measured menu height; measure if a tall menu ever clips.
+              final up = preview == null && (above || anchor.center.dy > box.maxHeight / 2);
               final previewTop = (anchor.center.dy - previewSize.height / 2).clamp(
                 pad.top + 8,
                 box.maxHeight * 0.45 - previewSize.height,
@@ -329,8 +430,8 @@ Future<T?> showPopover<T>(
                     ),
                   Positioned(
                     left: menuLeft,
-                    top: preview != null ? previewTop + previewSize.height + 16 : (above ? null : anchor.bottom + 8),
-                    bottom: above ? box.maxHeight - anchor.top + 8 : null,
+                    top: preview != null ? previewTop + previewSize.height + 16 : (up ? null : anchor.bottom + 8),
+                    bottom: up ? box.maxHeight - anchor.top + 8 : null,
                     child: card,
                   ),
                 ],
@@ -662,6 +763,28 @@ class BottomFade extends StatelessWidget {
           end: Alignment.bottomCenter,
           colors: [Color(0x00F6F1E7), Paper.bg],
           stops: [0, 0.7],
+        ),
+      ),
+    ),
+  );
+}
+
+/// Fade under the status bar so content scrolling up behind floating glass buttons stays legible.
+class TopFade extends StatelessWidget {
+  const TopFade({super.key});
+
+  @override
+  Widget build(BuildContext context) => IgnorePointer(
+    child: SizedBox(
+      height: MediaQuery.paddingOf(context).top + 12,
+      child: const DecoratedBox(
+        decoration: BoxDecoration(
+          gradient: LinearGradient(
+            begin: Alignment.topCenter,
+            end: Alignment.bottomCenter,
+            colors: [Paper.bg, Color(0x00F6F1E7)],
+            stops: [0.6, 1],
+          ),
         ),
       ),
     ),
