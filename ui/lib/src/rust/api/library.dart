@@ -123,6 +123,47 @@ Future<void> restoreBookmark({required PlatformInt64 id}) =>
 Future<List<BookmarkItem>> bookBookmarks({required PlatformInt64 bookId}) =>
     RustLib.instance.api.crateApiLibraryBookBookmarks(bookId: bookId);
 
+/// Highlight `start..end` of a paragraph, with an optional note.
+Future<PlatformInt64> addMark({
+  required PlatformInt64 bookId,
+  required PlatformInt64 chapterId,
+  required int paragraphIndex,
+  required int start,
+  required int end,
+  required int colour,
+  required String note,
+  required String text,
+}) => RustLib.instance.api.crateApiLibraryAddMark(
+  bookId: bookId,
+  chapterId: chapterId,
+  paragraphIndex: paragraphIndex,
+  start: start,
+  end: end,
+  colour: colour,
+  note: note,
+  text: text,
+);
+
+Future<void> updateMark({
+  required PlatformInt64 id,
+  required int colour,
+  required String note,
+}) => RustLib.instance.api.crateApiLibraryUpdateMark(
+  id: id,
+  colour: colour,
+  note: note,
+);
+
+Future<void> deleteMark({required PlatformInt64 id}) =>
+    RustLib.instance.api.crateApiLibraryDeleteMark(id: id);
+
+Future<void> restoreMark({required PlatformInt64 id}) =>
+    RustLib.instance.api.crateApiLibraryRestoreMark(id: id);
+
+/// Reading order.
+Future<List<MarkItem>> bookMarks({required PlatformInt64 bookId}) =>
+    RustLib.instance.api.crateApiLibraryBookMarks(bookId: bookId);
+
 /// One reader block. `heading` blocks have `start == end == 0`.
 class Block {
   final bool heading;
@@ -259,6 +300,63 @@ class ChapterItem {
 }
 
 enum Margins { narrow, normal, wide }
+
+class MarkItem {
+  final PlatformInt64 id;
+  final PlatformInt64 chapterId;
+  final int paragraphIndex;
+
+  /// Character offsets into the paragraph, `start..end`.
+  final int startOffset;
+  final int endOffset;
+
+  /// 0 gold, 1 rust, 2 green, 3 blue.
+  final int colour;
+  final String note;
+  final String text;
+
+  /// Unix seconds.
+  final PlatformInt64 createdAt;
+
+  const MarkItem({
+    required this.id,
+    required this.chapterId,
+    required this.paragraphIndex,
+    required this.startOffset,
+    required this.endOffset,
+    required this.colour,
+    required this.note,
+    required this.text,
+    required this.createdAt,
+  });
+
+  @override
+  int get hashCode =>
+      id.hashCode ^
+      chapterId.hashCode ^
+      paragraphIndex.hashCode ^
+      startOffset.hashCode ^
+      endOffset.hashCode ^
+      colour.hashCode ^
+      note.hashCode ^
+      text.hashCode ^
+      createdAt.hashCode;
+
+  @override
+  bool operator ==(Object other) =>
+      identical(this, other) ||
+      other is MarkItem &&
+          runtimeType == other.runtimeType &&
+          id == other.id &&
+          chapterId == other.chapterId &&
+          paragraphIndex == other.paragraphIndex &&
+          startOffset == other.startOffset &&
+          endOffset == other.endOffset &&
+          colour == other.colour &&
+          note == other.note &&
+          text == other.text &&
+          createdAt == other.createdAt;
+}
 
 class ReaderSettings {
   final String theme;

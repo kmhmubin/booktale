@@ -90,7 +90,28 @@ void main() {
     await tester.tapAt(const Offset(20, 80));
     await tester.pumpAndSettle();
 
-    // Auto-Scroll (Figma 3.34/3.35): hides the controls, speed steps, tap pauses, close stops.
+    // Highlights (Figma 3.76/3.77/3.73): swipe across words, pick a colour, tap the mark, Remove.
+    final para = tester.getTopLeft(find.textContaining('MILLENNIUM')) + const Offset(12, 15);
+    await tester.timedDragFrom(para, const Offset(160, 0), const Duration(milliseconds: 400));
+    await tester.pumpAndSettle();
+    expect(find.byKey(const Key('mode-bar')), findsOneWidget);
+    await tester.tap(find.byKey(const Key('mark-colour-2')));
+    await tester.pumpAndSettle();
+    await eventually(() async => (await bookMarks(bookId: bookId)).length, 1);
+    await tester.pumpAndSettle();
+    expect(find.byKey(const Key('mode-bar')), findsNothing);
+    await tester.tapAt(para + const Offset(20, 0));
+    await tester.pumpAndSettle();
+    await tester.tap(find.byKey(const Key('mark-remove')));
+    await tester.pumpAndSettle();
+    await eventually(() async => (await bookMarks(bookId: bookId)).length, 0);
+    await tester.pumpAndSettle();
+    expect(find.text('Highlight deleted'), findsOneWidget);
+    Toast.hide();
+    await tester.tapAt(tester.getCenter(find.byType(Scrollable).first)); // controls back
+    await tester.pumpAndSettle();
+
+        // Auto-Scroll (Figma 3.34/3.35): hides the controls, speed steps, tap pauses, close stops.
     await tester.tap(find.byKey(const Key('reader-auto-scroll')));
     await tester.pump(const Duration(milliseconds: 400));
     expect(find.text('Speed 3'), findsOneWidget);

@@ -245,3 +245,64 @@ pub fn book_bookmarks(book_id: i64) -> Result<Vec<BookmarkItem>, String> {
             .collect()
     })
 }
+
+pub struct MarkItem {
+    pub id: i64,
+    pub chapter_id: i64,
+    pub paragraph_index: u32,
+    /// Character offsets into the paragraph, `start..end`.
+    pub start_offset: u32,
+    pub end_offset: u32,
+    /// 0 gold, 1 rust, 2 green, 3 blue.
+    pub colour: u8,
+    pub note: String,
+    pub text: String,
+    /// Unix seconds.
+    pub created_at: i64,
+}
+
+/// Highlight `start..end` of a paragraph, with an optional note.
+#[allow(clippy::too_many_arguments)]
+pub fn add_mark(
+    book_id: i64,
+    chapter_id: i64,
+    paragraph_index: u32,
+    start: u32,
+    end: u32,
+    colour: u8,
+    note: String,
+    text: String,
+) -> Result<i64, String> {
+    with(|s| s.add_mark(book_id, chapter_id, paragraph_index, start, end, colour, &note, &text))
+}
+
+pub fn update_mark(id: i64, colour: u8, note: String) -> Result<(), String> {
+    with(|s| s.update_mark(id, colour, &note))
+}
+
+pub fn delete_mark(id: i64) -> Result<(), String> {
+    with(|s| s.delete_mark(id))
+}
+
+pub fn restore_mark(id: i64) -> Result<(), String> {
+    with(|s| s.restore_mark(id))
+}
+
+/// Reading order.
+pub fn book_marks(book_id: i64) -> Result<Vec<MarkItem>, String> {
+    with(|s| s.marks(book_id)).map(|list| {
+        list.into_iter()
+            .map(|m| MarkItem {
+                id: m.id,
+                chapter_id: m.chapter_id,
+                paragraph_index: m.paragraph_index,
+                start_offset: m.start_offset,
+                end_offset: m.end_offset,
+                colour: m.colour,
+                note: m.note,
+                text: m.text,
+                created_at: m.created_at,
+            })
+            .collect()
+    })
+}

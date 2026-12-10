@@ -81,6 +81,13 @@ class MainActivity : FlutterActivity() {
                     }
                     // Reader rail (Figma 3.67): keep the system back swipe off it while it shows.
                     // Rects in dp as [left, top, right, bottom]; Android honours at most 200 dp per edge.
+                    // Share a quote (Figma Mode Bar > Share) through the system share sheet.
+                    "share" -> {
+                        val send = Intent(Intent.ACTION_SEND).setType("text/plain")
+                            .putExtra(Intent.EXTRA_TEXT, call.arguments as String)
+                        startActivity(Intent.createChooser(send, null))
+                        result.success(null)
+                    }
                     "excludeGestures" -> {
                         val d = resources.displayMetrics.density
                         @Suppress("UNCHECKED_CAST")

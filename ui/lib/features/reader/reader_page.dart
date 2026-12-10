@@ -12,6 +12,7 @@ import '../library/library_page.dart' show BookCover;
 import '../../theme/components.dart';
 import '../../theme/paper.dart';
 import 'appearance.dart';
+import 'marks.dart';
 import 'rail.dart';
 
 /// A block in the reader list, tagged with where it came from.
@@ -63,6 +64,15 @@ class _ReaderPageState extends State<ReaderPage> with SingleTickerProviderStateM
   _Item? _top;
   ValueNotifier<ReaderSettings>? _settings;
   List<BookmarkItem> _marks = const [];
+
+  // Highlights and notes (Figma 3.71–3.78).
+  List<MarkItem> _hl = const [];
+  Map<(int, int), List<MarkItem>> _hlAt = const {}; // (chapter index, block) -> marks
+  _Item? _selItem;
+  TextRange? _sel;
+  bool _selecting = false; // finger still down
+  int? _openMark;
+  static int _mode = 0, _colour = 0; // Mode Bar opens in the last used mode and colour
   final _listKey = GlobalKey();
   final _scroll = ScrollController();
 
@@ -115,6 +125,7 @@ class _ReaderPageState extends State<ReaderPage> with SingleTickerProviderStateM
     _chapters = chapters;
     _settings = ValueNotifier(settings)..addListener(() => setState(() {}));
     _loadMarks();
+    _loadHl();
     final c = pos == null ? 0 : max(0, chapters.indexWhere((ch) => ch.id == pos.chapterId));
     SystemChrome.setEnabledSystemUIMode(SystemUiMode.immersiveSticky);
     await _open(c, pos?.paragraphIndex ?? 0);
@@ -249,6 +260,7 @@ class _ReaderPageState extends State<ReaderPage> with SingleTickerProviderStateM
   bool _onScroll(ScrollNotification n) {
     if (n is ScrollUpdateNotification && n.dragDetails != null) {
       if (_chrome) _setChrome(false);
+      if (_sel != null && !_selecting) _clearSel(); // Mode Bar: scrolling dismisses
       if (_auto && !_autoPaused) setState(() => _autoPaused = true); // a drag takes over from Auto-Scroll
     }
     if (n is ScrollUpdateNotification && !_auto && !_following) _showRail();
@@ -275,12 +287,61 @@ class _ReaderPageState extends State<ReaderPage> with SingleTickerProviderStateM
     final b = it.data;
     final dir = _rtl.hasMatch(b.text.substring(0, min(60, b.text.length))) ? TextDirection.rtl : TextDirection.ltr;
     final start = it.block == 0;
-    Widget text = Text(
-      b.text,
-      textDirection: dir,
-      textAlign: b.heading ? TextAlign.start : align,
+    final marks = _hlAt[(it.chapter, it.block)] ?? const <MarkItem>[];
+    Widget text = MarkedParagraph(
+      text: b.text,
+      dir: dir,
+      align: b.heading ? TextAlign.start : align,
       style: b.heading ? heading : body,
+      marks: marks,
+      openMark: _openMark,
+      selection: identical(_selItem, it) ? _sel : null,
+      onSelect: (r) => _select(it, r),
+      onSelectEnd: () => setState(() => _selecting = false),
+      onMarkTap: (m) {
+        Toast.hide();
+        setState(() {
+          _sel = _selItem = null;
+          _openMark = _openMark == m.id ? null : m.id;
+        });
+      },
+      onTap: _pageTap,
     );
+    final open = marks.where((m) => m.id == _openMark).firstOrNull;
+    if (open != null) {
+      text = Column(
+        crossAxisAlignment: CrossAxisAlignment.stretch,
+        children: [
+          text,
+          const SizedBox(height: 16),
+          Builder(
+            builder: (context) => open.note.isNotEmpty
+                ? NoteCard(
+                    key: const Key('note-card'),
+                    mark: open,
+                    onEdit: () => _editNote(context, open, it.chapter),
+                    onDelete: () async {
+                      await updateMark(id: open.id, colour: open.colour, note: '');
+                      await _loadHl();
+                    },
+                  )
+                : MarkActions(
+                    key: const Key('mark-actions'),
+                    mark: open,
+                    onColour: (c) async {
+                      _colour = c;
+                      await updateMark(id: open.id, colour: c, note: open.note);
+                      await _loadHl();
+                    },
+                    onNote: () => _editNote(context, open, it.chapter),
+                    onCopy: () => _copy(open.text),
+                    onShare: () => _share(open.text, it.chapter),
+                    onRemove: () => _removeMark(open),
+                  ),
+          ),
+        ],
+      );
+    }
     if (identical(it, _spokenNow)) {
       // Figma 3.36 "Spoken sentence": tinted, 6 pt wider and 4 pt taller than the paragraph.
       text = Stack(
@@ -488,6 +549,186 @@ class _ReaderPageState extends State<ReaderPage> with SingleTickerProviderStateM
     }
   }
 
+  Future<void> _loadHl() async {
+    final hl = await bookMarks(bookId: widget.book.id);
+    if (!mounted) return;
+    final ids = {for (var i = 0; i < _chapters.length; i++) _chapters[i].id: i};
+    final at = <(int, int), List<MarkItem>>{};
+    for (final m in hl) {
+      final c = ids[m.chapterId];
+      if (c != null) (at[(c, m.paragraphIndex)] ??= []).add(m);
+    }
+    setState(() {
+      _hl = hl;
+      _hlAt = at;
+    });
+  }
+
+  // --- Selection and marks ---
+
+  void _clearSel() {
+    if (_sel == null && _openMark == null) return;
+    FocusManager.instance.primaryFocus?.unfocus();
+    setState(() {
+      _sel = _selItem = null;
+      _openMark = null;
+    });
+  }
+
+  void _select(_Item it, TextRange r) {
+    if (_sel == null) {
+      Toast.hide();
+      if (_chrome) _setChrome(false);
+    }
+    setState(() {
+      _selItem = it;
+      _sel = r;
+      _selecting = true;
+      _openMark = null;
+    });
+  }
+
+  String get _selText {
+    final it = _selItem, r = _sel;
+    return it == null || r == null ? '' : r.textInside(it.data.text);
+  }
+
+  Future<void> _addMark({required int colour, String note = ''}) async {
+    final it = _selItem, r = _sel;
+    if (it == null || r == null) return;
+    _colour = colour;
+    final text = _selText;
+    _clearSel();
+    await addMark(
+      bookId: widget.book.id,
+      chapterId: _chapters[it.chapter].id,
+      paragraphIndex: it.block,
+      start: r.start,
+      end: r.end,
+      colour: colour,
+      note: note,
+      text: text,
+    );
+    await _loadHl();
+  }
+
+  void _copy(String text) {
+    Clipboard.setData(ClipboardData(text: text));
+    _clearSel();
+    Toast.show(context, 'Copied', icon: 'tick', bottom: 28);
+  }
+
+  void _share(String text, int chapter) {
+    _clearSel();
+    _screen.invokeMethod<void>('share', '“$text”\n\n${widget.book.title} · Chapter ${chapter + 1}').catchError((_) {});
+  }
+
+  Future<void> _removeMark(MarkItem m) async {
+    setState(() => _openMark = null);
+    await deleteMark(id: m.id);
+    await _loadHl();
+    if (!mounted) return;
+    Toast.show(
+      context,
+      'Highlight deleted',
+      icon: 'delete',
+      bottom: 28,
+      undo: () async {
+        await restoreMark(id: m.id);
+        _loadHl();
+      },
+    );
+  }
+
+  Future<void> _editNote(BuildContext context, MarkItem m, int chapter) async {
+    final note = await showNoteSheet(
+      context,
+      quote: m.text,
+      colour: m.colour,
+      note: m.note,
+      caption: 'Chapter ${chapter + 1} · ${_chapters[chapter].title}',
+    );
+    if (note == null) return;
+    await updateMark(id: m.id, colour: m.colour, note: note);
+    await _loadHl();
+  }
+
+  /// A tap on the page that hit no mark: closes what is open, otherwise toggles the controls.
+  void _pageTap() {
+    Toast.hide();
+    if (_sel != null || _openMark != null) return _clearSel();
+    if (_auto) {
+      setState(() => _autoPaused = !_autoPaused); // Figma 3.35: tap pauses Auto-Scroll
+    } else {
+      _setChrome(!_chrome);
+    }
+  }
+
+  /// Contents > Notes (Figma 3.18): every mark in reading order; colour bar, passage, note, chapter.
+  Widget _notesList(BuildContext context) {
+    final p = Palette.of(context);
+    final ids = {for (var i = 0; i < _chapters.length; i++) _chapters[i].id: i};
+    if (_hl.isEmpty) {
+      return Padding(
+        padding: const EdgeInsets.only(top: 24),
+        child: Text(
+          'Swipe across words to highlight them or add a note.',
+          textAlign: TextAlign.center,
+          style: Txt.subhead.copyWith(color: p.fg2),
+        ),
+      );
+    }
+    return ListView.separated(
+      itemCount: _hl.length,
+      separatorBuilder: (_, _) => Divider(height: 1, thickness: 1, color: p.sep, endIndent: 16),
+      itemBuilder: (context, i) {
+        final m = _hl[i];
+        final c = ids[m.chapterId] ?? 0;
+        return GestureDetector(
+          behavior: HitTestBehavior.opaque,
+          onTap: () {
+            Navigator.of(context).pop();
+            _open(c, m.paragraphIndex);
+          },
+          child: Padding(
+            padding: const EdgeInsets.symmetric(horizontal: 4, vertical: 12),
+            child: IntrinsicHeight(
+              child: Row(
+                crossAxisAlignment: CrossAxisAlignment.stretch,
+                children: [
+                  Container(
+                    width: 3,
+                    decoration: BoxDecoration(color: markFill(m.colour), borderRadius: BorderRadius.circular(2)),
+                  ),
+                  const SizedBox(width: 12),
+                  Expanded(
+                    child: Column(
+                      crossAxisAlignment: CrossAxisAlignment.start,
+                      children: [
+                        Text(
+                          m.text,
+                          maxLines: 3,
+                          overflow: TextOverflow.ellipsis,
+                          style: Txt.reading.copyWith(fontSize: 16, height: 24 / 16, color: p.fg),
+                        ),
+                        if (m.note.isNotEmpty) ...[
+                          const SizedBox(height: 4),
+                          Text(m.note, style: Txt.subhead.copyWith(color: p.accent)),
+                        ],
+                        const SizedBox(height: 4),
+                        Text('Chapter ${c + 1}', style: Txt.caption.copyWith(color: p.fg2)),
+                      ],
+                    ),
+                  ),
+                ],
+              ),
+            ),
+          ),
+        );
+      },
+    );
+  }
+
   Future<void> _loadMarks() async {
     final marks = await bookBookmarks(bookId: widget.book.id);
     if (mounted) setState(() => _marks = marks);
@@ -546,7 +787,7 @@ class _ReaderPageState extends State<ReaderPage> with SingleTickerProviderStateM
 
   /// Contents (Figma 3.15, 3.16): Chapters (numbered, current tinted) and Bookmarks (newest first,
   /// swipe left to delete).
-  // ponytail: the Notes segment and chapter search come with highlights and notes.
+  // ponytail: chapter search comes later.
   /// [context] must be under the reader's PaletteScope, so dark themes get a dark sheet.
   void _showContents(BuildContext context) {
     final current = _top?.chapter ?? _first;
@@ -561,11 +802,17 @@ class _ReaderPageState extends State<ReaderPage> with SingleTickerProviderStateM
         child: Column(
           crossAxisAlignment: CrossAxisAlignment.stretch,
           children: [
-            _Tabs(labels: const ['Chapters', 'Bookmarks'], index: tab, onChanged: (i) => setSheet(() => tab = i)),
+            _Tabs(
+              labels: const ['Chapters', 'Bookmarks', 'Notes'],
+              index: tab,
+              onChanged: (i) => setSheet(() => tab = i),
+            ),
             const SizedBox(height: 14),
             Expanded(
               child: tab == 1
                   ? _bookmarkList(context, setSheet)
+                  : tab == 2
+                  ? _notesList(context)
                   : ListView.builder(
                       controller: ScrollController(initialScrollOffset: max(0, (current - 3) * 51.0)),
                       itemExtent: 51,
@@ -737,14 +984,7 @@ class _ReaderPageState extends State<ReaderPage> with SingleTickerProviderStateM
           body: Stack(
             children: [
               GestureDetector(
-                onTap: () {
-                  Toast.hide();
-                  if (_auto) {
-                    setState(() => _autoPaused = !_autoPaused); // Figma 3.35: tap pauses Auto-Scroll
-                  } else {
-                    _setChrome(!_chrome);
-                  }
-                },
+                onTap: _pageTap,
                 child: NotificationListener<ScrollNotification>(
                   onNotification: _onScroll,
                   child: LayoutBuilder(
@@ -790,7 +1030,7 @@ class _ReaderPageState extends State<ReaderPage> with SingleTickerProviderStateM
                 bottom: 17,
                 child: IgnorePointer(
                   child: AnimatedOpacity(
-                    opacity: _chrome || _auto || _listening ? 0 : 1,
+                    opacity: _chrome || _auto || _listening || _sel != null ? 0 : 1,
                     duration: const Duration(milliseconds: 200),
                     child: Text(
                       '$_minutesLeft min left in chapter',
@@ -836,6 +1076,10 @@ class _ReaderPageState extends State<ReaderPage> with SingleTickerProviderStateM
                             for (final m in _marks)
                               if (_chapters.indexWhere((c) => c.id == m.chapterId) case final c when c >= 0)
                                 RailMark(chapter: c, paragraph: m.paragraphIndex, excerpt: m.excerpt),
+                            for (final m in _hl)
+                              if (m.note.isNotEmpty)
+                                if (_chapters.indexWhere((c) => c.id == m.chapterId) case final c when c >= 0)
+                                  RailMark(chapter: c, paragraph: m.paragraphIndex, excerpt: m.note, note: true),
                           ],
                           titleOf: (c) => _chapters[c].title,
                           onScrub: (on) {
@@ -954,6 +1198,23 @@ class _ReaderPageState extends State<ReaderPage> with SingleTickerProviderStateM
                   ),
                 ),
               ),
+              // Mode Bar (Figma 3.77/3.78): shows once a selection is made.
+              if (_sel != null)
+                Positioned(
+                  left: 24,
+                  right: 24,
+                  bottom: max(24.0, MediaQuery.viewInsetsOf(context).bottom + 8),
+                  child: ModeBar(
+                    key: const Key('mode-bar'),
+                    mode: _mode,
+                    colour: _colour,
+                    onMode: (m) => setState(() => _mode = m),
+                    onColour: (c) => _addMark(colour: c),
+                    onNote: (n) => _addMark(colour: _colour, note: n),
+                    onCopy: () => _copy(_selText),
+                    onShare: () => _share(_selText, _selItem!.chapter),
+                  ),
+                ),
               // Auto-Scroll capsule (Figma 3.34) and its paused hint (3.35).
               if (_auto) ...[
                 Positioned(

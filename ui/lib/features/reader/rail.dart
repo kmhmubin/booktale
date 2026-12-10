@@ -7,10 +7,13 @@ import '../../theme/paper.dart';
 
 /// A bookmark shown on the rail.
 class RailMark {
-  const RailMark({required this.chapter, required this.paragraph, required this.excerpt});
+  const RailMark({required this.chapter, required this.paragraph, required this.excerpt, this.note = false});
 
   final int chapter, paragraph;
   final String excerpt;
+
+  /// A note (dot on the rail) rather than a bookmark (ribbon).
+  final bool note;
 }
 
 /// Scroll-mode chapter rail (Figma "Reader/Chapter Rail", 3.67–3.69).
@@ -116,6 +119,7 @@ class _ChapterRailState extends State<ChapterRail> {
                   painter: _RailPainter(
                     total: widget.total,
                     markYs: [for (final m in widget.marks) _markY(m, h)],
+                    notes: [for (final m in widget.marks) m.note],
                     thumbY: thumbY,
                     scrubbing: scrubbing,
                     tick: p.fg2,
@@ -202,15 +206,17 @@ class _Bubble extends StatelessWidget {
                     mainAxisSize: MainAxisSize.min,
                     children: [
                       Container(
-                        width: 5,
-                        height: 7,
-                        decoration: BoxDecoration(
-                          color: p.accent,
-                          borderRadius: const BorderRadius.vertical(top: Radius.circular(1)),
-                        ),
+                        width: s.note ? 4 : 5,
+                        height: s.note ? 4 : 7,
+                        decoration: s.note
+                            ? BoxDecoration(color: p.fg2, shape: BoxShape.circle)
+                            : BoxDecoration(
+                                color: p.accent,
+                                borderRadius: const BorderRadius.vertical(top: Radius.circular(1)),
+                              ),
                       ),
                       const SizedBox(width: 6),
-                      Text('Bookmark · Chapter ${chapter + 1}', style: head),
+                      Text('${s.note ? 'Note' : 'Bookmark'} · Chapter ${chapter + 1}', style: head),
                     ],
                   ),
                   const SizedBox(height: 2),
@@ -228,6 +234,7 @@ class _RailPainter extends CustomPainter {
   _RailPainter({
     required this.total,
     required this.markYs,
+    required this.notes,
     required this.thumbY,
     required this.scrubbing,
     required this.tick,
@@ -236,6 +243,7 @@ class _RailPainter extends CustomPainter {
 
   final int total;
   final List<double> markYs;
+  final List<bool> notes;
   final double thumbY;
   final bool scrubbing;
   final Color tick, accent;
@@ -257,7 +265,13 @@ class _RailPainter extends CustomPainter {
     // Bookmark ribbons: 5×7, rounded top.
     final cx = scrubbing ? size.width - 26.5 : size.width - 17;
     paint.color = accent;
-    for (final y in markYs) {
+    for (var i = 0; i < markYs.length; i++) {
+      final y = markYs[i];
+      if (notes[i]) {
+        // Note: 2 pt dot (Figma "Markers").
+        canvas.drawCircle(Offset(cx, y), 2, Paint()..color = tick);
+        continue;
+      }
       canvas.drawRRect(
         RRect.fromRectAndCorners(
           Rect.fromLTWH(cx - 2.5, y - 3.5, 5, 7),
