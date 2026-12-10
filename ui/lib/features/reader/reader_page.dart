@@ -251,7 +251,7 @@ class _ReaderPageState extends State<ReaderPage> with SingleTickerProviderStateM
       if (_chrome) _setChrome(false);
       if (_auto && !_autoPaused) setState(() => _autoPaused = true); // a drag takes over from Auto-Scroll
     }
-    if (n is ScrollUpdateNotification && !_auto) _showRail();
+    if (n is ScrollUpdateNotification && !_auto && !_following) _showRail();
     if (n is ScrollEndNotification) {
       _railTimer?.cancel();
       _railTimer = Timer(const Duration(milliseconds: 1500), () {
@@ -284,6 +284,7 @@ class _ReaderPageState extends State<ReaderPage> with SingleTickerProviderStateM
     if (identical(it, _spokenNow)) {
       // Figma 3.36 "Spoken sentence": tinted, 6 pt wider and 4 pt taller than the paragraph.
       text = Stack(
+        key: _spokenKey,
         clipBehavior: Clip.none,
         children: [
           Positioned(
@@ -444,7 +445,31 @@ class _ReaderPageState extends State<ReaderPage> with SingleTickerProviderStateM
       if (_segStarts[i] <= seg) k = i;
     }
     final now = _spoken[k];
-    if (!identical(now, _spokenNow) && mounted) setState(() => _spokenNow = now);
+    if (identical(now, _spokenNow) || !mounted) return;
+    setState(() => _spokenNow = now);
+    WidgetsBinding.instance.addPostFrameCallback((_) => _follow());
+  }
+
+  final _spokenKey = GlobalKey();
+  bool _following = false; // follow-scroll in flight: no rail
+
+  /// Keep the spoken paragraph in view: when it starts below the fold (or above the top), bring its
+  /// top to the reading line. Skipped while scrubbing or when it isn't built (you scrolled far away).
+  void _follow() {
+    final box = _spokenKey.currentContext?.findRenderObject() as RenderBox?;
+    if (box == null || !box.attached || _scrubbing || !_scroll.hasClients) return;
+    final top = box.localToGlobal(Offset.zero).dy;
+    final h = MediaQuery.sizeOf(context).height;
+    final reserve = _chrome ? 220.0 : 120.0; // mini player (+ pill) at the bottom
+    if (top >= _anchorY && top + min(box.size.height, 200) <= h - reserve) return;
+    _following = true;
+    _scroll
+        .animateTo(
+          _scroll.offset + top - _anchorY - 24,
+          duration: const Duration(milliseconds: 450),
+          curve: Curves.easeInOutCubic,
+        )
+        .whenComplete(() => _following = false);
   }
 
   void _playPause() {
