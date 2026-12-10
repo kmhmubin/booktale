@@ -149,11 +149,15 @@ pub fn chapter_blocks(chapter_id: i64) -> Result<Vec<Block>, String> {
 pub struct ReadingPosition {
     pub chapter_id: i64,
     pub paragraph_index: u32,
+    /// How far into the chapter, 0–1.
+    pub fraction: f64,
 }
 
 pub fn reading_position(book_id: i64) -> Result<Option<ReadingPosition>, String> {
     with(|s| s.progress(book_id))
-        .map(|p| p.map(|p| ReadingPosition { chapter_id: p.chapter_id, paragraph_index: p.paragraph_index }))
+        .map(|p| {
+        p.map(|p| ReadingPosition { chapter_id: p.chapter_id, paragraph_index: p.paragraph_index, fraction: p.fraction })
+    })
 }
 
 pub fn save_reading_position(

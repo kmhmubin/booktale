@@ -1333,9 +1333,11 @@ impl SseDecode for crate::api::library::ReadingPosition {
     fn sse_decode(deserializer: &mut flutter_rust_bridge::for_generated::SseDeserializer) -> Self {
         let mut var_chapterId = <i64>::sse_decode(deserializer);
         let mut var_paragraphIndex = <u32>::sse_decode(deserializer);
+        let mut var_fraction = <f64>::sse_decode(deserializer);
         return crate::api::library::ReadingPosition {
             chapter_id: var_chapterId,
             paragraph_index: var_paragraphIndex,
+            fraction: var_fraction,
         };
     }
 }
@@ -1600,6 +1602,7 @@ impl flutter_rust_bridge::IntoDart for crate::api::library::ReadingPosition {
         [
             self.chapter_id.into_into_dart().into_dart(),
             self.paragraph_index.into_into_dart().into_dart(),
+            self.fraction.into_into_dart().into_dart(),
         ]
         .into_dart()
     }
@@ -1912,6 +1915,7 @@ impl SseEncode for crate::api::library::ReadingPosition {
     fn sse_encode(self, serializer: &mut flutter_rust_bridge::for_generated::SseSerializer) {
         <i64>::sse_encode(self.chapter_id, serializer);
         <u32>::sse_encode(self.paragraph_index, serializer);
+        <f64>::sse_encode(self.fraction, serializer);
     }
 }
 

@@ -35,8 +35,13 @@ void main() {
     // Open: first chapter.
     await tester.tap(find.text('Alice in Wonderland').last);
     await tester.pumpAndSettle();
-    expect(find.text('Chapter 1 of 13'), findsOneWidget);
+    // Opens immersive (Figma 3.1): chapter opening and time left; a tap brings the controls (3.3).
+    expect(chapterShown(tester), 'Chapter 1');
+    expect(find.text('CHAPTER 1'), findsOneWidget);
     expect(find.text('Start'), findsWidgets);
+    expect(find.byKey(const Key('reader-time-left')), findsOneWidget);
+    await tester.tapAt(tester.getCenter(find.byType(Scrollable).first));
+    await tester.pumpAndSettle();
 
     // More > Themes & Text: larger text and Night are applied and saved; Reset restores the text size.
     await tester.tap(find.byKey(const Key('reader-more')));
@@ -90,13 +95,13 @@ void main() {
     await tester.pumpAndSettle();
     await tester.tap(find.text('CHAPTER III. A Caucus-Race and a Long Tale'));
     await tester.pumpAndSettle();
-    expect(find.textContaining('4 of 13'), findsOneWidget);
+    expect(chapterShown(tester), 'Chapter 4');
     expect(find.textContaining('They were indeed a queer-looking party'), findsOneWidget);
 
     // Scroll back into Chapter II: the previous chapter loads above without jumping.
     await tester.fling(find.byType(Scrollable).first, const Offset(0, 600), 2000);
     await tester.pumpAndSettle();
-    expect(find.textContaining('3 of 13'), findsOneWidget);
+    expect(chapterShown(tester), 'Chapter 3');
 
     // Close -> the cover menu offers Continue Reading at Chapter 3; it resumes in Chapter II.
     await tester.tapAt(tester.getCenter(find.byType(Scrollable).first)); // dragging hid the bars; tap shows them
@@ -111,7 +116,9 @@ void main() {
     expect(find.text('Chapter 3'), findsOneWidget);
     await tester.tap(find.text('Continue Reading'));
     await tester.pumpAndSettle();
-    expect(find.textContaining('3 of 13'), findsOneWidget);
+    expect(chapterShown(tester), 'Chapter 3');
+    expect(find.textContaining('Resumed at'), findsOneWidget, reason: 'Figma 3.2 resume toast');
+    Toast.hide();
   });
 
   testWidgets('import an EPUB: metadata title, cover image, TOC chapter titles', (tester) async {
@@ -124,7 +131,13 @@ void main() {
 
     await tester.tap(find.text('Alice’s Adventures in Wonderland'));
     await tester.pumpAndSettle();
-    expect(find.text('Chapter 1 of 12'), findsOneWidget);
+    expect(chapterShown(tester), 'Chapter 1');
+    expect(
+      await bookChapters(
+        bookId: (await libraryBooks(hidden: false)).firstWhere((b) => b.title.startsWith('Alice’s')).id,
+      ),
+      hasLength(12),
+    );
     expect(find.text('CHAPTER I. Down the Rabbit-Hole'), findsWidgets);
     expect(find.textContaining('Alice was beginning to get very tired'), findsOneWidget);
   });
@@ -228,3 +241,6 @@ Future<void> eventually<T>(Future<T> Function() get, T want) async {
   }
   expect(await get(), want);
 }
+
+/// The chapter caption in the reader's top bar (present while the controls are hidden, too).
+String? chapterShown(WidgetTester tester) => tester.widget<Text>(find.byKey(const Key('reader-chapter'))).data;

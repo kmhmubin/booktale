@@ -577,14 +577,23 @@ abstract final class Toast {
   static OverlayEntry? _entry;
   static Timer? _timer;
 
-  static void show(BuildContext context, String text, {String? icon, VoidCallback? undo}) {
+  /// [undo] adds a dimmed action after the text, labelled [action]. [bottom] overrides the distance
+  /// from the bottom inset (default clears the tab bar and reader pill).
+  static void show(
+    BuildContext context,
+    String text, {
+    String? icon,
+    VoidCallback? undo,
+    String action = 'Undo',
+    double bottom = 108,
+  }) {
     hide();
     final overlay = Overlay.of(context, rootOverlay: true);
     _entry = OverlayEntry(
       builder: (context) => Positioned(
         left: 16,
         right: 16,
-        bottom: MediaQuery.paddingOf(context).bottom + 108,
+        bottom: MediaQuery.paddingOf(context).bottom + bottom,
         child: Center(
           child: Material(
             type: MaterialType.transparency,
@@ -618,7 +627,7 @@ abstract final class Toast {
                       },
                       child: Padding(
                         padding: const EdgeInsets.symmetric(vertical: 12),
-                        child: Text('Undo', style: Txt.subhead.copyWith(color: Paper.onInverse.withValues(alpha: 0.7))),
+                        child: Text(action, style: Txt.subhead.copyWith(color: Paper.onInverse.withValues(alpha: 0.7))),
                       ),
                     ),
                   ],

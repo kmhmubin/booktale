@@ -1289,11 +1289,12 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
   ReadingPosition dco_decode_reading_position(dynamic raw) {
     // Codec=Dco (DartCObject based), see doc to use other codecs
     final arr = raw as List<dynamic>;
-    if (arr.length != 2)
-      throw Exception('unexpected arr length: expect 2 but see ${arr.length}');
+    if (arr.length != 3)
+      throw Exception('unexpected arr length: expect 3 but see ${arr.length}');
     return ReadingPosition(
       chapterId: dco_decode_i_64(arr[0]),
       paragraphIndex: dco_decode_u_32(arr[1]),
+      fraction: dco_decode_f_64(arr[2]),
     );
   }
 
@@ -1647,9 +1648,11 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
     // Codec=Sse (Serialization based), see doc to use other codecs
     var var_chapterId = sse_decode_i_64(deserializer);
     var var_paragraphIndex = sse_decode_u_32(deserializer);
+    var var_fraction = sse_decode_f_64(deserializer);
     return ReadingPosition(
       chapterId: var_chapterId,
       paragraphIndex: var_paragraphIndex,
+      fraction: var_fraction,
     );
   }
 
@@ -1970,6 +1973,7 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
     // Codec=Sse (Serialization based), see doc to use other codecs
     sse_encode_i_64(self.chapterId, serializer);
     sse_encode_u_32(self.paragraphIndex, serializer);
+    sse_encode_f_64(self.fraction, serializer);
   }
 
   @protected

@@ -311,13 +311,18 @@ class ReadingPosition {
   final PlatformInt64 chapterId;
   final int paragraphIndex;
 
+  /// How far into the chapter, 0–1.
+  final double fraction;
+
   const ReadingPosition({
     required this.chapterId,
     required this.paragraphIndex,
+    required this.fraction,
   });
 
   @override
-  int get hashCode => chapterId.hashCode ^ paragraphIndex.hashCode;
+  int get hashCode =>
+      chapterId.hashCode ^ paragraphIndex.hashCode ^ fraction.hashCode;
 
   @override
   bool operator ==(Object other) =>
@@ -325,7 +330,8 @@ class ReadingPosition {
       other is ReadingPosition &&
           runtimeType == other.runtimeType &&
           chapterId == other.chapterId &&
-          paragraphIndex == other.paragraphIndex;
+          paragraphIndex == other.paragraphIndex &&
+          fraction == other.fraction;
 }
 
 class ShelfItem {
