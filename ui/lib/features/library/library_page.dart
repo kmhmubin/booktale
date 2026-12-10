@@ -10,6 +10,8 @@ import '../../spike/spikes_page.dart';
 import '../../src/rust/api/library.dart';
 import '../../theme/components.dart';
 import '../../theme/paper.dart';
+import '../../src/rust/api/sources.dart';
+import '../browse/novel_page.dart';
 import '../reader/reader_page.dart';
 import 'library_view.dart';
 import 'shelves.dart';
@@ -185,9 +187,21 @@ class _LibraryPageState extends State<LibraryPage> {
     await _refresh();
   }
 
-  Future<void> _open(BookItem book) async {
+  /// Own books open in the reader; online novels open their novel page (Figma 2.1).
+  /// [reader]: straight to the reader (cover menu Continue Reading).
+  Future<void> _open(BookItem book, {bool reader = false}) async {
     Toast.hide();
-    await Navigator.of(context).push(MaterialPageRoute<void>(builder: (_) => ReaderPage(book: book)));
+    final (sourceId, url) = (book.sourceId, book.remoteUrl);
+    final source = sourceId == null || reader ? null : (await sourcesList()).where((s) => s.id == sourceId).firstOrNull;
+    if (!mounted) return;
+    await Navigator.of(context).push(
+      MaterialPageRoute<void>(
+        builder: (_) => source != null && url != null
+            ? NovelPage(source: source, url: url, title: book.title, cover: book.coverUrl, book: book)
+            // ponytail: a novel whose source was uninstalled still opens in the reader with its saved chapters.
+            : ReaderPage(book: book),
+      ),
+    );
     await _refresh();
   }
 
@@ -262,7 +276,7 @@ class _LibraryPageState extends State<LibraryPage> {
     final ids = Int64List.fromList([book.id]);
     switch (action) {
       case 'read':
-        await _open(book);
+        await _open(book, reader: true);
       case 'shelf':
         if (await showMoveToShelfSheet(context, [book])) await _refresh();
       case 'hide':

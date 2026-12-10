@@ -256,6 +256,10 @@ class BookItem {
 
   /// Online novels: the source's cover image URL.
   final String? coverUrl;
+
+  /// Online novels: source id and the novel's URL there; tapping opens the novel page.
+  final String? sourceId;
+  final String? remoteUrl;
   final PlatformInt64 addedAt;
   final PlatformInt64 latestChapterAt;
   final PlatformInt64? lastReadAt;
@@ -270,6 +274,8 @@ class BookItem {
     this.currentChapterIndex,
     this.coverPath,
     this.coverUrl,
+    this.sourceId,
+    this.remoteUrl,
     required this.addedAt,
     required this.latestChapterAt,
     this.lastReadAt,
@@ -286,6 +292,8 @@ class BookItem {
       currentChapterIndex.hashCode ^
       coverPath.hashCode ^
       coverUrl.hashCode ^
+      sourceId.hashCode ^
+      remoteUrl.hashCode ^
       addedAt.hashCode ^
       latestChapterAt.hashCode ^
       lastReadAt.hashCode ^
@@ -304,6 +312,8 @@ class BookItem {
           currentChapterIndex == other.currentChapterIndex &&
           coverPath == other.coverPath &&
           coverUrl == other.coverUrl &&
+          sourceId == other.sourceId &&
+          remoteUrl == other.remoteUrl &&
           addedAt == other.addedAt &&
           latestChapterAt == other.latestChapterAt &&
           lastReadAt == other.lastReadAt &&

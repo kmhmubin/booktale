@@ -52,7 +52,7 @@ impl Store {
                     (SELECT count(*) FROM chapters x WHERE x.book_id = b.id AND x.is_read = 0
                        AND x.chapter_index > coalesce(p.furthest_chapter_index, -1)),
                     NOT EXISTS (SELECT 1 FROM chapters x WHERE x.book_id = b.id AND x.content_rel_path IS NULL),
-                    b.cover_url
+                    b.cover_url, b.source_id, b.remote_id
              FROM books b
              LEFT JOIN reading_progress p ON p.book_id = b.id LEFT JOIN chapters c ON c.id = p.chapter_id
              WHERE b.deleted_at IS NULL AND {cond}
@@ -74,6 +74,8 @@ impl Store {
                 unread: r.get(10)?,
                 downloaded: r.get(11)?,
                 cover_url: r.get(12)?,
+                source_id: r.get(13)?,
+                remote_url: r.get(14)?,
             })
         })?;
         Ok(rows.collect::<rusqlite::Result<_>>()?)

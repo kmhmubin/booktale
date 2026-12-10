@@ -35,6 +35,9 @@ pub struct Book {
     pub cover_rel_path: Option<String>,
     /// Online novels: the source's cover image.
     pub cover_url: Option<String>,
+    /// Online novels: the source and the novel's page there (`None` for own books).
+    pub source_id: Option<String>,
+    pub remote_url: Option<String>,
     pub added_at: i64,
     /// When the newest chapter arrived (own books: when added).
     pub latest_chapter_at: i64,

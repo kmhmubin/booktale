@@ -1,5 +1,7 @@
 import 'dart:io';
 
+import 'package:booktale/features/browse/novel_page.dart';
+import 'package:booktale/features/library/library_page.dart' show LibraryPage;
 import 'package:booktale/main.dart';
 import 'package:booktale/src/rust/api/hello.dart';
 import 'package:booktale/src/rust/api/library.dart';
@@ -505,6 +507,23 @@ void main() {
     final books = await libraryBooks(hidden: false, shelfId: null);
     expect(books.map((b) => b.title), contains(title));
     expect(books.firstWhere((b) => b.title == title).coverUrl, isNotNull);
+
+    // From the Library, the novel opens on its page with the saved chapters (Figma 2.1).
+    for (var i = 0; i < 2; i++) {
+      await tester.binding.handlePopRoute();
+      for (var f = 0; f < 10; f++) {
+        await tester.pump(const Duration(milliseconds: 100));
+      }
+    }
+    expect(find.byType(NovelPage), findsNothing);
+    await tester.tap(find.text('Library').last);
+    await tester.pump(const Duration(milliseconds: 300));
+    await until(find.descendant(of: find.byType(LibraryPage), matching: find.text(title)));
+    await tester.tap(find.descendant(of: find.byType(LibraryPage), matching: find.text(title)).last);
+    await until(find.byType(NovelPage));
+    await until(find.byKey(const Key('chapter-0')), tries: 6);
+    expect(find.text('Continue Chapter 1'), findsOneWidget);
+    expect(find.byKey(const Key('reader-time-left')), findsNothing);
   });
 }
 

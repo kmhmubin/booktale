@@ -1769,8 +1769,8 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
   BookItem dco_decode_book_item(dynamic raw) {
     // Codec=Dco (DartCObject based), see doc to use other codecs
     final arr = raw as List<dynamic>;
-    if (arr.length != 12)
-      throw Exception('unexpected arr length: expect 12 but see ${arr.length}');
+    if (arr.length != 14)
+      throw Exception('unexpected arr length: expect 14 but see ${arr.length}');
     return BookItem(
       id: dco_decode_i_64(arr[0]),
       title: dco_decode_String(arr[1]),
@@ -1779,11 +1779,13 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
       currentChapterIndex: dco_decode_opt_box_autoadd_u_32(arr[4]),
       coverPath: dco_decode_opt_String(arr[5]),
       coverUrl: dco_decode_opt_String(arr[6]),
-      addedAt: dco_decode_i_64(arr[7]),
-      latestChapterAt: dco_decode_i_64(arr[8]),
-      lastReadAt: dco_decode_opt_box_autoadd_i_64(arr[9]),
-      unread: dco_decode_u_32(arr[10]),
-      downloaded: dco_decode_bool(arr[11]),
+      sourceId: dco_decode_opt_String(arr[7]),
+      remoteUrl: dco_decode_opt_String(arr[8]),
+      addedAt: dco_decode_i_64(arr[9]),
+      latestChapterAt: dco_decode_i_64(arr[10]),
+      lastReadAt: dco_decode_opt_box_autoadd_i_64(arr[11]),
+      unread: dco_decode_u_32(arr[12]),
+      downloaded: dco_decode_bool(arr[13]),
     );
   }
 
@@ -2232,6 +2234,8 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
     var var_currentChapterIndex = sse_decode_opt_box_autoadd_u_32(deserializer);
     var var_coverPath = sse_decode_opt_String(deserializer);
     var var_coverUrl = sse_decode_opt_String(deserializer);
+    var var_sourceId = sse_decode_opt_String(deserializer);
+    var var_remoteUrl = sse_decode_opt_String(deserializer);
     var var_addedAt = sse_decode_i_64(deserializer);
     var var_latestChapterAt = sse_decode_i_64(deserializer);
     var var_lastReadAt = sse_decode_opt_box_autoadd_i_64(deserializer);
@@ -2245,6 +2249,8 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
       currentChapterIndex: var_currentChapterIndex,
       coverPath: var_coverPath,
       coverUrl: var_coverUrl,
+      sourceId: var_sourceId,
+      remoteUrl: var_remoteUrl,
       addedAt: var_addedAt,
       latestChapterAt: var_latestChapterAt,
       lastReadAt: var_lastReadAt,
@@ -2803,6 +2809,8 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
     sse_encode_opt_box_autoadd_u_32(self.currentChapterIndex, serializer);
     sse_encode_opt_String(self.coverPath, serializer);
     sse_encode_opt_String(self.coverUrl, serializer);
+    sse_encode_opt_String(self.sourceId, serializer);
+    sse_encode_opt_String(self.remoteUrl, serializer);
     sse_encode_i_64(self.addedAt, serializer);
     sse_encode_i_64(self.latestChapterAt, serializer);
     sse_encode_opt_box_autoadd_i_64(self.lastReadAt, serializer);

@@ -1714,6 +1714,8 @@ impl SseDecode for crate::api::library::BookItem {
         let mut var_currentChapterIndex = <Option<u32>>::sse_decode(deserializer);
         let mut var_coverPath = <Option<String>>::sse_decode(deserializer);
         let mut var_coverUrl = <Option<String>>::sse_decode(deserializer);
+        let mut var_sourceId = <Option<String>>::sse_decode(deserializer);
+        let mut var_remoteUrl = <Option<String>>::sse_decode(deserializer);
         let mut var_addedAt = <i64>::sse_decode(deserializer);
         let mut var_latestChapterAt = <i64>::sse_decode(deserializer);
         let mut var_lastReadAt = <Option<i64>>::sse_decode(deserializer);
@@ -1727,6 +1729,8 @@ impl SseDecode for crate::api::library::BookItem {
             current_chapter_index: var_currentChapterIndex,
             cover_path: var_coverPath,
             cover_url: var_coverUrl,
+            source_id: var_sourceId,
+            remote_url: var_remoteUrl,
             added_at: var_addedAt,
             latest_chapter_at: var_latestChapterAt,
             last_read_at: var_lastReadAt,
@@ -2385,6 +2389,8 @@ impl flutter_rust_bridge::IntoDart for crate::api::library::BookItem {
             self.current_chapter_index.into_into_dart().into_dart(),
             self.cover_path.into_into_dart().into_dart(),
             self.cover_url.into_into_dart().into_dart(),
+            self.source_id.into_into_dart().into_dart(),
+            self.remote_url.into_into_dart().into_dart(),
             self.added_at.into_into_dart().into_dart(),
             self.latest_chapter_at.into_into_dart().into_dart(),
             self.last_read_at.into_into_dart().into_dart(),
@@ -2803,6 +2809,8 @@ impl SseEncode for crate::api::library::BookItem {
         <Option<u32>>::sse_encode(self.current_chapter_index, serializer);
         <Option<String>>::sse_encode(self.cover_path, serializer);
         <Option<String>>::sse_encode(self.cover_url, serializer);
+        <Option<String>>::sse_encode(self.source_id, serializer);
+        <Option<String>>::sse_encode(self.remote_url, serializer);
         <i64>::sse_encode(self.added_at, serializer);
         <i64>::sse_encode(self.latest_chapter_at, serializer);
         <Option<i64>>::sse_encode(self.last_read_at, serializer);

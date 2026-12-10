@@ -14,7 +14,7 @@ import '../reader/reader_page.dart';
 /// is in the library, so the source grid can update its badge.
 // ponytail: Notes / Similar tabs (2.16, 2.17), chapter tools (2.18–2.23), tracking and AI come later.
 class NovelPage extends StatefulWidget {
-  const NovelPage({super.key, required this.source, required this.url, required this.title, this.cover});
+  const NovelPage({super.key, required this.source, required this.url, required this.title, this.cover, this.book});
 
   final SourceInfo source;
   final String url;
@@ -22,6 +22,9 @@ class NovelPage extends StatefulWidget {
   /// Shown while the page loads (from the grid cell).
   final String title;
   final String? cover;
+
+  /// Opened from the Library: the saved novel shows at once (and offline) while the source refreshes it.
+  final BookItem? book;
 
   @override
   State<NovelPage> createState() => _NovelPageState();
@@ -32,13 +35,16 @@ class _NovelPageState extends State<NovelPage> {
   BookItem? _book;
   List<ChapterItem> _chapters = const [];
   String? _error;
-  var _inLibrary = false;
+  late int? _bookId = widget.book?.id;
+  late var _inLibrary = widget.book != null;
   var _more = false; // synopsis expanded (2.9)
   var _loadingMore = false; // later chapter pages
 
   @override
   void initState() {
     super.initState();
+    _book = widget.book;
+    if (_bookId != null) _refreshBook();
     _load();
   }
 
@@ -48,6 +54,7 @@ class _NovelPageState extends State<NovelPage> {
       final info = await sourceNovel(sourceId: widget.source.id, url: widget.url);
       if (!mounted) return;
       _info = info;
+      _bookId = info.bookId;
       _inLibrary = info.inLibrary;
       await _refreshBook();
       if (info.moreChapters) _loadRest(info.bookId, info.firstPage);
@@ -80,7 +87,7 @@ class _NovelPageState extends State<NovelPage> {
   }
 
   Future<void> _refreshBook() async {
-    final id = _info!.bookId;
+    final id = _bookId!;
     final book = await bookItem(bookId: id);
     final chapters = await bookChapters(bookId: id);
     if (!mounted) return;
@@ -103,7 +110,7 @@ class _NovelPageState extends State<NovelPage> {
   }
 
   Future<void> _setInLibrary(bool on) async {
-    final ids = Int64List.fromList([_info!.bookId]);
+    final ids = Int64List.fromList([_bookId!]);
     on ? await restoreBooks(bookIds: ids) : await removeBooks(bookIds: ids);
     libraryChanged.value++;
     if (!mounted) return;
@@ -141,14 +148,14 @@ class _NovelPageState extends State<NovelPage> {
                       _Header(
                         title: info?.title ?? widget.title,
                         cover: cover,
-                        author: info?.author,
+                        author: info?.author ?? _book?.author,
                         status: info?.status,
                         source: widget.source.name,
                       ),
                       const SizedBox(height: 20),
-                      if (_error != null)
+                      if (_error != null && _book == null)
                         _Failed(error: _error!, onRetry: _load)
-                      else if (info == null)
+                      else if (info == null && _book == null)
                         const Padding(
                           padding: EdgeInsets.only(top: 40),
                           child: Center(child: CircularProgressIndicator(color: Paper.accent)),
@@ -171,19 +178,35 @@ class _NovelPageState extends State<NovelPage> {
                             ),
                           ],
                         ),
-                        if ((info.summary ?? '').isNotEmpty) ...[
+                        if (_error != null)
+                          Padding(
+                            padding: const EdgeInsets.only(top: 12),
+                            child: Row(
+                              children: [
+                                Expanded(
+                                  child: Text(
+                                    'Couldn’t reach ${widget.source.name}. Showing saved chapters.',
+                                    key: const Key('novel-offline'),
+                                    style: Txt.footnote,
+                                  ),
+                                ),
+                                LinkButton(label: 'Try Again', onTap: _load),
+                              ],
+                            ),
+                          ),
+                        if ((info?.summary ?? '').isNotEmpty) ...[
                           const SizedBox(height: 16),
                           GestureDetector(
                             onTap: () => setState(() => _more = !_more),
                             child: Text(
-                              info.summary!,
+                              info!.summary!,
                               style: TextStyle(fontFamily: Txt.book, fontSize: 16, height: 1.5, color: Paper.fg),
                               maxLines: _more ? null : 4,
                               overflow: _more ? null : TextOverflow.ellipsis,
                             ),
                           ),
                         ],
-                        if (info.genres.isNotEmpty) ...[
+                        if (info != null && info.genres.isNotEmpty) ...[
                           const SizedBox(height: 12),
                           Wrap(spacing: 8, runSpacing: 8, children: [for (final g in info.genres) _Tag(g)]),
                         ],

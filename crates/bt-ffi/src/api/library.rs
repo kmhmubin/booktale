@@ -46,6 +46,9 @@ pub struct BookItem {
     pub cover_path: Option<String>,
     /// Online novels: the source's cover image URL.
     pub cover_url: Option<String>,
+    /// Online novels: source id and the novel's URL there; tapping opens the novel page.
+    pub source_id: Option<String>,
+    pub remote_url: Option<String>,
     pub added_at: i64,
     pub latest_chapter_at: i64,
     pub last_read_at: Option<i64>,
@@ -73,6 +76,8 @@ fn item(b: bt_core::model::Book, root: &std::path::Path) -> BookItem {
         current_chapter_index: b.current_chapter_index,
         cover_path: b.cover_rel_path.map(|rel| root.join(rel).display().to_string()),
         cover_url: b.cover_url,
+        source_id: b.source_id,
+        remote_url: b.remote_url,
         added_at: b.added_at,
         latest_chapter_at: b.latest_chapter_at,
         last_read_at: b.last_read_at,
