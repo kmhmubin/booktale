@@ -7,10 +7,12 @@ environment:
   sdk: ^3.14.0
 
 dependencies:
+  file_picker: ^13.6.1
   flutter:
     sdk: flutter
   flutter_rust_bridge: 2.13.0
   material_ui: ^1.1.0
+  path_provider: ^2.1.6
   rust_lib_booktale:
     path: rust_builder
 

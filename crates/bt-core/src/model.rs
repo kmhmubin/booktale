@@ -29,6 +29,8 @@ pub struct Book {
     pub author: Option<String>,
     pub total_chapters: u32,
     pub last_read_at: Option<i64>,
+    /// Chapter the reader is in, if the book was opened.
+    pub current_chapter_index: Option<u32>,
 }
 
 #[derive(Debug, Clone, PartialEq)]

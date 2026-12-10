@@ -1,64 +1,42 @@
 import 'package:material_ui/material_ui.dart';
+import 'package:path_provider/path_provider.dart';
 
-import 'spike/challenge_spike.dart';
-import 'spike/reader_spike.dart';
-import 'spike/tts_spike.dart';
-import 'src/rust/api/hello.dart';
+import 'features/library/library_page.dart';
+import 'src/rust/api/library.dart';
 import 'src/rust/frb_generated.dart';
+import 'theme/paper.dart';
 
 Future<void> main() async {
+  WidgetsFlutterBinding.ensureInitialized();
   await RustLib.init();
-  runApp(const BooktaleApp());
+  final quarantined = await libraryOpen(dataDir: (await getApplicationSupportDirectory()).path);
+  runApp(
+    BooktaleApp(
+      notice: quarantined == null ? null : 'Your library file was damaged and has been set aside. Starting fresh.',
+    ),
+  );
 }
 
-/// Hello-world shell proving Flutter -> Rust core -> JS sandbox works.
-/// Replaced by the real adaptive shell in Phase 1.
 class BooktaleApp extends StatelessWidget {
-  const BooktaleApp({super.key});
+  const BooktaleApp({super.key, this.notice});
+
+  /// Shown once at start (damaged database moved aside).
+  final String? notice;
 
   @override
   Widget build(BuildContext context) {
     return MaterialApp(
       title: 'Booktale',
-      home: Scaffold(
-        body: SingleChildScrollView(
-          child: Padding(
-            padding: const EdgeInsets.all(24),
-            child: Column(
-              mainAxisSize: MainAxisSize.min,
-              children: [
-                Text(greet(name: 'Booktale'), key: const Key('rust-greeting')),
-                const SizedBox(height: 16),
-                FutureBuilder<String>(
-                  future: jsHello(),
-                  builder: (context, snap) => Text(
-                    snap.hasError ? 'JS error: ${snap.error}' : snap.data ?? 'Running JS…',
-                    key: const Key('js-greeting'),
-                  ),
-                ),
-                const SizedBox(height: 24),
-                const TtsSpike(),
-                const ChallengeSpike(),
-                const SizedBox(height: 8),
-                for (final (label, asset, dir) in const [
-                  ('Bengali', 'assets/spike/gora.txt', TextDirection.ltr),
-                  ('English', 'assets/spike/alice.txt', TextDirection.ltr),
-                  ('Arabic', 'assets/spike/kalila.txt', TextDirection.rtl),
-                ])
-                  Builder(
-                    builder: (context) => TextButton(
-                      onPressed: () => Navigator.of(context).push(
-                        MaterialPageRoute<void>(
-                          builder: (_) => ReaderSpike(load: repeatedAsset(asset), direction: dir),
-                        ),
-                      ),
-                      child: Text('Open $label reader spike'),
-                    ),
-                  ),
-              ],
-            ),
-          ),
-        ),
+      theme: Paper.theme(),
+      home: Builder(
+        builder: (context) {
+          if (notice != null) {
+            WidgetsBinding.instance.addPostFrameCallback(
+              (_) => ScaffoldMessenger.of(context).showSnackBar(SnackBar(content: Text(notice!))),
+            );
+          }
+          return const LibraryPage();
+        },
       ),
     );
   }

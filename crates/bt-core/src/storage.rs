@@ -178,18 +178,24 @@ impl Store {
 
     /// Import a TXT file into the library. Importing the same bytes again returns the existing book.
     pub fn import_txt(&mut self, path: &Path) -> Result<i64> {
-        let bytes = fs::read(path)?;
-        let sha = hex(&Sha256::digest(&bytes));
+        let name = path.file_name().map_or("book.txt".into(), |n| n.to_string_lossy().into_owned());
+        self.import_txt_bytes(&name, &fs::read(path)?)
+    }
+
+    /// Import TXT bytes (Android pickers give content, not paths). `file_name` gives the title.
+    pub fn import_txt_bytes(&mut self, file_name: &str, bytes: &[u8]) -> Result<i64> {
+        let sha = hex(&Sha256::digest(bytes));
         let key = format!("local:{}", &sha[..16]);
         if let Some(id) = self.conn.query_row("SELECT id FROM books WHERE book_key = ?1", [&key], |r| r.get(0)).optional()? {
             return Ok(id);
         }
-        let chapters = formats::parse_txt(&bytes);
+        let chapters = formats::parse_txt(bytes);
         if chapters.is_empty() {
             return Err(Error::Empty);
         }
-        let file_name = path.file_name().map_or("book.txt".into(), |n| n.to_string_lossy().into_owned());
-        let title = path.file_stem().map_or("Untitled".into(), |s| s.to_string_lossy().replace(['_', '-'], " "));
+        // Keep only the last path part so a crafted name can't write outside books/<id>/.
+        let file_name = Path::new(file_name).file_name().map_or("book.txt".into(), |n| n.to_string_lossy().into_owned());
+        let title = Path::new(&file_name).file_stem().map_or("Untitled".into(), |s| s.to_string_lossy().replace(['_', '-'], " "));
         let t = now();
 
         // ponytail: files are written inside the transaction; a crash leaves orphan files, never dangling rows.
@@ -200,7 +206,7 @@ impl Store {
         )?;
         let book_id = tx.last_insert_rowid();
         let file_rel = format!("books/{book_id}/{file_name}");
-        self.write_atomic(&file_rel, &bytes)?;
+        self.write_atomic(&file_rel, bytes)?;
         tx.execute("UPDATE books SET file_rel_path = ?1 WHERE id = ?2", params![file_rel, book_id])?;
         for (i, ch) in chapters.into_iter().enumerate() {
             tx.execute(
@@ -224,7 +230,8 @@ impl Store {
     /// Library books, most recently read first. Hidden and deleted books are left out.
     pub fn books(&self) -> Result<Vec<Book>> {
         let mut st = self.conn.prepare(
-            "SELECT id, book_key, title, author, total_chapters, last_read_at FROM books
+            "SELECT b.id, b.book_key, b.title, b.author, b.total_chapters, b.last_read_at, c.chapter_index FROM books b
+             LEFT JOIN reading_progress p ON p.book_id = b.id LEFT JOIN chapters c ON c.id = p.chapter_id
              WHERE in_library = 1 AND hidden_at IS NULL AND deleted_at IS NULL
              ORDER BY last_read_at IS NULL, last_read_at DESC, added_at DESC",
         )?;
@@ -236,6 +243,7 @@ impl Store {
                 author: r.get(3)?,
                 total_chapters: r.get(4)?,
                 last_read_at: r.get(5)?,
+                current_chapter_index: r.get(6)?,
             })
         })?;
         Ok(rows.collect::<rusqlite::Result<_>>()?)
@@ -342,6 +350,7 @@ mod tests {
         assert_eq!(books.len(), 1);
         assert_eq!(books[0].title, "my novel");
         assert_eq!(books[0].total_chapters, 3);
+        assert_eq!(books[0].current_chapter_index, None);
         assert!(books[0].book_key.starts_with("local:"));
 
         let chapters = store.chapters(id).unwrap();
@@ -366,6 +375,7 @@ mod tests {
         let p = store.progress(id).unwrap().unwrap();
         assert_eq!((p.chapter_id, p.furthest_chapter_index, p.char_offset), (ch[0].id, 2, 5));
         assert!(store.books().unwrap()[0].last_read_at.is_some());
+        assert_eq!(store.books().unwrap()[0].current_chapter_index, Some(0));
 
         assert!(matches!(store.save_progress(id, 9999, 0, 0, 0.0), Err(Error::NotFound)));
     }
@@ -388,6 +398,14 @@ mod tests {
         let store = Store::open(dir.path().join("data")).unwrap();
         assert!(store.quarantined.as_ref().unwrap().exists());
         assert!(store.books().unwrap().is_empty());
+    }
+
+    #[test]
+    fn import_bytes_strips_directories_from_name() {
+        let (_dir, mut store, _) = setup();
+        let id = store.import_txt_bytes("../../evil/Some_Book.txt", NOVEL.as_bytes()).unwrap();
+        assert!(store.root.join(format!("books/{id}/Some_Book.txt")).exists());
+        assert_eq!(store.books().unwrap()[0].title, "Some Book");
     }
 
     #[test]
