@@ -33,6 +33,13 @@ pub struct Book {
     pub current_chapter_index: Option<u32>,
     /// Relative to the data directory (`Store::path`).
     pub cover_rel_path: Option<String>,
+    pub added_at: i64,
+    /// When the newest chapter arrived (own books: when added).
+    pub latest_chapter_at: i64,
+    /// Chapters after the furthest one read (all of them if never opened).
+    pub unread: u32,
+    /// Every chapter's text is on the device.
+    pub downloaded: bool,
 }
 
 #[derive(Debug, Clone, PartialEq)]

@@ -423,6 +423,8 @@ mod tests {
         let id = store.import_path(&file).unwrap();
         let ch = store.chapters(id).unwrap();
         assert_eq!(store.progress(id).unwrap(), None);
+        let b = &store.books(Visibility::ExcludeHidden, None).unwrap()[0];
+        assert_eq!((b.unread, b.downloaded), (ch.len() as u32, true));
 
         store.save_progress(id, ch[2].id, 1, 0, 0.9).unwrap();
         store.save_progress(id, ch[0].id, 1, 5, 0.1).unwrap(); // re-reading chapter 1
@@ -430,6 +432,7 @@ mod tests {
         assert_eq!((p.chapter_id, p.furthest_chapter_index, p.char_offset), (ch[0].id, 2, 5));
         assert!(store.books(Visibility::ExcludeHidden, None).unwrap()[0].last_read_at.is_some());
         assert_eq!(store.books(Visibility::ExcludeHidden, None).unwrap()[0].current_chapter_index, Some(0));
+        assert_eq!(store.books(Visibility::ExcludeHidden, None).unwrap()[0].unread, ch.len() as u32 - 3);
 
         assert!(matches!(store.save_progress(id, 9999, 0, 0, 0.0), Err(Error::NotFound)));
     }

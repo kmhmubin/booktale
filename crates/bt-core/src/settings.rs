@@ -72,27 +72,98 @@ impl ReaderSettings {
 }
 
 const READER: &str = "reader";
+const LIBRARY: &str = "library";
+
+/// Library view (Figma 1.14 Library menu and its submenus 1.15–1.18). Values are the lowercase option names.
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+#[serde(default)]
+pub struct LibrarySettings {
+    /// grid, compact, list
+    pub layout: String,
+    /// last_read, latest_chapter, unread, title, date_added
+    pub sort: String,
+    /// Newest First (Oldest First when false); for Title, A–Z when true.
+    pub newest_first: bool,
+    /// all, unread, downloaded, started, completed
+    pub filter: String,
+    /// number, dot, off
+    pub badge: String,
+    /// small, medium, large
+    pub cover_size: String,
+}
+
+impl Default for LibrarySettings {
+    fn default() -> Self {
+        Self {
+            layout: "grid".into(),
+            sort: "last_read".into(),
+            newest_first: true,
+            filter: "all".into(),
+            badge: "number".into(),
+            cover_size: "medium".into(),
+        }
+    }
+}
+
+impl LibrarySettings {
+    /// Unknown values fall back to the default for that field.
+    fn sanitized(mut self) -> Self {
+        let d = Self::default();
+        let fix = |v: &mut String, ok: &[&str], def: String| {
+            if !ok.contains(&v.as_str()) {
+                *v = def;
+            }
+        };
+        fix(&mut self.layout, &["grid", "compact", "list"], d.layout);
+        fix(&mut self.sort, &["last_read", "latest_chapter", "unread", "title", "date_added"], d.sort);
+        fix(&mut self.filter, &["all", "unread", "downloaded", "started", "completed"], d.filter);
+        fix(&mut self.badge, &["number", "dot", "off"], d.badge);
+        fix(&mut self.cover_size, &["small", "medium", "large"], d.cover_size);
+        self
+    }
+}
 
 impl Store {
-    /// Saved reader settings; defaults if none or unreadable.
-    pub fn reader_settings(&self) -> Result<ReaderSettings, Error> {
+    /// A settings group; defaults if none or unreadable.
+    fn group<T: serde::de::DeserializeOwned + Default>(&self, key: &str) -> Result<T, Error> {
         let json: Option<String> = self
             .conn
-            .query_row("SELECT value FROM settings WHERE key = ?1", [READER], |r| r.get(0))
+            .query_row("SELECT value FROM settings WHERE key = ?1", [key], |r| r.get(0))
             .map(Some)
             .or_else(|e| if matches!(e, rusqlite::Error::QueryReturnedNoRows) { Ok(None) } else { Err(e) })?;
-        Ok(json.and_then(|j| serde_json::from_str::<ReaderSettings>(&j).ok()).unwrap_or_default().sanitized())
+        Ok(json.and_then(|j| serde_json::from_str::<T>(&j).ok()).unwrap_or_default())
+    }
+
+    fn set_group<T: Serialize>(&self, key: &str, value: &T) -> Result<(), Error> {
+        let json = serde_json::to_string(value).map_err(|e| Error::Invalid(e.to_string()))?;
+        self.conn.execute(
+            "INSERT INTO settings(key, value, updated_at) VALUES(?1, ?2, ?3)
+             ON CONFLICT(key) DO UPDATE SET value = excluded.value, updated_at = excluded.updated_at",
+            rusqlite::params![key, json, now()],
+        )?;
+        Ok(())
+    }
+
+    /// Saved reader settings; defaults if none or unreadable.
+    pub fn reader_settings(&self) -> Result<ReaderSettings, Error> {
+        Ok(self.group::<ReaderSettings>(READER)?.sanitized())
     }
 
     /// Save; returns what was stored (after clamping).
     pub fn set_reader_settings(&self, s: ReaderSettings) -> Result<ReaderSettings, Error> {
         let s = s.sanitized();
-        let json = serde_json::to_string(&s).map_err(|e| Error::Invalid(e.to_string()))?;
-        self.conn.execute(
-            "INSERT INTO settings(key, value, updated_at) VALUES(?1, ?2, ?3)
-             ON CONFLICT(key) DO UPDATE SET value = excluded.value, updated_at = excluded.updated_at",
-            rusqlite::params![READER, json, now()],
-        )?;
+        self.set_group(READER, &s)?;
+        Ok(s)
+    }
+
+    pub fn library_settings(&self) -> Result<LibrarySettings, Error> {
+        Ok(self.group::<LibrarySettings>(LIBRARY)?.sanitized())
+    }
+
+    /// Save; returns what was stored (unknown values replaced by defaults).
+    pub fn set_library_settings(&self, s: LibrarySettings) -> Result<LibrarySettings, Error> {
+        let s = s.sanitized();
+        self.set_group(LIBRARY, &s)?;
         Ok(s)
     }
 }
@@ -122,5 +193,17 @@ mod tests {
             .set_reader_settings(ReaderSettings { theme: "neon".into(), text_scale: 1.12, ..Default::default() })
             .unwrap();
         assert_eq!((odd.theme.as_str(), odd.text_scale), ("paper", 1.1));
+    }
+
+    #[test]
+    fn library_settings_default_save_and_sanitize() {
+        let dir = tempfile::tempdir().unwrap();
+        let store = Store::open(dir.path()).unwrap();
+        assert_eq!(store.library_settings().unwrap(), LibrarySettings::default());
+        let saved = store
+            .set_library_settings(LibrarySettings { layout: "list".into(), sort: "bogus".into(), ..Default::default() })
+            .unwrap();
+        assert_eq!((saved.layout.as_str(), saved.sort.as_str()), ("list", "last_read"));
+        assert_eq!(store.library_settings().unwrap(), saved);
     }
 }

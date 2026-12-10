@@ -91,6 +91,15 @@ Future<void> saveReadingPosition({
   fraction: fraction,
 );
 
+Future<LibrarySettings> librarySettings() =>
+    RustLib.instance.api.crateApiLibraryLibrarySettings();
+
+/// Save; returns the stored value (unknown options replaced by defaults).
+Future<LibrarySettings> setLibrarySettings({
+  required LibrarySettings settings,
+}) =>
+    RustLib.instance.api.crateApiLibrarySetLibrarySettings(settings: settings);
+
 Future<ReaderSettings> readerSettings() =>
     RustLib.instance.api.crateApiLibraryReaderSettings();
 
@@ -202,6 +211,11 @@ class BookItem {
 
   /// Absolute path of the cover image file, if the book has one.
   final String? coverPath;
+  final PlatformInt64 addedAt;
+  final PlatformInt64 latestChapterAt;
+  final PlatformInt64? lastReadAt;
+  final int unread;
+  final bool downloaded;
 
   const BookItem({
     required this.id,
@@ -210,6 +224,11 @@ class BookItem {
     required this.totalChapters,
     this.currentChapterIndex,
     this.coverPath,
+    required this.addedAt,
+    required this.latestChapterAt,
+    this.lastReadAt,
+    required this.unread,
+    required this.downloaded,
   });
 
   @override
@@ -219,7 +238,12 @@ class BookItem {
       author.hashCode ^
       totalChapters.hashCode ^
       currentChapterIndex.hashCode ^
-      coverPath.hashCode;
+      coverPath.hashCode ^
+      addedAt.hashCode ^
+      latestChapterAt.hashCode ^
+      lastReadAt.hashCode ^
+      unread.hashCode ^
+      downloaded.hashCode;
 
   @override
   bool operator ==(Object other) =>
@@ -231,7 +255,12 @@ class BookItem {
           author == other.author &&
           totalChapters == other.totalChapters &&
           currentChapterIndex == other.currentChapterIndex &&
-          coverPath == other.coverPath;
+          coverPath == other.coverPath &&
+          addedAt == other.addedAt &&
+          latestChapterAt == other.latestChapterAt &&
+          lastReadAt == other.lastReadAt &&
+          unread == other.unread &&
+          downloaded == other.downloaded;
 }
 
 class BookmarkItem {
@@ -297,6 +326,45 @@ class ChapterItem {
           index == other.index &&
           title == other.title &&
           isRead == other.isRead;
+}
+
+class LibrarySettings {
+  final String layout;
+  final String sort;
+  final bool newestFirst;
+  final String filter;
+  final String badge;
+  final String coverSize;
+
+  const LibrarySettings({
+    required this.layout,
+    required this.sort,
+    required this.newestFirst,
+    required this.filter,
+    required this.badge,
+    required this.coverSize,
+  });
+
+  @override
+  int get hashCode =>
+      layout.hashCode ^
+      sort.hashCode ^
+      newestFirst.hashCode ^
+      filter.hashCode ^
+      badge.hashCode ^
+      coverSize.hashCode;
+
+  @override
+  bool operator ==(Object other) =>
+      identical(this, other) ||
+      other is LibrarySettings &&
+          runtimeType == other.runtimeType &&
+          layout == other.layout &&
+          sort == other.sort &&
+          newestFirst == other.newestFirst &&
+          filter == other.filter &&
+          badge == other.badge &&
+          coverSize == other.coverSize;
 }
 
 enum Margins { narrow, normal, wide }

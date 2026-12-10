@@ -31,7 +31,11 @@ impl Store {
             Visibility::OnlyHidden => "b.hidden_at IS NOT NULL",
         };
         let sql = format!(
-            "SELECT b.id, b.book_key, b.title, b.author, b.total_chapters, b.last_read_at, c.chapter_index, b.cover_rel_path
+            "SELECT b.id, b.book_key, b.title, b.author, b.total_chapters, b.last_read_at, c.chapter_index, b.cover_rel_path,
+                    b.added_at,
+                    coalesce((SELECT max(fetched_at) FROM chapters x WHERE x.book_id = b.id), b.added_at),
+                    max(b.total_chapters - coalesce(p.furthest_chapter_index + 1, 0), 0),
+                    NOT EXISTS (SELECT 1 FROM chapters x WHERE x.book_id = b.id AND x.content_rel_path IS NULL)
              FROM books b
              LEFT JOIN reading_progress p ON p.book_id = b.id LEFT JOIN chapters c ON c.id = p.chapter_id
              WHERE b.in_library = 1 AND b.deleted_at IS NULL AND {hidden}
@@ -49,6 +53,10 @@ impl Store {
                 last_read_at: r.get(5)?,
                 current_chapter_index: r.get(6)?,
                 cover_rel_path: r.get(7)?,
+                added_at: r.get(8)?,
+                latest_chapter_at: r.get(9)?,
+                unread: r.get(10)?,
+                downloaded: r.get(11)?,
             })
         })?;
         Ok(rows.collect::<rusqlite::Result<_>>()?)

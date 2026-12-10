@@ -269,6 +269,44 @@ void main() {
     expect(find.text(txt), findsWidgets);
     Toast.hide(); // no timer left behind
   });
+
+  testWidgets('Library menu: layout, Show filter and Sort By persist', (tester) async {
+    Future<void> pump() async {
+      await Future<void>.delayed(const Duration(milliseconds: 150));
+      await tester.pumpAndSettle();
+    }
+
+    Future<void> menu(List<String> keys) async {
+      await tester.tap(find.byKey(const Key('library-more')));
+      await pump();
+      for (final k in keys) {
+        await tester.tap(find.byKey(Key(k)));
+        await pump();
+      }
+      await tester.tapAt(const Offset(20, 400)); // outside the menu
+      await pump();
+    }
+
+    await tester.pumpWidget(const BooktaleApp(key: Key('view')));
+    await pump();
+
+    // List layout (Figma 1.4): the TXT book read in the first test shows its chapter line.
+    await menu(['layout-list']);
+    expect(find.textContaining(RegExp(r'^Chapter \d+ of \d+$')), findsOneWidget);
+
+    // Show › Started (1.16, 1.12): filter line under the title, Show All clears it.
+    await menu(['menu-show', 'option-started']);
+    expect(find.text('Started · 1 novel'), findsOneWidget);
+    await tester.tap(find.byKey(const Key('show-all')));
+    await pump();
+    expect(find.text('Started · 1 novel'), findsNothing);
+
+    // Sort By › Title (1.15), back to Grid; all of it is saved in Rust.
+    await menu(['menu-sort', 'option-title', 'menu-back', 'layout-grid']);
+    await eventually(() async => (await librarySettings()).sort, 'title');
+    final v = await librarySettings();
+    expect((v.layout, v.filter), ('grid', 'all'));
+  });
 }
 
 /// Saves go through async FFI calls: poll until [get] returns [want].

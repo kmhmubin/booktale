@@ -43,6 +43,11 @@ pub struct BookItem {
     pub current_chapter_index: Option<u32>,
     /// Absolute path of the cover image file, if the book has one.
     pub cover_path: Option<String>,
+    pub added_at: i64,
+    pub latest_chapter_at: i64,
+    pub last_read_at: Option<i64>,
+    pub unread: u32,
+    pub downloaded: bool,
 }
 
 /// Books on the library page. `hidden` = the Hidden Shelf; `shelf_id` narrows to a shelf (None = All).
@@ -58,6 +63,11 @@ pub fn library_books(hidden: bool, shelf_id: Option<i64>) -> Result<Vec<BookItem
                 total_chapters: b.total_chapters,
                 current_chapter_index: b.current_chapter_index,
                 cover_path: b.cover_rel_path.map(|rel| root.join(rel).display().to_string()),
+                added_at: b.added_at,
+                latest_chapter_at: b.latest_chapter_at,
+                last_read_at: b.last_read_at,
+                unread: b.unread,
+                downloaded: b.downloaded,
             })
             .collect()
     })
@@ -198,6 +208,27 @@ pub struct _ReaderSettings {
     pub margins: Margins,
     pub justify: bool,
     pub bold: bool,
+}
+
+pub use bt_core::settings::LibrarySettings;
+
+#[frb(mirror(LibrarySettings))]
+pub struct _LibrarySettings {
+    pub layout: String,
+    pub sort: String,
+    pub newest_first: bool,
+    pub filter: String,
+    pub badge: String,
+    pub cover_size: String,
+}
+
+pub fn library_settings() -> Result<LibrarySettings, String> {
+    with(|s| s.library_settings())
+}
+
+/// Save; returns the stored value (unknown options replaced by defaults).
+pub fn set_library_settings(settings: LibrarySettings) -> Result<LibrarySettings, String> {
+    with(|s| s.set_library_settings(settings))
 }
 
 pub fn reader_settings() -> Result<ReaderSettings, String> {
