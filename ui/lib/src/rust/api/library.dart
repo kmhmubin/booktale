@@ -91,6 +91,13 @@ Future<void> saveReadingPosition({
   fraction: fraction,
 );
 
+Future<ReaderSettings> readerSettings() =>
+    RustLib.instance.api.crateApiLibraryReaderSettings();
+
+/// Save; returns the stored value (theme checked, text size clamped by Rust).
+Future<ReaderSettings> setReaderSettings({required ReaderSettings settings}) =>
+    RustLib.instance.api.crateApiLibrarySetReaderSettings(settings: settings);
+
 /// One reader block. `heading` blocks have `start == end == 0`.
 class Block {
   final bool heading;
@@ -189,6 +196,55 @@ class ChapterItem {
           isRead == other.isRead;
 }
 
+enum Margins { narrow, normal, wide }
+
+class ReaderSettings {
+  final String theme;
+  final bool nightInDarkMode;
+  final String font;
+  final double textScale;
+  final Spacing lineSpacing;
+  final Margins margins;
+  final bool justify;
+  final bool bold;
+
+  const ReaderSettings({
+    required this.theme,
+    required this.nightInDarkMode,
+    required this.font,
+    required this.textScale,
+    required this.lineSpacing,
+    required this.margins,
+    required this.justify,
+    required this.bold,
+  });
+
+  @override
+  int get hashCode =>
+      theme.hashCode ^
+      nightInDarkMode.hashCode ^
+      font.hashCode ^
+      textScale.hashCode ^
+      lineSpacing.hashCode ^
+      margins.hashCode ^
+      justify.hashCode ^
+      bold.hashCode;
+
+  @override
+  bool operator ==(Object other) =>
+      identical(this, other) ||
+      other is ReaderSettings &&
+          runtimeType == other.runtimeType &&
+          theme == other.theme &&
+          nightInDarkMode == other.nightInDarkMode &&
+          font == other.font &&
+          textScale == other.textScale &&
+          lineSpacing == other.lineSpacing &&
+          margins == other.margins &&
+          justify == other.justify &&
+          bold == other.bold;
+}
+
 class ReadingPosition {
   final PlatformInt64 chapterId;
   final int paragraphIndex;
@@ -233,3 +289,5 @@ class ShelfItem {
           name == other.name &&
           bookCount == other.bookCount;
 }
+
+enum Spacing { tight, normal, loose }

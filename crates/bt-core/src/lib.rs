@@ -4,6 +4,7 @@ pub mod formats;
 pub mod library;
 pub mod model;
 pub mod net;
+pub mod settings;
 pub mod storage;
 pub mod text;
 pub mod tts;

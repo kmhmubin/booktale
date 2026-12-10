@@ -73,7 +73,7 @@ class RustLib extends BaseEntrypoint<RustLibApi, RustLibApiImpl, RustLibWire> {
   String get codegenVersion => '2.13.0';
 
   @override
-  int get rustContentHash => 1285474184;
+  int get rustContentHash => -667665958;
 
   static const kDefaultExternalLibraryLoaderConfig =
       ExternalLibraryLoaderConfig(
@@ -131,6 +131,8 @@ abstract class RustLibApi extends BaseApi {
 
   Future<List<String>> crateApiReaderParagraphs({required String text});
 
+  Future<ReaderSettings> crateApiLibraryReaderSettings();
+
   Future<ReadingPosition?> crateApiLibraryReadingPosition({
     required PlatformInt64 bookId,
   });
@@ -158,6 +160,10 @@ abstract class RustLibApi extends BaseApi {
   Future<void> crateApiLibrarySetHidden({
     required Int64List bookIds,
     required bool hidden,
+  });
+
+  Future<ReaderSettings> crateApiLibrarySetReaderSettings({
+    required ReaderSettings settings,
   });
 
   int crateApiTtsTtsLoad({required String text});
@@ -612,6 +618,33 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
       const TaskConstMeta(debugName: "paragraphs", argNames: ["text"]);
 
   @override
+  Future<ReaderSettings> crateApiLibraryReaderSettings() {
+    return handler.executeNormal(
+      NormalTask(
+        callFfi: (port_) {
+          final serializer = SseSerializer(generalizedFrbRustBinding);
+          pdeCallFfi(
+            generalizedFrbRustBinding,
+            serializer,
+            funcId: 16,
+            port: port_,
+          );
+        },
+        codec: SseCodec(
+          decodeSuccessData: sse_decode_reader_settings,
+          decodeErrorData: sse_decode_String,
+        ),
+        constMeta: kCrateApiLibraryReaderSettingsConstMeta,
+        argValues: [],
+        apiImpl: this,
+      ),
+    );
+  }
+
+  TaskConstMeta get kCrateApiLibraryReaderSettingsConstMeta =>
+      const TaskConstMeta(debugName: "reader_settings", argNames: []);
+
+  @override
   Future<ReadingPosition?> crateApiLibraryReadingPosition({
     required PlatformInt64 bookId,
   }) {
@@ -623,7 +656,7 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
           pdeCallFfi(
             generalizedFrbRustBinding,
             serializer,
-            funcId: 16,
+            funcId: 17,
             port: port_,
           );
         },
@@ -655,7 +688,7 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
           pdeCallFfi(
             generalizedFrbRustBinding,
             serializer,
-            funcId: 17,
+            funcId: 18,
             port: port_,
           );
         },
@@ -683,7 +716,7 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
           pdeCallFfi(
             generalizedFrbRustBinding,
             serializer,
-            funcId: 18,
+            funcId: 19,
             port: port_,
           );
         },
@@ -721,7 +754,7 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
           pdeCallFfi(
             generalizedFrbRustBinding,
             serializer,
-            funcId: 19,
+            funcId: 20,
             port: port_,
           );
         },
@@ -762,7 +795,7 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
           pdeCallFfi(
             generalizedFrbRustBinding,
             serializer,
-            funcId: 20,
+            funcId: 21,
             port: port_,
           );
         },
@@ -797,7 +830,7 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
           pdeCallFfi(
             generalizedFrbRustBinding,
             serializer,
-            funcId: 21,
+            funcId: 22,
             port: port_,
           );
         },
@@ -818,13 +851,46 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
   );
 
   @override
+  Future<ReaderSettings> crateApiLibrarySetReaderSettings({
+    required ReaderSettings settings,
+  }) {
+    return handler.executeNormal(
+      NormalTask(
+        callFfi: (port_) {
+          final serializer = SseSerializer(generalizedFrbRustBinding);
+          sse_encode_box_autoadd_reader_settings(settings, serializer);
+          pdeCallFfi(
+            generalizedFrbRustBinding,
+            serializer,
+            funcId: 23,
+            port: port_,
+          );
+        },
+        codec: SseCodec(
+          decodeSuccessData: sse_decode_reader_settings,
+          decodeErrorData: sse_decode_String,
+        ),
+        constMeta: kCrateApiLibrarySetReaderSettingsConstMeta,
+        argValues: [settings],
+        apiImpl: this,
+      ),
+    );
+  }
+
+  TaskConstMeta get kCrateApiLibrarySetReaderSettingsConstMeta =>
+      const TaskConstMeta(
+        debugName: "set_reader_settings",
+        argNames: ["settings"],
+      );
+
+  @override
   int crateApiTtsTtsLoad({required String text}) {
     return handler.executeSync(
       SyncTask(
         callFfi: () {
           final serializer = SseSerializer(generalizedFrbRustBinding);
           sse_encode_String(text, serializer);
-          return pdeCallFfi(generalizedFrbRustBinding, serializer, funcId: 22)!;
+          return pdeCallFfi(generalizedFrbRustBinding, serializer, funcId: 24)!;
         },
         codec: SseCodec(
           decodeSuccessData: sse_decode_u_32,
@@ -846,7 +912,7 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
       SyncTask(
         callFfi: () {
           final serializer = SseSerializer(generalizedFrbRustBinding);
-          return pdeCallFfi(generalizedFrbRustBinding, serializer, funcId: 23)!;
+          return pdeCallFfi(generalizedFrbRustBinding, serializer, funcId: 25)!;
         },
         codec: SseCodec(
           decodeSuccessData: sse_decode_tts_progress,
@@ -911,6 +977,12 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
   }
 
   @protected
+  ReaderSettings dco_decode_box_autoadd_reader_settings(dynamic raw) {
+    // Codec=Dco (DartCObject based), see doc to use other codecs
+    return dco_decode_reader_settings(raw);
+  }
+
+  @protected
   ReadingPosition dco_decode_box_autoadd_reading_position(dynamic raw) {
     // Codec=Dco (DartCObject based), see doc to use other codecs
     return dco_decode_reading_position(raw);
@@ -940,6 +1012,12 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
   double dco_decode_f_64(dynamic raw) {
     // Codec=Dco (DartCObject based), see doc to use other codecs
     return raw as double;
+  }
+
+  @protected
+  int dco_decode_i_32(dynamic raw) {
+    // Codec=Dco (DartCObject based), see doc to use other codecs
+    return raw as int;
   }
 
   @protected
@@ -997,6 +1075,12 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
   }
 
   @protected
+  Margins dco_decode_margins(dynamic raw) {
+    // Codec=Dco (DartCObject based), see doc to use other codecs
+    return Margins.values[raw as int];
+  }
+
+  @protected
   String? dco_decode_opt_String(dynamic raw) {
     // Codec=Dco (DartCObject based), see doc to use other codecs
     return raw == null ? null : dco_decode_String(raw);
@@ -1018,6 +1102,24 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
   int? dco_decode_opt_box_autoadd_u_32(dynamic raw) {
     // Codec=Dco (DartCObject based), see doc to use other codecs
     return raw == null ? null : dco_decode_box_autoadd_u_32(raw);
+  }
+
+  @protected
+  ReaderSettings dco_decode_reader_settings(dynamic raw) {
+    // Codec=Dco (DartCObject based), see doc to use other codecs
+    final arr = raw as List<dynamic>;
+    if (arr.length != 8)
+      throw Exception('unexpected arr length: expect 8 but see ${arr.length}');
+    return ReaderSettings(
+      theme: dco_decode_String(arr[0]),
+      nightInDarkMode: dco_decode_bool(arr[1]),
+      font: dco_decode_String(arr[2]),
+      textScale: dco_decode_f_64(arr[3]),
+      lineSpacing: dco_decode_spacing(arr[4]),
+      margins: dco_decode_margins(arr[5]),
+      justify: dco_decode_bool(arr[6]),
+      bold: dco_decode_bool(arr[7]),
+    );
   }
 
   @protected
@@ -1043,6 +1145,12 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
       name: dco_decode_String(arr[1]),
       bookCount: dco_decode_u_32(arr[2]),
     );
+  }
+
+  @protected
+  Spacing dco_decode_spacing(dynamic raw) {
+    // Codec=Dco (DartCObject based), see doc to use other codecs
+    return Spacing.values[raw as int];
   }
 
   @protected
@@ -1129,6 +1237,14 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
   }
 
   @protected
+  ReaderSettings sse_decode_box_autoadd_reader_settings(
+    SseDeserializer deserializer,
+  ) {
+    // Codec=Sse (Serialization based), see doc to use other codecs
+    return (sse_decode_reader_settings(deserializer));
+  }
+
+  @protected
   ReadingPosition sse_decode_box_autoadd_reading_position(
     SseDeserializer deserializer,
   ) {
@@ -1161,6 +1277,12 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
   double sse_decode_f_64(SseDeserializer deserializer) {
     // Codec=Sse (Serialization based), see doc to use other codecs
     return deserializer.buffer.getFloat64();
+  }
+
+  @protected
+  int sse_decode_i_32(SseDeserializer deserializer) {
+    // Codec=Sse (Serialization based), see doc to use other codecs
+    return deserializer.buffer.getInt32();
   }
 
   @protected
@@ -1251,6 +1373,13 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
   }
 
   @protected
+  Margins sse_decode_margins(SseDeserializer deserializer) {
+    // Codec=Sse (Serialization based), see doc to use other codecs
+    var inner = sse_decode_i_32(deserializer);
+    return Margins.values[inner];
+  }
+
+  @protected
   String? sse_decode_opt_String(SseDeserializer deserializer) {
     // Codec=Sse (Serialization based), see doc to use other codecs
 
@@ -1297,6 +1426,29 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
   }
 
   @protected
+  ReaderSettings sse_decode_reader_settings(SseDeserializer deserializer) {
+    // Codec=Sse (Serialization based), see doc to use other codecs
+    var var_theme = sse_decode_String(deserializer);
+    var var_nightInDarkMode = sse_decode_bool(deserializer);
+    var var_font = sse_decode_String(deserializer);
+    var var_textScale = sse_decode_f_64(deserializer);
+    var var_lineSpacing = sse_decode_spacing(deserializer);
+    var var_margins = sse_decode_margins(deserializer);
+    var var_justify = sse_decode_bool(deserializer);
+    var var_bold = sse_decode_bool(deserializer);
+    return ReaderSettings(
+      theme: var_theme,
+      nightInDarkMode: var_nightInDarkMode,
+      font: var_font,
+      textScale: var_textScale,
+      lineSpacing: var_lineSpacing,
+      margins: var_margins,
+      justify: var_justify,
+      bold: var_bold,
+    );
+  }
+
+  @protected
   ReadingPosition sse_decode_reading_position(SseDeserializer deserializer) {
     // Codec=Sse (Serialization based), see doc to use other codecs
     var var_chapterId = sse_decode_i_64(deserializer);
@@ -1314,6 +1466,13 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
     var var_name = sse_decode_String(deserializer);
     var var_bookCount = sse_decode_u_32(deserializer);
     return ShelfItem(id: var_id, name: var_name, bookCount: var_bookCount);
+  }
+
+  @protected
+  Spacing sse_decode_spacing(SseDeserializer deserializer) {
+    // Codec=Sse (Serialization based), see doc to use other codecs
+    var inner = sse_decode_i_32(deserializer);
+    return Spacing.values[inner];
   }
 
   @protected
@@ -1339,12 +1498,6 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
   @protected
   void sse_decode_unit(SseDeserializer deserializer) {
     // Codec=Sse (Serialization based), see doc to use other codecs
-  }
-
-  @protected
-  int sse_decode_i_32(SseDeserializer deserializer) {
-    // Codec=Sse (Serialization based), see doc to use other codecs
-    return deserializer.buffer.getInt32();
   }
 
   @protected
@@ -1389,6 +1542,15 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
   }
 
   @protected
+  void sse_encode_box_autoadd_reader_settings(
+    ReaderSettings self,
+    SseSerializer serializer,
+  ) {
+    // Codec=Sse (Serialization based), see doc to use other codecs
+    sse_encode_reader_settings(self, serializer);
+  }
+
+  @protected
   void sse_encode_box_autoadd_reading_position(
     ReadingPosition self,
     SseSerializer serializer,
@@ -1416,6 +1578,12 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
   void sse_encode_f_64(double self, SseSerializer serializer) {
     // Codec=Sse (Serialization based), see doc to use other codecs
     serializer.buffer.putFloat64(self);
+  }
+
+  @protected
+  void sse_encode_i_32(int self, SseSerializer serializer) {
+    // Codec=Sse (Serialization based), see doc to use other codecs
+    serializer.buffer.putInt32(self);
   }
 
   @protected
@@ -1511,6 +1679,12 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
   }
 
   @protected
+  void sse_encode_margins(Margins self, SseSerializer serializer) {
+    // Codec=Sse (Serialization based), see doc to use other codecs
+    sse_encode_i_32(self.index, serializer);
+  }
+
+  @protected
   void sse_encode_opt_String(String? self, SseSerializer serializer) {
     // Codec=Sse (Serialization based), see doc to use other codecs
 
@@ -1557,6 +1731,22 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
   }
 
   @protected
+  void sse_encode_reader_settings(
+    ReaderSettings self,
+    SseSerializer serializer,
+  ) {
+    // Codec=Sse (Serialization based), see doc to use other codecs
+    sse_encode_String(self.theme, serializer);
+    sse_encode_bool(self.nightInDarkMode, serializer);
+    sse_encode_String(self.font, serializer);
+    sse_encode_f_64(self.textScale, serializer);
+    sse_encode_spacing(self.lineSpacing, serializer);
+    sse_encode_margins(self.margins, serializer);
+    sse_encode_bool(self.justify, serializer);
+    sse_encode_bool(self.bold, serializer);
+  }
+
+  @protected
   void sse_encode_reading_position(
     ReadingPosition self,
     SseSerializer serializer,
@@ -1572,6 +1762,12 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
     sse_encode_i_64(self.id, serializer);
     sse_encode_String(self.name, serializer);
     sse_encode_u_32(self.bookCount, serializer);
+  }
+
+  @protected
+  void sse_encode_spacing(Spacing self, SseSerializer serializer) {
+    // Codec=Sse (Serialization based), see doc to use other codecs
+    sse_encode_i_32(self.index, serializer);
   }
 
   @protected
@@ -1596,11 +1792,5 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
   @protected
   void sse_encode_unit(void self, SseSerializer serializer) {
     // Codec=Sse (Serialization based), see doc to use other codecs
-  }
-
-  @protected
-  void sse_encode_i_32(int self, SseSerializer serializer) {
-    // Codec=Sse (Serialization based), see doc to use other codecs
-    serializer.buffer.putInt32(self);
   }
 }

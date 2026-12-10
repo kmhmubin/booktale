@@ -8,31 +8,32 @@ import 'paper.dart';
 
 /// Hugeicons (stroke rounded) exported from the Figma Components page, recoloured per use.
 class BtIcon extends StatelessWidget {
-  const BtIcon(this.name, {super.key, this.size = 20, this.color = Paper.fg});
+  const BtIcon(this.name, {super.key, this.size = 20, this.color});
 
   final String name;
   final double size;
-  final Color color;
+  final Color? color;
 
   @override
   Widget build(BuildContext context) => SvgPicture.asset(
     'assets/icons/$name.svg',
     width: size,
     height: size,
-    colorFilter: ColorFilter.mode(color, BlendMode.srcIn),
+    colorFilter: ColorFilter.mode(color ?? Palette.of(context).fg, BlendMode.srcIn),
   );
 }
 
 /// Frosted glass surface (Figma Shadow/Glass: blur 12 + soft drop shadow).
 class Glass extends StatelessWidget {
-  const Glass({super.key, required this.child, required this.radius, this.color = Paper.glass});
+  const Glass({super.key, required this.child, required this.radius, this.color});
 
   final Widget child;
   final double radius;
-  final Color color;
+  final Color? color;
 
   @override
   Widget build(BuildContext context) {
+    final p = Palette.of(context);
     final r = BorderRadius.circular(radius);
     return DecoratedBox(
       decoration: BoxDecoration(borderRadius: r, boxShadow: Paper.glassShadow),
@@ -42,9 +43,9 @@ class Glass extends StatelessWidget {
           filter: ImageFilter.blur(sigmaX: 12, sigmaY: 12),
           child: DecoratedBox(
             decoration: BoxDecoration(
-              color: color,
+              color: color ?? p.glass,
               borderRadius: r,
-              border: Border.all(color: Paper.glassBorder, width: 0.5),
+              border: Border.all(color: p.glassBorder, width: 0.5),
             ),
             child: child,
           ),
@@ -179,11 +180,11 @@ class Group extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) => DecoratedBox(
-    decoration: BoxDecoration(color: Paper.selected, borderRadius: BorderRadius.circular(18)),
+    decoration: BoxDecoration(color: Palette.of(context).fill, borderRadius: BorderRadius.circular(18)),
     child: Column(
       children: [
         for (var i = 0; i < children.length; i++) ...[
-          if (i > 0) Container(height: 1, margin: const EdgeInsets.only(left: 14), color: Paper.sep),
+          if (i > 0) Container(height: 1, margin: const EdgeInsets.only(left: 14), color: Palette.of(context).sep),
           children[i],
         ],
       ],
@@ -200,7 +201,7 @@ class MenuRow extends StatelessWidget {
     this.icon,
     this.leading,
     this.trailing,
-    this.color = Paper.fg,
+    this.color,
     this.onTap,
     this.onLongPress,
   });
@@ -209,43 +210,52 @@ class MenuRow extends StatelessWidget {
   final String? detail;
   final String? icon;
   final Widget? leading, trailing;
-  final Color color;
+  final Color? color;
   final VoidCallback? onTap, onLongPress;
 
   @override
-  Widget build(BuildContext context) => Semantics(
-    button: onTap != null,
-    child: InkWell(
-      onTap: onTap,
-      onLongPress: onLongPress,
-      child: Container(
-        constraints: BoxConstraints(minHeight: detail == null ? 46 : 56),
-        padding: const EdgeInsets.symmetric(horizontal: 18),
-        child: Row(
-          children: [
-            if (leading != null) ...[leading!, const SizedBox(width: 12)],
-            Expanded(
-              child: Column(
-                crossAxisAlignment: CrossAxisAlignment.start,
-                mainAxisSize: MainAxisSize.min,
-                children: [
-                  Text(
-                    label,
-                    style: Txt.body.copyWith(color: color),
-                    maxLines: 1,
-                    overflow: TextOverflow.ellipsis,
-                  ),
-                  if (detail != null) Text(detail!, style: Txt.footnote, maxLines: 1, overflow: TextOverflow.ellipsis),
-                ],
+  Widget build(BuildContext context) {
+    final color = this.color ?? Palette.of(context).fg;
+    return Semantics(
+      button: onTap != null,
+      child: InkWell(
+        onTap: onTap,
+        onLongPress: onLongPress,
+        child: Container(
+          constraints: BoxConstraints(minHeight: detail == null ? 46 : 56),
+          padding: const EdgeInsets.symmetric(horizontal: 18),
+          child: Row(
+            children: [
+              if (leading != null) ...[leading!, const SizedBox(width: 12)],
+              Expanded(
+                child: Column(
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  mainAxisSize: MainAxisSize.min,
+                  children: [
+                    Text(
+                      label,
+                      style: Txt.body.copyWith(color: color),
+                      maxLines: 1,
+                      overflow: TextOverflow.ellipsis,
+                    ),
+                    if (detail != null)
+                      Text(
+                        detail!,
+                        style: Txt.footnote.copyWith(color: Palette.of(context).fg2),
+                        maxLines: 1,
+                        overflow: TextOverflow.ellipsis,
+                      ),
+                  ],
+                ),
               ),
-            ),
-            if (trailing != null) ...[const SizedBox(width: 12), trailing!],
-            if (icon != null) ...[const SizedBox(width: 12), BtIcon(icon!, color: color)],
-          ],
+              if (trailing != null) ...[const SizedBox(width: 12), trailing!],
+              if (icon != null) ...[const SizedBox(width: 12), BtIcon(icon!, color: color)],
+            ],
+          ),
         ),
       ),
-    ),
-  );
+    );
+  }
 }
 
 /// Thick gap between menu groups.
@@ -253,7 +263,7 @@ class MenuGap extends StatelessWidget {
   const MenuGap({super.key});
 
   @override
-  Widget build(BuildContext context) => Container(height: 6, color: Paper.sep.withValues(alpha: 0.6));
+  Widget build(BuildContext context) => Container(height: 6, color: Palette.of(context).sep.withValues(alpha: 0.6));
 }
 
 /// Popover menu (Figma "Menu"): raised glass card, 24 radius, anchored to [anchor].
@@ -270,59 +280,63 @@ Future<T?> showPopover<T>(
   bool above = false,
 }) {
   Toast.hide(); // a toast would float over the menu
+  final palette = Palette.of(context);
   return Navigator.of(context).push<T>(
     PageRouteBuilder<T>(
       opaque: false,
       barrierDismissible: true,
-      barrierColor: dim ? Paper.dim : const Color(0x00000000),
+      barrierColor: dim ? palette.dim : const Color(0x00000000),
       transitionDuration: const Duration(milliseconds: 220),
       reverseTransitionDuration: const Duration(milliseconds: 150),
-      pageBuilder: (context, _, _) => Material(
-        type: MaterialType.transparency,
-        child: LayoutBuilder(
-          builder: (context, box) {
-            final pad = MediaQuery.paddingOf(context);
-            // With a preview (cover menu) both are centred on screen, as in Figma 1.19.
-            final menuLeft = preview == null
-                ? (anchor.right - width).clamp(16.0, box.maxWidth - width - 16)
-                : (box.maxWidth - width) / 2;
-            final card = Glass(
-              radius: 24,
-              color: Paper.raised,
-              child: SizedBox(
-                width: width,
-                child: Padding(
-                  padding: const EdgeInsets.symmetric(vertical: 6),
-                  child: Material(
-                    type: MaterialType.transparency,
-                    child: Column(mainAxisSize: MainAxisSize.min, children: items(context)),
+      pageBuilder: (context, _, _) => PaletteScope(
+        palette: palette,
+        child: Material(
+          type: MaterialType.transparency,
+          child: LayoutBuilder(
+            builder: (context, box) {
+              final pad = MediaQuery.paddingOf(context);
+              // With a preview (cover menu) both are centred on screen, as in Figma 1.19.
+              final menuLeft = preview == null
+                  ? (anchor.right - width).clamp(16.0, box.maxWidth - width - 16)
+                  : (box.maxWidth - width) / 2;
+              final card = Glass(
+                radius: 24,
+                color: palette.raised,
+                child: SizedBox(
+                  width: width,
+                  child: Padding(
+                    padding: const EdgeInsets.symmetric(vertical: 6),
+                    child: Material(
+                      type: MaterialType.transparency,
+                      child: Column(mainAxisSize: MainAxisSize.min, children: items(context)),
+                    ),
                   ),
                 ),
-              ),
-            );
-            final previewTop = (anchor.center.dy - previewSize.height / 2).clamp(
-              pad.top + 8,
-              box.maxHeight * 0.45 - previewSize.height,
-            );
-            return Stack(
-              children: [
-                if (preview != null)
+              );
+              final previewTop = (anchor.center.dy - previewSize.height / 2).clamp(
+                pad.top + 8,
+                box.maxHeight * 0.45 - previewSize.height,
+              );
+              return Stack(
+                children: [
+                  if (preview != null)
+                    Positioned(
+                      left: (box.maxWidth - previewSize.width) / 2,
+                      top: previewTop,
+                      width: previewSize.width,
+                      height: previewSize.height,
+                      child: preview,
+                    ),
                   Positioned(
-                    left: (box.maxWidth - previewSize.width) / 2,
-                    top: previewTop,
-                    width: previewSize.width,
-                    height: previewSize.height,
-                    child: preview,
+                    left: menuLeft,
+                    top: preview != null ? previewTop + previewSize.height + 16 : (above ? null : anchor.bottom + 8),
+                    bottom: above ? box.maxHeight - anchor.top + 8 : null,
+                    child: card,
                   ),
-                Positioned(
-                  left: menuLeft,
-                  top: preview != null ? previewTop + previewSize.height + 16 : (above ? null : anchor.bottom + 8),
-                  bottom: above ? box.maxHeight - anchor.top + 8 : null,
-                  child: card,
-                ),
-              ],
-            );
-          },
+                ],
+              );
+            },
+          ),
         ),
       ),
       transitionsBuilder: (context, a, _, child) {
@@ -351,80 +365,89 @@ Future<T?> showBtSheet<T>(
   Key? confirmKey,
 }) {
   Toast.hide();
+  final palette = Palette.of(context);
   return showModalBottomSheet<T>(
     context: context,
     isScrollControlled: true,
     useSafeArea: true,
     backgroundColor: const Color(0x00000000),
-    barrierColor: Paper.dim,
+    barrierColor: palette.dim,
     elevation: 0,
-    builder: (context) => Padding(
-      padding: EdgeInsets.fromLTRB(8, 0, 8, 8 + MediaQuery.viewInsetsOf(context).bottom),
-      child: Glass(
-        radius: 36,
-        color: const Color(0xF7FFFDF8),
-        child: StatefulBuilder(
-          builder: (context, setState) => Padding(
-            padding: const EdgeInsets.fromLTRB(20, 18, 20, 24),
-            child: Material(
-              type: MaterialType.transparency,
-              child: Column(
-                mainAxisSize: MainAxisSize.min,
-                crossAxisAlignment: CrossAxisAlignment.stretch,
-                children: [
-                  SizedBox(
-                    height: 44,
-                    child: Row(
-                      children: [
-                        SizedBox(
-                          width: 88,
-                          child: Align(
-                            alignment: Alignment.centerLeft,
-                            child: GlassButton(
-                              icon: 'close',
-                              label: 'Close',
-                              size: 40,
-                              iconSize: 18,
-                              onTap: () => Navigator.of(context).pop(),
+    builder: (context) => PaletteScope(
+      palette: palette,
+      child: Padding(
+        padding: EdgeInsets.fromLTRB(8, 0, 8, 8 + MediaQuery.viewInsetsOf(context).bottom),
+        child: Glass(
+          radius: 36,
+          color: palette.sheet,
+          child: StatefulBuilder(
+            builder: (context, setState) => Padding(
+              padding: const EdgeInsets.fromLTRB(20, 18, 20, 24),
+              child: Material(
+                type: MaterialType.transparency,
+                child: Column(
+                  mainAxisSize: MainAxisSize.min,
+                  crossAxisAlignment: CrossAxisAlignment.stretch,
+                  children: [
+                    SizedBox(
+                      height: 44,
+                      child: Row(
+                        children: [
+                          SizedBox(
+                            width: 88,
+                            child: Align(
+                              alignment: Alignment.centerLeft,
+                              child: GlassButton(
+                                icon: 'close',
+                                label: 'Close',
+                                size: 40,
+                                iconSize: 18,
+                                onTap: () => Navigator.of(context).pop(),
+                              ),
                             ),
                           ),
-                        ),
-                        Expanded(
-                          child: Text(title, textAlign: TextAlign.center, style: Txt.headline, maxLines: 1),
-                        ),
-                        SizedBox(
-                          width: 88,
-                          child: onConfirm == null
-                              ? null
-                              : Align(
-                                  alignment: Alignment.centerRight,
-                                  child: Semantics(
-                                    button: true,
-                                    label: 'Done',
-                                    child: GestureDetector(
-                                      key: confirmKey,
-                                      onTap: () => onConfirm(context),
-                                      child: Container(
-                                        width: 40,
-                                        height: 40,
-                                        decoration: const BoxDecoration(
-                                          color: Paper.accent,
-                                          shape: BoxShape.circle,
-                                          boxShadow: Paper.glassShadow,
+                          Expanded(
+                            child: Text(
+                              title,
+                              textAlign: TextAlign.center,
+                              style: Txt.headline.copyWith(color: palette.fg),
+                              maxLines: 1,
+                            ),
+                          ),
+                          SizedBox(
+                            width: 88,
+                            child: onConfirm == null
+                                ? null
+                                : Align(
+                                    alignment: Alignment.centerRight,
+                                    child: Semantics(
+                                      button: true,
+                                      label: 'Done',
+                                      child: GestureDetector(
+                                        key: confirmKey,
+                                        onTap: () => onConfirm(context),
+                                        child: Container(
+                                          width: 40,
+                                          height: 40,
+                                          decoration: BoxDecoration(
+                                            color: palette.accent,
+                                            shape: BoxShape.circle,
+                                            boxShadow: Paper.glassShadow,
+                                          ),
+                                          alignment: Alignment.center,
+                                          child: BtIcon('tick', size: 18, color: palette.onAccent),
                                         ),
-                                        alignment: Alignment.center,
-                                        child: const BtIcon('tick', size: 18, color: Paper.onInverse),
                                       ),
                                     ),
                                   ),
-                                ),
-                        ),
-                      ],
+                          ),
+                        ],
+                      ),
                     ),
-                  ),
-                  const SizedBox(height: 14),
-                  Flexible(child: builder(context, setState)),
-                ],
+                    const SizedBox(height: 14),
+                    Flexible(child: builder(context, setState)),
+                  ],
+                ),
               ),
             ),
           ),

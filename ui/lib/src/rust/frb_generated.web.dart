@@ -43,6 +43,9 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
   PlatformInt64 dco_decode_box_autoadd_i_64(dynamic raw);
 
   @protected
+  ReaderSettings dco_decode_box_autoadd_reader_settings(dynamic raw);
+
+  @protected
   ReadingPosition dco_decode_box_autoadd_reading_position(dynamic raw);
 
   @protected
@@ -53,6 +56,9 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
 
   @protected
   double dco_decode_f_64(dynamic raw);
+
+  @protected
+  int dco_decode_i_32(dynamic raw);
 
   @protected
   PlatformInt64 dco_decode_i_64(dynamic raw);
@@ -82,6 +88,9 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
   List<ShelfItem> dco_decode_list_shelf_item(dynamic raw);
 
   @protected
+  Margins dco_decode_margins(dynamic raw);
+
+  @protected
   String? dco_decode_opt_String(dynamic raw);
 
   @protected
@@ -94,10 +103,16 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
   int? dco_decode_opt_box_autoadd_u_32(dynamic raw);
 
   @protected
+  ReaderSettings dco_decode_reader_settings(dynamic raw);
+
+  @protected
   ReadingPosition dco_decode_reading_position(dynamic raw);
 
   @protected
   ShelfItem dco_decode_shelf_item(dynamic raw);
+
+  @protected
+  Spacing dco_decode_spacing(dynamic raw);
 
   @protected
   TtsProgress dco_decode_tts_progress(dynamic raw);
@@ -127,6 +142,11 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
   PlatformInt64 sse_decode_box_autoadd_i_64(SseDeserializer deserializer);
 
   @protected
+  ReaderSettings sse_decode_box_autoadd_reader_settings(
+    SseDeserializer deserializer,
+  );
+
+  @protected
   ReadingPosition sse_decode_box_autoadd_reading_position(
     SseDeserializer deserializer,
   );
@@ -139,6 +159,9 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
 
   @protected
   double sse_decode_f_64(SseDeserializer deserializer);
+
+  @protected
+  int sse_decode_i_32(SseDeserializer deserializer);
 
   @protected
   PlatformInt64 sse_decode_i_64(SseDeserializer deserializer);
@@ -168,6 +191,9 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
   List<ShelfItem> sse_decode_list_shelf_item(SseDeserializer deserializer);
 
   @protected
+  Margins sse_decode_margins(SseDeserializer deserializer);
+
+  @protected
   String? sse_decode_opt_String(SseDeserializer deserializer);
 
   @protected
@@ -182,10 +208,16 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
   int? sse_decode_opt_box_autoadd_u_32(SseDeserializer deserializer);
 
   @protected
+  ReaderSettings sse_decode_reader_settings(SseDeserializer deserializer);
+
+  @protected
   ReadingPosition sse_decode_reading_position(SseDeserializer deserializer);
 
   @protected
   ShelfItem sse_decode_shelf_item(SseDeserializer deserializer);
+
+  @protected
+  Spacing sse_decode_spacing(SseDeserializer deserializer);
 
   @protected
   TtsProgress sse_decode_tts_progress(SseDeserializer deserializer);
@@ -198,9 +230,6 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
 
   @protected
   void sse_decode_unit(SseDeserializer deserializer);
-
-  @protected
-  int sse_decode_i_32(SseDeserializer deserializer);
 
   @protected
   void sse_encode_String(String self, SseSerializer serializer);
@@ -221,6 +250,12 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
   );
 
   @protected
+  void sse_encode_box_autoadd_reader_settings(
+    ReaderSettings self,
+    SseSerializer serializer,
+  );
+
+  @protected
   void sse_encode_box_autoadd_reading_position(
     ReadingPosition self,
     SseSerializer serializer,
@@ -234,6 +269,9 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
 
   @protected
   void sse_encode_f_64(double self, SseSerializer serializer);
+
+  @protected
+  void sse_encode_i_32(int self, SseSerializer serializer);
 
   @protected
   void sse_encode_i_64(PlatformInt64 self, SseSerializer serializer);
@@ -275,6 +313,9 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
   );
 
   @protected
+  void sse_encode_margins(Margins self, SseSerializer serializer);
+
+  @protected
   void sse_encode_opt_String(String? self, SseSerializer serializer);
 
   @protected
@@ -293,6 +334,12 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
   void sse_encode_opt_box_autoadd_u_32(int? self, SseSerializer serializer);
 
   @protected
+  void sse_encode_reader_settings(
+    ReaderSettings self,
+    SseSerializer serializer,
+  );
+
+  @protected
   void sse_encode_reading_position(
     ReadingPosition self,
     SseSerializer serializer,
@@ -300,6 +347,9 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
 
   @protected
   void sse_encode_shelf_item(ShelfItem self, SseSerializer serializer);
+
+  @protected
+  void sse_encode_spacing(Spacing self, SseSerializer serializer);
 
   @protected
   void sse_encode_tts_progress(TtsProgress self, SseSerializer serializer);
@@ -312,9 +362,6 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
 
   @protected
   void sse_encode_unit(void self, SseSerializer serializer);
-
-  @protected
-  void sse_encode_i_32(int self, SseSerializer serializer);
 }
 
 // Section: wire_class

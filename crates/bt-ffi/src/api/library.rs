@@ -165,3 +165,42 @@ pub fn save_reading_position(
 ) -> Result<(), String> {
     with(|s| s.save_progress(book_id, chapter_id, paragraph_index, char_offset, fraction))
 }
+
+// Reader appearance settings: bt-core types, mirrored for Dart.
+pub use bt_core::settings::{Margins, ReaderSettings, Spacing};
+use flutter_rust_bridge::frb;
+
+#[frb(mirror(Spacing))]
+pub enum _Spacing {
+    Tight,
+    Normal,
+    Loose,
+}
+
+#[frb(mirror(Margins))]
+pub enum _Margins {
+    Narrow,
+    Normal,
+    Wide,
+}
+
+#[frb(mirror(ReaderSettings))]
+pub struct _ReaderSettings {
+    pub theme: String,
+    pub night_in_dark_mode: bool,
+    pub font: String,
+    pub text_scale: f64,
+    pub line_spacing: Spacing,
+    pub margins: Margins,
+    pub justify: bool,
+    pub bold: bool,
+}
+
+pub fn reader_settings() -> Result<ReaderSettings, String> {
+    with(|s| s.reader_settings())
+}
+
+/// Save; returns the stored value (theme checked, text size clamped by Rust).
+pub fn set_reader_settings(settings: ReaderSettings) -> Result<ReaderSettings, String> {
+    with(|s| s.set_reader_settings(settings))
+}

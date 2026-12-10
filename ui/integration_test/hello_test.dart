@@ -38,6 +38,27 @@ void main() {
     expect(find.text('Chapter 1 of 13'), findsOneWidget);
     expect(find.text('Start'), findsWidgets);
 
+    // More > Themes & Text: larger text and Night are applied and saved; Reset restores the text size.
+    await tester.tap(find.byKey(const Key('reader-more')));
+    await tester.pumpAndSettle();
+    await tester.tap(find.byKey(const Key('menu-themes')));
+    await tester.pumpAndSettle();
+    await tester.tap(find.byKey(const Key('text-larger')));
+    await tester.tap(find.byKey(const Key('theme-night')));
+    await tester.pumpAndSettle();
+    expect(find.text('110%'), findsOneWidget);
+    await eventually(() async => (await readerSettings()).theme, 'night');
+    expect((await readerSettings()).textScale, 1.1);
+    await tester.tap(find.byKey(const Key('customize')));
+    await tester.pumpAndSettle();
+    await tester.tap(find.text('Loose'));
+    await tester.tap(find.byKey(const Key('customize-reset')));
+    await tester.pumpAndSettle();
+    await eventually(() async => (await readerSettings()).textScale, 1.0);
+    expect((await readerSettings()).lineSpacing, Spacing.normal);
+    await tester.tapAt(const Offset(20, 80)); // outside the sheet closes it; the controls come back
+    await tester.pumpAndSettle();
+
     // Contents -> Chapter III.
     await tester.tap(find.byKey(const Key('reader-contents')));
     await tester.pumpAndSettle();
@@ -89,6 +110,7 @@ void main() {
       await Future<void>.delayed(const Duration(milliseconds: 100));
       await tester.pumpAndSettle();
     }
+
     // Real-time hold: on a device, pump(duration) doesn't wait, so tester.longPress can lift
     // the finger before the 500 ms long-press timer fires.
     Future<void> hold(Finder f) async {
@@ -171,4 +193,12 @@ void main() {
     expect(find.text(txt), findsWidgets);
     Toast.hide(); // no timer left behind
   });
+}
+
+/// Saves go through async FFI calls: poll until [get] returns [want].
+Future<void> eventually<T>(Future<T> Function() get, T want) async {
+  for (var i = 0; i < 20 && await get() != want; i++) {
+    await Future<void>.delayed(const Duration(milliseconds: 100));
+  }
+  expect(await get(), want);
 }

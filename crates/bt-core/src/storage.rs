@@ -125,6 +125,12 @@ CREATE TABLE book_shelves(
     PRIMARY KEY(book_id, shelf_id)
 );
 CREATE INDEX book_shelves_shelf ON book_shelves(shelf_id);
+", r"
+CREATE TABLE settings(
+    key TEXT PRIMARY KEY,
+    value TEXT NOT NULL,
+    updated_at INTEGER NOT NULL
+);
 "];
 
 pub struct Store {

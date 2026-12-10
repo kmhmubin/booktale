@@ -4,6 +4,7 @@ import android.content.Intent
 import android.graphics.Color
 import android.os.Build
 import android.os.Bundle
+import android.provider.Settings
 import android.view.View
 import android.view.WindowInsetsController
 import io.flutter.embedding.android.FlutterActivity
@@ -48,6 +49,26 @@ class MainActivity : FlutterActivity() {
                     "stats" -> result.success(TtsService.instance?.stats())
                     "stop" -> {
                         stopService(Intent(this, TtsService::class.java))
+                        result.success(null)
+                    }
+                    else -> result.notImplemented()
+                }
+            }
+        // Reader brightness (Figma 3.22): a window override, so leaving the reader (-1) restores the system level.
+        MethodChannel(flutterEngine.dartExecutor.binaryMessenger, "booktale/screen")
+            .setMethodCallHandler { call, result ->
+                when (call.method) {
+                    "brightness" -> {
+                        val own = window.attributes.screenBrightness
+                        result.success(
+                            if (own >= 0) own.toDouble()
+                            else Settings.System.getInt(contentResolver, Settings.System.SCREEN_BRIGHTNESS, 128) / 255.0
+                        )
+                    }
+                    "setBrightness" -> {
+                        window.attributes = window.attributes.apply {
+                            screenBrightness = (call.arguments as Double).toFloat()
+                        }
                         result.success(null)
                     }
                     else -> result.notImplemented()

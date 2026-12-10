@@ -78,3 +78,73 @@ abstract final class Txt {
   static final novelTitleL = _s(26, 30, FontWeight.w600, family: book, ls: -0.2);
   static final reading = _s(19, 31, FontWeight.w400, family: book); // reader body (Figma 3.1)
 }
+
+/// Chrome colours for glass, menus and sheets. Light is Paper; dark is the Figma night sheet
+/// (3.26), used over the Quiet, Night and Black reader themes. Screens outside the reader stay light.
+@immutable
+class Palette {
+  const Palette({
+    required this.glass,
+    required this.glassBorder,
+    required this.raised,
+    required this.sheet,
+    required this.fg,
+    required this.fg2,
+    required this.sep,
+    required this.fill,
+    required this.accent,
+    required this.onAccent,
+    required this.dim,
+    required this.segment,
+    required this.segmentOn,
+  });
+
+  final Color glass, glassBorder, raised, sheet, fg, fg2, sep, fill, accent, onAccent, dim;
+
+  /// Segmented control track and selected segment (Figma "Segmented").
+  final Color segment, segmentOn;
+
+  static const light = Palette(
+    glass: Paper.glass,
+    glassBorder: Paper.glassBorder,
+    raised: Paper.raised,
+    sheet: Color(0xF7FFFDF8),
+    fg: Paper.fg,
+    fg2: Paper.fg2,
+    sep: Paper.sep,
+    fill: Paper.selected,
+    accent: Paper.accent,
+    onAccent: Paper.onInverse,
+    dim: Paper.dim,
+    segment: Paper.bg,
+    segmentOn: Color(0xFFFFFFFF),
+  );
+
+  static const dark = Palette(
+    glass: Color(0xD94B4A4F),
+    glassBorder: Color(0x1FFFFFFF),
+    raised: Color(0xF22A282D),
+    sheet: Color(0xF72A282D),
+    fg: Color(0xFFE9E6DF),
+    fg2: Color(0xFFA39F97),
+    sep: Color(0xFF4B4A4F),
+    fill: Color(0xFF38373D),
+    accent: Color(0xFFF5B54A),
+    onAccent: Color(0xFF1C1B1F),
+    dim: Color(0x80000000),
+    segment: Color(0xFF1C1B1F),
+    segmentOn: Color(0xFF4B4A4F),
+  );
+
+  static Palette of(BuildContext context) =>
+      context.dependOnInheritedWidgetOfExactType<PaletteScope>()?.palette ?? light;
+}
+
+class PaletteScope extends InheritedWidget {
+  const PaletteScope({super.key, required this.palette, required super.child});
+
+  final Palette palette;
+
+  @override
+  bool updateShouldNotify(PaletteScope old) => old.palette != palette;
+}

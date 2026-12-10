@@ -1,11 +1,13 @@
 import 'dart:math';
 
 import 'package:flutter/rendering.dart';
+import 'package:flutter/services.dart';
 import 'package:material_ui/material_ui.dart';
 
 import '../../src/rust/api/library.dart';
 import '../../theme/components.dart';
 import '../../theme/paper.dart';
+import 'appearance.dart';
 
 /// A block in the reader list, tagged with where it came from.
 class _Item {
@@ -25,8 +27,8 @@ final _rtl = RegExp(r'[֐-ࣿיִ-﷿ﹰ-﻿]');
 /// opening at a saved position or a chapter never lays out the text in between, and
 /// loading the previous chapter never moves what is on screen (spec §9.2, Phase 0.5 finding 4).
 // ponytail: loaded chapters stay in memory for the session (~10 KB each); StreamWindowPlanner
-// evicts far chapters when long sessions need it. The pill's Listen, Auto-Scroll and More buttons
-// (Figma 3.3) are left out until those features exist.
+// evicts far chapters when long sessions need it. The pill's Listen and Auto-Scroll buttons and the
+// More menu's other rows (Figma 3.3, 3.5) are left out until those features exist.
 class ReaderPage extends StatefulWidget {
   const ReaderPage({super.key, required this.book});
 
@@ -50,6 +52,7 @@ class _ReaderPageState extends State<ReaderPage> {
   bool _loadingPrev = false, _loadingNext = false, _ready = false;
   bool _chrome = true;
   _Item? _top;
+  ValueNotifier<ReaderSettings>? _settings;
   final _listKey = GlobalKey();
 
   static const _prefetch = 8; // load the next chapter when this many blocks are left
@@ -63,14 +66,18 @@ class _ReaderPageState extends State<ReaderPage> {
   @override
   void dispose() {
     _save();
+    _settings?.dispose();
+    resetBrightness();
     super.dispose();
   }
 
   Future<void> _init() async {
     final chapters = await bookChapters(bookId: widget.book.id);
     final pos = await readingPosition(bookId: widget.book.id);
+    final settings = await readerSettings();
     if (!mounted || chapters.isEmpty) return;
     _chapters = chapters;
+    _settings = ValueNotifier(settings)..addListener(() => setState(() {}));
     final c = pos == null ? 0 : max(0, chapters.indexWhere((ch) => ch.id == pos.chapterId));
     await _open(c, pos?.paragraphIndex ?? 0);
   }
@@ -185,10 +192,9 @@ class _ReaderPageState extends State<ReaderPage> {
     return false;
   }
 
-  Widget _block(_Item it, TextStyle body) {
+  Widget _block(_Item it, TextStyle body, TextStyle heading, TextAlign align) {
     final b = it.data;
     final dir = _rtl.hasMatch(b.text.substring(0, min(60, b.text.length))) ? TextDirection.rtl : TextDirection.ltr;
-    final heading = Txt.novelTitleL;
     final chapterStart = it.block == 0 && it.chapter > 0;
     return MetaData(
       metaData: it,
@@ -204,7 +210,12 @@ class _ReaderPageState extends State<ReaderPage> {
                 padding: const EdgeInsets.only(bottom: 24),
                 child: Text(_chapters[it.chapter].title, style: heading),
               ),
-            Text(b.text, textDirection: dir, style: b.heading ? heading : body),
+            Text(
+              b.text,
+              textDirection: dir,
+              textAlign: b.heading ? TextAlign.start : align,
+              style: b.heading ? heading : body,
+            ),
           ],
         ),
       ),
@@ -216,6 +227,7 @@ class _ReaderPageState extends State<ReaderPage> {
   void _showContents() {
     final current = _top?.chapter ?? _first;
     final pct = (_fraction * 100).round();
+    final p = Palette.of(context);
     showBtSheet<void>(
       context,
       title: 'Contents',
@@ -235,20 +247,27 @@ class _ReaderPageState extends State<ReaderPage> {
               },
               child: Container(
                 padding: const EdgeInsets.symmetric(horizontal: 10),
-                decoration: on ? BoxDecoration(color: Paper.accentTint, borderRadius: BorderRadius.circular(14)) : null,
+                decoration: on
+                    ? BoxDecoration(color: p.accent.withValues(alpha: 0.12), borderRadius: BorderRadius.circular(14))
+                    : null,
                 child: Row(
                   children: [
                     SizedBox(
                       width: 40,
-                      child: Text('${i + 1}', style: Txt.footnote.copyWith(color: on ? Paper.accent : Paper.fg2)),
+                      child: Text('${i + 1}', style: Txt.footnote.copyWith(color: on ? p.accent : p.fg2)),
                     ),
                     Expanded(
                       child: Column(
                         mainAxisAlignment: MainAxisAlignment.center,
                         crossAxisAlignment: CrossAxisAlignment.start,
                         children: [
-                          Text(_chapters[i].title, style: Txt.body, maxLines: 1, overflow: TextOverflow.ellipsis),
-                          if (on) Text('$pct%', style: Txt.caption.copyWith(color: Paper.accent)),
+                          Text(
+                            _chapters[i].title,
+                            style: Txt.body.copyWith(color: p.fg),
+                            maxLines: 1,
+                            overflow: TextOverflow.ellipsis,
+                          ),
+                          if (on) Text('$pct%', style: Txt.caption.copyWith(color: p.accent)),
                         ],
                       ),
                     ),
@@ -264,136 +283,187 @@ class _ReaderPageState extends State<ReaderPage> {
 
   @override
   Widget build(BuildContext context) {
-    final body = Txt.reading;
+    final settings = _settings?.value;
+    if (!_ready || settings == null) {
+      return const Scaffold(
+        backgroundColor: Paper.bg,
+        body: Center(child: CircularProgressIndicator(color: Paper.accent)),
+      );
+    }
+    final look = ReaderLook.of(settings, MediaQuery.platformBrightnessOf(context));
+    final p = look.palette;
+    final text = readerText(settings, look);
     final width = MediaQuery.sizeOf(context).width;
-    final side = max(24.0, (width - 600) / 2); // readable column on tablets (Figma T3: 600)
+    final side = max(text.side, (width - 600) / 2); // readable column on tablets (Figma T3: 600)
     final insets = MediaQuery.paddingOf(context);
     final current = _top?.chapter ?? _first;
+    Widget block(_Item it) => _block(it, text.body, text.heading, text.align);
 
-    return Scaffold(
-      backgroundColor: Paper.bg,
-      body: !_ready
-          ? const Center(child: CircularProgressIndicator(color: Paper.accent))
-          : Stack(
-              children: [
-                GestureDetector(
-                  onTap: () => setState(() => _chrome = !_chrome),
-                  child: NotificationListener<ScrollNotification>(
-                    onNotification: _onScroll,
-                    child: LayoutBuilder(
-                      builder: (context, box) => CustomScrollView(
-                        key: _listKey,
-                        center: ValueKey(_anchorGen),
-                        // The anchor block starts just below the top bar; blocks before it fill upwards with no gap.
-                        anchor: ((insets.top + 64) / box.maxHeight).clamp(0.0, 0.5),
-                        slivers: [
-                          SliverPadding(
-                            padding: EdgeInsets.symmetric(horizontal: side),
-                            sliver: SliverList.builder(
-                              itemCount: _before.length,
-                              itemBuilder: (context, i) {
-                                if (i >= _before.length - _prefetch) _wantPrev();
-                                return _block(_before[i], body);
-                              },
-                            ),
-                          ),
-                          SliverPadding(
-                            key: ValueKey(_anchorGen),
-                            padding: EdgeInsets.fromLTRB(side, 0, side, insets.bottom + 96),
-                            sliver: SliverList.builder(
-                              itemCount: _after.length,
-                              itemBuilder: (context, i) {
-                                if (i >= _after.length - _prefetch) _wantNext();
-                                return _block(_after[i], body);
-                              },
-                            ),
-                          ),
-                        ],
-                      ),
-                    ),
-                  ),
-                ),
-                // Scroll edges: text fades under the controls (Figma 3.3).
-                const _Edge(top: true),
-                const _Edge(top: false),
-                _Chrome(
-                  visible: _chrome,
-                  top: true,
-                  child: Padding(
-                    padding: const EdgeInsets.fromLTRB(16, 14, 16, 0),
-                    child: Row(
-                      children: [
-                        GlassButton(
-                          key: const Key('reader-close'),
-                          icon: 'close',
-                          iconSize: 22,
-                          label: 'Close',
-                          onTap: () => Navigator.of(context).pop(),
-                        ),
-                        Expanded(
-                          child: Column(
-                            mainAxisSize: MainAxisSize.min,
-                            children: [
-                              Text(
-                                'Chapter ${current + 1} of ${_chapters.length}',
-                                key: const Key('reader-chapter'),
-                                maxLines: 1,
-                                overflow: TextOverflow.ellipsis,
-                                style: Txt.caption,
-                              ),
-                              Text(
-                                _chapters[current].title,
-                                maxLines: 1,
-                                overflow: TextOverflow.ellipsis,
-                                style: Txt.subhead,
-                              ),
-                            ],
+    return AnnotatedRegion<SystemUiOverlayStyle>(
+      // Not the .light/.dark presets: they paint the navigation bar black.
+      value: SystemUiOverlayStyle(
+        statusBarColor: const Color(0x00000000),
+        statusBarIconBrightness: look.dark ? Brightness.light : Brightness.dark,
+        systemNavigationBarColor: const Color(0x00000000),
+        systemNavigationBarIconBrightness: look.dark ? Brightness.light : Brightness.dark,
+        systemNavigationBarContrastEnforced: false,
+      ),
+      child: PaletteScope(
+        palette: p,
+        child: Scaffold(
+          backgroundColor: look.bg,
+          body: Stack(
+            children: [
+              GestureDetector(
+                onTap: () => setState(() => _chrome = !_chrome),
+                child: NotificationListener<ScrollNotification>(
+                  onNotification: _onScroll,
+                  child: LayoutBuilder(
+                    builder: (context, box) => CustomScrollView(
+                      key: _listKey,
+                      center: ValueKey(_anchorGen),
+                      // The anchor block starts just below the top bar; blocks before it fill upwards with no gap.
+                      anchor: ((insets.top + 64) / box.maxHeight).clamp(0.0, 0.5),
+                      slivers: [
+                        SliverPadding(
+                          padding: EdgeInsets.symmetric(horizontal: side),
+                          sliver: SliverList.builder(
+                            itemCount: _before.length,
+                            itemBuilder: (context, i) {
+                              if (i >= _before.length - _prefetch) _wantPrev();
+                              return block(_before[i]);
+                            },
                           ),
                         ),
-                        _ProgressRing(fraction: _fraction),
+                        SliverPadding(
+                          key: ValueKey(_anchorGen),
+                          padding: EdgeInsets.fromLTRB(side, 0, side, insets.bottom + 96),
+                          sliver: SliverList.builder(
+                            itemCount: _after.length,
+                            itemBuilder: (context, i) {
+                              if (i >= _after.length - _prefetch) _wantNext();
+                              return block(_after[i]);
+                            },
+                          ),
+                        ),
                       ],
                     ),
                   ),
                 ),
-                _Chrome(
-                  visible: _chrome,
-                  top: false,
-                  child: Glass(
-                    radius: 26,
-                    color: const Color(0xE6FFFDF8),
-                    child: Padding(
-                      padding: const EdgeInsets.all(4),
-                      child: Row(
-                        mainAxisSize: MainAxisSize.min,
-                        children: [
-                          _PillButton(
-                            icon: 'back',
-                            size: 18,
-                            label: 'Previous Chapter',
-                            onTap: current > 0 ? () => _open(current - 1, 0) : null,
-                          ),
-                          const _Divider(),
-                          _PillButton(
-                            key: const Key('reader-contents'),
-                            icon: 'list',
-                            label: 'Contents',
-                            onTap: _showContents,
-                          ),
-                          const _Divider(),
-                          _PillButton(
-                            icon: 'chev-right',
-                            size: 18,
-                            label: 'Next Chapter',
-                            onTap: current < _chapters.length - 1 ? () => _open(current + 1, 0) : null,
-                          ),
-                        ],
+              ),
+              // Scroll edges: text fades under the controls (Figma 3.3).
+              _Edge(top: true, color: look.bg),
+              _Edge(top: false, color: look.bg),
+              _Chrome(
+                visible: _chrome,
+                top: true,
+                child: Padding(
+                  padding: const EdgeInsets.fromLTRB(16, 14, 16, 0),
+                  child: Row(
+                    children: [
+                      GlassButton(
+                        key: const Key('reader-close'),
+                        icon: 'close',
+                        iconSize: 22,
+                        label: 'Close',
+                        onTap: () => Navigator.of(context).pop(),
                       ),
+                      Expanded(
+                        child: Column(
+                          mainAxisSize: MainAxisSize.min,
+                          children: [
+                            Text(
+                              'Chapter ${current + 1} of ${_chapters.length}',
+                              key: const Key('reader-chapter'),
+                              maxLines: 1,
+                              overflow: TextOverflow.ellipsis,
+                              style: Txt.caption.copyWith(color: p.fg2),
+                            ),
+                            Text(
+                              _chapters[current].title,
+                              maxLines: 1,
+                              overflow: TextOverflow.ellipsis,
+                              style: Txt.subhead.copyWith(color: p.fg),
+                            ),
+                          ],
+                        ),
+                      ),
+                      _ProgressRing(fraction: _fraction),
+                    ],
+                  ),
+                ),
+              ),
+              _Chrome(
+                visible: _chrome,
+                top: false,
+                child: Glass(
+                  radius: 26,
+                  color: p.raised,
+                  child: Padding(
+                    padding: const EdgeInsets.all(4),
+                    child: Row(
+                      mainAxisSize: MainAxisSize.min,
+                      children: [
+                        _PillButton(
+                          icon: 'back',
+                          size: 18,
+                          label: 'Previous Chapter',
+                          onTap: current > 0 ? () => _open(current - 1, 0) : null,
+                        ),
+                        const _Divider(),
+                        _PillButton(
+                          key: const Key('reader-contents'),
+                          icon: 'list',
+                          label: 'Contents',
+                          onTap: _showContents,
+                        ),
+                        Builder(
+                          builder: (context) => _PillButton(
+                            key: const Key('reader-more'),
+                            icon: 'more',
+                            label: 'More',
+                            onTap: () => _more(context),
+                          ),
+                        ),
+                        const _Divider(),
+                        _PillButton(
+                          icon: 'chev-right',
+                          size: 18,
+                          label: 'Next Chapter',
+                          onTap: current < _chapters.length - 1 ? () => _open(current + 1, 0) : null,
+                        ),
+                      ],
                     ),
                   ),
                 ),
-              ],
-            ),
+              ),
+            ],
+          ),
+        ),
+      ),
     );
+  }
+
+  /// More menu (Figma 3.5), above the pill.
+  Future<void> _more(BuildContext anchor) async {
+    final pick = await showPopover<String>(
+      anchor,
+      anchor: rectOf(anchor),
+      width: 218,
+      above: true,
+      items: (context) => [
+        MenuRow(
+          key: const Key('menu-themes'),
+          label: 'Themes & Text',
+          icon: 'text-font',
+          onTap: () => Navigator.of(context).pop('themes'),
+        ),
+      ],
+    );
+    if (pick != 'themes' || !mounted) return;
+    setState(() => _chrome = false); // Figma 3.22: the sheet replaces the controls
+    await showAppearanceSheet(context, _settings!);
+    if (mounted) setState(() => _chrome = true);
   }
 }
 
@@ -426,9 +496,10 @@ class _Chrome extends StatelessWidget {
 }
 
 class _Edge extends StatelessWidget {
-  const _Edge({required this.top});
+  const _Edge({required this.top, required this.color});
 
   final bool top;
+  final Color color;
 
   @override
   Widget build(BuildContext context) {
@@ -445,7 +516,7 @@ class _Edge extends StatelessWidget {
             gradient: LinearGradient(
               begin: top ? Alignment.topCenter : Alignment.bottomCenter,
               end: top ? Alignment.bottomCenter : Alignment.topCenter,
-              colors: const [Paper.bg, Paper.bg, Color(0x00F6F1E7)],
+              colors: [color, color, color.withValues(alpha: 0)],
               stops: const [0, 0.55, 1],
             ),
           ),
@@ -473,7 +544,7 @@ class _PillButton extends StatelessWidget {
       child: SizedBox.square(
         dimension: 44,
         child: Center(
-          child: BtIcon(icon, size: size, color: onTap == null ? Paper.sep : Paper.fg),
+          child: BtIcon(icon, size: size, color: onTap == null ? Palette.of(context).sep : null),
         ),
       ),
     ),
@@ -484,7 +555,7 @@ class _Divider extends StatelessWidget {
   const _Divider();
 
   @override
-  Widget build(BuildContext context) => Container(width: 1, height: 20, color: Paper.sep);
+  Widget build(BuildContext context) => Container(width: 1, height: 20, color: Palette.of(context).sep);
 }
 
 /// Figma "Reading progress": glass circle with an accent ring and the chapter percentage.
@@ -494,23 +565,29 @@ class _ProgressRing extends StatelessWidget {
   final double fraction;
 
   @override
-  Widget build(BuildContext context) => Glass(
-    radius: 22,
-    color: const Color(0xE6FFFDF8),
-    child: SizedBox.square(
-      dimension: 44,
-      child: CustomPaint(
-        painter: _Ring(fraction),
-        child: Center(child: Text('${(fraction * 100).round()}%', style: Txt.label.copyWith(fontSize: 10))),
+  Widget build(BuildContext context) {
+    final p = Palette.of(context);
+    return Glass(
+      radius: 22,
+      color: p.raised,
+      child: SizedBox.square(
+        dimension: 44,
+        child: CustomPaint(
+          painter: _Ring(fraction, p.sep, p.accent),
+          child: Center(
+            child: Text('${(fraction * 100).round()}%', style: Txt.label.copyWith(fontSize: 10, color: p.fg)),
+          ),
+        ),
       ),
-    ),
-  );
+    );
+  }
 }
 
 class _Ring extends CustomPainter {
-  _Ring(this.fraction);
+  _Ring(this.fraction, this.track, this.fill);
 
   final double fraction;
+  final Color track, fill;
 
   @override
   void paint(Canvas canvas, Size size) {
@@ -519,10 +596,10 @@ class _Ring extends CustomPainter {
       ..style = PaintingStyle.stroke
       ..strokeWidth = 2.5
       ..strokeCap = StrokeCap.round;
-    canvas.drawArc(rect, 0, 2 * pi, false, p..color = Paper.sep);
-    if (fraction > 0) canvas.drawArc(rect, -pi / 2, 2 * pi * fraction, false, p..color = Paper.accent);
+    canvas.drawArc(rect, 0, 2 * pi, false, p..color = track);
+    if (fraction > 0) canvas.drawArc(rect, -pi / 2, 2 * pi * fraction, false, p..color = fill);
   }
 
   @override
-  bool shouldRepaint(_Ring old) => old.fraction != fraction;
+  bool shouldRepaint(_Ring old) => old.fraction != fraction || old.track != track || old.fill != fill;
 }
