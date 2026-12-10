@@ -12,15 +12,7 @@ Future<void> main() async {
   WidgetsFlutterBinding.ensureInitialized();
   // Edge to edge: content runs under clear system bars (Figma screens have no bar backgrounds).
   await SystemChrome.setEnabledSystemUIMode(SystemUiMode.edgeToEdge);
-  SystemChrome.setSystemUIOverlayStyle(
-    const SystemUiOverlayStyle(
-      statusBarColor: Color(0x00000000),
-      statusBarIconBrightness: Brightness.dark,
-      systemNavigationBarColor: Color(0xFFF6F1E7), // Paper bg; clear bars render black on some OEM skins
-      systemNavigationBarIconBrightness: Brightness.dark,
-      systemNavigationBarContrastEnforced: false,
-    ),
-  );
+  SystemChrome.setSystemUIOverlayStyle(barStyle);
   await RustLib.init();
   final quarantined = await libraryOpen(dataDir: (await getApplicationSupportDirectory()).path);
   runApp(
@@ -41,6 +33,7 @@ class BooktaleApp extends StatelessWidget {
     return MaterialApp(
       title: 'Booktale',
       theme: Paper.theme(),
+      builder: (context, child) => AnnotatedRegion<SystemUiOverlayStyle>(value: barStyle, child: child!),
       home: Builder(
         builder: (context) {
           if (notice != null) {
@@ -52,3 +45,13 @@ class BooktaleApp extends StatelessWidget {
     );
   }
 }
+
+/// Clear system bars with dark icons. Also re-applied every frame through an AnnotatedRegion,
+/// since Flutter's per-frame bar update would otherwise leave the navigation bar unset.
+const barStyle = SystemUiOverlayStyle(
+  statusBarColor: Color(0x00000000),
+  statusBarIconBrightness: Brightness.dark,
+  systemNavigationBarColor: Color(0x00000000),
+  systemNavigationBarIconBrightness: Brightness.dark,
+  systemNavigationBarContrastEnforced: false,
+);

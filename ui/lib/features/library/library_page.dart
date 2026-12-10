@@ -91,6 +91,7 @@ class _LibraryPageState extends State<LibraryPage> {
   }
 
   Future<void> _open(BookItem book) async {
+    Toast.hide();
     await Navigator.of(context).push(MaterialPageRoute<void>(builder: (_) => ReaderPage(book: book)));
     await _refresh();
   }
