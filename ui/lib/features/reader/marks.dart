@@ -26,6 +26,8 @@ class MarkedParagraph extends StatefulWidget {
   const MarkedParagraph({
     super.key,
     required this.text,
+    this.found = const [],
+    this.current,
     required this.style,
     required this.align,
     required this.dir,
@@ -39,6 +41,10 @@ class MarkedParagraph extends StatefulWidget {
   });
 
   final String text;
+
+  /// Search matches (Figma 3.21): [current] accent and underlined, the rest secondary and underlined.
+  final List<TextRange> found;
+  final TextRange? current;
   final TextStyle style;
   final TextAlign align;
   final TextDirection dir;
@@ -182,6 +188,32 @@ class _MarkedParagraphState extends State<MarkedParagraph> {
     widget.onTap();
   }
 
+  InlineSpan _spans(Palette p) {
+    if (widget.found.isEmpty) return TextSpan(text: _shown);
+    final out = <InlineSpan>[];
+    var at = 0;
+    for (final r in widget.found) {
+      final (s, e) = (_toShown(r.start), _toShown(r.end, end: true));
+      if (s < at || e > _shown.length) continue;
+      final on = r == widget.current;
+      out
+        ..add(TextSpan(text: _shown.substring(at, s)))
+        ..add(
+          TextSpan(
+            text: _shown.substring(s, e),
+            style: TextStyle(
+              color: on ? p.accent : p.fg2,
+              decoration: TextDecoration.underline,
+              decorationColor: on ? p.accent : p.fg2,
+            ),
+          ),
+        );
+      at = e;
+    }
+    out.add(TextSpan(text: _shown.substring(at)));
+    return TextSpan(children: out);
+  }
+
   @override
   Widget build(BuildContext context) {
     final p = Palette.of(context);
@@ -198,7 +230,7 @@ class _MarkedParagraphState extends State<MarkedParagraph> {
       child: CustomPaint(
         painter: _SelectionPainter(this, widget.selection, p.accent),
         foregroundPainter: _MarkPainter(this, widget.marks, widget.openMark, widget.selection, p.accent),
-        child: Text(_shown, key: _key, textDirection: widget.dir, textAlign: widget.align, style: widget.style),
+        child: Text.rich(_spans(p), key: _key, textDirection: widget.dir, textAlign: widget.align, style: widget.style),
       ),
     );
   }

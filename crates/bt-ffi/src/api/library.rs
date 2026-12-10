@@ -357,3 +357,32 @@ pub fn book_marks(book_id: i64) -> Result<Vec<MarkItem>, String> {
             .collect()
     })
 }
+
+/// A search match (Figma 3.19): `block` indexes the chapter's reader blocks; `start..end` (UTF-16) is the
+/// match in `text`, the block's whole text.
+pub struct SearchHit {
+    pub chapter_id: i64,
+    pub chapter_index: u32,
+    pub block: u32,
+    pub heading: bool,
+    pub text: String,
+    pub start: u32,
+    pub end: u32,
+}
+
+/// Case-insensitive search in one chapter, or every downloaded chapter when `chapter_id` is None.
+pub fn search_book(book_id: i64, query: String, chapter_id: Option<i64>) -> Result<Vec<SearchHit>, String> {
+    with(|s| s.search_book(book_id, &query, chapter_id, 500)).map(|hits| {
+        hits.into_iter()
+            .map(|h| SearchHit {
+                chapter_id: h.chapter_id,
+                chapter_index: h.chapter_index,
+                block: h.block,
+                heading: h.heading,
+                text: h.text,
+                start: h.start,
+                end: h.end,
+            })
+            .collect()
+    })
+}

@@ -14,11 +14,13 @@ void main() {
   setUpAll(() async => await RustLib.init());
 
   const mb = 1024 * 1024;
-  Future<String> Function() text(String s) => () async => s;
+  Future<String> Function() text(String s) =>
+      () async => s;
   final gora = repeatedAsset('assets/spike/gora.txt');
 
   // Worst-case mixed paragraph: scripts, bidi, emoji, numbers, an unbreakable run, a long URL.
-  const mixed = 'Chapter 12 — "Hello" বাংলা লেখা مرحبا بالعالم 😀👨‍👩‍👧‍👦🇧🇩 123,456.78 ٣٤٥ ১২৩ '
+  const mixed =
+      'Chapter 12 — "Hello" বাংলা লেখা مرحبا بالعالم 😀👨‍👩‍👧‍👦🇧🇩 123,456.78 ٣٤٥ ১২৩ '
       'https://example.com/a/very/long/path/that/never/breaks/because/it/has/no/spaces/at/all '
       'Supercalifragilisticexpialidocious_ANDTHENSOMEunbreakableTEXTthatgoesonandonandonandonandon '
       '"quoted (العربية) text" — দুই ভাষা একসাথে — نص عربي مع English في الوسط.';
@@ -54,10 +56,7 @@ void main() {
       load.stop();
       final rssLoaded = ProcessInfo.currentRss;
 
-      await binding.traceAction(
-        () => (action ?? flings)(tester, list),
-        reportKey: name,
-      );
+      await binding.traceAction(() => (action ?? flings)(tester, list), reportKey: name);
 
       final stats = (tester.widget<Text>(find.byKey(const Key('reader-stats')))).data;
       binding.reportData!['${name}_meta'] = {
@@ -73,26 +72,27 @@ void main() {
 
   // Hypothesis check: break paragraphs into ~800-char chunks at spaces before Rust splits them.
   Future<String> Function() chunked(Future<String> Function() load) => () async {
-        final out = StringBuffer();
-        for (final p in (await load()).split('\n\n')) {
-          var start = 0;
-          while (p.length - start > 800) {
-            final cut = p.indexOf(' ', start + 800);
-            if (cut < 0) break;
-            out..write(p.substring(start, cut))..write('\n\n');
-            start = cut + 1;
-          }
-          out..write(p.substring(start))..write('\n\n');
-        }
-        return out.toString();
-      };
+    final out = StringBuffer();
+    for (final p in (await load()).split('\n\n')) {
+      var start = 0;
+      while (p.length - start > 800) {
+        final cut = p.indexOf(' ', start + 800);
+        if (cut < 0) break;
+        out
+          ..write(p.substring(start, cut))
+          ..write('\n\n');
+        start = cut + 1;
+      }
+      out
+        ..write(p.substring(start))
+        ..write('\n\n');
+    }
+    return out.toString();
+  };
 
   scenario('bengali_1mb', ReaderSpike(load: gora));
   scenario('english_1mb', ReaderSpike(load: repeatedAsset('assets/spike/alice.txt')));
-  scenario(
-    'arabic_1mb_rtl',
-    ReaderSpike(load: repeatedAsset('assets/spike/kalila.txt'), direction: TextDirection.rtl),
-  );
+  scenario('arabic_1mb_rtl', ReaderSpike(load: repeatedAsset('assets/spike/kalila.txt'), direction: TextDirection.rtl));
   scenario(
     'one_paragraph_145kb',
     ReaderSpike(load: () async => (await rootBundle.loadString('assets/spike/gora.txt')).replaceAll('\n', ' ')),
@@ -120,10 +120,7 @@ void main() {
       await flings(tester, list, down: 0, up: 6);
     },
   );
-  scenario(
-    'bengali_10mb',
-    ReaderSpike(load: repeatedAsset('assets/spike/gora.txt', targetBytes: 10 * mb)),
-  );
+  scenario('bengali_10mb', ReaderSpike(load: repeatedAsset('assets/spike/gora.txt', targetBytes: 10 * mb)));
   scenario(
     'bengali_sustained_40_flings',
     ReaderSpike(load: gora),

@@ -364,7 +364,7 @@ impl Store {
         Ok(self
             .conn
             .query_row(
-                "SELECT chapter_id, furthest_chapter_index, paragraph_index, char_offset, fraction FROM reading_progress WHERE book_id = ?1",
+                "SELECT chapter_id, max(furthest_chapter_index, 0), paragraph_index, char_offset, fraction FROM reading_progress WHERE book_id = ?1",
                 [book_id],
                 |r| {
                     Ok(Progress {
@@ -418,6 +418,7 @@ mod tests {
         assert_eq!(book(&store).unwrap().unread, ch.len() as u32 - 2);
         store.mark_books_read(&[id], true).unwrap();
         store.mark_books_read(&[id], false).unwrap();
+        assert_eq!(store.progress(id).unwrap().unwrap().furthest_chapter_index, 0, "a book marked unread still opens");
         assert_eq!(book(&store).unwrap().unread, ch.len() as u32);
         assert_eq!(book(&store).unwrap().current_chapter_index, Some(1), "position kept");
 

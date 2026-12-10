@@ -14,6 +14,7 @@ import '../../theme/paper.dart';
 import 'appearance.dart';
 import 'marks.dart';
 import 'rail.dart';
+import 'search.dart';
 
 /// A block in the reader list, tagged with where it came from.
 class _Item {
@@ -49,6 +50,7 @@ class ReaderPage extends StatefulWidget {
 
 class _ReaderPageState extends State<ReaderPage> with SingleTickerProviderStateMixin {
   List<ChapterItem> _chapters = const [];
+  SearchState? _search; // match bar (Figma 3.21)
 
   /// Items above the anchor, nearest first.
   final _before = <_Item>[];
@@ -288,8 +290,17 @@ class _ReaderPageState extends State<ReaderPage> with SingleTickerProviderStateM
     final dir = _rtl.hasMatch(b.text.substring(0, min(60, b.text.length))) ? TextDirection.rtl : TextDirection.ltr;
     final start = it.block == 0;
     final marks = _hlAt[(it.chapter, it.block)] ?? const <MarkItem>[];
+    final id = _chapters[it.chapter].id;
+    final current = _search?.hit;
     Widget text = MarkedParagraph(
       text: b.text,
+      found: [
+        for (final h in _search?.hits ?? const <SearchHit>[])
+          if (h.chapterId == id && h.block == it.block) TextRange(start: h.start, end: h.end),
+      ],
+      current: current != null && current.chapterId == id && current.block == it.block
+          ? TextRange(start: current.start, end: current.end)
+          : null,
       dir: dir,
       align: b.heading ? TextAlign.start : align,
       style: b.heading ? heading : body,
@@ -1030,7 +1041,7 @@ class _ReaderPageState extends State<ReaderPage> with SingleTickerProviderStateM
                 bottom: 17,
                 child: IgnorePointer(
                   child: AnimatedOpacity(
-                    opacity: _chrome || _auto || _listening || _sel != null ? 0 : 1,
+                    opacity: _chrome || _auto || _listening || _sel != null || _search != null ? 0 : 1,
                     duration: const Duration(milliseconds: 200),
                     child: Text(
                       '$_minutesLeft min left in chapter',
@@ -1288,6 +1299,19 @@ class _ReaderPageState extends State<ReaderPage> with SingleTickerProviderStateM
                   ),
                 ),
               ],
+              if (_search != null)
+                Positioned(
+                  left: 0,
+                  right: 0,
+                  bottom: MediaQuery.paddingOf(context).bottom + 28,
+                  child: Center(
+                    child: MatchBar(
+                      state: _search!,
+                      onStep: (d) => _showHit(_search!.step(d)),
+                      onDone: () => setState(() => _search = null),
+                    ),
+                  ),
+                ),
               // Now playing (Figma 3.36; above the pill when the controls show, 3.37).
               if (_listening)
                 AnimatedPositioned(
@@ -1314,6 +1338,24 @@ class _ReaderPageState extends State<ReaderPage> with SingleTickerProviderStateM
     );
   }
 
+  /// Search in Chapter (Figma 3.19–3.21): the sheet, then the match bar over the page.
+  Future<void> _openSearch(BuildContext context) async {
+    _setChrome(false);
+    final picked = await showSearchSheet(
+      context,
+      book: widget.book,
+      chapter: _chapters[_top?.chapter ?? _first],
+      query: _search?.query ?? '',
+    );
+    if (picked != null && mounted) _showHit(picked);
+  }
+
+  void _showHit(SearchState s) {
+    setState(() => _search = s);
+    final c = _chapters.indexWhere((ch) => ch.id == s.hit.chapterId);
+    if (c >= 0) _open(c, s.hit.block);
+  }
+
   /// More menu (Figma 3.5), above the pill.
   Future<void> _more(BuildContext anchor) async {
     final mark = _pageMark();
@@ -1329,6 +1371,13 @@ class _ReaderPageState extends State<ReaderPage> with SingleTickerProviderStateM
           trailing: BtIcon('bookmark', color: mark == null ? null : Palette.of(context).accent),
           onTap: () => Navigator.of(context).pop('bookmark'),
         ),
+        MenuRow(
+          key: const Key('menu-search'),
+          label: 'Search in Chapter',
+          icon: 'search',
+          onTap: () => Navigator.of(context).pop('search'),
+        ),
+        // ponytail: Share Chapter, Reload Chapter and Open in Browser (Figma 3.5) come with online sources.
         const MenuGap(),
         MenuRow(
           key: const Key('menu-themes'),
@@ -1339,6 +1388,7 @@ class _ReaderPageState extends State<ReaderPage> with SingleTickerProviderStateM
       ],
     );
     if (pick == 'bookmark') return _toggleMark(mark);
+    if (pick == 'search' && anchor.mounted) return _openSearch(anchor);
     if (pick != 'themes' || !mounted) return;
     _setChrome(false); // Figma 3.22: the sheet replaces the controls
     await showAppearanceSheet(context, _settings!);

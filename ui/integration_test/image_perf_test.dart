@@ -110,16 +110,28 @@ void main() {
   scenario('grid_net150_lazy', (t) => CoverGrid(itemCount: 1000, image: (i) => sized(net(150, i), cellPx(t))));
   scenario(
     'grid_net150_preload',
-    (t) => CoverGrid(itemCount: 1000, cacheExtent: const ScrollCacheExtent.viewport(2), image: (i) => sized(net(150, i), cellPx(t))),
+    (t) => CoverGrid(
+      itemCount: 1000,
+      cacheExtent: const ScrollCacheExtent.viewport(2),
+      image: (i) => sized(net(150, i), cellPx(t)),
+    ),
   );
   scenario(
     'grid_net150_preload_cache40mb',
-    (t) => CoverGrid(itemCount: 1000, cacheExtent: const ScrollCacheExtent.viewport(2), image: (i) => sized(net(150, i), cellPx(t))),
+    (t) => CoverGrid(
+      itemCount: 1000,
+      cacheExtent: const ScrollCacheExtent.viewport(2),
+      image: (i) => sized(net(150, i), cellPx(t)),
+    ),
     cacheMb: 40,
   );
   scenario(
     'grid_net600_preload',
-    (t) => CoverGrid(itemCount: 1000, cacheExtent: const ScrollCacheExtent.viewport(2), image: (i) => sized(net(600, i), cellPx(t))),
+    (t) => CoverGrid(
+      itemCount: 1000,
+      cacheExtent: const ScrollCacheExtent.viewport(2),
+      image: (i) => sized(net(600, i), cellPx(t)),
+    ),
   );
   scenario(
     'grid_internet_openlibrary',
@@ -137,7 +149,11 @@ void main() {
   ImageProvider illustration(int i) => NetworkImage('$server/150/${hires[i % hires.length]}?i=$i');
   scenario(
     'reader_hires_sized',
-    (t) => IllustratedReader(paragraphs: paragraphs, aspectRatio: 2 / 3, illustration: (i) => sized(illustration(i), screenPx(t))),
+    (t) => IllustratedReader(
+      paragraphs: paragraphs,
+      aspectRatio: 2 / 3,
+      illustration: (i) => sized(illustration(i), screenPx(t)),
+    ),
   );
   scenario(
     'reader_hires_fullsize',

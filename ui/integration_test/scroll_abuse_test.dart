@@ -196,26 +196,15 @@ void main() {
       sampler.cancel();
 
       const budget = 16667; // µs at 60 Hz
-      final jank = [for (var i = 0; i < build_.length; i++) if (build_[i] > budget || raster[i] > budget) i].length;
+      final jank = [
+        for (var i = 0; i < build_.length; i++)
+          if (build_[i] > budget || raster[i] > budget) i,
+      ].length;
       final cache = PaintingBinding.instance.imageCache;
       // ignore: avoid_print
-      print('ABUSE ${jsonEncode({
-        'scenario': name,
-        'frames': build_.length,
-        'janky': jank,
-        'janky_pct': build_.isEmpty ? 0 : (100 * jank / build_.length).toStringAsFixed(1),
-        'build_p99_ms': pct(build_, 0.99) / 1000,
-        'build_worst_ms': pct(build_, 1) / 1000,
-        'raster_p99_ms': pct(raster, 0.99) / 1000,
-        'raster_worst_ms': pct(raster, 1) / 1000,
-        'blank_avg': blanks.isEmpty ? 0 : (blanks.reduce((a, b) => a + b) / blanks.length).toStringAsFixed(1),
-        'blank_max': blanks.isEmpty ? 0 : blanks.reduce(max),
-        'load_p95_ms': pct(ImageMetrics.latenciesMs, 0.95),
-        'pss_start_mb': pssStart,
-        'pss_peak_mb': pss.isEmpty ? pssStart : pss.reduce(max),
-        'pss_end_mb': pssMb(),
-        'image_cache_mb': cache.currentSizeBytes ~/ mb,
-      })}');
+      print(
+        'ABUSE ${jsonEncode({'scenario': name, 'frames': build_.length, 'janky': jank, 'janky_pct': build_.isEmpty ? 0 : (100 * jank / build_.length).toStringAsFixed(1), 'build_p99_ms': pct(build_, 0.99) / 1000, 'build_worst_ms': pct(build_, 1) / 1000, 'raster_p99_ms': pct(raster, 0.99) / 1000, 'raster_worst_ms': pct(raster, 1) / 1000, 'blank_avg': blanks.isEmpty ? 0 : (blanks.reduce((a, b) => a + b) / blanks.length).toStringAsFixed(1), 'blank_max': blanks.isEmpty ? 0 : blanks.reduce(max), 'load_p95_ms': pct(ImageMetrics.latenciesMs, 0.95), 'pss_start_mb': pssStart, 'pss_peak_mb': pss.isEmpty ? pssStart : pss.reduce(max), 'pss_end_mb': pssMb(), 'image_cache_mb': cache.currentSizeBytes ~/ mb})}',
+      );
       await t.pumpWidget(const SizedBox());
       await run(t, 500);
     }, timeout: const Timeout(Duration(minutes: 5)));
@@ -223,10 +212,10 @@ void main() {
 
   int cellPx(WidgetTester t) => ((t.view.physicalSize.width - 56 * t.view.devicePixelRatio) / 3).round();
   CoverGrid grid(WidgetTester t, int delayMs) => CoverGrid(
-        itemCount: 1000,
-        cacheExtent: const ScrollCacheExtent.viewport(2),
-        image: (i) => ResizeImage(SlowFileImage(covers[i % covers.length], delayMs, i), width: cellPx(t)),
-      );
+    itemCount: 1000,
+    cacheExtent: const ScrollCacheExtent.viewport(2),
+    image: (i) => ResizeImage(SlowFileImage(covers[i % covers.length], delayMs, i), width: cellPx(t)),
+  );
 
   for (final p in patterns.keys.where((p) => p != 'jump_by_index')) {
     scenario('grid_$p', p, (t) => grid(t, 150));
@@ -251,12 +240,17 @@ void main() {
       (t) => IllustratedReader(
         paragraphs: aliceParas,
         aspectRatio: 2 / 3,
-        illustration: (i) => ResizeImage(SlowFileImage(hires[i % hires.length], 150, i), width: t.view.physicalSize.width.round()),
+        illustration: (i) =>
+            ResizeImage(SlowFileImage(hires[i % hires.length], 150, i), width: t.view.physicalSize.width.round()),
       ),
     );
     scenario('reader_bengali_$p', p, (t) => ReaderSpike(load: repeatedAsset('assets/spike/gora.txt')));
   }
-  scenario('reader_bengali_jump_by_index', 'jump_by_index', (t) => ReaderSpike(load: repeatedAsset('assets/spike/gora.txt')));
+  scenario(
+    'reader_bengali_jump_by_index',
+    'jump_by_index',
+    (t) => ReaderSpike(load: repeatedAsset('assets/spike/gora.txt')),
+  );
 
   tearDownAll(() {
     // ignore: avoid_print

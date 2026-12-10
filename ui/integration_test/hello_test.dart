@@ -112,7 +112,7 @@ void main() {
     await tester.tapAt(tester.getCenter(find.byType(Scrollable).first)); // controls back
     await tester.pumpAndSettle();
 
-        // Auto-Scroll (Figma 3.34/3.35): hides the controls, speed steps, tap pauses, close stops.
+    // Auto-Scroll (Figma 3.34/3.35): hides the controls, speed steps, tap pauses, close stops.
     await tester.tap(find.byKey(const Key('reader-auto-scroll')));
     await tester.pump(const Duration(milliseconds: 400));
     expect(find.text('Speed 3'), findsOneWidget);
@@ -128,7 +128,7 @@ void main() {
     await tester.tapAt(tester.getCenter(find.byType(Scrollable).first)); // controls back
     await tester.pumpAndSettle();
 
-        // Contents -> Chapter III.
+    // Contents -> Chapter III.
     await tester.tap(find.byKey(const Key('reader-contents')));
     await tester.pumpAndSettle();
     await tester.tap(find.text('CHAPTER III. A Caucus-Race and a Long Tale'));
@@ -409,6 +409,62 @@ void main() {
     await pump();
     await eventually(() async => (await book()) != null, true);
     Toast.hide();
+  });
+
+  testWidgets('Search in Chapter: results, match bar, no results, Downloaded Chapters', (tester) async {
+    await tester.pumpWidget(const BooktaleApp(key: Key('search')));
+    await Future<void>.delayed(const Duration(milliseconds: 300));
+    await tester.pumpAndSettle();
+    await tester.tap(find.text('Alice in Wonderland').last);
+    for (var i = 0; i < 10 && find.byKey(const Key('reader-chapter')).evaluate().isEmpty; i++) {
+      await Future<void>.delayed(const Duration(milliseconds: 200));
+      await tester.pumpAndSettle();
+    }
+    await tester.tapAt(tester.getCenter(find.byType(Scrollable).first));
+    await tester.pumpAndSettle();
+
+    Future<void> search(String q) async {
+      await tester.tap(find.byKey(const Key('reader-more')));
+      await tester.pumpAndSettle();
+      await tester.tap(find.byKey(const Key('menu-search')));
+      await tester.pumpAndSettle();
+      await tester.enterText(find.byKey(const Key('search-field')), q);
+      await Future<void>.delayed(const Duration(milliseconds: 400));
+      await tester.pumpAndSettle();
+    }
+
+    int count() => int.parse(tester.widget<Text>(find.byKey(const Key('search-count'))).data!.split(' ').first);
+
+    await search('alice');
+    final inChapter = count();
+    await tester.tap(find.byKey(const Key('search-scope-1')));
+    await Future<void>.delayed(const Duration(milliseconds: 300));
+    await tester.pumpAndSettle();
+    final all = count();
+    expect(all, greaterThan(inChapter));
+
+    // Pick the second result: the match bar shows it; next moves on, Done closes the bar.
+    await tester.tap(find.byKey(const Key('search-result-1')));
+    await tester.pumpAndSettle();
+    expect(find.text('“alice” · 2 of $all'), findsOneWidget);
+    await tester.tap(find.byKey(const Key('search-next')));
+    await tester.pumpAndSettle();
+    expect(find.text('“alice” · 3 of $all'), findsOneWidget);
+    await tester.tap(find.byKey(const Key('search-done')));
+    await tester.pumpAndSettle();
+    expect(find.byKey(const Key('search-position')), findsNothing);
+
+    // No results (Figma 3.20), then the same in Downloaded Chapters.
+    await tester.tapAt(tester.getCenter(find.byType(Scrollable).first));
+    await tester.pumpAndSettle();
+    await search('zzqxw');
+    expect(find.text('No Results for “zzqxw”'), findsOneWidget);
+    await tester.tap(find.byKey(const Key('search-all')));
+    await Future<void>.delayed(const Duration(milliseconds: 300));
+    await tester.pumpAndSettle();
+    expect(find.byKey(const Key('search-all')), findsNothing);
+    await tester.tap(find.text('Cancel'));
+    await tester.pumpAndSettle();
   });
 }
 

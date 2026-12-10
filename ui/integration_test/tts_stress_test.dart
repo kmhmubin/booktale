@@ -43,8 +43,7 @@ void main() {
       final p = ttsProgress();
       // No service means it finished the text and stopped itself; that is only OK at the end.
       final stats = Map<String, dynamic>.from(
-        await channel.invokeMethod('stats') ??
-            {'completed': p.playing == p.total - 1, 'errors': <String>[]},
+        await channel.invokeMethod('stats') ?? {'completed': p.playing == p.total - 1, 'errors': <String>[]},
       );
       stats['rust_playing'] = p.playing;
       stats['rust_total'] = p.total;
@@ -66,22 +65,46 @@ void main() {
   for (final speed in [0.5, 2.0, 3.0]) {
     scenario('speed_$speed', () => alice, seconds: 30, during: (t) => channel.invokeMethod('speed', speed));
   }
-  scenario('speed_change_spam', () => alice, seconds: 10, during: (t) {
-    const speeds = [0.5, 3.0, 1.0, 2.5, 0.8, 2.0];
-    return repeat(t, 24, 300, (i) => channel.invokeMethod('speed', speeds[i % speeds.length]));
-  });
-  scenario('skip_spam', () => alice, seconds: 10, during: (t) => repeat(t, 25, 100, (_) => channel.invokeMethod('next')));
-  scenario('pause_spam', () => alice, seconds: 8, during: (t) {
-    return repeat(t, 30, 150, (i) => channel.invokeMethod(i.isEven ? 'pause' : 'play'));
-  });
-  scenario('restart_race', () => alice, seconds: 10, during: (t) {
-    return repeat(t, 5, 300, (_) async {
-      ttsLoad(text: alice);
-      await channel.invokeMethod('start');
-    });
-  });
+  scenario(
+    'speed_change_spam',
+    () => alice,
+    seconds: 10,
+    during: (t) {
+      const speeds = [0.5, 3.0, 1.0, 2.5, 0.8, 2.0];
+      return repeat(t, 24, 300, (i) => channel.invokeMethod('speed', speeds[i % speeds.length]));
+    },
+  );
+  scenario(
+    'skip_spam',
+    () => alice,
+    seconds: 10,
+    during: (t) => repeat(t, 25, 100, (_) => channel.invokeMethod('next')),
+  );
+  scenario(
+    'pause_spam',
+    () => alice,
+    seconds: 8,
+    during: (t) {
+      return repeat(t, 30, 150, (i) => channel.invokeMethod(i.isEven ? 'pause' : 'play'));
+    },
+  );
+  scenario(
+    'restart_race',
+    () => alice,
+    seconds: 10,
+    during: (t) {
+      return repeat(t, 5, 300, (_) async {
+        ttsLoad(text: alice);
+        await channel.invokeMethod('start');
+      });
+    },
+  );
   scenario('long_sentence_6000_chars', () => 'Short start. ${'word ' * 1200}end. After the long one.');
   scenario('tiny_sentences', () => 'Oh! ' * 200, seconds: 20);
   scenario('bengali_text', () => gora, seconds: 10);
-  scenario('mixed_bengali_english', () => 'Hello there. আমি বাংলায় কথা বলি। Back to English now. আবার বাংলা।', seconds: 12);
+  scenario(
+    'mixed_bengali_english',
+    () => 'Hello there. আমি বাংলায় কথা বলি। Back to English now. আবার বাংলা।',
+    seconds: 12,
+  );
 }

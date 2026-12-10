@@ -198,6 +198,17 @@ Future<void> restoreMark({required PlatformInt64 id}) =>
 Future<List<MarkItem>> bookMarks({required PlatformInt64 bookId}) =>
     RustLib.instance.api.crateApiLibraryBookMarks(bookId: bookId);
 
+/// Case-insensitive search in one chapter, or every downloaded chapter when `chapter_id` is None.
+Future<List<SearchHit>> searchBook({
+  required PlatformInt64 bookId,
+  required String query,
+  PlatformInt64? chapterId,
+}) => RustLib.instance.api.crateApiLibrarySearchBook(
+  bookId: bookId,
+  query: query,
+  chapterId: chapterId,
+);
+
 /// One reader block. `heading` blocks have `start == end == 0`.
 class Block {
   final bool heading;
@@ -523,6 +534,51 @@ class ReadingPosition {
           chapterId == other.chapterId &&
           paragraphIndex == other.paragraphIndex &&
           fraction == other.fraction;
+}
+
+/// A search match (Figma 3.19): `block` indexes the chapter's reader blocks; `start..end` (UTF-16) is the
+/// match in `text`, the block's whole text.
+class SearchHit {
+  final PlatformInt64 chapterId;
+  final int chapterIndex;
+  final int block;
+  final bool heading;
+  final String text;
+  final int start;
+  final int end;
+
+  const SearchHit({
+    required this.chapterId,
+    required this.chapterIndex,
+    required this.block,
+    required this.heading,
+    required this.text,
+    required this.start,
+    required this.end,
+  });
+
+  @override
+  int get hashCode =>
+      chapterId.hashCode ^
+      chapterIndex.hashCode ^
+      block.hashCode ^
+      heading.hashCode ^
+      text.hashCode ^
+      start.hashCode ^
+      end.hashCode;
+
+  @override
+  bool operator ==(Object other) =>
+      identical(this, other) ||
+      other is SearchHit &&
+          runtimeType == other.runtimeType &&
+          chapterId == other.chapterId &&
+          chapterIndex == other.chapterIndex &&
+          block == other.block &&
+          heading == other.heading &&
+          text == other.text &&
+          start == other.start &&
+          end == other.end;
 }
 
 class ShelfItem {
