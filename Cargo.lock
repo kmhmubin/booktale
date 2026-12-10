@@ -228,7 +228,11 @@ dependencies = [
 name = "bt-sources"
 version = "0.1.0"
 dependencies = [
+ "bt-core",
  "rquickjs",
+ "scraper",
+ "serde",
+ "serde_json",
 ]
 
 [[package]]

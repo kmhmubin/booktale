@@ -35,6 +35,43 @@ fn main() -> ExitCode {
                 }
             }
         }
+        Some("test-sources") => {
+            let files: Vec<String> = std::env::args().skip(2).collect();
+            if files.is_empty() {
+                eprintln!("usage: booktale-cli test-sources <plugin.js>...");
+                return ExitCode::from(2);
+            }
+            let mut ok = true;
+            for f in &files {
+                match test_source(f) {
+                    Ok(()) => println!("PASS {f}\n"),
+                    Err(e) => {
+                        println!("FAIL {f}: {e}\n");
+                        ok = false;
+                    }
+                }
+            }
+            if ok { ExitCode::SUCCESS } else { ExitCode::FAILURE }
+        }
+        Some("source-read") => {
+            let (Some(plugin), Some(url)) = (std::env::args().nth(2), std::env::args().nth(3)) else {
+                eprintln!("usage: booktale-cli source-read <plugin.js> <chapter url>");
+                return ExitCode::from(2);
+            };
+            let read = || -> Result<(), Box<dyn std::error::Error>> {
+                for (heading, p) in bt_sources::Source::load(&std::fs::read_to_string(plugin)?)?.chapter(&url)? {
+                    println!("{}{p}\n", if heading { "## " } else { "" });
+                }
+                Ok(())
+            };
+            match read() {
+                Ok(()) => ExitCode::SUCCESS,
+                Err(e) => {
+                    eprintln!("error: {e}");
+                    ExitCode::FAILURE
+                }
+            }
+        }
         Some(cmd @ ("import" | "books" | "chapters" | "read")) => match library(cmd, std::env::args().nth(2)) {
             Ok(()) => ExitCode::SUCCESS,
             Err(e) => {
@@ -44,7 +81,7 @@ fn main() -> ExitCode {
         },
         _ => {
             eprintln!(
-                "usage: booktale-cli hello | fetch <url> | import <book.epub|book.txt> | books | chapters <book_id> | read <chapter_id>\n\
+                "usage: booktale-cli hello | fetch <url> | test-sources <plugin.js>... | source-read <plugin.js> <url> | import <book.epub|book.txt> | books | chapters <book_id> | read <chapter_id>\n\
                  library commands use $BOOKTALE_DATA (default ./booktale-data)"
             );
             ExitCode::from(2)
@@ -86,5 +123,46 @@ fn library(cmd: &str, arg: Option<String>) -> Result<(), Box<dyn std::error::Err
             }
         }
     }
+    Ok(())
+}
+
+/// Live check of one plugin (spec §9.1): popular, search, novel page, first chapter, each must return something.
+fn test_source(path: &str) -> Result<(), Box<dyn std::error::Error>> {
+    let t = std::time::Instant::now();
+    let src = bt_sources::Source::load(&std::fs::read_to_string(path)?)?;
+    println!("{} ({})", src.name, src.base_url);
+
+    let popular = src.popular(1)?;
+    let first = popular.novels.first().ok_or("popular: no novels")?;
+    println!("  popular   {} novels, next page: {}, first: {}", popular.novels.len(), popular.has_next, first.title);
+    if first.cover.is_none() {
+        println!("  warning   first novel has no cover");
+    }
+
+    let word = first.title.split_whitespace().max_by_key(|w| w.len()).unwrap_or("the");
+    let found = src.search(word, 1)?;
+    println!("  search    \"{word}\": {} novels", found.novels.len());
+    if found.novels.is_empty() {
+        return Err(format!("search for \"{word}\" found nothing").into());
+    }
+
+    let novel = src.novel(&first.url)?;
+    println!(
+        "  novel     {} by {} · {} · {} genres · {} chapters",
+        novel.title,
+        novel.author.as_deref().unwrap_or("?"),
+        novel.status.as_deref().unwrap_or("?"),
+        novel.genres.len(),
+        novel.chapters.len()
+    );
+    let ch = novel.chapters.first().ok_or("novel: no chapters")?;
+
+    let paras = src.chapter(&ch.url)?;
+    let words: usize = paras.iter().map(|(_, p)| p.split_whitespace().count()).sum();
+    println!("  chapter   {}: {} paragraphs, {words} words", ch.title, paras.len());
+    if words < 100 {
+        return Err("chapter text under 100 words".into());
+    }
+    println!("  time      {:.1?}", t.elapsed());
     Ok(())
 }

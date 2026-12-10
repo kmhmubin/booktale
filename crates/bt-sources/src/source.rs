@@ -1,0 +1,258 @@
+//! A source plugin: one JS file that defines `globalThis.__source` through [`BOOTSTRAP`]'s
+//! `defineHtmlSource`. Each call runs in a fresh sandbox, so plugins keep no state between calls.
+
+use std::cell::RefCell;
+use std::fmt;
+use std::rc::Rc;
+use std::time::{Duration, Instant};
+
+use bt_core::net::{self, FetchError, Url};
+use rquickjs::{CatchResultExt, Context, Ctx, Exception, Function, Runtime};
+use scraper::{Html, Selector};
+use serde::Deserialize;
+use serde::de::DeserializeOwned;
+
+use crate::MEMORY_LIMIT_BYTES;
+
+const BOOTSTRAP: &str = include_str!("../js/bootstrap.js");
+/// Per call (spec §9.1). A novel with thousands of chapters pages its list in one call, hence generous.
+const DEADLINE: Duration = Duration::from_secs(60);
+
+#[derive(Debug, Clone, PartialEq, Deserialize)]
+pub struct NovelItem {
+    pub title: String,
+    pub url: String,
+    pub cover: Option<String>,
+}
+
+#[derive(Debug, Clone, PartialEq, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct NovelPage {
+    pub novels: Vec<NovelItem>,
+    pub has_next: bool,
+}
+
+#[derive(Debug, Clone, PartialEq, Deserialize)]
+pub struct ChapterLink {
+    pub title: String,
+    pub url: String,
+}
+
+#[derive(Debug, Clone, PartialEq, Deserialize)]
+pub struct NovelDetails {
+    pub url: String,
+    pub title: String,
+    pub author: Option<String>,
+    pub cover: Option<String>,
+    pub summary: Option<String>,
+    pub status: Option<String>,
+    pub genres: Vec<String>,
+    pub chapters: Vec<ChapterLink>,
+}
+
+#[derive(Debug, PartialEq)]
+pub enum SourceError {
+    /// A browser check is needed (challenge ladder step 2): open `url` in a WebView, then retry.
+    ChallengeRequired { url: String },
+    /// Network or HTTP failure.
+    Fetch(String),
+    /// The plugin asked for a host it did not declare.
+    Forbidden { url: String },
+    /// The plugin threw, timed out, ran out of memory, or returned the wrong shape.
+    Plugin(String),
+}
+
+impl fmt::Display for SourceError {
+    fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
+        match self {
+            Self::ChallengeRequired { url } => write!(f, "browser check required for {url}"),
+            Self::Fetch(e) => write!(f, "{e}"),
+            Self::Forbidden { url } => write!(f, "plugin may not fetch {url}"),
+            Self::Plugin(e) => write!(f, "plugin error: {e}"),
+        }
+    }
+}
+
+impl std::error::Error for SourceError {}
+
+pub struct Source {
+    code: String,
+    pub id: String,
+    pub name: String,
+    pub base_url: String,
+}
+
+impl Source {
+    /// Check the plugin defines a source; reads its id, name and base URL.
+    pub fn load(code: &str) -> Result<Self, SourceError> {
+        #[derive(Deserialize)]
+        #[serde(rename_all = "camelCase")]
+        struct Meta {
+            id: String,
+            name: String,
+            base_url: String,
+        }
+        let mut s = Self { code: code.to_owned(), id: String::new(), name: String::new(), base_url: String::new() };
+        let m: Meta = s.call("({ id: __source.id, name: __source.name, baseUrl: __source.baseUrl })")?;
+        (s.id, s.name, s.base_url) = (m.id, m.name, m.base_url);
+        Ok(s)
+    }
+
+    pub fn popular(&self, page: u32) -> Result<NovelPage, SourceError> {
+        self.call(&format!("__source.popular({page})"))
+    }
+
+    pub fn search(&self, query: &str, page: u32) -> Result<NovelPage, SourceError> {
+        self.call(&format!("__source.search({}, {page})", js_str(query)))
+    }
+
+    pub fn novel(&self, url: &str) -> Result<NovelDetails, SourceError> {
+        self.call(&format!("__source.novel({})", js_str(url)))
+    }
+
+    /// The chapter's text as `(is_heading, text)` paragraphs.
+    pub fn chapter(&self, url: &str) -> Result<Vec<(bool, String)>, SourceError> {
+        let html: String = self.call(&format!("__source.chapter({})", js_str(url)))?;
+        Ok(bt_core::formats::html_paragraphs(&html))
+    }
+
+    /// Run the plugin in a fresh sandbox, then `expr`; its result crosses as JSON.
+    fn call<T: DeserializeOwned>(&self, expr: &str) -> Result<T, SourceError> {
+        let rt = Runtime::new().map_err(plugin)?;
+        rt.set_memory_limit(MEMORY_LIMIT_BYTES);
+        let deadline = Instant::now() + DEADLINE;
+        rt.set_interrupt_handler(Some(Box::new(move || Instant::now() > deadline)));
+        let ctx = Context::full(&rt).map_err(plugin)?;
+        // Host errors are kept here and rethrown as JS errors, so the typed error survives the trip.
+        let failed: Rc<RefCell<Option<SourceError>>> = Rc::default();
+        let allowed: Rc<RefCell<Vec<String>>> = Rc::default();
+
+        let json = ctx.with(|ctx| -> Result<String, SourceError> {
+            install(&ctx, failed.clone(), allowed.clone()).map_err(plugin)?;
+            let run = |code: &str| ctx.eval::<rquickjs::Value, _>(code).catch(&ctx).map_err(|e| e.to_string());
+            run(BOOTSTRAP).map_err(SourceError::Plugin)?;
+            run(&self.code).map_err(SourceError::Plugin)?;
+            let hosts: String = ctx
+                .eval("JSON.stringify([__source.baseUrl, ...(__source.allowedDomains || [])])")
+                .catch(&ctx)
+                .map_err(|e| SourceError::Plugin(format!("no source defined: {e}")))?;
+            *allowed.borrow_mut() = serde_json::from_str::<Vec<String>>(&hosts)
+                .unwrap_or_default()
+                .iter()
+                .filter_map(|h| Url::parse(h).ok()?.host_str().map(str::to_owned).or_else(|| Some(h.clone())))
+                .collect();
+            ctx.eval::<String, _>(format!("JSON.stringify({expr})"))
+                .catch(&ctx)
+                .map_err(|e| failed.borrow_mut().take().unwrap_or(SourceError::Plugin(e.to_string())))
+        })?;
+        serde_json::from_str(&json).map_err(|e| SourceError::Plugin(format!("bad result: {e}")))
+    }
+}
+
+fn plugin(e: impl fmt::Display) -> SourceError {
+    SourceError::Plugin(e.to_string())
+}
+
+fn js_str(s: &str) -> String {
+    serde_json::to_string(s).expect("strings serialise")
+}
+
+/// The Rust half of `bt`: `__http_get`, `__select`, `__resolve`.
+fn install<'js>(
+    ctx: &Ctx<'js>,
+    failed: Rc<RefCell<Option<SourceError>>>,
+    allowed: Rc<RefCell<Vec<String>>>,
+) -> rquickjs::Result<()> {
+    let g = ctx.globals();
+    g.set(
+        "__http_get",
+        Function::new(ctx.clone(), move |ctx: Ctx<'js>, url: String| -> rquickjs::Result<String> {
+            let err = match Url::parse(&url) {
+                Ok(u) if host_allowed(u.host_str().unwrap_or(""), &allowed.borrow()) => {
+                    match net::get(u.as_str(), None, net::DEFAULT_USER_AGENT) {
+                        Ok(page) => return Ok(page.body),
+                        Err(FetchError::ChallengeRequired { url }) => SourceError::ChallengeRequired { url },
+                        Err(e) => SourceError::Fetch(e.to_string()),
+                    }
+                }
+                _ => SourceError::Forbidden { url },
+            };
+            let msg = err.to_string();
+            *failed.borrow_mut() = Some(err);
+            Err(Exception::throw_message(&ctx, &msg))
+        })?,
+    )?;
+    g.set(
+        "__select",
+        Function::new(ctx.clone(), |ctx: Ctx<'js>, html: String, css: String, first: bool| -> rquickjs::Result<String> {
+            let sel = Selector::parse(&css).map_err(|e| Exception::throw_message(&ctx, &format!("bad selector {css}: {e}")))?;
+            let doc = Html::parse_fragment(&html);
+            let out: Vec<_> = doc
+                .select(&sel)
+                .take(if first { 1 } else { usize::MAX })
+                .map(|el| {
+                    serde_json::json!({
+                        "text": el.text().collect::<String>().split_whitespace().collect::<Vec<_>>().join(" "),
+                        "html": el.inner_html(),
+                        "outer": el.html(),
+                        "attrs": el.value().attrs().collect::<std::collections::HashMap<_, _>>(),
+                    })
+                })
+                .collect();
+            Ok(serde_json::Value::Array(out).to_string())
+        })?,
+    )?;
+    g.set(
+        "__resolve",
+        Function::new(ctx.clone(), |base: String, href: String| -> String {
+            Url::parse(&base).and_then(|b| b.join(&href)).map(String::from).unwrap_or(href)
+        })?,
+    )?;
+    Ok(())
+}
+
+/// `host` is one of `allowed` or a subdomain of one.
+fn host_allowed(host: &str, allowed: &[String]) -> bool {
+    allowed.iter().any(|a| host == a || host.ends_with(&format!(".{a}")))
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    const FAKE: &str = r#"
+        defineHtmlSource({
+          id: 'fake', name: 'Fake', baseUrl: 'https://fake.example',
+          popularUrl: (p) => 'https://fake.example/p/' + p,
+          searchUrl: (q) => 'https://evil.example/?q=' + q,
+          list: { item: 'li', link: 'a' }, novelPage: {}, content: 'div',
+        });
+        globalThis.__source.parse = () => bt.html.select(
+          '<ul><li><a href="/n/1" title="One">x</a></li><li> <b> Two </b> </li></ul>', 'li, a');
+        globalThis.__source.abs = () => bt.url.resolve('https://fake.example/n/1', '../c/2');
+    "#;
+
+    #[test]
+    fn loads_meta_and_runs_helpers_offline() {
+        let s = Source::load(FAKE).unwrap();
+        assert_eq!((s.id.as_str(), s.name.as_str()), ("fake", "Fake"));
+        let rows: Vec<serde_json::Value> = s.call("__source.parse()").unwrap();
+        assert_eq!(rows.len(), 3, "li, a, li in document order");
+        assert_eq!(rows[1]["attrs"]["title"], "One");
+        assert_eq!(rows[2]["text"], "Two", "whitespace collapsed");
+        assert_eq!(s.call::<String>("__source.abs()").unwrap(), "https://fake.example/c/2");
+    }
+
+    #[test]
+    fn refuses_undeclared_hosts() {
+        let s = Source::load(FAKE).unwrap();
+        assert_eq!(s.search("x", 1).unwrap_err(), SourceError::Forbidden { url: "https://evil.example/?q=x".into() });
+        assert!(host_allowed("www.fake.example", &["fake.example".into()]));
+        assert!(!host_allowed("notfake.example", &["fake.example".into()]));
+    }
+
+    #[test]
+    fn reports_missing_source() {
+        assert!(matches!(Source::load("1 + 1"), Err(SourceError::Plugin(_))));
+    }
+}
