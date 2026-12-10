@@ -1,13 +1,18 @@
+import 'dart:async';
 import 'dart:math';
 
 import 'package:flutter/rendering.dart';
+import 'package:flutter/scheduler.dart';
 import 'package:flutter/services.dart';
 import 'package:material_ui/material_ui.dart';
 
 import '../../src/rust/api/library.dart';
+import '../../src/rust/api/tts.dart';
+import '../library/library_page.dart' show BookCover;
 import '../../theme/components.dart';
 import '../../theme/paper.dart';
 import 'appearance.dart';
+import 'rail.dart';
 
 /// A block in the reader list, tagged with where it came from.
 class _Item {
@@ -41,7 +46,7 @@ class ReaderPage extends StatefulWidget {
   State<ReaderPage> createState() => _ReaderPageState();
 }
 
-class _ReaderPageState extends State<ReaderPage> {
+class _ReaderPageState extends State<ReaderPage> with SingleTickerProviderStateMixin {
   List<ChapterItem> _chapters = const [];
 
   /// Items above the anchor, nearest first.
@@ -59,6 +64,26 @@ class _ReaderPageState extends State<ReaderPage> {
   ValueNotifier<ReaderSettings>? _settings;
   List<BookmarkItem> _marks = const [];
   final _listKey = GlobalKey();
+  final _scroll = ScrollController();
+
+  // Chapter rail (Figma 3.67–3.70): shows while scrolling, fades 1.5 s after.
+  bool _rail = false, _scrubbing = false;
+  Timer? _railTimer;
+
+  // Auto-Scroll (3.34, 3.35).
+  late final Ticker _ticker = createTicker(_tick);
+  bool _auto = false, _autoPaused = false;
+  int _speed = 3;
+  Duration? _lastTick;
+
+  // Listen (3.36, 3.37): the Android read-aloud service speaks blocks from where you are.
+  bool _listening = false, _speaking = false;
+  List<_Item> _spoken = const [];
+  List<int> _segStarts = const [];
+  _Item? _spokenNow;
+  Timer? _ttsPoll;
+  static const _tts = MethodChannel('booktale/tts');
+  static const _screen = MethodChannel('booktale/screen');
 
   static const _prefetch = 8; // load the next chapter when this many blocks are left
 
@@ -73,6 +98,11 @@ class _ReaderPageState extends State<ReaderPage> {
     _save();
     _settings?.dispose();
     resetBrightness();
+    _railTimer?.cancel();
+    _ticker.dispose();
+    _scroll.dispose();
+    if (_listening) _stopListen();
+    _exclude(null);
     SystemChrome.setEnabledSystemUIMode(SystemUiMode.edgeToEdge);
     super.dispose();
   }
@@ -118,6 +148,7 @@ class _ReaderPageState extends State<ReaderPage> {
     final items = _items(c, await chapterBlocks(chapterId: _chapters[c].id));
     if (gen != _gen || !mounted) return;
     final at = min(max(block, 0), max(0, items.length - 1));
+    if (_scroll.hasClients) _scroll.jumpTo(0); // new centre: drop the old offset and any fling
     setState(() {
       _before
         ..clear()
@@ -216,9 +247,16 @@ class _ReaderPageState extends State<ReaderPage> {
   }
 
   bool _onScroll(ScrollNotification n) {
-    if (n is ScrollUpdateNotification && n.dragDetails != null && _chrome) {
-      _setChrome(false);
-    } else if (n is ScrollEndNotification) {
+    if (n is ScrollUpdateNotification && n.dragDetails != null) {
+      if (_chrome) _setChrome(false);
+      if (_auto && !_autoPaused) setState(() => _autoPaused = true); // a drag takes over from Auto-Scroll
+    }
+    if (n is ScrollUpdateNotification && !_auto) _showRail();
+    if (n is ScrollEndNotification) {
+      _railTimer?.cancel();
+      _railTimer = Timer(const Duration(milliseconds: 1500), () {
+        if (mounted && !_scrubbing) _setRail(false);
+      });
       // After the frame: Scrollable still ignores pointers (and hit tests) while the scroll settles.
       WidgetsBinding.instance.addPostFrameCallback((_) {
         final top = mounted ? _itemAtTop() : null;
@@ -237,12 +275,33 @@ class _ReaderPageState extends State<ReaderPage> {
     final b = it.data;
     final dir = _rtl.hasMatch(b.text.substring(0, min(60, b.text.length))) ? TextDirection.rtl : TextDirection.ltr;
     final start = it.block == 0;
-    final text = Text(
+    Widget text = Text(
       b.text,
       textDirection: dir,
       textAlign: b.heading ? TextAlign.start : align,
       style: b.heading ? heading : body,
     );
+    if (identical(it, _spokenNow)) {
+      // Figma 3.36 "Spoken sentence": tinted, 6 pt wider and 4 pt taller than the paragraph.
+      text = Stack(
+        clipBehavior: Clip.none,
+        children: [
+          Positioned(
+            left: -6,
+            right: -6,
+            top: -4,
+            bottom: -4,
+            child: DecoratedBox(
+              decoration: BoxDecoration(
+                color: kicker.color!.withValues(alpha: 0.12),
+                borderRadius: BorderRadius.circular(6),
+              ),
+            ),
+          ),
+          text,
+        ],
+      );
+    }
     return MetaData(
       metaData: it,
       behavior: HitTestBehavior.translucent,
@@ -280,6 +339,129 @@ class _ReaderPageState extends State<ReaderPage> {
   }
 
   static final _words = RegExp(r'\S+');
+
+  // --- Chapter rail ---
+
+  void _showRail() {
+    _railTimer?.cancel();
+    if (!_rail) _setRail(true);
+  }
+
+  void _setRail(bool on) {
+    setState(() => _rail = on);
+    _exclude(on ? _railRect : null);
+  }
+
+  Rect? _railRect;
+
+  /// Keep Android's back swipe off the rail while it shows (at most 200 dp, centred on the thumb).
+  void _exclude(Rect? r) {
+    _screen
+        .invokeMethod<void>('excludeGestures', [
+          if (r != null) [r.left, r.top, r.right, r.bottom],
+        ])
+        .catchError((_) {});
+  }
+
+  Future<void> _jump(int chapter, int? paragraph) async {
+    final from = _top;
+    if (from == null || (chapter == from.chapter && paragraph == null)) return;
+    await _open(chapter, paragraph ?? 0);
+    if (!mounted) return;
+    Toast.show(
+      context,
+      'Jumped to Chapter ${chapter + 1}',
+      icon: 'history',
+      action: 'Back to ${from.chapter + 1}',
+      undo: () => _open(from.chapter, from.block),
+      bottom: 28,
+    );
+  }
+
+  // --- Auto-Scroll ---
+
+  void _startAuto() {
+    Toast.hide();
+    _setChrome(false);
+    setState(() {
+      _auto = true;
+      _autoPaused = false;
+    });
+    _lastTick = null;
+    if (!_ticker.isActive) _ticker.start();
+  }
+
+  void _stopAuto() {
+    _ticker.stop();
+    setState(() => _auto = false);
+  }
+
+  /// Speed n scrolls 6n pt a second (speed 3 ≈ 230 words a minute at the default size).
+  void _tick(Duration t) {
+    final last = _lastTick;
+    _lastTick = t;
+    if (last == null || !_auto || _autoPaused || !_scroll.hasClients) return;
+    final pos = _scroll.position;
+    final next = pos.pixels + (t - last).inMicroseconds / 1e6 * _speed * 6;
+    if (next >= pos.maxScrollExtent && _last >= _chapters.length - 1) {
+      pos.jumpTo(pos.maxScrollExtent);
+      setState(() => _autoPaused = true); // end of the book
+    } else {
+      pos.jumpTo(next);
+    }
+  }
+
+  // --- Listen ---
+
+  Future<void> _toggleListen() async {
+    if (_listening) return _stopListen();
+    final t = _top;
+    if (t == null) return;
+    // ponytail: reads to the end of this chapter; chapter-to-chapter listening, voices and the
+    // Now Playing screen (Figma 3.38–3.41) come with Phase 3 read-aloud.
+    final items = [..._before.reversed, ..._after].where((i) => i.chapter == t.chapter && i.block >= t.block).toList();
+    final starts = ttsLoadBlocks(blocks: [for (final i in items) i.data.text]);
+    try {
+      await _tts.invokeMethod<void>('start');
+    } on Object {
+      return; // no read-aloud service on this platform
+    }
+    if (!mounted) return;
+    setState(() {
+      _listening = _speaking = true;
+      _spoken = items;
+      _segStarts = starts.toList();
+      _spokenNow = items.firstOrNull;
+    });
+    _ttsPoll = Timer.periodic(const Duration(milliseconds: 300), (_) => _pollListen());
+  }
+
+  void _pollListen() {
+    final seg = ttsProgress().playing;
+    if (seg == null || _spoken.isEmpty) return;
+    var k = 0;
+    for (var i = 0; i < _segStarts.length; i++) {
+      if (_segStarts[i] <= seg) k = i;
+    }
+    final now = _spoken[k];
+    if (!identical(now, _spokenNow) && mounted) setState(() => _spokenNow = now);
+  }
+
+  void _playPause() {
+    _tts.invokeMethod<void>(_speaking ? 'pause' : 'play');
+    setState(() => _speaking = !_speaking);
+  }
+
+  void _stopListen() {
+    _ttsPoll?.cancel();
+    _tts.invokeMethod<void>('stop').catchError((_) {});
+    if (mounted) {
+      setState(() {
+        _listening = _speaking = false;
+        _spokenNow = null;
+      });
+    }
+  }
 
   Future<void> _loadMarks() async {
     final marks = await bookBookmarks(bookId: widget.book.id);
@@ -513,7 +695,6 @@ class _ReaderPageState extends State<ReaderPage> {
     final current = _top?.chapter ?? _first;
     final kicker = Txt.label.copyWith(letterSpacing: 1.32, color: p.accent);
     Widget block(_Item it) => _block(it, text.body, text.heading, kicker, text.align);
-    final capsule = !_chrome && (_top?.block ?? 0) > 0; // Figma 3.60: the chapter opening is off screen
 
     return AnnotatedRegion<SystemUiOverlayStyle>(
       // Not the .light/.dark presets: they paint the navigation bar black.
@@ -533,13 +714,18 @@ class _ReaderPageState extends State<ReaderPage> {
               GestureDetector(
                 onTap: () {
                   Toast.hide();
-                  _setChrome(!_chrome);
+                  if (_auto) {
+                    setState(() => _autoPaused = !_autoPaused); // Figma 3.35: tap pauses Auto-Scroll
+                  } else {
+                    _setChrome(!_chrome);
+                  }
                 },
                 child: NotificationListener<ScrollNotification>(
                   onNotification: _onScroll,
                   child: LayoutBuilder(
                     builder: (context, box) => CustomScrollView(
                       key: _listKey,
+                      controller: _scroll,
                       center: ValueKey(_anchorGen),
                       // The anchor block starts at the Figma text top; blocks before it fill upwards with no gap.
                       anchor: (_anchorY / box.maxHeight).clamp(0.0, 0.5),
@@ -571,29 +757,15 @@ class _ReaderPageState extends State<ReaderPage> {
                 ),
               ),
               // Scroll edges: text fades under the controls and the chapter capsule (Figma 3.3, 3.60).
-              _Edge(top: true, color: look.bg, visible: _chrome || capsule),
+              _Edge(top: true, color: look.bg, visible: _chrome),
               _Edge(top: false, color: look.bg, visible: true),
-              Positioned(
-                top: 56,
-                left: 24,
-                right: 24,
-                child: IgnorePointer(
-                  child: AnimatedOpacity(
-                    opacity: capsule ? 1 : 0,
-                    duration: const Duration(milliseconds: 200),
-                    child: Center(
-                      child: _ChapterCapsule(number: current + 1, title: _chapters[current].title),
-                    ),
-                  ),
-                ),
-              ),
               Positioned(
                 left: 0,
                 right: 0,
                 bottom: 17,
                 child: IgnorePointer(
                   child: AnimatedOpacity(
-                    opacity: _chrome ? 0 : 1,
+                    opacity: _chrome || _auto || _listening ? 0 : 1,
                     duration: const Duration(milliseconds: 200),
                     child: Text(
                       '$_minutesLeft min left in chapter',
@@ -603,6 +775,61 @@ class _ReaderPageState extends State<ReaderPage> {
                     ),
                   ),
                 ),
+              ),
+              // Scrubbing dims the text (Figma 3.68).
+              Positioned.fill(
+                child: IgnorePointer(
+                  child: AnimatedOpacity(
+                    opacity: _scrubbing ? 1 : 0,
+                    duration: const Duration(milliseconds: 150),
+                    child: ColoredBox(color: look.bg.withValues(alpha: 0.6)),
+                  ),
+                ),
+              ),
+              Builder(
+                builder: (context) {
+                  final size = MediaQuery.sizeOf(context);
+                  final h = min(600.0, size.height - 240);
+                  final top = (size.height - h) / 2;
+                  final pos = current + _fraction;
+                  final thumb = top + ChapterRail.pad + pos / _chapters.length * (h - 2 * ChapterRail.pad);
+                  _railRect = Rect.fromLTRB(size.width - 48, thumb - 100, size.width, thumb + 100);
+                  return Positioned(
+                    right: 0,
+                    top: top,
+                    width: ChapterRail.width,
+                    height: h,
+                    child: IgnorePointer(
+                      ignoring: !_rail,
+                      child: AnimatedOpacity(
+                        opacity: _rail ? 1 : 0,
+                        duration: const Duration(milliseconds: 200),
+                        child: ChapterRail(
+                          total: _chapters.length,
+                          position: pos,
+                          marks: [
+                            for (final m in _marks)
+                              if (_chapters.indexWhere((c) => c.id == m.chapterId) case final c when c >= 0)
+                                RailMark(chapter: c, paragraph: m.paragraphIndex, excerpt: m.excerpt),
+                          ],
+                          titleOf: (c) => _chapters[c].title,
+                          onScrub: (on) {
+                            setState(() => _scrubbing = on);
+                            if (on) {
+                              _railTimer?.cancel();
+                              HapticFeedback.selectionClick();
+                            } else {
+                              _railTimer = Timer(const Duration(milliseconds: 1500), () {
+                                if (mounted) _setRail(false);
+                              });
+                            }
+                          },
+                          onJump: _jump,
+                        ),
+                      ),
+                    ),
+                  );
+                },
               ),
               _Chrome(
                 visible: _chrome,
@@ -669,6 +896,19 @@ class _ReaderPageState extends State<ReaderPage> {
                             onTap: () => _showContents(context),
                           ),
                         ),
+                        _PillButton(
+                          key: const Key('reader-listen'),
+                          icon: 'headphones',
+                          label: _listening ? 'Stop Listening' : 'Listen',
+                          on: _listening,
+                          onTap: _toggleListen,
+                        ),
+                        _PillButton(
+                          key: const Key('reader-auto-scroll'),
+                          icon: 'timer',
+                          label: 'Auto-Scroll',
+                          onTap: _startAuto,
+                        ),
                         Builder(
                           builder: (context) => _PillButton(
                             key: const Key('reader-more'),
@@ -689,6 +929,98 @@ class _ReaderPageState extends State<ReaderPage> {
                   ),
                 ),
               ),
+              // Auto-Scroll capsule (Figma 3.34) and its paused hint (3.35).
+              if (_auto) ...[
+                Positioned(
+                  left: 0,
+                  right: 0,
+                  bottom: 28 + 48 + 10,
+                  child: IgnorePointer(
+                    child: AnimatedOpacity(
+                      opacity: _autoPaused ? 1 : 0,
+                      duration: const Duration(milliseconds: 200),
+                      child: Text(
+                        'Paused · tap ▶ to keep scrolling',
+                        textAlign: TextAlign.center,
+                        style: Txt.caption.copyWith(color: p.fg2),
+                      ),
+                    ),
+                  ),
+                ),
+                Positioned(
+                  left: 0,
+                  right: 0,
+                  bottom: 28,
+                  child: Center(
+                    child: Glass(
+                      radius: 24,
+                      color: p.raised,
+                      child: Padding(
+                        padding: const EdgeInsets.symmetric(horizontal: 6, vertical: 2),
+                        child: Row(
+                          mainAxisSize: MainAxisSize.min,
+                          children: [
+                            _PillButton(
+                              key: const Key('auto-play-pause'),
+                              icon: _autoPaused ? 'play' : 'pause',
+                              label: _autoPaused ? 'Resume' : 'Pause',
+                              on: _autoPaused,
+                              iconColor: _autoPaused ? p.accent : null,
+                              onTap: () => setState(() => _autoPaused = !_autoPaused),
+                            ),
+                            const _Divider(),
+                            _PillButton(
+                              icon: 'chev-down',
+                              label: 'Slower',
+                              onTap: _speed > 1 ? () => setState(() => _speed--) : null,
+                            ),
+                            SizedBox(
+                              width: 64,
+                              child: Text(
+                                'Speed $_speed',
+                                key: const Key('auto-speed'),
+                                textAlign: TextAlign.center,
+                                style: Txt.subhead.copyWith(color: p.fg),
+                              ),
+                            ),
+                            _PillButton(
+                              key: const Key('auto-faster'),
+                              icon: 'chev-up',
+                              label: 'Faster',
+                              onTap: _speed < 10 ? () => setState(() => _speed++) : null,
+                            ),
+                            _PillButton(
+                              key: const Key('auto-stop'),
+                              icon: 'close',
+                              label: 'Stop Auto-Scroll',
+                              onTap: _stopAuto,
+                            ),
+                          ],
+                        ),
+                      ),
+                    ),
+                  ),
+                ),
+              ],
+              // Now playing (Figma 3.36; above the pill when the controls show, 3.37).
+              if (_listening)
+                AnimatedPositioned(
+                  duration: const Duration(milliseconds: 200),
+                  curve: Curves.easeOutCubic,
+                  left: 0,
+                  right: 0,
+                  bottom: _chrome ? MediaQuery.paddingOf(context).bottom + 28 + 52 + 10 : 28,
+                  child: Center(
+                    child: _NowPlaying(
+                      book: widget.book,
+                      chapter: (_spokenNow ?? _top)?.chapter ?? current,
+                      title: _chapters[(_spokenNow ?? _top)?.chapter ?? current].title,
+                      speaking: _speaking,
+                      onPlayPause: _playPause,
+                      onSkip: () => _tts.invokeMethod<void>('next'),
+                    ),
+                  ),
+                ),
             ],
           ),
         ),
@@ -791,11 +1123,23 @@ class _Edge extends StatelessWidget {
 }
 
 class _PillButton extends StatelessWidget {
-  const _PillButton({super.key, required this.icon, required this.label, required this.onTap, this.size = 20});
+  const _PillButton({
+    super.key,
+    required this.icon,
+    required this.label,
+    required this.onTap,
+    this.size = 20,
+    this.on = false,
+    this.iconColor,
+  });
 
   final String icon, label;
   final VoidCallback? onTap;
   final double size;
+
+  /// Active (Listen while listening, Resume while paused): accent-tint circle (Figma 3.35, 3.37).
+  final bool on;
+  final Color? iconColor;
 
   @override
   Widget build(BuildContext context) => Semantics(
@@ -805,14 +1149,85 @@ class _PillButton extends StatelessWidget {
     child: GestureDetector(
       behavior: HitTestBehavior.opaque,
       onTap: onTap,
-      child: SizedBox.square(
-        dimension: 44,
-        child: Center(
-          child: BtIcon(icon, size: size, color: onTap == null ? Palette.of(context).sep : null),
-        ),
+      child: Container(
+        width: 44,
+        height: 44,
+        decoration: on
+            ? BoxDecoration(color: Palette.of(context).accent.withValues(alpha: 0.12), shape: BoxShape.circle)
+            : null,
+        alignment: Alignment.center,
+        child: BtIcon(icon, size: size, color: onTap == null ? Palette.of(context).sep : iconColor),
       ),
     ),
   );
+}
+
+/// Figma "Now playing" mini player: cover, chapter title, pause/play, skip.
+class _NowPlaying extends StatelessWidget {
+  const _NowPlaying({
+    required this.book,
+    required this.chapter,
+    required this.title,
+    required this.speaking,
+    required this.onPlayPause,
+    required this.onSkip,
+  });
+
+  final BookItem book;
+  final int chapter;
+  final String title;
+  final bool speaking;
+  final VoidCallback onPlayPause, onSkip;
+
+  @override
+  Widget build(BuildContext context) {
+    final p = Palette.of(context);
+    return Glass(
+      key: const Key('now-playing'),
+      radius: 28,
+      color: p.raised,
+      child: SizedBox(
+        width: min(320, MediaQuery.sizeOf(context).width - 40),
+        height: 56,
+        child: Padding(
+          padding: const EdgeInsets.symmetric(horizontal: 8),
+          child: Row(
+            children: [
+              SizedBox.square(
+                dimension: 40,
+                child: BookCover(title: book.title, path: book.coverPath, radius: 10),
+              ),
+              const SizedBox(width: 12),
+              Expanded(
+                child: Column(
+                  mainAxisAlignment: MainAxisAlignment.center,
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  children: [
+                    Text(
+                      title,
+                      maxLines: 1,
+                      overflow: TextOverflow.ellipsis,
+                      style: Txt.subhead.copyWith(color: p.fg),
+                    ),
+                    Text('Chapter ${chapter + 1}', style: Txt.caption.copyWith(color: p.fg2)),
+                  ],
+                ),
+              ),
+              _PillButton(
+                key: const Key('listen-play-pause'),
+                icon: speaking ? 'pause' : 'play',
+                size: 24,
+                label: speaking ? 'Pause' : 'Play',
+                iconColor: speaking ? null : p.fg,
+                onTap: onPlayPause,
+              ),
+              _PillButton(icon: 'chev-right', size: 22, label: 'Skip Ahead', onTap: onSkip),
+            ],
+          ),
+        ),
+      ),
+    );
+  }
 }
 
 class _Divider extends StatelessWidget {
@@ -866,48 +1281,6 @@ class _Ring extends CustomPainter {
 
   @override
   bool shouldRepaint(_Ring old) => old.fraction != fraction || old.track != track || old.fill != fill;
-}
-
-/// Figma "Chapter capsule" (3.60): glass pill with the chapter number in accent and its title.
-class _ChapterCapsule extends StatelessWidget {
-  const _ChapterCapsule({required this.number, required this.title});
-
-  final int number;
-  final String title;
-
-  @override
-  Widget build(BuildContext context) {
-    final p = Palette.of(context);
-    final style = Txt.footnote.copyWith(height: 16 / 13);
-    return Glass(
-      radius: 22,
-      child: Padding(
-        padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 10),
-        child: Row(
-          mainAxisSize: MainAxisSize.min,
-          children: [
-            Text(
-              'Chapter $number',
-              style: style.copyWith(
-                color: p.accent,
-                fontWeight: FontWeight.w600,
-                fontVariations: const [FontVariation.weight(600)],
-              ),
-            ),
-            const SizedBox(width: 8),
-            Flexible(
-              child: Text(
-                title,
-                maxLines: 1,
-                overflow: TextOverflow.ellipsis,
-                style: style.copyWith(color: p.fg),
-              ),
-            ),
-          ],
-        ),
-      ),
-    );
-  }
 }
 
 const _months = ['Jan', 'Feb', 'Mar', 'Apr', 'May', 'Jun', 'Jul', 'Aug', 'Sep', 'Oct', 'Nov', 'Dec'];

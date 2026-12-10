@@ -11,6 +11,10 @@ import 'package:flutter_rust_bridge/flutter_rust_bridge_for_generated.dart';
 int ttsLoad({required String text}) =>
     RustLib.instance.api.crateApiTtsTtsLoad(text: text);
 
+/// Load reader blocks (paragraphs) into the read-aloud queue. Returns each block's first segment index.
+Uint32List ttsLoadBlocks({required List<String> blocks}) =>
+    RustLib.instance.api.crateApiTtsTtsLoadBlocks(blocks: blocks);
+
 TtsProgress ttsProgress() => RustLib.instance.api.crateApiTtsTtsProgress();
 
 class TtsProgress {

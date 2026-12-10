@@ -90,7 +90,23 @@ void main() {
     await tester.tapAt(const Offset(20, 80));
     await tester.pumpAndSettle();
 
-    // Contents -> Chapter III.
+    // Auto-Scroll (Figma 3.34/3.35): hides the controls, speed steps, tap pauses, close stops.
+    await tester.tap(find.byKey(const Key('reader-auto-scroll')));
+    await tester.pump(const Duration(milliseconds: 400));
+    expect(find.text('Speed 3'), findsOneWidget);
+    await tester.tap(find.byKey(const Key('auto-faster')));
+    await tester.pump(const Duration(milliseconds: 400));
+    expect(find.text('Speed 4'), findsOneWidget);
+    await tester.tap(find.byKey(const Key('auto-play-pause')));
+    await tester.pump(const Duration(milliseconds: 400));
+    expect(find.text('Paused · tap ▶ to keep scrolling'), findsOneWidget);
+    await tester.tap(find.byKey(const Key('auto-stop')));
+    await tester.pumpAndSettle();
+    expect(find.byKey(const Key('auto-speed')), findsNothing);
+    await tester.tapAt(tester.getCenter(find.byType(Scrollable).first)); // controls back
+    await tester.pumpAndSettle();
+
+        // Contents -> Chapter III.
     await tester.tap(find.byKey(const Key('reader-contents')));
     await tester.pumpAndSettle();
     await tester.tap(find.text('CHAPTER III. A Caucus-Race and a Long Tale'));

@@ -2,6 +2,7 @@ package app.booktale
 
 import android.content.Intent
 import android.graphics.Color
+import android.graphics.Rect
 import android.os.Build
 import android.os.Bundle
 import android.provider.Settings
@@ -76,6 +77,17 @@ class MainActivity : FlutterActivity() {
                         window.attributes = window.attributes.apply {
                             screenBrightness = (call.arguments as Double).toFloat()
                         }
+                        result.success(null)
+                    }
+                    // Reader rail (Figma 3.67): keep the system back swipe off it while it shows.
+                    // Rects in dp as [left, top, right, bottom]; Android honours at most 200 dp per edge.
+                    "excludeGestures" -> {
+                        val d = resources.displayMetrics.density
+                        @Suppress("UNCHECKED_CAST")
+                        val rects = (call.arguments as List<List<Double>>).map {
+                            Rect((it[0] * d).toInt(), (it[1] * d).toInt(), (it[2] * d).toInt(), (it[3] * d).toInt())
+                        }
+                        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q) window.decorView.systemGestureExclusionRects = rects
                         result.success(null)
                     }
                     else -> result.notImplemented()

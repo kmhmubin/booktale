@@ -4,6 +4,12 @@ pub fn tts_load(text: String) -> u32 {
     crate::tts().load(&text) as u32
 }
 
+/// Load reader blocks (paragraphs) into the read-aloud queue. Returns each block's first segment index.
+#[flutter_rust_bridge::frb(sync)]
+pub fn tts_load_blocks(blocks: Vec<String>) -> Vec<u32> {
+    crate::tts().load_blocks(&blocks).into_iter().map(|i| i as u32).collect()
+}
+
 pub struct TtsProgress {
     /// Segment audible now, if playback started.
     pub playing: Option<u32>,

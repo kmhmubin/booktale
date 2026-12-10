@@ -39,6 +39,24 @@ impl Queue {
         self.segments.len()
     }
 
+    /// Replace the queue with the sentences of reader blocks (one paragraph each). Returns, per block,
+    /// the index of its first segment, so the reader can highlight the block being spoken.
+    pub fn load_blocks<S: AsRef<str>>(&mut self, blocks: &[S]) -> Vec<usize> {
+        let mut starts = Vec::with_capacity(blocks.len());
+        self.segments.clear();
+        for b in blocks {
+            starts.push(self.segments.len());
+            for s in sentences(b.as_ref()) {
+                for piece in split_long(s, MAX_SEGMENT_CHARS) {
+                    self.segments.push(Segment { text: piece.to_owned(), lang: script_language(piece) });
+                }
+            }
+        }
+        self.next = 0;
+        self.playing = None;
+        starts
+    }
+
     /// Next segment to synthesize, with its index.
     pub fn next_segment(&mut self) -> Option<(usize, &Segment)> {
         let i = self.next;
@@ -77,6 +95,14 @@ mod tests {
         assert_eq!(q.next_segment(), None);
         assert_eq!(q.load(""), 0);
         assert_eq!(q.progress(), (None, 0));
+    }
+
+    #[test]
+    fn load_blocks_maps_blocks_to_first_segments() {
+        let mut q = Queue::default();
+        assert_eq!(q.load_blocks(&["One. Two.", "Three.", "", "Four! Five?"]), [0, 2, 3, 3]);
+        assert_eq!(q.progress(), (None, 5));
+        assert_eq!(q.next_segment().map(|(i, s)| (i, s.text.as_str())), Some((0, "One.")));
     }
 
     #[test]
