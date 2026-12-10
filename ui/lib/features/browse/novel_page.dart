@@ -43,6 +43,7 @@ class _NovelPageState extends State<NovelPage> {
   var _show = 'all'; // 2.18 Show: all, unread, downloaded
   String? _query; // chapter search; null while closed
   var _downloading = 0; // chapters left in a running download (2.23)
+  Set<int>? _sel; // selected chapter ids in select mode (2.20); null when off
 
   @override
   void initState() {
@@ -150,6 +151,13 @@ class _NovelPageState extends State<NovelPage> {
           onTap: () => Navigator.of(context).pop(value),
         );
         return [
+          MenuRow(
+            key: const Key('chapters-select'),
+            label: 'Select Chapters',
+            icon: 'check-circle',
+            onTap: () => Navigator.of(context).pop('select'),
+          ),
+          const MenuGap(),
           label('Sort'),
           choice('newest', 'Newest First', _newestFirst),
           choice('oldest', 'Oldest First', !_newestFirst),
@@ -162,7 +170,16 @@ class _NovelPageState extends State<NovelPage> {
       },
     );
     if (v == null || !mounted) return;
-    setState(() => v == 'newest' || v == 'oldest' ? _newestFirst = v == 'newest' : _show = v);
+    setState(() {
+      if (v == 'select') {
+        _sel = {};
+        _query = null;
+      } else if (v == 'newest' || v == 'oldest') {
+        _newestFirst = v == 'newest';
+      } else {
+        _show = v;
+      }
+    });
   }
 
   /// ••• menu (Figma 2.19). ponytail: Edit Novel, Novel Settings, Export as EPUB and Share come later.
@@ -188,16 +205,141 @@ class _NovelPageState extends State<NovelPage> {
     );
     if (!mounted) return;
     if (v == 'download') await _downloadSheet();
-    if (v == 'read') await _markRead(_chapters.where((c) => !c.isRead).map((c) => c.id).toList(), true);
+    if (v == 'read') await _mark(_chapters, true);
   }
 
-  Future<void> _markRead(List<int> ids, bool read) async {
+  /// Mark as Read / Unread with Undo; only chapters whose state changes are touched, so Undo restores exactly.
+  Future<void> _mark(Iterable<ChapterItem> chapters, bool read) async {
+    final ids = Int64List.fromList([
+      for (final c in chapters)
+        if (c.isRead != read) c.id,
+    ]);
+    Future<void> set(bool to) async {
+      await setChaptersRead(chapterIds: ids, read: to);
+      libraryChanged.value++;
+      await _refreshBook();
+    }
+
     if (ids.isEmpty) return;
-    await setChaptersRead(chapterIds: Int64List.fromList(ids), read: read);
+    await set(read);
+    if (!mounted) return;
+    Toast.show(
+      context,
+      read ? 'Marked as Read' : 'Marked as Unread',
+      icon: read ? 'tick' : 'check-circle',
+      undo: () => set(!read),
+    );
+  }
+
+  /// Chapters before the latest of [chapters] (Mark Previous as Read).
+  Iterable<ChapterItem> _before(Iterable<ChapterItem> chapters) {
+    final last = chapters.map((c) => c.index).fold(0, (a, b) => a > b ? a : b);
+    return _chapters.where((c) => c.index < last);
+  }
+
+  Future<void> _deleteDownloads(Iterable<ChapterItem> chapters) async {
+    final ids = [
+      for (final c in chapters)
+        if (c.downloaded) c.id,
+    ];
+    if (ids.isEmpty) return;
+    await deleteChapterDownloads(chapterIds: Int64List.fromList(ids));
     libraryChanged.value++;
     await _refreshBook();
-    if (!mounted || !read) return;
-    Toast.show(context, 'Marked All as Read', icon: 'tick', undo: () => _markRead(ids, false));
+    if (!mounted) return;
+    Toast.show(context, ids.length == 1 ? 'Deleted Download' : 'Deleted ${ids.length} Downloads', icon: 'delete');
+  }
+
+  /// Touch and hold a chapter (Figma 2.21). ponytail: Share waits for chapter links to be worth sharing.
+  Future<void> _chapterMenu(ChapterItem c, Rect anchor) async {
+    final v = await showPopover<String>(
+      context,
+      anchor: anchor,
+      width: 260,
+      dim: true,
+      items: (context) => [
+        if (c.downloaded)
+          MenuRow(
+            key: const Key('chapter-menu-delete'),
+            label: 'Delete Download',
+            icon: 'delete',
+            onTap: () => Navigator.of(context).pop('delete'),
+          ),
+        MenuRow(
+          key: const Key('chapter-menu-read'),
+          label: c.isRead ? 'Mark as Unread' : 'Mark as Read',
+          icon: c.isRead ? 'check-circle' : 'tick',
+          onTap: () => Navigator.of(context).pop('read'),
+        ),
+        if (c.index > 0)
+          MenuRow(
+            key: const Key('chapter-menu-previous'),
+            label: 'Mark Previous as Read',
+            icon: 'tick-double',
+            onTap: () => Navigator.of(context).pop('previous'),
+          ),
+      ],
+    );
+    if (!mounted) return;
+    switch (v) {
+      case 'delete':
+        await _deleteDownloads([c]);
+      case 'read':
+        await _mark([c], !c.isRead);
+      case 'previous':
+        await _mark(_before([c]), true);
+    }
+  }
+
+  List<ChapterItem> get _selected => [
+    for (final c in _chapters)
+      if (_sel!.contains(c.id)) c,
+  ];
+
+  void _toggle(ChapterItem c) => setState(() => _sel!.contains(c.id) ? _sel!.remove(c.id) : _sel!.add(c.id));
+
+  /// Select-mode bar actions (Figma 2.20); each ends select mode.
+  Future<void> _act(String id) async {
+    final chosen = _selected;
+    setState(() => _sel = null);
+    switch (id) {
+      case 'download':
+        _download(chosen.where((c) => !c.downloaded).toList());
+      case 'read':
+        await _mark(chosen, true);
+      case 'unread':
+        await _mark(chosen, false);
+    }
+  }
+
+  /// Select-mode More (Figma 2.20b). ponytail: Bookmark comes with chapter bookmarks.
+  Future<void> _selectMore(BuildContext button) async {
+    final chosen = _selected;
+    final v = await showPopover<String>(
+      context,
+      anchor: rectOf(button),
+      above: true,
+      width: 260,
+      items: (context) => [
+        MenuRow(
+          key: const Key('select-menu-previous'),
+          label: 'Mark Previous as Read',
+          icon: 'tick-double',
+          onTap: () => Navigator.of(context).pop('previous'),
+        ),
+        if (chosen.any((c) => c.downloaded))
+          MenuRow(
+            key: const Key('select-menu-delete'),
+            label: 'Delete Download',
+            icon: 'delete',
+            onTap: () => Navigator.of(context).pop('delete'),
+          ),
+      ],
+    );
+    if (v == null || !mounted) return;
+    setState(() => _sel = null);
+    if (v == 'previous') await _mark(_before(chosen), true);
+    if (v == 'delete') await _deleteDownloads(chosen);
   }
 
   /// Download sheet (Figma 2.23). ponytail: sizes, Custom Amount and Choose Chapters wait for a download manager.
@@ -302,7 +444,8 @@ class _NovelPageState extends State<NovelPage> {
     return PopScope(
       canPop: false,
       onPopInvokedWithResult: (did, _) {
-        if (!did) Navigator.of(context).pop(_inLibrary);
+        if (did) return;
+        _sel != null ? setState(() => _sel = null) : Navigator.of(context).pop(_inLibrary);
       },
       child: Scaffold(
         backgroundColor: Paper.bg,
@@ -383,7 +526,30 @@ class _NovelPageState extends State<NovelPage> {
                         const SizedBox(height: 24),
                         SizedBox(
                           height: 44,
-                          child: _query != null
+                          child: _sel != null
+                              ? Row(
+                                  children: [
+                                    LinkButton(
+                                      label: visible.every((i) => _sel!.contains(_chapters[i].id))
+                                          ? 'Deselect All'
+                                          : 'Select All',
+                                      onTap: () => setState(() {
+                                        final ids = visible.map((i) => _chapters[i].id);
+                                        ids.every(_sel!.contains) ? _sel!.removeAll(ids) : _sel!.addAll(ids);
+                                      }),
+                                    ),
+                                    Expanded(
+                                      child: Text(
+                                        '${_sel!.length} Selected',
+                                        key: const Key('chapters-selected'),
+                                        textAlign: TextAlign.center,
+                                        style: Txt.headline,
+                                      ),
+                                    ),
+                                    LinkButton(label: 'Done', onTap: () => setState(() => _sel = null)),
+                                  ],
+                                )
+                              : _query != null
                               ? Row(
                                   children: [
                                     Expanded(
@@ -461,17 +627,20 @@ class _NovelPageState extends State<NovelPage> {
                   ),
                 ),
                 SliverPadding(
-                  padding: EdgeInsets.fromLTRB(16, 0, 16, pad.bottom + 40),
+                  padding: EdgeInsets.fromLTRB(16, 0, 16, pad.bottom + (_sel != null ? 120 : 40)),
                   sliver: SliverFixedExtentList.builder(
                     itemCount: visible.length,
                     itemExtent: 60,
                     itemBuilder: (context, n) {
                       final i = visible[n];
+                      final c = _chapters[i];
                       return _ChapterRow(
                         key: Key('chapter-$i'),
-                        chapter: _chapters[i],
+                        chapter: c,
                         current: i == reading,
-                        onTap: () => _read(i),
+                        checked: _sel?.contains(c.id),
+                        onTap: () => _sel != null ? _toggle(c) : _read(i),
+                        onHold: (r) => _sel != null ? _toggle(c) : _chapterMenu(c, r),
                       );
                     },
                   ),
@@ -483,6 +652,25 @@ class _NovelPageState extends State<NovelPage> {
               left: 16,
               child: GlassButton(icon: 'back', label: 'Back', onTap: () => Navigator.of(context).pop(_inLibrary)),
             ),
+            if (_sel != null)
+              Positioned(left: 0, right: 0, bottom: 0, height: 150 + pad.bottom, child: const BottomFade()),
+            if (_sel != null)
+              Positioned(
+                left: 16,
+                right: 16,
+                bottom: pad.bottom + 16,
+                child: SelectBar(
+                  count: _sel!.length,
+                  onAction: _act,
+                  onMore: _selectMore,
+                  items: [
+                    ('download', 'Download', 'download', _selected.any((c) => !c.downloaded), null),
+                    ('read', 'Mark as Read', 'tick', true, null),
+                    ('unread', 'Mark as Unread', 'check-circle', true, null),
+                    ('more', 'More', 'more', true, null),
+                  ],
+                ),
+              ),
             if (_bookId != null && _chapters.isNotEmpty)
               Positioned(
                 top: pad.top + 6,
@@ -678,19 +866,32 @@ class _Tag extends StatelessWidget {
 }
 
 class _ChapterRow extends StatelessWidget {
-  const _ChapterRow({super.key, required this.chapter, required this.current, required this.onTap});
+  const _ChapterRow({
+    super.key,
+    required this.chapter,
+    required this.current,
+    required this.checked,
+    required this.onTap,
+    required this.onHold,
+  });
 
   final ChapterItem chapter;
   final bool current;
+
+  /// Select mode: whether the row is selected; null outside select mode.
+  final bool? checked;
   final VoidCallback onTap;
+  final void Function(Rect row) onHold;
 
   @override
   Widget build(BuildContext context) => GestureDetector(
     behavior: HitTestBehavior.opaque,
     onTap: onTap,
+    onLongPress: () => onHold(rectOf(context)),
     child: DecoratedBox(
-      decoration: const BoxDecoration(
-        border: Border(bottom: BorderSide(color: Paper.sep)),
+      decoration: BoxDecoration(
+        color: checked == true ? Paper.accent.withValues(alpha: 0.12) : null,
+        border: const Border(bottom: BorderSide(color: Paper.sep)),
       ),
       child: Row(
         children: [
@@ -705,7 +906,20 @@ class _ChapterRow extends StatelessWidget {
               overflow: TextOverflow.ellipsis,
             ),
           ),
-          if (current)
+          if (checked != null)
+            // Figma 2.20 check: empty ring, or accent disc with a tick.
+            Container(
+              width: 24,
+              height: 24,
+              margin: const EdgeInsets.only(right: 4),
+              decoration: BoxDecoration(
+                shape: BoxShape.circle,
+                color: checked! ? Paper.accent : null,
+                border: checked! ? null : Border.all(color: Paper.fg2, width: 1.5),
+              ),
+              child: checked! ? const Center(child: BtIcon('tick', size: 14, color: Color(0xFFFFFFFF))) : null,
+            )
+          else if (current)
             Text('Reading', style: Txt.caption.copyWith(color: Paper.accent))
           else if (chapter.isRead)
             const BtIcon('tick', size: 16, color: Paper.fg2)

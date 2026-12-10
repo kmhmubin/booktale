@@ -667,3 +667,64 @@ class BottomFade extends StatelessWidget {
     ),
   );
 }
+
+/// Select-mode toolbar (Figma 1.27b "Selection toolbar", 2.20): glass capsule, five labelled buttons.
+class SelectBar extends StatelessWidget {
+  const SelectBar({super.key, required this.count, required this.items, required this.onAction, required this.onMore});
+
+  final int count;
+
+  /// `(id, label, icon, enabled, color)`; the `more` item calls [onMore] with its button.
+  final List<(String, String, String, bool, Color?)> items;
+  final ValueChanged<String> onAction;
+  final void Function(BuildContext button) onMore;
+
+  @override
+  Widget build(BuildContext context) {
+    Widget item(String id, String label, String icon, bool enabled, Color? tint) => Expanded(
+      child: Builder(
+        builder: (button) {
+          final on = enabled && count > 0;
+          final color = tint ?? Paper.fg;
+          return Semantics(
+            button: true,
+            enabled: on,
+            child: GestureDetector(
+              key: Key('select-$id'),
+              behavior: HitTestBehavior.opaque,
+              onTap: on ? () => id == 'more' ? onMore(button) : onAction(id) : null,
+              child: Opacity(
+                opacity: on ? 1 : 0.35,
+                child: Column(
+                  mainAxisAlignment: MainAxisAlignment.center,
+                  children: [
+                    BtIcon(icon, size: 22, color: color),
+                    const SizedBox(height: 2),
+                    // Figma is 412 wide; narrower phones shrink a long label instead of wrapping it.
+                    FittedBox(
+                      fit: BoxFit.scaleDown,
+                      child: Text(label, maxLines: 1, style: Txt.label.copyWith(color: color)),
+                    ),
+                  ],
+                ),
+              ),
+            ),
+          );
+        },
+      ),
+    );
+    return Glass(
+      radius: 32,
+      color: Paper.raised,
+      child: SizedBox(
+        height: 64,
+        child: Padding(
+          padding: const EdgeInsets.symmetric(horizontal: 6),
+          child: Row(
+            children: [for (final (id, label, icon, enabled, tint) in items) item(id, label, icon, enabled, tint)],
+          ),
+        ),
+      ),
+    );
+  }
+}

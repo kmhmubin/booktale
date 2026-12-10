@@ -9,28 +9,15 @@ import 'package:flutter_rust_bridge/flutter_rust_bridge_for_generated.dart';
 
 // These functions are ignored because they are not marked as `pub`: `source`
 
-Future<List<SourceInfo>> sourcesList() =>
-    RustLib.instance.api.crateApiSourcesSourcesList();
+Future<List<SourceInfo>> sourcesList() => RustLib.instance.api.crateApiSourcesSourcesList();
 
 /// A page of the source's popular novels, or of search results when `query` is set.
-Future<NovelCards> sourceNovels({
-  required String sourceId,
-  String? query,
-  required int page,
-}) => RustLib.instance.api.crateApiSourcesSourceNovels(
-  sourceId: sourceId,
-  query: query,
-  page: page,
-);
+Future<NovelCards> sourceNovels({required String sourceId, String? query, required int page}) =>
+    RustLib.instance.api.crateApiSourcesSourceNovels(sourceId: sourceId, query: query, page: page);
 
 /// Load a novel page from its source and save it (outside the library), so its chapters can be read.
-Future<NovelInfo> sourceNovel({
-  required String sourceId,
-  required String url,
-}) => RustLib.instance.api.crateApiSourcesSourceNovel(
-  sourceId: sourceId,
-  url: url,
-);
+Future<NovelInfo> sourceNovel({required String sourceId, required String url}) =>
+    RustLib.instance.api.crateApiSourcesSourceNovel(sourceId: sourceId, url: url);
 
 /// Load page `page` of the chapter list and save it from chapter `from` on (the chapters on earlier pages).
 Future<ChapterPageResult> sourceChapterPage({
@@ -71,16 +58,10 @@ class NovelCard {
   final String? cover;
   final bool inLibrary;
 
-  const NovelCard({
-    required this.title,
-    required this.url,
-    this.cover,
-    required this.inLibrary,
-  });
+  const NovelCard({required this.title, required this.url, this.cover, required this.inLibrary});
 
   @override
-  int get hashCode =>
-      title.hashCode ^ url.hashCode ^ cover.hashCode ^ inLibrary.hashCode;
+  int get hashCode => title.hashCode ^ url.hashCode ^ cover.hashCode ^ inLibrary.hashCode;
 
   @override
   bool operator ==(Object other) =>
@@ -105,10 +86,7 @@ class NovelCards {
   @override
   bool operator ==(Object other) =>
       identical(this, other) ||
-      other is NovelCards &&
-          runtimeType == other.runtimeType &&
-          novels == other.novels &&
-          hasNext == other.hasNext;
+      other is NovelCards && runtimeType == other.runtimeType && novels == other.novels && hasNext == other.hasNext;
 }
 
 class NovelInfo {
@@ -180,11 +158,7 @@ class SourceInfo {
   final String name;
   final String baseUrl;
 
-  const SourceInfo({
-    required this.id,
-    required this.name,
-    required this.baseUrl,
-  });
+  const SourceInfo({required this.id, required this.name, required this.baseUrl});
 
   @override
   int get hashCode => id.hashCode ^ name.hashCode ^ baseUrl.hashCode;

@@ -115,6 +115,30 @@ impl Store {
         )?;
         Ok(())
     }
+
+    /// Delete Download (Figma 2.20b, 2.21): drop the stored text of online chapters; the next read fetches it
+    /// again. Imported chapters (no `remote_url`) are never touched: their text exists nowhere else.
+    pub fn delete_chapter_text(&self, chapter_ids: &[i64]) -> Result<()> {
+        for id in chapter_ids {
+            let rel: Option<String> = self
+                .conn
+                .query_row(
+                    "SELECT content_rel_path FROM chapters WHERE id = ?1 AND remote_url IS NOT NULL",
+                    [id],
+                    |r| r.get(0),
+                )
+                .optional()?
+                .flatten();
+            let Some(rel) = rel else { continue };
+            self.conn.execute(
+                "UPDATE chapters SET content_rel_path = NULL, content_sha256 = NULL, byte_size = NULL, fetched_at = NULL
+                 WHERE id = ?1",
+                [id],
+            )?;
+            let _ = std::fs::remove_file(self.path(&rel)); // already gone is fine
+        }
+        Ok(())
+    }
 }
 
 #[cfg(test)]
@@ -153,6 +177,10 @@ mod tests {
         assert!(!ch[0].downloaded);
         store.save_chapter_text(ch[0].id, vec![(true, "Chapter 1".into()), (false, "Once upon a time.".into())]).unwrap();
         assert!(store.chapters(id).unwrap()[0].downloaded, "fetched text counts as downloaded");
+        store.delete_chapter_text(&[ch[0].id]).unwrap();
+        assert!(!store.chapters(id).unwrap()[0].downloaded, "Delete Download");
+        assert!(store.chapter_source(ch[0].id).unwrap().is_some(), "the next read fetches it again");
+        store.save_chapter_text(ch[0].id, vec![(true, "Chapter 1".into()), (false, "Once upon a time.".into())]).unwrap();
         assert_eq!(store.chapter_source(ch[0].id).unwrap(), None, "fetched once");
         assert_eq!(store.chapter_blocks(ch[0].id).unwrap().len(), 2);
 

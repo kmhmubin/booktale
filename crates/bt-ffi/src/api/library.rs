@@ -186,6 +186,11 @@ pub fn download_chapter(chapter_id: i64) -> Result<(), String> {
     Ok(())
 }
 
+/// Delete Download for online chapters (Figma 2.20b, 2.21). Imported chapters are left alone.
+pub fn delete_chapter_downloads(chapter_ids: Vec<i64>) -> Result<(), String> {
+    with(|s| s.delete_chapter_text(&chapter_ids))
+}
+
 pub fn chapter_blocks(chapter_id: i64) -> Result<Vec<Block>, String> {
     download_chapter(chapter_id)?;
     with(|s| s.chapter_blocks(chapter_id)).map(|blocks| {

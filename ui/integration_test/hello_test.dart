@@ -550,6 +550,36 @@ void main() {
     final id = (await libraryBooks(hidden: false, shelfId: null)).firstWhere((b) => b.title == title).id;
     final chapters = await bookChapters(bookId: id);
     expect(chapters.take(6).where((c) => c.downloaded).length, 6, reason: 'chapter 1 (read) + next 5');
+
+    // Select chapters (Figma 2.20, 2.20b) and touch-and-hold (2.21).
+    await tester.tap(find.byKey(const Key('chapter-filter')));
+    await tester.pumpAndSettle();
+    await tester.tap(find.byKey(const Key('chapters-oldest')));
+    await tester.pumpAndSettle();
+    await tester.tap(find.byKey(const Key('chapter-filter')));
+    await tester.pumpAndSettle();
+    await tester.tap(find.byKey(const Key('chapters-select')));
+    await tester.pumpAndSettle();
+    await tester.ensureVisible(find.byKey(const Key('chapter-1')));
+    await tester.pumpAndSettle();
+    await tester.tap(find.byKey(const Key('chapter-1')));
+    await tester.tap(find.byKey(const Key('chapter-2')));
+    await tester.pump();
+    expect(find.byKey(const Key('select-read')), findsOneWidget);
+    await tester.tap(find.byKey(const Key('select-read')));
+    await until(find.text('Marked as Read'));
+    Toast.hide();
+    var now = await bookChapters(bookId: id);
+    expect([for (final c in now.take(4)) c.isRead], [false, true, true, false]);
+
+    await tester.longPress(find.byKey(const Key('chapter-1')));
+    await tester.pumpAndSettle();
+    await tester.tap(find.byKey(const Key('chapter-menu-delete')));
+    await until(find.text('Deleted Download'));
+    Toast.hide();
+    now = await bookChapters(bookId: id);
+    expect(now[1].downloaded, isFalse, reason: 'Delete Download');
+    expect(now[2].downloaded, isTrue);
   });
 }
 

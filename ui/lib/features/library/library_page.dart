@@ -644,11 +644,18 @@ class _LibraryPageState extends State<LibraryPage> {
               left: 16,
               right: 16,
               bottom: bottom + 32,
-              child: _SelectBar(
+              child: SelectBar(
                 count: _sel!.length,
-                allDownloaded: _selected.every((b) => b.downloaded),
                 onAction: _act,
                 onMore: _selectMore,
+                items: [
+                  ('move', 'Move', 'folder', true, null),
+                  // Own books are always on the device; Download wakes up with online sources (Phase 2/4).
+                  ('download', 'Download', 'download', !_selected.every((b) => b.downloaded), null),
+                  ('read', 'Mark as Read', 'tick-double', true, null),
+                  ('remove', 'Remove', 'delete', true, Paper.danger),
+                  ('more', 'More', 'more', true, null),
+                ],
               ),
             ),
           if (_hidden && _sel == null)
@@ -661,71 +668,6 @@ class _LibraryPageState extends State<LibraryPage> {
               ),
             ),
         ],
-      ),
-    );
-  }
-}
-
-/// Select-mode toolbar (Figma 1.27b "Selection toolbar"): glass capsule, five labelled buttons.
-class _SelectBar extends StatelessWidget {
-  const _SelectBar({required this.count, required this.allDownloaded, required this.onAction, required this.onMore});
-
-  final int count;
-  final bool allDownloaded;
-  final ValueChanged<String> onAction;
-  final void Function(BuildContext button) onMore;
-
-  @override
-  Widget build(BuildContext context) {
-    Widget item(String id, String label, String icon, {Color color = Paper.fg, bool enabled = true}) => Expanded(
-      child: Builder(
-        builder: (button) {
-          final on = enabled && count > 0;
-          return Semantics(
-            button: true,
-            enabled: on,
-            child: GestureDetector(
-              key: Key('select-$id'),
-              behavior: HitTestBehavior.opaque,
-              onTap: on ? () => id == 'more' ? onMore(button) : onAction(id) : null,
-              child: Opacity(
-                opacity: on ? 1 : 0.35,
-                child: Column(
-                  mainAxisAlignment: MainAxisAlignment.center,
-                  children: [
-                    BtIcon(icon, size: 22, color: color),
-                    const SizedBox(height: 2),
-                    // Figma is 412 wide; narrower phones shrink a long label instead of wrapping it.
-                    FittedBox(
-                      fit: BoxFit.scaleDown,
-                      child: Text(label, maxLines: 1, style: Txt.label.copyWith(color: color)),
-                    ),
-                  ],
-                ),
-              ),
-            ),
-          );
-        },
-      ),
-    );
-    return Glass(
-      radius: 32,
-      color: Paper.raised,
-      child: SizedBox(
-        height: 64,
-        child: Padding(
-          padding: const EdgeInsets.symmetric(horizontal: 6),
-          child: Row(
-            children: [
-              item('move', 'Move', 'folder'),
-              // Own books are always on the device; Download wakes up with online sources (Phase 2/4).
-              item('download', 'Download', 'download', enabled: !allDownloaded),
-              item('read', 'Mark as Read', 'tick-double'),
-              item('remove', 'Remove', 'delete', color: Paper.danger),
-              item('more', 'More', 'more'),
-            ],
-          ),
-        ),
       ),
     );
   }
