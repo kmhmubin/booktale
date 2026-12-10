@@ -59,6 +59,32 @@ void main() {
     await tester.tapAt(const Offset(20, 80)); // outside the sheet closes it; the controls come back
     await tester.pumpAndSettle();
 
+    // More > Bookmark Page, then Contents > Bookmarks lists it; swiping left deletes it.
+    final bookId = (await libraryBooks(hidden: false)).single.id;
+    await tester.tap(find.byKey(const Key('reader-more')));
+    await tester.pumpAndSettle();
+    await tester.tap(find.byKey(const Key('menu-bookmark')));
+    await tester.pumpAndSettle();
+    await eventually(() async => (await bookBookmarks(bookId: bookId)).length, 1);
+    await tester.pumpAndSettle();
+    expect(find.text('Page bookmarked'), findsOneWidget);
+    Toast.hide();
+    await tester.tap(find.byKey(const Key('reader-more')));
+    await tester.pumpAndSettle();
+    expect(find.text('Remove Bookmark'), findsOneWidget);
+    await tester.tapAt(const Offset(20, 80));
+    await tester.pumpAndSettle();
+    await tester.tap(find.byKey(const Key('reader-contents')));
+    await tester.pumpAndSettle();
+    await tester.tap(find.byKey(const Key('tab-bookmarks')));
+    await tester.pumpAndSettle();
+    expect(find.text('Today'), findsOneWidget);
+    await tester.drag(find.byType(Dismissible), const Offset(-500, 0));
+    await tester.pumpAndSettle();
+    await eventually(() async => (await bookBookmarks(bookId: bookId)).length, 0);
+    await tester.tapAt(const Offset(20, 80));
+    await tester.pumpAndSettle();
+
     // Contents -> Chapter III.
     await tester.tap(find.byKey(const Key('reader-contents')));
     await tester.pumpAndSettle();

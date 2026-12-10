@@ -35,6 +35,9 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
   BookItem dco_decode_book_item(dynamic raw);
 
   @protected
+  BookmarkItem dco_decode_bookmark_item(dynamic raw);
+
+  @protected
   bool dco_decode_bool(dynamic raw);
 
   @protected
@@ -69,6 +72,9 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
 
   @protected
   List<BookItem> dco_decode_list_book_item(dynamic raw);
+
+  @protected
+  List<BookmarkItem> dco_decode_list_bookmark_item(dynamic raw);
 
   @protected
   List<ChapterItem> dco_decode_list_chapter_item(dynamic raw);
@@ -134,6 +140,9 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
   BookItem sse_decode_book_item(SseDeserializer deserializer);
 
   @protected
+  BookmarkItem sse_decode_bookmark_item(SseDeserializer deserializer);
+
+  @protected
   bool sse_decode_bool(SseDeserializer deserializer);
 
   @protected
@@ -172,6 +181,11 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
 
   @protected
   List<BookItem> sse_decode_list_book_item(SseDeserializer deserializer);
+
+  @protected
+  List<BookmarkItem> sse_decode_list_bookmark_item(
+    SseDeserializer deserializer,
+  );
 
   @protected
   List<ChapterItem> sse_decode_list_chapter_item(SseDeserializer deserializer);
@@ -239,6 +253,9 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
   void sse_encode_book_item(BookItem self, SseSerializer serializer);
 
   @protected
+  void sse_encode_bookmark_item(BookmarkItem self, SseSerializer serializer);
+
+  @protected
   void sse_encode_bool(bool self, SseSerializer serializer);
 
   @protected
@@ -282,6 +299,12 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
 
   @protected
   void sse_encode_list_book_item(List<BookItem> self, SseSerializer serializer);
+
+  @protected
+  void sse_encode_list_bookmark_item(
+    List<BookmarkItem> self,
+    SseSerializer serializer,
+  );
 
   @protected
   void sse_encode_list_chapter_item(

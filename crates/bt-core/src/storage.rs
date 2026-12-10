@@ -131,6 +131,19 @@ CREATE TABLE settings(
     value TEXT NOT NULL,
     updated_at INTEGER NOT NULL
 );
+", r"
+CREATE TABLE bookmarks(
+    id INTEGER PRIMARY KEY,
+    book_id INTEGER NOT NULL REFERENCES books(id) ON DELETE CASCADE,
+    chapter_id INTEGER NOT NULL REFERENCES chapters(id) ON DELETE CASCADE,
+    paragraph_index INTEGER NOT NULL,
+    start_offset INTEGER NOT NULL,
+    selected_text TEXT NOT NULL,
+    created_at INTEGER NOT NULL,
+    updated_at INTEGER NOT NULL,
+    deleted_at INTEGER
+);
+CREATE INDEX bookmarks_book ON bookmarks(book_id, deleted_at);
 "];
 
 pub struct Store {

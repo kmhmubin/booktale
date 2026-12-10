@@ -204,3 +204,40 @@ pub fn reader_settings() -> Result<ReaderSettings, String> {
 pub fn set_reader_settings(settings: ReaderSettings) -> Result<ReaderSettings, String> {
     with(|s| s.set_reader_settings(settings))
 }
+
+pub struct BookmarkItem {
+    pub id: i64,
+    pub chapter_id: i64,
+    pub paragraph_index: u32,
+    pub excerpt: String,
+    /// Unix seconds.
+    pub created_at: i64,
+}
+
+/// Bookmark a paragraph; the same paragraph twice gives the same id.
+pub fn add_bookmark(book_id: i64, chapter_id: i64, paragraph_index: u32, char_offset: u32, text: String) -> Result<i64, String> {
+    with(|s| s.add_bookmark(book_id, chapter_id, paragraph_index, char_offset, &text))
+}
+
+pub fn delete_bookmark(id: i64) -> Result<(), String> {
+    with(|s| s.delete_bookmark(id))
+}
+
+pub fn restore_bookmark(id: i64) -> Result<(), String> {
+    with(|s| s.restore_bookmark(id))
+}
+
+/// Newest first.
+pub fn book_bookmarks(book_id: i64) -> Result<Vec<BookmarkItem>, String> {
+    with(|s| s.bookmarks(book_id)).map(|list| {
+        list.into_iter()
+            .map(|b| BookmarkItem {
+                id: b.id,
+                chapter_id: b.chapter_id,
+                paragraph_index: b.paragraph_index,
+                excerpt: b.excerpt,
+                created_at: b.created_at,
+            })
+            .collect()
+    })
+}

@@ -98,6 +98,31 @@ Future<ReaderSettings> readerSettings() =>
 Future<ReaderSettings> setReaderSettings({required ReaderSettings settings}) =>
     RustLib.instance.api.crateApiLibrarySetReaderSettings(settings: settings);
 
+/// Bookmark a paragraph; the same paragraph twice gives the same id.
+Future<PlatformInt64> addBookmark({
+  required PlatformInt64 bookId,
+  required PlatformInt64 chapterId,
+  required int paragraphIndex,
+  required int charOffset,
+  required String text,
+}) => RustLib.instance.api.crateApiLibraryAddBookmark(
+  bookId: bookId,
+  chapterId: chapterId,
+  paragraphIndex: paragraphIndex,
+  charOffset: charOffset,
+  text: text,
+);
+
+Future<void> deleteBookmark({required PlatformInt64 id}) =>
+    RustLib.instance.api.crateApiLibraryDeleteBookmark(id: id);
+
+Future<void> restoreBookmark({required PlatformInt64 id}) =>
+    RustLib.instance.api.crateApiLibraryRestoreBookmark(id: id);
+
+/// Newest first.
+Future<List<BookmarkItem>> bookBookmarks({required PlatformInt64 bookId}) =>
+    RustLib.instance.api.crateApiLibraryBookBookmarks(bookId: bookId);
+
 /// One reader block. `heading` blocks have `start == end == 0`.
 class Block {
   final bool heading;
@@ -166,6 +191,43 @@ class BookItem {
           totalChapters == other.totalChapters &&
           currentChapterIndex == other.currentChapterIndex &&
           coverPath == other.coverPath;
+}
+
+class BookmarkItem {
+  final PlatformInt64 id;
+  final PlatformInt64 chapterId;
+  final int paragraphIndex;
+  final String excerpt;
+
+  /// Unix seconds.
+  final PlatformInt64 createdAt;
+
+  const BookmarkItem({
+    required this.id,
+    required this.chapterId,
+    required this.paragraphIndex,
+    required this.excerpt,
+    required this.createdAt,
+  });
+
+  @override
+  int get hashCode =>
+      id.hashCode ^
+      chapterId.hashCode ^
+      paragraphIndex.hashCode ^
+      excerpt.hashCode ^
+      createdAt.hashCode;
+
+  @override
+  bool operator ==(Object other) =>
+      identical(this, other) ||
+      other is BookmarkItem &&
+          runtimeType == other.runtimeType &&
+          id == other.id &&
+          chapterId == other.chapterId &&
+          paragraphIndex == other.paragraphIndex &&
+          excerpt == other.excerpt &&
+          createdAt == other.createdAt;
 }
 
 class ChapterItem {
