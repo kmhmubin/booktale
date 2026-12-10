@@ -31,6 +31,8 @@ pub struct Book {
     pub last_read_at: Option<i64>,
     /// Chapter the reader is in, if the book was opened.
     pub current_chapter_index: Option<u32>,
+    /// Relative to the data directory (`Store::path`).
+    pub cover_rel_path: Option<String>,
 }
 
 #[derive(Debug, Clone, PartialEq)]

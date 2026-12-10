@@ -1,0 +1,113 @@
+//! HTML/XHTML -> paragraphs. Used for EPUB chapters now and online chapters in Phase 2.
+
+use std::sync::LazyLock;
+
+use scraper::{ElementRef, Html, Node, Selector};
+
+/// Elements that start and end a paragraph.
+const BLOCKS: &[&str] = &[
+    "p", "div", "h1", "h2", "h3", "h4", "h5", "h6", "li", "blockquote", "pre", "section", "article", "header",
+    "footer", "aside", "td", "th", "dt", "dd", "figcaption", "tr", "table", "ul", "ol", "dl", "figure", "hr",
+    "main", "body",
+];
+/// Elements whose text is never shown.
+const SKIP: &[&str] = &["script", "style", "head", "title", "rp", "rt", "noscript", "svg", "math", "template"];
+
+static BODY: LazyLock<Selector> = LazyLock::new(|| Selector::parse("body").unwrap());
+
+struct Walk {
+    out: Vec<(bool, String)>,
+    buf: String,
+    in_heading: usize,
+}
+
+impl Walk {
+    fn flush(&mut self, heading: bool) {
+        let text = self.buf.split_whitespace().collect::<Vec<_>>().join(" ");
+        self.buf.clear();
+        if !text.is_empty() {
+            self.out.push((heading, text));
+        }
+    }
+
+    fn element(&mut self, el: ElementRef) {
+        let name = el.value().name();
+        if SKIP.contains(&name) {
+            return;
+        }
+        if name == "br" {
+            // ponytail: <br> splits the paragraph (poetry, br-separated web novels); soft line breaks inside a paragraph come with spans.
+            self.flush(self.in_heading > 0);
+            return;
+        }
+        let block = BLOCKS.contains(&name);
+        let heading = matches!(name, "h1" | "h2" | "h3" | "h4" | "h5" | "h6");
+        if block {
+            self.flush(self.in_heading > 0);
+        }
+        self.in_heading += heading as usize;
+        for child in el.children() {
+            match child.value() {
+                Node::Text(t) => self.buf.push_str(t),
+                Node::Element(_) => self.element(ElementRef::wrap(child).unwrap()),
+                _ => {}
+            }
+        }
+        if block {
+            self.flush(self.in_heading > 0);
+        }
+        self.in_heading -= heading as usize;
+    }
+}
+
+/// Visible text of an HTML document as `(is_heading, text)` paragraphs, whitespace collapsed.
+// ponytail: images, emphasis and links are dropped; Image blocks come with the Phase 4 image pipeline, spans with highlights (1e).
+pub fn html_paragraphs(html: &str) -> Vec<(bool, String)> {
+    let doc = Html::parse_document(html);
+    let root = doc.select(&BODY).next().unwrap_or_else(|| doc.root_element());
+    let mut walk = Walk { out: Vec::new(), buf: String::new(), in_heading: 0 };
+    walk.element(root);
+    walk.flush(false);
+    walk.out
+}
+
+#[cfg(test)]
+mod tests {
+    use super::html_paragraphs;
+
+    #[test]
+    fn blocks_headings_and_whitespace() {
+        let html = r#"<?xml version="1.0" encoding="utf-8"?>
+<html xmlns="http://www.w3.org/1999/xhtml"><head><title>Ignored</title><style>p{}</style></head>
+<body>
+  <h1 class="c">Chapter <span>1</span></h1>
+  <p>First   <i>para</i>graph
+     wrapped.</p>
+  <div><p>Nested</p> tail text</div>
+  <p>&#160;</p>
+  <p>Line one<br/>Line two</p>
+  <script>alert(1)</script>
+  <p>আমি <b>বাংলায়</b> গান গাই।</p>
+</body></html>"#;
+        let h = |t: &str| (true, t.to_string());
+        let p = |t: &str| (false, t.to_string());
+        assert_eq!(
+            html_paragraphs(html),
+            [
+                h("Chapter 1"),
+                p("First paragraph wrapped."),
+                p("Nested"),
+                p("tail text"),
+                p("Line one"),
+                p("Line two"),
+                p("আমি বাংলায় গান গাই।")
+            ]
+        );
+    }
+
+    #[test]
+    fn no_body_and_empty() {
+        assert_eq!(html_paragraphs("just text"), [(false, "just text".to_string())]);
+        assert!(html_paragraphs("<html><body><img src='a.jpg'/></body></html>").is_empty());
+    }
+}

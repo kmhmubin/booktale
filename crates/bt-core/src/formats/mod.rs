@@ -1,4 +1,13 @@
-//! Book files -> chapters of `ReaderBlock`s. v1: TXT (EPUB next).
+//! Book files -> chapters of `ReaderBlock`s. v1: TXT and EPUB.
+
+mod epub;
+mod html;
+
+pub use epub::{EpubError, ParsedBook, parse_epub};
+pub use html::html_paragraphs;
+
+#[cfg(test)]
+pub(crate) use epub::tests as epub_tests;
 
 use std::sync::LazyLock;
 
@@ -72,9 +81,9 @@ pub fn parse_txt(bytes: &[u8]) -> Vec<ParsedChapter> {
         .into_iter()
         .enumerate()
         .map(|(i, (title, body))| match title {
-            Some(t) => chapter(t.clone(), Some(t), &body),
-            None if has_headings => chapter("Start".into(), None, &body),
-            None => chapter(format!("Part {}", i + 1), None, &body),
+            Some(t) => chapter(t.clone(), std::iter::once((true, t)).chain(body.into_iter().map(|p| (false, p)))),
+            None if has_headings => chapter("Start".into(), body.into_iter().map(|p| (false, p))),
+            None => chapter(format!("Part {}", i + 1), body.into_iter().map(|p| (false, p))),
         })
         .collect()
 }
@@ -93,17 +102,21 @@ fn split_parts(paras: Vec<String>) -> Vec<(Option<String>, Vec<String>)> {
     parts
 }
 
-fn chapter(title: String, heading: Option<String>, body: &[String]) -> ParsedChapter {
+/// Build a chapter from `(is_heading, text)` paragraphs: long paragraphs are chunked and every
+/// block gets its offsets in the canonical text (paragraphs joined by `\n`).
+pub(crate) fn chapter(title: String, paras: impl IntoIterator<Item = (bool, String)>) -> ParsedChapter {
     let mut blocks = Vec::new();
-    let mut cursor = 0u32; // chars into the canonical text (paragraphs joined by '\n')
-    if let Some(h) = heading {
-        cursor += h.chars().count() as u32 + 1;
-        blocks.push(ReaderBlock::Heading { text: h });
-    }
+    let mut cursor = 0u32;
     let mut words = 0;
-    for p in body {
+    for (heading, p) in paras {
+        let len = p.chars().count() as u32;
+        if heading {
+            blocks.push(ReaderBlock::Heading { text: p });
+            cursor += len + 1;
+            continue;
+        }
         words += p.split_whitespace().count() as u32;
-        for r in chunk_ranges(p, MAX_BLOCK_CHARS) {
+        for r in chunk_ranges(&p, MAX_BLOCK_CHARS) {
             let start = cursor + p[..r.start].chars().count() as u32;
             let text = &p[r];
             blocks.push(ReaderBlock::Paragraph {
@@ -112,7 +125,7 @@ fn chapter(title: String, heading: Option<String>, body: &[String]) -> ParsedCha
                 original_end: start + text.chars().count() as u32,
             });
         }
-        cursor += p.chars().count() as u32 + 1;
+        cursor += len + 1;
     }
     ParsedChapter { title, blocks, word_count: words }
 }

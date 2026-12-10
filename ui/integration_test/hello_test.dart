@@ -26,7 +26,7 @@ void main() {
     expect(find.text('No books yet'), findsOneWidget);
 
     final bytes = (await rootBundle.load('assets/spike/alice.txt')).buffer.asUint8List();
-    await importTxt(fileName: 'Alice_in_Wonderland.txt', bytes: bytes);
+    await importBook(fileName: 'Alice_in_Wonderland.txt', bytes: bytes);
     await tester.pumpWidget(const BooktaleApp(key: Key('reload')));
     await tester.pumpAndSettle();
     expect(find.text('13 chapters'), findsOneWidget);
@@ -59,5 +59,19 @@ void main() {
     await tester.tap(find.text('Alice in Wonderland').last);
     await tester.pumpAndSettle();
     expect(find.textContaining('3 of 13'), findsOneWidget);
+  });
+
+  testWidgets('import an EPUB: metadata title, cover image, TOC chapter titles', (tester) async {
+    final bytes = (await rootBundle.load('assets/spike/alice.epub')).buffer.asUint8List();
+    await importBook(fileName: 'alice.epub', bytes: bytes);
+    await tester.pumpWidget(const BooktaleApp(key: Key('epub')));
+    await tester.pumpAndSettle();
+    expect(find.text('Alice’s Adventures in Wonderland'), findsOneWidget);
+    expect(find.byType(Image), findsOneWidget, reason: 'EPUB cover shown, TXT book keeps its text cover');
+
+    await tester.tap(find.text('Alice’s Adventures in Wonderland'));
+    await tester.pumpAndSettle();
+    expect(find.textContaining('CHAPTER I. Down the Rabbit-Hole · 1 of 12'), findsOneWidget);
+    expect(find.textContaining('Alice was beginning to get very tired'), findsOneWidget);
   });
 }

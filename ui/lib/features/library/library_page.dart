@@ -1,3 +1,5 @@
+import 'dart:io';
+
 import 'package:file_picker/file_picker.dart';
 import 'package:flutter/foundation.dart';
 import 'package:material_ui/material_ui.dart';
@@ -34,12 +36,12 @@ class _LibraryPageState extends State<LibraryPage> {
   void _toast(String text) => ScaffoldMessenger.of(context).showSnackBar(SnackBar(content: Text(text)));
 
   Future<void> _addBookFile() async {
-    final files = await FilePicker.pickFiles(type: FileType.custom, allowedExtensions: ['txt']);
+    final files = await FilePicker.pickFiles(type: FileType.custom, allowedExtensions: ['epub', 'txt']);
     if (files.isEmpty) return;
     setState(() => _importing = true);
     for (final f in files) {
       try {
-        await importTxt(fileName: f.name, bytes: await f.xFile.readAsBytes());
+        await importBook(fileName: f.name, bytes: await f.xFile.readAsBytes());
         if (mounted) _toast('Added ${f.name}');
       } catch (e) {
         if (mounted) _toast('Couldn’t add ${f.name}: $e');
@@ -94,7 +96,7 @@ class _LibraryPageState extends State<LibraryPage> {
                     const SizedBox(height: 12),
                     const Text('No books yet', style: TextStyle(fontSize: 20, fontWeight: FontWeight.w600)),
                     const SizedBox(height: 4),
-                    const Text('Add a TXT file from your device.', style: TextStyle(color: Paper.fg2)),
+                    const Text('Add an EPUB or TXT file from your device.', style: TextStyle(color: Paper.fg2)),
                     const SizedBox(height: 16),
                     FilledButton(onPressed: _addBookFile, child: const Text('Add a Book File')),
                   ],
@@ -147,7 +149,7 @@ class _BookTile extends StatelessWidget {
         children: [
           AspectRatio(
             aspectRatio: 2 / 3,
-            child: TextCover(title: book.title),
+            child: BookCover(title: book.title, path: book.coverPath),
           ),
           const SizedBox(height: 8),
           Text(
@@ -162,6 +164,31 @@ class _BookTile extends StatelessWidget {
             style: const TextStyle(fontSize: 12, color: Paper.fg2),
           ),
         ],
+      ),
+    );
+  }
+}
+
+/// The book's cover image, decoded at display size (spec §9.2 image rule 1); [TextCover] if none.
+class BookCover extends StatelessWidget {
+  const BookCover({super.key, required this.title, this.path});
+
+  final String title;
+  final String? path;
+
+  @override
+  Widget build(BuildContext context) {
+    final path = this.path;
+    if (path == null) return TextCover(title: title);
+    return LayoutBuilder(
+      builder: (context, box) => ClipRRect(
+        borderRadius: BorderRadius.circular(6),
+        child: Image.file(
+          File(path),
+          fit: BoxFit.cover,
+          cacheWidth: (box.maxWidth * MediaQuery.devicePixelRatioOf(context)).round(),
+          errorBuilder: (_, _, _) => TextCover(title: title),
+        ),
       ),
     );
   }

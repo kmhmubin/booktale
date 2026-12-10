@@ -29,9 +29,9 @@ pub fn library_open(data_dir: String) -> Result<Option<String>, String> {
     Ok(quarantined)
 }
 
-/// Import a TXT file's bytes; `file_name` gives the title. Returns the book id.
-pub fn import_txt(file_name: String, bytes: Vec<u8>) -> Result<i64, String> {
-    with(|s| s.import_txt_bytes(&file_name, &bytes))
+/// Import an EPUB or TXT file's bytes; `file_name` is the fallback title. Returns the book id.
+pub fn import_book(file_name: String, bytes: Vec<u8>) -> Result<i64, String> {
+    with(|s| s.import_bytes(&file_name, &bytes))
 }
 
 pub struct BookItem {
@@ -40,10 +40,12 @@ pub struct BookItem {
     pub author: Option<String>,
     pub total_chapters: u32,
     pub current_chapter_index: Option<u32>,
+    /// Absolute path of the cover image file, if the book has one.
+    pub cover_path: Option<String>,
 }
 
 pub fn library_books() -> Result<Vec<BookItem>, String> {
-    with(|s| s.books()).map(|books| {
+    with(|s| Ok((s.books()?, s.path("")))).map(|(books, root)| {
         books
             .into_iter()
             .map(|b| BookItem {
@@ -52,6 +54,7 @@ pub fn library_books() -> Result<Vec<BookItem>, String> {
                 author: b.author,
                 total_chapters: b.total_chapters,
                 current_chapter_index: b.current_chapter_index,
+                cover_path: b.cover_rel_path.map(|rel| root.join(rel).display().to_string()),
             })
             .collect()
     })

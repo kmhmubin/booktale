@@ -73,7 +73,7 @@ class RustLib extends BaseEntrypoint<RustLibApi, RustLibApiImpl, RustLibWire> {
   String get codegenVersion => '2.13.0';
 
   @override
-  int get rustContentHash => -2087458118;
+  int get rustContentHash => 54281759;
 
   static const kDefaultExternalLibraryLoaderConfig =
       ExternalLibraryLoaderConfig(
@@ -101,7 +101,7 @@ abstract class RustLibApi extends BaseApi {
 
   String crateApiHelloGreet({required String name});
 
-  Future<PlatformInt64> crateApiLibraryImportTxt({
+  Future<PlatformInt64> crateApiLibraryImportBook({
     required String fileName,
     required List<int> bytes,
   });
@@ -261,7 +261,7 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
       const TaskConstMeta(debugName: "greet", argNames: ["name"]);
 
   @override
-  Future<PlatformInt64> crateApiLibraryImportTxt({
+  Future<PlatformInt64> crateApiLibraryImportBook({
     required String fileName,
     required List<int> bytes,
   }) {
@@ -282,15 +282,15 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
           decodeSuccessData: sse_decode_i_64,
           decodeErrorData: sse_decode_String,
         ),
-        constMeta: kCrateApiLibraryImportTxtConstMeta,
+        constMeta: kCrateApiLibraryImportBookConstMeta,
         argValues: [fileName, bytes],
         apiImpl: this,
       ),
     );
   }
 
-  TaskConstMeta get kCrateApiLibraryImportTxtConstMeta => const TaskConstMeta(
-    debugName: "import_txt",
+  TaskConstMeta get kCrateApiLibraryImportBookConstMeta => const TaskConstMeta(
+    debugName: "import_book",
     argNames: ["fileName", "bytes"],
   );
 
@@ -577,14 +577,15 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
   BookItem dco_decode_book_item(dynamic raw) {
     // Codec=Dco (DartCObject based), see doc to use other codecs
     final arr = raw as List<dynamic>;
-    if (arr.length != 5)
-      throw Exception('unexpected arr length: expect 5 but see ${arr.length}');
+    if (arr.length != 6)
+      throw Exception('unexpected arr length: expect 6 but see ${arr.length}');
     return BookItem(
       id: dco_decode_i_64(arr[0]),
       title: dco_decode_String(arr[1]),
       author: dco_decode_opt_String(arr[2]),
       totalChapters: dco_decode_u_32(arr[3]),
       currentChapterIndex: dco_decode_opt_box_autoadd_u_32(arr[4]),
+      coverPath: dco_decode_opt_String(arr[5]),
     );
   }
 
@@ -758,12 +759,14 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
     var var_author = sse_decode_opt_String(deserializer);
     var var_totalChapters = sse_decode_u_32(deserializer);
     var var_currentChapterIndex = sse_decode_opt_box_autoadd_u_32(deserializer);
+    var var_coverPath = sse_decode_opt_String(deserializer);
     return BookItem(
       id: var_id,
       title: var_title,
       author: var_author,
       totalChapters: var_totalChapters,
       currentChapterIndex: var_currentChapterIndex,
+      coverPath: var_coverPath,
     );
   }
 
@@ -976,6 +979,7 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
     sse_encode_opt_String(self.author, serializer);
     sse_encode_u_32(self.totalChapters, serializer);
     sse_encode_opt_box_autoadd_u_32(self.currentChapterIndex, serializer);
+    sse_encode_opt_String(self.coverPath, serializer);
   }
 
   @protected

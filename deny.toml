@@ -26,3 +26,19 @@ unknown-git = "deny"
 [[licenses.exceptions]]
 crate = "webpki-roots"
 allow = ["CDLA-Permissive-2.0"]
+
+[[licenses.exceptions]]
+crate = "cssparser" # MPL-2.0, used unmodified via scraper (spec §3: MPL allowed when file-isolated)
+allow = ["MPL-2.0"]
+
+[[licenses.exceptions]]
+crate = "cssparser-macros" # MPL-2.0, used unmodified via scraper (spec §3: MPL allowed when file-isolated)
+allow = ["MPL-2.0"]
+
+[[licenses.exceptions]]
+crate = "dtoa-short" # MPL-2.0, used unmodified via scraper (spec §3: MPL allowed when file-isolated)
+allow = ["MPL-2.0"]
+
+[[licenses.exceptions]]
+crate = "selectors" # MPL-2.0, used unmodified via scraper (spec §3: MPL allowed when file-isolated)
+allow = ["MPL-2.0"]

@@ -44,7 +44,7 @@ fn main() -> ExitCode {
         },
         _ => {
             eprintln!(
-                "usage: booktale-cli hello | fetch <url> | import <file.txt> | books | chapters <book_id> | read <chapter_id>\n\
+                "usage: booktale-cli hello | fetch <url> | import <book.epub|book.txt> | books | chapters <book_id> | read <chapter_id>\n\
                  library commands use $BOOKTALE_DATA (default ./booktale-data)"
             );
             ExitCode::from(2)
@@ -63,7 +63,7 @@ fn library(cmd: &str, arg: Option<String>) -> Result<(), Box<dyn std::error::Err
         "import" => {
             let path = arg.as_deref().ok_or("expected a file")?;
             let t = std::time::Instant::now();
-            let book_id = store.import_txt(std::path::Path::new(path))?;
+            let book_id = store.import_path(std::path::Path::new(path))?;
             let chapters = store.chapters(book_id)?;
             println!("book {book_id}: {} chapters in {:?}", chapters.len(), t.elapsed());
         }

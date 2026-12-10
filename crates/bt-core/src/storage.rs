@@ -22,6 +22,8 @@ pub enum Error {
     NotFound,
     /// The file had no readable text.
     Empty,
+    /// The file is a book format we read but this one is unusable (DRM, damaged EPUB).
+    Format(String),
 }
 
 impl fmt::Display for Error {
@@ -32,6 +34,7 @@ impl fmt::Display for Error {
             Error::Doc(e) => write!(f, "chapter file: {e}"),
             Error::NotFound => f.write_str("not found"),
             Error::Empty => f.write_str("no text found in file"),
+            Error::Format(why) => f.write_str(why),
         }
     }
 }
@@ -176,35 +179,54 @@ impl Store {
         Ok(())
     }
 
-    /// Import a TXT file into the library. Importing the same bytes again returns the existing book.
-    pub fn import_txt(&mut self, path: &Path) -> Result<i64> {
-        let name = path.file_name().map_or("book.txt".into(), |n| n.to_string_lossy().into_owned());
-        self.import_txt_bytes(&name, &fs::read(path)?)
+    /// Absolute path of a stored relative path (covers, book files).
+    pub fn path(&self, rel: &str) -> PathBuf {
+        self.root.join(rel)
     }
 
-    /// Import TXT bytes (Android pickers give content, not paths). `file_name` gives the title.
-    pub fn import_txt_bytes(&mut self, file_name: &str, bytes: &[u8]) -> Result<i64> {
+    /// Import a book file (EPUB or TXT) into the library.
+    pub fn import_path(&mut self, path: &Path) -> Result<i64> {
+        let name = path.file_name().map_or("book".into(), |n| n.to_string_lossy().into_owned());
+        self.import_bytes(&name, &fs::read(path)?)
+    }
+
+    /// Import book bytes (Android pickers give content, not paths). EPUB is recognised by its
+    /// zip signature, anything else is read as TXT. `file_name` is the fallback title.
+    /// Importing the same bytes again returns the existing book.
+    pub fn import_bytes(&mut self, file_name: &str, bytes: &[u8]) -> Result<i64> {
         let sha = hex(&Sha256::digest(bytes));
         let key = format!("local:{}", &sha[..16]);
         if let Some(id) = self.conn.query_row("SELECT id FROM books WHERE book_key = ?1", [&key], |r| r.get(0)).optional()? {
             return Ok(id);
         }
-        let chapters = formats::parse_txt(bytes);
+        // Keep only the last path part so a crafted name can't write outside books/<id>/.
+        let file_name = Path::new(file_name).file_name().map_or("book".into(), |n| n.to_string_lossy().into_owned());
+        let name_title = Path::new(&file_name).file_stem().map_or("Untitled".into(), |s| s.to_string_lossy().replace(['_', '-'], " "));
+        let book = if bytes.starts_with(b"PK\x03\x04") {
+            formats::parse_epub(bytes).map_err(|e| Error::Format(e.to_string()))?
+        } else {
+            formats::ParsedBook { title: None, author: None, language: None, cover: None, chapters: formats::parse_txt(bytes) }
+        };
+        let chapters = book.chapters;
         if chapters.is_empty() {
             return Err(Error::Empty);
         }
-        // Keep only the last path part so a crafted name can't write outside books/<id>/.
-        let file_name = Path::new(file_name).file_name().map_or("book.txt".into(), |n| n.to_string_lossy().into_owned());
-        let title = Path::new(&file_name).file_stem().map_or("Untitled".into(), |s| s.to_string_lossy().replace(['_', '-'], " "));
+        let title = book.title.unwrap_or(name_title);
         let t = now();
 
         // ponytail: files are written inside the transaction; a crash leaves orphan files, never dangling rows.
         let tx = self.conn.unchecked_transaction()?;
         tx.execute(
-            "INSERT INTO books(book_key, title, total_chapters, added_at, updated_at) VALUES (?1, ?2, ?3, ?4, ?4)",
-            params![key, title, chapters.len() as i64, t],
+            "INSERT INTO books(book_key, title, author, total_chapters, added_at, updated_at) VALUES (?1, ?2, ?3, ?4, ?5, ?5)",
+            params![key, title, book.author, chapters.len() as i64, t],
         )?;
         let book_id = tx.last_insert_rowid();
+        // ponytail: cover stored as-is; Flutter decodes it at display size. Resized webp (spec §7.4) comes with the image lane.
+        if let Some((img, ext)) = book.cover {
+            let rel = format!("covers/{book_id}.{ext}");
+            self.write_atomic(&rel, &img)?;
+            tx.execute("UPDATE books SET cover_rel_path = ?1 WHERE id = ?2", params![rel, book_id])?;
+        }
         let file_rel = format!("books/{book_id}/{file_name}");
         self.write_atomic(&file_rel, bytes)?;
         tx.execute("UPDATE books SET file_rel_path = ?1 WHERE id = ?2", params![file_rel, book_id])?;
@@ -230,7 +252,7 @@ impl Store {
     /// Library books, most recently read first. Hidden and deleted books are left out.
     pub fn books(&self) -> Result<Vec<Book>> {
         let mut st = self.conn.prepare(
-            "SELECT b.id, b.book_key, b.title, b.author, b.total_chapters, b.last_read_at, c.chapter_index FROM books b
+            "SELECT b.id, b.book_key, b.title, b.author, b.total_chapters, b.last_read_at, c.chapter_index, b.cover_rel_path FROM books b
              LEFT JOIN reading_progress p ON p.book_id = b.id LEFT JOIN chapters c ON c.id = p.chapter_id
              WHERE in_library = 1 AND hidden_at IS NULL AND deleted_at IS NULL
              ORDER BY last_read_at IS NULL, last_read_at DESC, added_at DESC",
@@ -244,6 +266,7 @@ impl Store {
                 total_chapters: r.get(4)?,
                 last_read_at: r.get(5)?,
                 current_chapter_index: r.get(6)?,
+                cover_rel_path: r.get(7)?,
             })
         })?;
         Ok(rows.collect::<rusqlite::Result<_>>()?)
@@ -343,8 +366,8 @@ mod tests {
     #[test]
     fn import_list_and_read_back() {
         let (_dir, mut store, file) = setup();
-        let id = store.import_txt(&file).unwrap();
-        assert_eq!(store.import_txt(&file).unwrap(), id, "same bytes, same book");
+        let id = store.import_path(&file).unwrap();
+        assert_eq!(store.import_path(&file).unwrap(), id, "same bytes, same book");
 
         let books = store.books().unwrap();
         assert_eq!(books.len(), 1);
@@ -366,7 +389,7 @@ mod tests {
     #[test]
     fn progress_keeps_furthest_chapter() {
         let (_dir, mut store, file) = setup();
-        let id = store.import_txt(&file).unwrap();
+        let id = store.import_path(&file).unwrap();
         let ch = store.chapters(id).unwrap();
         assert_eq!(store.progress(id).unwrap(), None);
 
@@ -383,7 +406,7 @@ mod tests {
     #[test]
     fn reopen_keeps_data_and_corrupt_db_is_quarantined() {
         let (dir, mut store, file) = setup();
-        store.import_txt(&file).unwrap();
+        store.import_path(&file).unwrap();
         drop(store);
         let store = Store::open(dir.path().join("data")).unwrap();
         assert_eq!(store.books().unwrap().len(), 1);
@@ -403,9 +426,25 @@ mod tests {
     #[test]
     fn import_bytes_strips_directories_from_name() {
         let (_dir, mut store, _) = setup();
-        let id = store.import_txt_bytes("../../evil/Some_Book.txt", NOVEL.as_bytes()).unwrap();
+        let id = store.import_bytes("../../evil/Some_Book.txt", NOVEL.as_bytes()).unwrap();
         assert!(store.root.join(format!("books/{id}/Some_Book.txt")).exists());
         assert_eq!(store.books().unwrap()[0].title, "Some Book");
+    }
+
+    #[test]
+    fn import_epub_with_cover_and_author() {
+        let (_dir, mut store, _) = setup();
+        let id = store.import_bytes("whatever.epub", &crate::formats::epub_tests::sample_epub3()).unwrap();
+        let b = &store.books().unwrap()[0];
+        assert_eq!((b.title.as_str(), b.author.as_deref(), b.total_chapters), ("The Test Novel", Some("Ann Writer"), 2));
+        let cover = b.cover_rel_path.as_deref().unwrap();
+        assert_eq!(fs::read(store.path(cover)).unwrap(), b"\xff\xd8fakejpeg");
+        let ch = store.chapters(id).unwrap();
+        assert_eq!(store.chapter_blocks(ch[1].id).unwrap().len(), 2);
+        assert!(store.root.join(format!("books/{id}/whatever.epub")).exists());
+
+        let broken = crate::formats::epub_tests::epub(&[("a.txt", b"x")]);
+        assert!(matches!(store.import_bytes("bad.epub", &broken), Err(Error::Format(_))));
     }
 
     #[test]
@@ -413,6 +452,6 @@ mod tests {
         let (dir, mut store, _) = setup();
         let empty = dir.path().join("empty.txt");
         fs::write(&empty, "\n\n  \n").unwrap();
-        assert!(matches!(store.import_txt(&empty), Err(Error::Empty)));
+        assert!(matches!(store.import_path(&empty), Err(Error::Empty)));
     }
 }

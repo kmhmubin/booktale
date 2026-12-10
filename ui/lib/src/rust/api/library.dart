@@ -14,11 +14,11 @@ import 'package:flutter_rust_bridge/flutter_rust_bridge_for_generated.dart';
 Future<String?> libraryOpen({required String dataDir}) =>
     RustLib.instance.api.crateApiLibraryLibraryOpen(dataDir: dataDir);
 
-/// Import a TXT file's bytes; `file_name` gives the title. Returns the book id.
-Future<PlatformInt64> importTxt({
+/// Import an EPUB or TXT file's bytes; `file_name` is the fallback title. Returns the book id.
+Future<PlatformInt64> importBook({
   required String fileName,
   required List<int> bytes,
-}) => RustLib.instance.api.crateApiLibraryImportTxt(
+}) => RustLib.instance.api.crateApiLibraryImportBook(
   fileName: fileName,
   bytes: bytes,
 );
@@ -85,12 +85,16 @@ class BookItem {
   final int totalChapters;
   final int? currentChapterIndex;
 
+  /// Absolute path of the cover image file, if the book has one.
+  final String? coverPath;
+
   const BookItem({
     required this.id,
     required this.title,
     this.author,
     required this.totalChapters,
     this.currentChapterIndex,
+    this.coverPath,
   });
 
   @override
@@ -99,7 +103,8 @@ class BookItem {
       title.hashCode ^
       author.hashCode ^
       totalChapters.hashCode ^
-      currentChapterIndex.hashCode;
+      currentChapterIndex.hashCode ^
+      coverPath.hashCode;
 
   @override
   bool operator ==(Object other) =>
@@ -110,7 +115,8 @@ class BookItem {
           title == other.title &&
           author == other.author &&
           totalChapters == other.totalChapters &&
-          currentChapterIndex == other.currentChapterIndex;
+          currentChapterIndex == other.currentChapterIndex &&
+          coverPath == other.coverPath;
 }
 
 class ChapterItem {
