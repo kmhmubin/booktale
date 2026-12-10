@@ -154,13 +154,14 @@ pub struct ChapterItem {
     pub index: u32,
     pub title: String,
     pub is_read: bool,
+    pub downloaded: bool,
 }
 
 pub fn book_chapters(book_id: i64) -> Result<Vec<ChapterItem>, String> {
     with(|s| s.chapters(book_id)).map(|chapters| {
         chapters
             .into_iter()
-            .map(|c| ChapterItem { id: c.id, index: c.chapter_index, title: c.title, is_read: c.is_read })
+            .map(|c| ChapterItem { id: c.id, index: c.chapter_index, title: c.title, is_read: c.is_read, downloaded: c.downloaded })
             .collect()
     })
 }
@@ -176,11 +177,17 @@ pub struct Block {
 
 /// The chapter's blocks. An online chapter not yet on the device is fetched from its source first
 /// (outside the store lock) and kept.
-pub fn chapter_blocks(chapter_id: i64) -> Result<Vec<Block>, String> {
+/// Fetch an online chapter's text from its source unless it is already on the device (Figma 2.23 Download).
+pub fn download_chapter(chapter_id: i64) -> Result<(), String> {
     if let Some((source_id, url)) = with(|s| s.chapter_source(chapter_id))? {
         let paras = super::sources::source(&source_id)?.chapter(&url).map_err(|e| e.to_string())?;
         with(|s| s.save_chapter_text(chapter_id, paras))?;
     }
+    Ok(())
+}
+
+pub fn chapter_blocks(chapter_id: i64) -> Result<Vec<Block>, String> {
+    download_chapter(chapter_id)?;
     with(|s| s.chapter_blocks(chapter_id)).map(|blocks| {
         blocks
             .into_iter()

@@ -39,6 +39,10 @@ class _NovelPageState extends State<NovelPage> {
   late var _inLibrary = widget.book != null;
   var _more = false; // synopsis expanded (2.9)
   var _loadingMore = false; // later chapter pages
+  var _newestFirst = false; // 2.18 Sort
+  var _show = 'all'; // 2.18 Show: all, unread, downloaded
+  String? _query; // chapter search; null while closed
+  var _downloading = 0; // chapters left in a running download (2.23)
 
   @override
   void initState() {
@@ -109,6 +113,171 @@ class _NovelPageState extends State<NovelPage> {
     await _refreshBook();
   }
 
+  /// Chapter indexes the list shows: Show filter and search, in the chosen order (Figma 2.18).
+  List<int> _visible() {
+    final q = _query?.trim().toLowerCase() ?? '';
+    final out = [
+      for (var i = 0; i < _chapters.length; i++)
+        if (switch (_show) {
+              'unread' => !_chapters[i].isRead,
+              'downloaded' => _chapters[i].downloaded,
+              _ => true,
+            } &&
+            (q.isEmpty || _chapters[i].title.toLowerCase().contains(q)))
+          i,
+    ];
+    return _newestFirst ? out.reversed.toList() : out;
+  }
+
+  /// Sort & Filter (Figma 2.18). ponytail: Select Chapters (2.20) and Bookmarked come with chapter bookmarks.
+  Future<void> _filterMenu(Rect anchor) async {
+    final v = await showPopover<String>(
+      context,
+      anchor: anchor,
+      width: 240,
+      items: (context) {
+        Widget label(String t) => Padding(
+          padding: const EdgeInsets.fromLTRB(18, 8, 18, 2),
+          child: Align(
+            alignment: Alignment.centerLeft,
+            child: Text(t, style: Txt.caption),
+          ),
+        );
+        Widget choice(String value, String text, bool on) => MenuRow(
+          key: Key('chapters-$value'),
+          label: text,
+          leading: SizedBox(width: 18, child: on ? const BtIcon('tick', size: 18) : null),
+          onTap: () => Navigator.of(context).pop(value),
+        );
+        return [
+          label('Sort'),
+          choice('newest', 'Newest First', _newestFirst),
+          choice('oldest', 'Oldest First', !_newestFirst),
+          const MenuGap(),
+          label('Show'),
+          choice('all', 'All Chapters', _show == 'all'),
+          choice('unread', 'Unread', _show == 'unread'),
+          choice('downloaded', 'Downloaded', _show == 'downloaded'),
+        ];
+      },
+    );
+    if (v == null || !mounted) return;
+    setState(() => v == 'newest' || v == 'oldest' ? _newestFirst = v == 'newest' : _show = v);
+  }
+
+  /// ••• menu (Figma 2.19). ponytail: Edit Novel, Novel Settings, Export as EPUB and Share come later.
+  Future<void> _moreMenu(Rect anchor) async {
+    final v = await showPopover<String>(
+      context,
+      anchor: anchor,
+      width: 240,
+      items: (context) => [
+        MenuRow(
+          key: const Key('novel-menu-download'),
+          label: 'Download…',
+          icon: 'download',
+          onTap: () => Navigator.of(context).pop('download'),
+        ),
+        MenuRow(
+          key: const Key('novel-menu-read'),
+          label: 'Mark All as Read',
+          icon: 'tick-double',
+          onTap: () => Navigator.of(context).pop('read'),
+        ),
+      ],
+    );
+    if (!mounted) return;
+    if (v == 'download') await _downloadSheet();
+    if (v == 'read') await _markRead(_chapters.where((c) => !c.isRead).map((c) => c.id).toList(), true);
+  }
+
+  Future<void> _markRead(List<int> ids, bool read) async {
+    if (ids.isEmpty) return;
+    await setChaptersRead(chapterIds: Int64List.fromList(ids), read: read);
+    libraryChanged.value++;
+    await _refreshBook();
+    if (!mounted || !read) return;
+    Toast.show(context, 'Marked All as Read', icon: 'tick', undo: () => _markRead(ids, false));
+  }
+
+  /// Download sheet (Figma 2.23). ponytail: sizes, Custom Amount and Choose Chapters wait for a download manager.
+  Future<void> _downloadSheet() async {
+    final from = _book?.currentChapterIndex ?? 0;
+    List<ChapterItem> missing(Iterable<ChapterItem> cs) => cs.where((c) => !c.downloaded).toList();
+    final ahead = missing(_chapters.skip(from));
+    final options = [
+      ('Next 5 Chapters', ahead.take(5).toList()),
+      ('Next 10 Chapters', ahead.take(10).toList()),
+      ('All Unread', missing(_chapters.where((c) => !c.isRead))),
+      ('All Chapters', missing(_chapters)),
+    ];
+    final title = _info?.title ?? widget.title;
+    final pick = await showBtSheet<List<ChapterItem>>(
+      context,
+      title: 'Download',
+      builder: (context, _) => Column(
+        crossAxisAlignment: CrossAxisAlignment.stretch,
+        mainAxisSize: MainAxisSize.min,
+        children: [
+          const SizedBox(height: 10),
+          Text(title, style: Txt.novelTitleS, maxLines: 1, overflow: TextOverflow.ellipsis),
+          const SizedBox(height: 10),
+          Group(
+            children: [
+              for (final (i, (label, chapters)) in options.indexed)
+                MenuRow(
+                  key: Key('download-$i'),
+                  label: label,
+                  color: chapters.isEmpty ? Paper.fg2 : null,
+                  trailing: Text(
+                    chapters.isEmpty
+                        ? 'Downloaded'
+                        : i < 2 && chapters.length == (i + 1) * 5
+                        ? ''
+                        : '${chapters.length} chapter${chapters.length == 1 ? '' : 's'}',
+                    style: Txt.body.copyWith(color: Paper.fg2),
+                  ),
+                  onTap: chapters.isEmpty ? null : () => Navigator.of(context).pop(chapters),
+                ),
+            ],
+          ),
+          const SizedBox(height: 10),
+          Text('Downloads keep going while Booktale is open.', style: Txt.footnote),
+        ],
+      ),
+    );
+    if (pick != null && mounted) _download(pick);
+  }
+
+  /// Fetch chapters one at a time; stops at the first failure (likely offline or blocked).
+  Future<void> _download(List<ChapterItem> chapters) async {
+    setState(() => _downloading += chapters.length);
+    Toast.show(context, 'Downloading ${chapters.length} Chapters', icon: 'download');
+    String? error;
+    var done = 0;
+    for (final c in chapters) {
+      try {
+        await downloadChapter(chapterId: c.id);
+      } catch (e) {
+        error = '$e';
+        break;
+      }
+      done++;
+      if (mounted) setState(() => _downloading--);
+      if (mounted && (done % 5 == 0 || done == chapters.length)) await _refreshBook();
+    }
+    libraryChanged.value++;
+    if (!mounted) return;
+    setState(() => _downloading -= chapters.length - done);
+    await _refreshBook();
+    if (!mounted) return;
+    Toast.show(
+      context,
+      error == null ? 'Downloaded $done Chapters' : 'Download stopped: couldn’t reach ${widget.source.name}',
+      icon: error == null ? 'tick' : 'close',
+    );
+  }
+
   Future<void> _setInLibrary(bool on) async {
     final ids = Int64List.fromList([_bookId!]);
     on ? await restoreBooks(bookIds: ids) : await removeBooks(bookIds: ids);
@@ -129,6 +298,7 @@ class _NovelPageState extends State<NovelPage> {
     final info = _info;
     final cover = info?.cover ?? widget.cover;
     final reading = _book?.currentChapterIndex;
+    final visible = _visible();
     return PopScope(
       canPop: false,
       onPopInvokedWithResult: (did, _) {
@@ -213,26 +383,79 @@ class _NovelPageState extends State<NovelPage> {
                         const SizedBox(height: 24),
                         SizedBox(
                           height: 44,
-                          child: Align(
-                            alignment: Alignment.centerLeft,
-                            child: Row(
-                              children: [
-                                Text(
-                                  _chapters.length == 1 ? '1 Chapter' : '${_chapters.length} Chapters',
-                                  key: const Key('novel-chapter-count'),
-                                  style: Txt.headline,
+                          child: _query != null
+                              ? Row(
+                                  children: [
+                                    Expanded(
+                                      child: TextField(
+                                        key: const Key('chapter-search-field'),
+                                        autofocus: true,
+                                        style: Txt.body,
+                                        cursorColor: Paper.accent,
+                                        decoration: InputDecoration(
+                                          hintText: 'Search Chapters',
+                                          hintStyle: Txt.body.copyWith(color: Paper.fg2),
+                                          border: InputBorder.none,
+                                          isDense: true,
+                                        ),
+                                        onChanged: (q) => setState(() => _query = q),
+                                      ),
+                                    ),
+                                    LinkButton(label: 'Cancel', onTap: () => setState(() => _query = null)),
+                                  ],
+                                )
+                              : Row(
+                                  children: [
+                                    Text(
+                                      _chapters.length == 1 ? '1 Chapter' : '${_chapters.length} Chapters',
+                                      key: const Key('novel-chapter-count'),
+                                      style: Txt.headline,
+                                    ),
+                                    if (_downloading > 0) ...[
+                                      const SizedBox(width: 8),
+                                      Flexible(
+                                        child: Text(
+                                          '· $_downloading left',
+                                          style: Txt.footnote,
+                                          maxLines: 1,
+                                          overflow: TextOverflow.ellipsis,
+                                        ),
+                                      ),
+                                    ],
+                                    if (_loadingMore || _downloading > 0) ...[
+                                      const SizedBox(width: 10),
+                                      const SizedBox.square(
+                                        dimension: 14,
+                                        child: CircularProgressIndicator(strokeWidth: 2, color: Paper.fg2),
+                                      ),
+                                    ],
+                                    const Spacer(),
+                                    _IconTap(
+                                      key: const Key('chapter-search'),
+                                      icon: 'search',
+                                      label: 'Search Chapters',
+                                      onTap: (_) => setState(() => _query = ''),
+                                    ),
+                                    _IconTap(
+                                      key: const Key('chapter-filter'),
+                                      icon: 'list',
+                                      label: 'Sort and Filter',
+                                      on: _newestFirst || _show != 'all',
+                                      onTap: _filterMenu,
+                                    ),
+                                  ],
                                 ),
-                                if (_loadingMore) ...[
-                                  const SizedBox(width: 10),
-                                  const SizedBox.square(
-                                    dimension: 14,
-                                    child: CircularProgressIndicator(strokeWidth: 2, color: Paper.fg2),
-                                  ),
-                                ],
-                              ],
+                        ),
+                        if (visible.isEmpty && _chapters.isNotEmpty)
+                          Padding(
+                            padding: const EdgeInsets.symmetric(vertical: 24),
+                            child: Text(
+                              'No Chapters Match',
+                              key: const Key('chapters-none'),
+                              textAlign: TextAlign.center,
+                              style: Txt.footnote,
                             ),
                           ),
-                        ),
                       ],
                     ],
                   ),
@@ -240,14 +463,17 @@ class _NovelPageState extends State<NovelPage> {
                 SliverPadding(
                   padding: EdgeInsets.fromLTRB(16, 0, 16, pad.bottom + 40),
                   sliver: SliverFixedExtentList.builder(
-                    itemCount: _chapters.length,
+                    itemCount: visible.length,
                     itemExtent: 60,
-                    itemBuilder: (context, i) => _ChapterRow(
-                      key: Key('chapter-$i'),
-                      chapter: _chapters[i],
-                      current: i == reading,
-                      onTap: () => _read(i),
-                    ),
+                    itemBuilder: (context, n) {
+                      final i = visible[n];
+                      return _ChapterRow(
+                        key: Key('chapter-$i'),
+                        chapter: _chapters[i],
+                        current: i == reading,
+                        onTap: () => _read(i),
+                      );
+                    },
                   ),
                 ),
               ],
@@ -257,6 +483,19 @@ class _NovelPageState extends State<NovelPage> {
               left: 16,
               child: GlassButton(icon: 'back', label: 'Back', onTap: () => Navigator.of(context).pop(_inLibrary)),
             ),
+            if (_bookId != null && _chapters.isNotEmpty)
+              Positioned(
+                top: pad.top + 6,
+                right: 16,
+                child: Builder(
+                  builder: (b) => GlassButton(
+                    key: const Key('novel-more'),
+                    icon: 'more',
+                    label: 'More',
+                    onTap: () => _moreMenu(rectOf(b)),
+                  ),
+                ),
+              ),
           ],
         ),
       ),
@@ -466,8 +705,36 @@ class _ChapterRow extends StatelessWidget {
               overflow: TextOverflow.ellipsis,
             ),
           ),
-          if (current) Text('Reading', style: Txt.caption.copyWith(color: Paper.accent)),
+          if (current)
+            Text('Reading', style: Txt.caption.copyWith(color: Paper.accent))
+          else if (chapter.isRead)
+            const BtIcon('tick', size: 16, color: Paper.fg2)
+          else if (!chapter.downloaded)
+            const BtIcon('download', size: 18, color: Paper.fg2),
         ],
+      ),
+    ),
+  );
+}
+
+/// Small icon button in the chapter list header; [onTap] gets the button's rect to anchor a popover.
+class _IconTap extends StatelessWidget {
+  const _IconTap({super.key, required this.icon, required this.label, required this.onTap, this.on = false});
+
+  final String icon, label;
+  final bool on;
+  final void Function(Rect anchor) onTap;
+
+  @override
+  Widget build(BuildContext context) => Semantics(
+    button: true,
+    label: label,
+    child: GestureDetector(
+      behavior: HitTestBehavior.opaque,
+      onTap: () => onTap(rectOf(context)),
+      child: SizedBox.square(
+        dimension: 44,
+        child: Center(child: BtIcon(icon, size: 20, color: on ? Paper.accent : Paper.fg)),
       ),
     ),
   );

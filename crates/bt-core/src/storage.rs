@@ -314,7 +314,7 @@ impl Store {
 
     pub fn chapters(&self, book_id: i64) -> Result<Vec<Chapter>> {
         let mut st = self.conn.prepare(
-            "SELECT id, book_id, chapter_index, title, word_count, is_read FROM chapters WHERE book_id = ?1 ORDER BY chapter_index",
+            "SELECT id, book_id, chapter_index, title, word_count, is_read, content_rel_path IS NOT NULL FROM chapters WHERE book_id = ?1 ORDER BY chapter_index",
         )?;
         let rows = st.query_map([book_id], |r| {
             Ok(Chapter {
@@ -324,6 +324,7 @@ impl Store {
                 title: r.get(3)?,
                 word_count: r.get(4)?,
                 is_read: r.get(5)?,
+                downloaded: r.get(6)?,
             })
         })?;
         Ok(rows.collect::<rusqlite::Result<_>>()?)

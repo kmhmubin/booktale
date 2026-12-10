@@ -55,6 +55,8 @@ pub struct Chapter {
     pub title: String,
     pub word_count: u32,
     pub is_read: bool,
+    /// Text is on the device (always, for imported books).
+    pub downloaded: bool,
 }
 
 #[derive(Debug, Clone, PartialEq)]

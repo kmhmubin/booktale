@@ -524,6 +524,32 @@ void main() {
     await until(find.byKey(const Key('chapter-0')), tries: 6);
     expect(find.text('Continue Chapter 1'), findsOneWidget);
     expect(find.byKey(const Key('reader-time-left')), findsNothing);
+
+    // Chapter tools (Figma 2.18, 2.19, 2.23): search, sort, download.
+    await tester.tap(find.byKey(const Key('chapter-search')));
+    await tester.pump(const Duration(milliseconds: 300));
+    await tester.enterText(find.byKey(const Key('chapter-search-field')), 'Chapter 2:');
+    await tester.pump(const Duration(milliseconds: 300));
+    expect(find.byKey(const Key('chapter-1')), findsOneWidget);
+    expect(find.byKey(const Key('chapter-0')), findsNothing);
+    await tester.tap(find.text('Cancel'));
+    await tester.pump(const Duration(milliseconds: 300));
+
+    await tester.tap(find.byKey(const Key('chapter-filter')));
+    await tester.pumpAndSettle();
+    await tester.tap(find.byKey(const Key('chapters-newest')));
+    await tester.pumpAndSettle();
+    expect(find.byKey(const Key('chapter-0')), findsNothing, reason: 'newest first puts chapter 1 at the bottom');
+
+    await tester.tap(find.byKey(const Key('novel-more')));
+    await tester.pumpAndSettle();
+    await tester.tap(find.byKey(const Key('novel-menu-download')));
+    await tester.pumpAndSettle();
+    await tester.tap(find.byKey(const Key('download-0')));
+    await until(find.textContaining('Downloaded 5'), tries: 120);
+    final id = (await libraryBooks(hidden: false, shelfId: null)).firstWhere((b) => b.title == title).id;
+    final chapters = await bookChapters(bookId: id);
+    expect(chapters.take(6).where((c) => c.downloaded).length, 6, reason: 'chapter 1 (read) + next 5');
   });
 }
 

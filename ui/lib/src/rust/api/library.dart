@@ -102,6 +102,10 @@ Future<List<ChapterItem>> bookChapters({required PlatformInt64 bookId}) =>
 
 /// The chapter's blocks. An online chapter not yet on the device is fetched from its source first
 /// (outside the store lock) and kept.
+/// Fetch an online chapter's text from its source unless it is already on the device (Figma 2.23 Download).
+Future<void> downloadChapter({required PlatformInt64 chapterId}) =>
+    RustLib.instance.api.crateApiLibraryDownloadChapter(chapterId: chapterId);
+
 Future<List<Block>> chapterBlocks({required PlatformInt64 chapterId}) =>
     RustLib.instance.api.crateApiLibraryChapterBlocks(chapterId: chapterId);
 
@@ -363,17 +367,23 @@ class ChapterItem {
   final int index;
   final String title;
   final bool isRead;
+  final bool downloaded;
 
   const ChapterItem({
     required this.id,
     required this.index,
     required this.title,
     required this.isRead,
+    required this.downloaded,
   });
 
   @override
   int get hashCode =>
-      id.hashCode ^ index.hashCode ^ title.hashCode ^ isRead.hashCode;
+      id.hashCode ^
+      index.hashCode ^
+      title.hashCode ^
+      isRead.hashCode ^
+      downloaded.hashCode;
 
   @override
   bool operator ==(Object other) =>
@@ -383,7 +393,8 @@ class ChapterItem {
           id == other.id &&
           index == other.index &&
           title == other.title &&
-          isRead == other.isRead;
+          isRead == other.isRead &&
+          downloaded == other.downloaded;
 }
 
 class LibrarySettings {

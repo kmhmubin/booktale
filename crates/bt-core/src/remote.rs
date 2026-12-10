@@ -150,7 +150,9 @@ mod tests {
 
         let ch = store.chapters(id).unwrap();
         assert_eq!(store.chapter_source(ch[0].id).unwrap(), Some(("freewebnovel".into(), "https://x.example/a/1".into())));
+        assert!(!ch[0].downloaded);
         store.save_chapter_text(ch[0].id, vec![(true, "Chapter 1".into()), (false, "Once upon a time.".into())]).unwrap();
+        assert!(store.chapters(id).unwrap()[0].downloaded, "fetched text counts as downloaded");
         assert_eq!(store.chapter_source(ch[0].id).unwrap(), None, "fetched once");
         assert_eq!(store.chapter_blocks(ch[0].id).unwrap().len(), 2);
 
