@@ -6,6 +6,7 @@ import 'package:booktale/src/rust/api/library.dart';
 import 'package:booktale/src/rust/frb_generated.dart';
 import 'package:booktale/theme/components.dart';
 import 'package:flutter/services.dart';
+import 'package:flutter_rust_bridge/flutter_rust_bridge_for_generated.dart' show Int64List;
 import 'package:flutter_test/flutter_test.dart';
 import 'package:integration_test/integration_test.dart';
 import 'package:material_ui/material_ui.dart';
@@ -357,6 +358,56 @@ void main() {
     expect(await importBook(fileName: 'Alice_in_Wonderland.txt', bytes: bytes), read.id);
     final back = (await libraryBooks(hidden: false, shelfId: null)).firstWhere((b) => b.id == read.id);
     expect(back.currentChapterIndex, read.currentChapterIndex);
+    Toast.hide();
+  });
+
+  testWidgets('Cover menu: Mark as Read and Remove from Library, both with Undo', (tester) async {
+    const txt = 'Alice in Wonderland';
+    Future<void> pump() async {
+      await Future<void>.delayed(const Duration(milliseconds: 150));
+      await tester.pumpAndSettle();
+    }
+
+    Future<void> soon(Finder f) async {
+      for (var i = 0; i < 20 && f.evaluate().isEmpty; i++) {
+        await pump();
+      }
+      expect(f, findsOneWidget);
+    }
+
+    Future<BookItem?> book() async =>
+        (await libraryBooks(hidden: false, shelfId: null)).where((b) => b.title == txt).firstOrNull;
+
+    // A fresh app widget per hold: after an Undo the runner stops registering synthetic holds.
+    Future<void> menu(String key, String app) async {
+      await tester.pumpWidget(BooktaleApp(key: Key(app)));
+      await pump();
+      final g = await tester.startGesture(tester.getCenter(find.text(txt).last));
+      await Future<void>.delayed(const Duration(milliseconds: 700));
+      await tester.pump();
+      await g.up();
+      await pump();
+      await tester.tap(find.byKey(Key(key)));
+      await pump();
+    }
+
+    await markBooksRead(bookIds: Int64List.fromList([(await book())!.id]), read: false);
+    final unread = (await book())!.unread;
+    expect(unread, greaterThan(0));
+
+    await menu('cover-mark-read', 'cover-1');
+    await soon(find.text('Marked as read'));
+    expect((await book())!.unread, 0);
+    await tester.tap(find.text('Undo'));
+    await pump();
+    await eventually(() async => (await book())!.unread, unread);
+
+    await menu('cover-remove', 'cover-2');
+    await soon(find.text('Removed from Library'));
+    expect(await book(), isNull);
+    await tester.tap(find.text('Undo'));
+    await pump();
+    await eventually(() async => (await book()) != null, true);
     Toast.hide();
   });
 }

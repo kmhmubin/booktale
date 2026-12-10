@@ -224,15 +224,37 @@ class _LibraryPageState extends State<LibraryPage> {
           onTap: () => Navigator.of(context).pop('read'),
         ),
         if (!_hidden) MenuRow(label: 'Move to Shelf', icon: 'folder', onTap: () => Navigator.of(context).pop('shelf')),
-        const MenuGap(),
+        // Own books have no Download… or Move to New Source… (Figma 1I notes); they join with online sources.
+        // ponytail: Share (Figma 1.19) comes with the share sheet.
+        MenuRow(
+          key: const Key('cover-mark-read'),
+          label: 'Mark as Read',
+          icon: 'tick-double',
+          onTap: () => Navigator.of(context).pop('mark'),
+        ),
+        MenuRow(
+          key: const Key('cover-select'),
+          label: 'Select',
+          icon: 'check-circle',
+          onTap: () => Navigator.of(context).pop('select'),
+        ),
         MenuRow(
           label: _hidden ? 'Remove from Hidden Shelf' : 'Move to Hidden Shelf',
           icon: _hidden ? 'eye' : 'eye-off',
           onTap: () => Navigator.of(context).pop('hide'),
         ),
+        const MenuGap(),
+        MenuRow(
+          key: const Key('cover-remove'),
+          label: 'Remove from Library',
+          icon: 'delete',
+          color: Paper.danger,
+          onTap: () => Navigator.of(context).pop('remove'),
+        ),
       ],
     );
     if (!mounted) return;
+    final ids = Int64List.fromList([book.id]);
     switch (action) {
       case 'read':
         await _open(book);
@@ -240,6 +262,35 @@ class _LibraryPageState extends State<LibraryPage> {
         if (await showMoveToShelfSheet(context, [book])) await _refresh();
       case 'hide':
         await _setHidden(book, !_hidden);
+      case 'select':
+        _selectMode(true);
+        _toggle(book);
+      case 'mark': // Figma 1.22
+        final changed = await markBooksRead(bookIds: ids, read: true);
+        await _refresh();
+        if (!mounted) return;
+        Toast.show(
+          context,
+          'Marked as read',
+          icon: 'tick-double',
+          undo: () async {
+            await setChaptersRead(chapterIds: changed, read: false);
+            await _refresh();
+          },
+        );
+      case 'remove': // Figma 1.23
+        await removeBooks(bookIds: ids);
+        await _refresh();
+        if (!mounted) return;
+        Toast.show(
+          context,
+          'Removed from Library',
+          icon: 'delete',
+          undo: () async {
+            await restoreBooks(bookIds: ids);
+            await _refresh();
+          },
+        );
     }
   }
 

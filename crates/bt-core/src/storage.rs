@@ -412,14 +412,22 @@ mod tests {
         let book = |s: &Store| s.books(Visibility::ExcludeHidden, None).unwrap().into_iter().find(|b| b.id == id);
         store.save_progress(id, ch[1].id, 2, 0, 0.5).unwrap();
 
-        store.mark_books_read(&[id], true).unwrap();
+        let changed = store.mark_books_read(&[id], true).unwrap();
         assert_eq!(book(&store).unwrap().unread, 0);
+        store.set_chapters_read(&changed, false).unwrap(); // Undo
+        assert_eq!(book(&store).unwrap().unread, ch.len() as u32 - 2);
+        store.mark_books_read(&[id], true).unwrap();
         store.mark_books_read(&[id], false).unwrap();
         assert_eq!(book(&store).unwrap().unread, ch.len() as u32);
         assert_eq!(book(&store).unwrap().current_chapter_index, Some(1), "position kept");
 
         store.remove_books(&[id]).unwrap();
         assert!(book(&store).is_none());
+        store.restore_books(&[id]).unwrap(); // Undo
+        assert!(book(&store).is_some());
+        store.remove_books(&[id]).unwrap();
+        assert!(store.path(&format!("content/{id}")).exists(), "text kept until the next launch");
+        store.purge_removed().unwrap();
         assert!(!store.path(&format!("content/{id}")).exists());
 
         // Same file again: same book and chapter rows, progress back, text readable.

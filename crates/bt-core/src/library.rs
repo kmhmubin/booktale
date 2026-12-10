@@ -64,42 +64,71 @@ impl Store {
     }
 
     /// Mark every chapter of these books read, or all unread again (the reading position is kept, but the
-    /// furthest chapter resets so the unread count is the whole book).
-    pub fn mark_books_read(&self, book_ids: &[i64], read: bool) -> Result<()> {
+    /// furthest chapter resets so the unread count is the whole book). Returns the chapters that changed,
+    /// for Undo ([`Store::set_chapters_read`]).
+    pub fn mark_books_read(&self, book_ids: &[i64], read: bool) -> Result<Vec<i64>> {
         let tx = self.conn.unchecked_transaction()?;
         let t = now();
+        let mut changed = Vec::new();
         for id in book_ids {
-            tx.execute(
-                "UPDATE chapters SET is_read = ?2, read_at = CASE WHEN ?2 THEN ?3 END WHERE book_id = ?1",
-                params![id, read, t],
-            )?;
+            let mut st = tx.prepare("UPDATE chapters SET is_read = ?2, read_at = CASE WHEN ?2 THEN ?3 END WHERE book_id = ?1 AND is_read != ?2 RETURNING id")?;
+            let ids = st.query_map(params![id, read, t], |r| r.get(0))?.collect::<rusqlite::Result<Vec<i64>>>()?;
+            changed.extend(ids);
+            drop(st);
             if !read {
                 tx.execute("UPDATE reading_progress SET furthest_chapter_index = -1 WHERE book_id = ?1", [id])?;
             }
             tx.execute("UPDATE books SET updated_at = ?2 WHERE id = ?1", params![id, t])?;
         }
         tx.commit()?;
+        Ok(changed)
+    }
+
+    /// Set these chapters read or unread (Undo of Mark as Read).
+    pub fn set_chapters_read(&self, chapter_ids: &[i64], read: bool) -> Result<()> {
+        let tx = self.conn.unchecked_transaction()?;
+        let t = now();
+        for id in chapter_ids {
+            tx.execute("UPDATE chapters SET is_read = ?2, read_at = CASE WHEN ?2 THEN ?3 END WHERE id = ?1", params![id, read, t])?;
+        }
+        tx.commit()?;
         Ok(())
     }
 
-    /// Remove books from the library and delete Booktale's copy of their text and file (Figma 1.30).
-    /// Rows stay, so notes, bookmarks, shelves and progress return if the same file is added again.
+    /// Take books out of the library (Figma 1.23, 1.30). Their text stays until [`Store::purge_removed`] runs at
+    /// the next launch, so Undo ([`Store::restore_books`]) is instant. Rows always stay: adding the same file
+    /// again brings back notes, bookmarks, shelves and progress.
     pub fn remove_books(&self, book_ids: &[i64]) -> Result<()> {
+        self.set_in_library(book_ids, false)
+    }
+
+    pub fn restore_books(&self, book_ids: &[i64]) -> Result<()> {
+        self.set_in_library(book_ids, true)
+    }
+
+    fn set_in_library(&self, book_ids: &[i64], on: bool) -> Result<()> {
         let tx = self.conn.unchecked_transaction()?;
         let t = now();
         for id in book_ids {
-            tx.execute(
-                "UPDATE books SET in_library = 0, file_rel_path = NULL, updated_at = ?2 WHERE id = ?1",
-                params![id, t],
-            )?;
-            tx.execute(
+            tx.execute("UPDATE books SET in_library = ?2, updated_at = ?3 WHERE id = ?1", params![id, on, t])?;
+        }
+        tx.commit()?;
+        Ok(())
+    }
+
+    /// Delete Booktale's copy of the text and file of removed books. Called when the library opens.
+    pub fn purge_removed(&self) -> Result<()> {
+        let ids: Vec<i64> = {
+            let mut st = self.conn.prepare("SELECT id FROM books WHERE in_library = 0 AND file_rel_path IS NOT NULL")?;
+            st.query_map([], |r| r.get(0))?.collect::<rusqlite::Result<_>>()?
+        };
+        for id in &ids {
+            self.conn.execute(
                 "UPDATE chapters SET content_rel_path = NULL, content_sha256 = NULL, byte_size = NULL, fetched_at = NULL WHERE book_id = ?1",
                 [id],
             )?;
-        }
-        tx.commit()?;
-        // ponytail: files go after the commit; a crash in between leaves orphan files, never dangling rows.
-        for id in book_ids {
+            self.conn.execute("UPDATE books SET file_rel_path = NULL WHERE id = ?1", [id])?;
+            // ponytail: files go after the rows; a crash in between leaves orphan files, never dangling rows.
             for dir in ["content", "books"] {
                 let _ = std::fs::remove_dir_all(self.path(&format!("{dir}/{id}")));
             }

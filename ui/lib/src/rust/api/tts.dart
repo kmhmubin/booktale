@@ -8,7 +8,8 @@ import '../frb_generated.dart';
 import 'package:flutter_rust_bridge/flutter_rust_bridge_for_generated.dart';
 
 /// Load text into the read-aloud queue. Returns the number of segments (sentences).
-int ttsLoad({required String text}) => RustLib.instance.api.crateApiTtsTtsLoad(text: text);
+int ttsLoad({required String text}) =>
+    RustLib.instance.api.crateApiTtsTtsLoad(text: text);
 
 /// Load reader blocks (paragraphs) into the read-aloud queue. Returns each block's first segment index.
 Uint32List ttsLoadBlocks({required List<String> blocks}) =>
@@ -29,5 +30,8 @@ class TtsProgress {
   @override
   bool operator ==(Object other) =>
       identical(this, other) ||
-      other is TtsProgress && runtimeType == other.runtimeType && playing == other.playing && total == other.total;
+      other is TtsProgress &&
+          runtimeType == other.runtimeType &&
+          playing == other.playing &&
+          total == other.total;
 }

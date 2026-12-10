@@ -25,6 +25,7 @@ fn with<T>(f: impl FnOnce(&mut Store) -> bt_core::storage::Result<T>) -> Result<
 /// that was moved aside, so the UI can tell the user.
 pub fn library_open(data_dir: String) -> Result<Option<String>, String> {
     let store = Store::open(data_dir).map_err(|e| e.to_string())?;
+    store.purge_removed().map_err(|e| e.to_string())?;
     let quarantined = store.quarantined.as_ref().map(|p| p.display().to_string());
     *STORE.lock().unwrap_or_else(|p| p.into_inner()) = Some(store);
     Ok(quarantined)
@@ -88,13 +89,23 @@ pub fn hidden_count() -> Result<u32, String> {
 }
 
 /// Move books onto or off the Hidden Shelf (also Undo).
-pub fn mark_books_read(book_ids: Vec<i64>, read: bool) -> Result<(), String> {
+/// Returns the chapters that changed; pass them to `set_chapters_read` to undo.
+pub fn mark_books_read(book_ids: Vec<i64>, read: bool) -> Result<Vec<i64>, String> {
     with(|s| s.mark_books_read(&book_ids, read))
 }
 
-/// Remove from the library; Booktale's copy of the text is deleted (Figma 1.30).
+pub fn set_chapters_read(chapter_ids: Vec<i64>, read: bool) -> Result<(), String> {
+    with(|s| s.set_chapters_read(&chapter_ids, read))
+}
+
+/// Remove from the library; Booktale's copy of the text is deleted at the next launch (Figma 1.23, 1.30).
 pub fn remove_books(book_ids: Vec<i64>) -> Result<(), String> {
     with(|s| s.remove_books(&book_ids))
+}
+
+/// Undo of Remove.
+pub fn restore_books(book_ids: Vec<i64>) -> Result<(), String> {
+    with(|s| s.restore_books(&book_ids))
 }
 
 pub fn set_hidden(book_ids: Vec<i64>, hidden: bool) -> Result<(), String> {
