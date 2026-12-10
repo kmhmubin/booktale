@@ -245,11 +245,14 @@ impl Store {
 
     /// Import book bytes (Android pickers give content, not paths). EPUB is recognised by its
     /// zip signature, anything else is read as TXT. `file_name` is the fallback title.
-    /// Importing the same bytes again returns the existing book.
+    /// Importing the same bytes again returns the existing book; a removed book comes back on the same
+    /// rows, so its notes, bookmarks, shelves and reading progress return with it.
     pub fn import_bytes(&mut self, file_name: &str, bytes: &[u8]) -> Result<i64> {
         let sha = hex(&Sha256::digest(bytes));
         let key = format!("local:{}", &sha[..16]);
-        if let Some(id) = self.conn.query_row("SELECT id FROM books WHERE book_key = ?1", [&key], |r| r.get(0)).optional()? {
+        let existing: Option<(i64, bool)> =
+            self.conn.query_row("SELECT id, in_library FROM books WHERE book_key = ?1", [&key], |r| Ok((r.get(0)?, r.get(1)?))).optional()?;
+        if let Some((id, true)) = existing {
             return Ok(id);
         }
         // Keep only the last path part so a crafted name can't write outside books/<id>/.
@@ -269,11 +272,16 @@ impl Store {
 
         // ponytail: files are written inside the transaction; a crash leaves orphan files, never dangling rows.
         let tx = self.conn.unchecked_transaction()?;
-        tx.execute(
-            "INSERT INTO books(book_key, title, author, total_chapters, added_at, updated_at) VALUES (?1, ?2, ?3, ?4, ?5, ?5)",
-            params![key, title, book.author, chapters.len() as i64, t],
-        )?;
-        let book_id = tx.last_insert_rowid();
+        let book_id = if let Some((id, _)) = existing {
+            tx.execute("UPDATE books SET in_library = 1, hidden_at = NULL, added_at = ?2, updated_at = ?2 WHERE id = ?1", params![id, t])?;
+            id
+        } else {
+            tx.execute(
+                "INSERT INTO books(book_key, title, author, total_chapters, added_at, updated_at) VALUES (?1, ?2, ?3, ?4, ?5, ?5)",
+                params![key, title, book.author, chapters.len() as i64, t],
+            )?;
+            tx.last_insert_rowid()
+        };
         // ponytail: cover stored as-is; Flutter decodes it at display size. Resized webp (spec §7.4) comes with the image lane.
         if let Some((img, ext)) = book.cover {
             let rel = format!("covers/{book_id}.{ext}");
@@ -284,11 +292,13 @@ impl Store {
         self.write_atomic(&file_rel, bytes)?;
         tx.execute("UPDATE books SET file_rel_path = ?1 WHERE id = ?2", params![file_rel, book_id])?;
         for (i, ch) in chapters.into_iter().enumerate() {
-            tx.execute(
-                "INSERT INTO chapters(book_id, chapter_index, title, word_count) VALUES (?1, ?2, ?3, ?4)",
+            // Same bytes = same chapters, so a returning book reuses its chapter rows (marks point at them).
+            let chapter_id: i64 = tx.query_row(
+                "INSERT INTO chapters(book_id, chapter_index, title, word_count) VALUES (?1, ?2, ?3, ?4)
+                 ON CONFLICT(book_id, chapter_index) DO UPDATE SET title = excluded.title RETURNING id",
                 params![book_id, i as i64, ch.title, ch.word_count],
+                |r| r.get(0),
             )?;
-            let chapter_id = tx.last_insert_rowid();
             let rel = format!("content/{book_id}/{chapter_id}.zst");
             let json = serde_json::to_vec(&ChapterDoc { v: 1, blocks: ch.blocks })?;
             let zst = zstd::encode_all(&json[..], 3)?;
@@ -392,6 +402,32 @@ mod tests {
         fs::write(&file, NOVEL).unwrap();
         let store = Store::open(dir.path().join("data")).unwrap();
         (dir, store, file)
+    }
+
+    #[test]
+    fn mark_read_remove_and_add_back() {
+        let (_dir, mut store, file) = setup();
+        let id = store.import_path(&file).unwrap();
+        let ch = store.chapters(id).unwrap();
+        let book = |s: &Store| s.books(Visibility::ExcludeHidden, None).unwrap().into_iter().find(|b| b.id == id);
+        store.save_progress(id, ch[1].id, 2, 0, 0.5).unwrap();
+
+        store.mark_books_read(&[id], true).unwrap();
+        assert_eq!(book(&store).unwrap().unread, 0);
+        store.mark_books_read(&[id], false).unwrap();
+        assert_eq!(book(&store).unwrap().unread, ch.len() as u32);
+        assert_eq!(book(&store).unwrap().current_chapter_index, Some(1), "position kept");
+
+        store.remove_books(&[id]).unwrap();
+        assert!(book(&store).is_none());
+        assert!(!store.path(&format!("content/{id}")).exists());
+
+        // Same file again: same book and chapter rows, progress back, text readable.
+        assert_eq!(store.import_path(&file).unwrap(), id);
+        let back = book(&store).unwrap();
+        assert_eq!((back.current_chapter_index, back.downloaded), (Some(1), true));
+        assert_eq!(store.chapters(id).unwrap()[1].id, ch[1].id);
+        assert!(!store.chapter_blocks(ch[1].id).unwrap().is_empty());
     }
 
     #[test]

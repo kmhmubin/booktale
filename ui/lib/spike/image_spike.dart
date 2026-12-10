@@ -12,26 +12,21 @@ class ImageMetrics {
 
   /// Cells inside the viewport whose image has not appeared yet.
   static int visibleBlanks(double viewportTop, double viewportBottom) => _cells.where((c) {
-        if (c._loaded || !c.mounted) return false;
-        final box = c.context.findRenderObject() as RenderBox?;
-        if (box == null || !box.attached) return false;
-        final top = box.localToGlobal(Offset.zero).dy;
-        return top + box.size.height > viewportTop && top < viewportBottom;
-      }).length;
+    if (c._loaded || !c.mounted) return false;
+    final box = c.context.findRenderObject() as RenderBox?;
+    if (box == null || !box.attached) return false;
+    final top = box.localToGlobal(Offset.zero).dy;
+    return top + box.size.height > viewportTop && top < viewportBottom;
+  }).length;
 }
 
 /// Grid of 2:3 covers. Layout space is reserved up front, so loading never shifts the grid.
 class CoverGrid extends StatelessWidget {
-  const CoverGrid({
-    super.key,
-    required this.itemCount,
-    required this.image,
-    this.cacheExtent,
-    this.glassBar = false,
-  });
+  const CoverGrid({super.key, required this.itemCount, required this.image, this.cacheExtent, this.glassBar = false});
 
   final int itemCount;
   final ImageProvider Function(int index) image;
+
   /// Build (and start loading) tiles this far beyond the viewport.
   final ScrollCacheExtent? cacheExtent;
 
@@ -218,14 +213,14 @@ class _CoverCellImage extends _CoverCell {
 class _IllustrationState extends _CoverCellState {
   @override
   Widget build(BuildContext context) => Image(
-        image: widget.image,
-        fit: BoxFit.cover,
-        frameBuilder: (context, child, frame, sync) {
-          if (frame != null && !_loaded) {
-            _loaded = true;
-            ImageMetrics.latenciesMs.add(_sw.elapsedMilliseconds);
-          }
-          return frame == null ? const ColoredBox(color: Color(0xFFE8E2D6)) : child;
-        },
-      );
+    image: widget.image,
+    fit: BoxFit.cover,
+    frameBuilder: (context, child, frame, sync) {
+      if (frame != null && !_loaded) {
+        _loaded = true;
+        ImageMetrics.latenciesMs.add(_sw.elapsedMilliseconds);
+      }
+      return frame == null ? const ColoredBox(color: Color(0xFFE8E2D6)) : child;
+    },
+  );
 }

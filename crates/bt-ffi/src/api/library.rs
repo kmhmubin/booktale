@@ -88,6 +88,15 @@ pub fn hidden_count() -> Result<u32, String> {
 }
 
 /// Move books onto or off the Hidden Shelf (also Undo).
+pub fn mark_books_read(book_ids: Vec<i64>, read: bool) -> Result<(), String> {
+    with(|s| s.mark_books_read(&book_ids, read))
+}
+
+/// Remove from the library; Booktale's copy of the text is deleted (Figma 1.30).
+pub fn remove_books(book_ids: Vec<i64>) -> Result<(), String> {
+    with(|s| s.remove_books(&book_ids))
+}
+
 pub fn set_hidden(book_ids: Vec<i64>, hidden: bool) -> Result<(), String> {
     with(|s| s.set_hidden(&book_ids, hidden))
 }

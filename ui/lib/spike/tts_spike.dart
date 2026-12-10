@@ -28,9 +28,11 @@ class _TtsSpikeState extends State<TtsSpike> {
     _poll?.cancel();
     _poll = Timer.periodic(const Duration(milliseconds: 500), (_) {
       final p = ttsProgress();
-      setState(() => _status = p.playing == null
-          ? 'Preparing $count sentences…'
-          : 'Speaking sentence ${p.playing! + 1} of ${p.total}');
+      setState(
+        () => _status = p.playing == null
+            ? 'Preparing $count sentences…'
+            : 'Speaking sentence ${p.playing! + 1} of ${p.total}',
+      );
     });
   }
 

@@ -648,3 +648,22 @@ abstract final class Toast {
     _entry = null;
   }
 }
+
+/// Content fades into the background under floating bottom bars (Figma "Bottom fade").
+class BottomFade extends StatelessWidget {
+  const BottomFade({super.key});
+
+  @override
+  Widget build(BuildContext context) => const IgnorePointer(
+    child: DecoratedBox(
+      decoration: BoxDecoration(
+        gradient: LinearGradient(
+          begin: Alignment.topCenter,
+          end: Alignment.bottomCenter,
+          colors: [Color(0x00F6F1E7), Paper.bg],
+          stops: [0, 0.7],
+        ),
+      ),
+    ),
+  );
+}

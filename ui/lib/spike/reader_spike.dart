@@ -7,20 +7,15 @@ import '../src/rust/api/reader.dart';
 
 /// Loads an asset and repeats it until it reaches [targetBytes].
 Future<String> Function() repeatedAsset(String asset, {int targetBytes = 1024 * 1024}) => () async {
-      final chapter = await rootBundle.loadString(asset);
-      final copies = (targetBytes / utf8.encode(chapter).length).ceil();
-      return List.filled(copies, chapter).join('\n\n');
-    };
+  final chapter = await rootBundle.loadString(asset);
+  final copies = (targetBytes / utf8.encode(chapter).length).ceil();
+  return List.filled(copies, chapter).join('\n\n');
+};
 
 /// Phase 0.5 spike: prose split by Rust, shown in a lazy list.
 // ponytail: throwaway screen; the real reader (StreamWindowPlanner, ReaderBlock) replaces it in Phase 1.
 class ReaderSpike extends StatefulWidget {
-  const ReaderSpike({
-    super.key,
-    required this.load,
-    this.direction = TextDirection.ltr,
-    this.fontSize = 19,
-  });
+  const ReaderSpike({super.key, required this.load, this.direction = TextDirection.ltr, this.fontSize = 19});
 
   final Future<String> Function() load;
   final TextDirection direction;
@@ -53,15 +48,16 @@ class ReaderSpikeState extends State<ReaderSpike> {
     if (!mounted) return;
     setState(() {
       _paras = paras;
-      _stats = '${paras.length} paragraphs · ${utf8.encode(text).length ~/ 1024} KB · '
+      _stats =
+          '${paras.length} paragraphs · ${utf8.encode(text).length ~/ 1024} KB · '
           'split ${sw.elapsedMilliseconds} ms';
     });
   }
 
   Widget _para(String text) => Padding(
-        padding: const EdgeInsets.only(bottom: 14),
-        child: Text(text, style: TextStyle(fontSize: widget.fontSize, height: 1.6)),
-      );
+    padding: const EdgeInsets.only(bottom: 14),
+    child: Text(text, style: TextStyle(fontSize: widget.fontSize, height: 1.6)),
+  );
 
   @override
   Widget build(BuildContext context) {

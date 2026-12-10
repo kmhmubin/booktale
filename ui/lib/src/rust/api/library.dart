@@ -15,34 +15,27 @@ Future<String?> libraryOpen({required String dataDir}) =>
     RustLib.instance.api.crateApiLibraryLibraryOpen(dataDir: dataDir);
 
 /// Import an EPUB or TXT file's bytes; `file_name` is the fallback title. Returns the book id.
-Future<PlatformInt64> importBook({
-  required String fileName,
-  required List<int> bytes,
-}) => RustLib.instance.api.crateApiLibraryImportBook(
-  fileName: fileName,
-  bytes: bytes,
-);
+Future<PlatformInt64> importBook({required String fileName, required List<int> bytes}) =>
+    RustLib.instance.api.crateApiLibraryImportBook(fileName: fileName, bytes: bytes);
 
 /// Books on the library page. `hidden` = the Hidden Shelf; `shelf_id` narrows to a shelf (None = All).
-Future<List<BookItem>> libraryBooks({
-  required bool hidden,
-  PlatformInt64? shelfId,
-}) => RustLib.instance.api.crateApiLibraryLibraryBooks(
-  hidden: hidden,
-  shelfId: shelfId,
-);
+Future<List<BookItem>> libraryBooks({required bool hidden, PlatformInt64? shelfId}) =>
+    RustLib.instance.api.crateApiLibraryLibraryBooks(hidden: hidden, shelfId: shelfId);
 
-Future<List<ShelfItem>> libraryShelves() =>
-    RustLib.instance.api.crateApiLibraryLibraryShelves();
+Future<List<ShelfItem>> libraryShelves() => RustLib.instance.api.crateApiLibraryLibraryShelves();
 
 Future<int> hiddenCount() => RustLib.instance.api.crateApiLibraryHiddenCount();
 
 /// Move books onto or off the Hidden Shelf (also Undo).
+Future<void> markBooksRead({required Int64List bookIds, required bool read}) =>
+    RustLib.instance.api.crateApiLibraryMarkBooksRead(bookIds: bookIds, read: read);
+
+/// Remove from the library; Booktale's copy of the text is deleted (Figma 1.30).
+Future<void> removeBooks({required Int64List bookIds}) =>
+    RustLib.instance.api.crateApiLibraryRemoveBooks(bookIds: bookIds);
+
 Future<void> setHidden({required Int64List bookIds, required bool hidden}) =>
-    RustLib.instance.api.crateApiLibrarySetHidden(
-      bookIds: bookIds,
-      hidden: hidden,
-    );
+    RustLib.instance.api.crateApiLibrarySetHidden(bookIds: bookIds, hidden: hidden);
 
 /// Returns the new shelf's id. Errors are user-facing ("You already have a shelf named …").
 Future<PlatformInt64> createShelf({required String name}) =>
@@ -51,22 +44,15 @@ Future<PlatformInt64> createShelf({required String name}) =>
 Future<void> renameShelf({required PlatformInt64 id, required String name}) =>
     RustLib.instance.api.crateApiLibraryRenameShelf(id: id, name: name);
 
-Future<void> deleteShelf({required PlatformInt64 id}) =>
-    RustLib.instance.api.crateApiLibraryDeleteShelf(id: id);
+Future<void> deleteShelf({required PlatformInt64 id}) => RustLib.instance.api.crateApiLibraryDeleteShelf(id: id);
 
-Future<void> reorderShelves({required Int64List ids}) =>
-    RustLib.instance.api.crateApiLibraryReorderShelves(ids: ids);
+Future<void> reorderShelves({required Int64List ids}) => RustLib.instance.api.crateApiLibraryReorderShelves(ids: ids);
 
 Future<Int64List> bookShelfIds({required PlatformInt64 bookId}) =>
     RustLib.instance.api.crateApiLibraryBookShelfIds(bookId: bookId);
 
-Future<void> setBookShelves({
-  required PlatformInt64 bookId,
-  required Int64List shelfIds,
-}) => RustLib.instance.api.crateApiLibrarySetBookShelves(
-  bookId: bookId,
-  shelfIds: shelfIds,
-);
+Future<void> setBookShelves({required PlatformInt64 bookId, required Int64List shelfIds}) =>
+    RustLib.instance.api.crateApiLibrarySetBookShelves(bookId: bookId, shelfIds: shelfIds);
 
 Future<List<ChapterItem>> bookChapters({required PlatformInt64 bookId}) =>
     RustLib.instance.api.crateApiLibraryBookChapters(bookId: bookId);
@@ -91,17 +77,13 @@ Future<void> saveReadingPosition({
   fraction: fraction,
 );
 
-Future<LibrarySettings> librarySettings() =>
-    RustLib.instance.api.crateApiLibraryLibrarySettings();
+Future<LibrarySettings> librarySettings() => RustLib.instance.api.crateApiLibraryLibrarySettings();
 
 /// Save; returns the stored value (unknown options replaced by defaults).
-Future<LibrarySettings> setLibrarySettings({
-  required LibrarySettings settings,
-}) =>
+Future<LibrarySettings> setLibrarySettings({required LibrarySettings settings}) =>
     RustLib.instance.api.crateApiLibrarySetLibrarySettings(settings: settings);
 
-Future<ReaderSettings> readerSettings() =>
-    RustLib.instance.api.crateApiLibraryReaderSettings();
+Future<ReaderSettings> readerSettings() => RustLib.instance.api.crateApiLibraryReaderSettings();
 
 /// Save; returns the stored value (theme checked, text size clamped by Rust).
 Future<ReaderSettings> setReaderSettings({required ReaderSettings settings}) =>
@@ -122,8 +104,7 @@ Future<PlatformInt64> addBookmark({
   text: text,
 );
 
-Future<void> deleteBookmark({required PlatformInt64 id}) =>
-    RustLib.instance.api.crateApiLibraryDeleteBookmark(id: id);
+Future<void> deleteBookmark({required PlatformInt64 id}) => RustLib.instance.api.crateApiLibraryDeleteBookmark(id: id);
 
 Future<void> restoreBookmark({required PlatformInt64 id}) =>
     RustLib.instance.api.crateApiLibraryRestoreBookmark(id: id);
@@ -153,21 +134,12 @@ Future<PlatformInt64> addMark({
   text: text,
 );
 
-Future<void> updateMark({
-  required PlatformInt64 id,
-  required int colour,
-  required String note,
-}) => RustLib.instance.api.crateApiLibraryUpdateMark(
-  id: id,
-  colour: colour,
-  note: note,
-);
+Future<void> updateMark({required PlatformInt64 id, required int colour, required String note}) =>
+    RustLib.instance.api.crateApiLibraryUpdateMark(id: id, colour: colour, note: note);
 
-Future<void> deleteMark({required PlatformInt64 id}) =>
-    RustLib.instance.api.crateApiLibraryDeleteMark(id: id);
+Future<void> deleteMark({required PlatformInt64 id}) => RustLib.instance.api.crateApiLibraryDeleteMark(id: id);
 
-Future<void> restoreMark({required PlatformInt64 id}) =>
-    RustLib.instance.api.crateApiLibraryRestoreMark(id: id);
+Future<void> restoreMark({required PlatformInt64 id}) => RustLib.instance.api.crateApiLibraryRestoreMark(id: id);
 
 /// Reading order.
 Future<List<MarkItem>> bookMarks({required PlatformInt64 bookId}) =>
@@ -180,16 +152,10 @@ class Block {
   final int start;
   final int end;
 
-  const Block({
-    required this.heading,
-    required this.text,
-    required this.start,
-    required this.end,
-  });
+  const Block({required this.heading, required this.text, required this.start, required this.end});
 
   @override
-  int get hashCode =>
-      heading.hashCode ^ text.hashCode ^ start.hashCode ^ end.hashCode;
+  int get hashCode => heading.hashCode ^ text.hashCode ^ start.hashCode ^ end.hashCode;
 
   @override
   bool operator ==(Object other) =>
@@ -282,11 +248,7 @@ class BookmarkItem {
 
   @override
   int get hashCode =>
-      id.hashCode ^
-      chapterId.hashCode ^
-      paragraphIndex.hashCode ^
-      excerpt.hashCode ^
-      createdAt.hashCode;
+      id.hashCode ^ chapterId.hashCode ^ paragraphIndex.hashCode ^ excerpt.hashCode ^ createdAt.hashCode;
 
   @override
   bool operator ==(Object other) =>
@@ -306,16 +268,10 @@ class ChapterItem {
   final String title;
   final bool isRead;
 
-  const ChapterItem({
-    required this.id,
-    required this.index,
-    required this.title,
-    required this.isRead,
-  });
+  const ChapterItem({required this.id, required this.index, required this.title, required this.isRead});
 
   @override
-  int get hashCode =>
-      id.hashCode ^ index.hashCode ^ title.hashCode ^ isRead.hashCode;
+  int get hashCode => id.hashCode ^ index.hashCode ^ title.hashCode ^ isRead.hashCode;
 
   @override
   bool operator ==(Object other) =>
@@ -347,12 +303,7 @@ class LibrarySettings {
 
   @override
   int get hashCode =>
-      layout.hashCode ^
-      sort.hashCode ^
-      newestFirst.hashCode ^
-      filter.hashCode ^
-      badge.hashCode ^
-      coverSize.hashCode;
+      layout.hashCode ^ sort.hashCode ^ newestFirst.hashCode ^ filter.hashCode ^ badge.hashCode ^ coverSize.hashCode;
 
   @override
   bool operator ==(Object other) =>
@@ -480,15 +431,10 @@ class ReadingPosition {
   /// How far into the chapter, 0–1.
   final double fraction;
 
-  const ReadingPosition({
-    required this.chapterId,
-    required this.paragraphIndex,
-    required this.fraction,
-  });
+  const ReadingPosition({required this.chapterId, required this.paragraphIndex, required this.fraction});
 
   @override
-  int get hashCode =>
-      chapterId.hashCode ^ paragraphIndex.hashCode ^ fraction.hashCode;
+  int get hashCode => chapterId.hashCode ^ paragraphIndex.hashCode ^ fraction.hashCode;
 
   @override
   bool operator ==(Object other) =>
@@ -505,11 +451,7 @@ class ShelfItem {
   final String name;
   final int bookCount;
 
-  const ShelfItem({
-    required this.id,
-    required this.name,
-    required this.bookCount,
-  });
+  const ShelfItem({required this.id, required this.name, required this.bookCount});
 
   @override
   int get hashCode => id.hashCode ^ name.hashCode ^ bookCount.hashCode;

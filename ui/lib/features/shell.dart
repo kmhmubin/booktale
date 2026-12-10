@@ -18,11 +18,15 @@ class _HomeShellState extends State<HomeShell> {
   int _tab = 0;
   final _hiddenShelf = ValueNotifier(false);
 
+  /// Library select mode (Figma 1.26): its toolbar takes the tab bar's place.
+  final _selecting = ValueNotifier(false);
+
   static const _tabs = [('Library', 'library'), ('Recent', 'clock'), ('Browse', 'browse'), ('More', 'more-tab')];
 
   @override
   void dispose() {
     _hiddenShelf.dispose();
+    _selecting.dispose();
     super.dispose();
   }
 
@@ -55,73 +59,69 @@ class _HomeShellState extends State<HomeShell> {
           IndexedStack(
             index: _tab,
             children: [
-              LibraryPage(hiddenShelf: _hiddenShelf),
+              LibraryPage(hiddenShelf: _hiddenShelf, selecting: _selecting),
               for (final (label, _) in _tabs.skip(1)) _Placeholder(title: label),
               const _Placeholder(title: 'Search'),
             ],
           ),
-          // Content fades out under the tab bar.
+          // Content fades out under the tab bar. Select mode draws its own under its toolbar.
           Positioned(
             left: 0,
             right: 0,
             bottom: 0,
             height: 150 + bottom,
-            child: const IgnorePointer(
-              child: DecoratedBox(
-                decoration: BoxDecoration(
-                  gradient: LinearGradient(
-                    begin: Alignment.topCenter,
-                    end: Alignment.bottomCenter,
-                    colors: [Color(0x00F6F1E7), Paper.bg],
-                    stops: [0, 0.7],
-                  ),
-                ),
-              ),
+            child: ValueListenableBuilder(
+              valueListenable: _selecting,
+              builder: (context, selecting, _) => selecting ? const SizedBox.shrink() : const BottomFade(),
             ),
           ),
           Positioned(
             left: 10,
             right: 10,
             bottom: bottom + 32,
-            child: Row(
-              children: [
-                Expanded(
-                  child: Glass(
-                    radius: 32,
-                    child: SizedBox(
-                      height: 64,
-                      child: Padding(
-                        padding: const EdgeInsets.symmetric(horizontal: 4),
-                        child: Row(
-                          children: [
-                            for (var i = 0; i < _tabs.length; i++)
-                              Expanded(
-                                child: Builder(
-                                  builder: (tabContext) => _TabCell(
-                                    key: Key('tab-${_tabs[i].$1.toLowerCase()}'),
-                                    label: _tabs[i].$1,
-                                    icon: _tabs[i].$2,
-                                    selected: _tab == i,
-                                    onTap: () => setState(() => _tab = i),
-                                    onLongPress: i == 0 ? () => _libraryHold(tabContext) : null,
+            child: ValueListenableBuilder(
+              valueListenable: _selecting,
+              builder: (context, selecting, bar) => selecting ? const SizedBox.shrink() : bar!,
+              child: Row(
+                children: [
+                  Expanded(
+                    child: Glass(
+                      radius: 32,
+                      child: SizedBox(
+                        height: 64,
+                        child: Padding(
+                          padding: const EdgeInsets.symmetric(horizontal: 4),
+                          child: Row(
+                            children: [
+                              for (var i = 0; i < _tabs.length; i++)
+                                Expanded(
+                                  child: Builder(
+                                    builder: (tabContext) => _TabCell(
+                                      key: Key('tab-${_tabs[i].$1.toLowerCase()}'),
+                                      label: _tabs[i].$1,
+                                      icon: _tabs[i].$2,
+                                      selected: _tab == i,
+                                      onTap: () => setState(() => _tab = i),
+                                      onLongPress: i == 0 ? () => _libraryHold(tabContext) : null,
+                                    ),
                                   ),
                                 ),
-                              ),
-                          ],
+                            ],
+                          ),
                         ),
                       ),
                     ),
                   ),
-                ),
-                const SizedBox(width: 10),
-                GlassButton(
-                  key: const Key('tab-search'),
-                  icon: 'search',
-                  label: 'Search',
-                  size: 64,
-                  onTap: () => setState(() => _tab = _tabs.length),
-                ),
-              ],
+                  const SizedBox(width: 10),
+                  GlassButton(
+                    key: const Key('tab-search'),
+                    icon: 'search',
+                    label: 'Search',
+                    size: 64,
+                    onTap: () => setState(() => _tab = _tabs.length),
+                  ),
+                ],
+              ),
             ),
           ),
         ],

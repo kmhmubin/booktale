@@ -34,7 +34,9 @@ class _ChallengeSpikeState extends State<ChallengeSpike> {
     if (solved == null) return _say('2 webview: not solved (closed or timed out)');
     final cookie = solved['cookie'] as String;
     final ua = solved['userAgent'] as String;
-    _say('2 webview: solved in ${solved['ms']} ms; cookies: ${cookie.split('; ').map((c) => c.split('=').first).join(', ')}');
+    _say(
+      '2 webview: solved in ${solved['ms']} ms; cookies: ${cookie.split('; ').map((c) => c.split('=').first).join(', ')}',
+    );
     _say('  UA: $ua');
     _say('3 replay: ${await fetchProbe(url: url, cookie: cookie, userAgent: ua)}');
   }

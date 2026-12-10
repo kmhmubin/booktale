@@ -17,11 +17,15 @@ import 'shelves.dart';
 /// Library (Figma 1.1): large title, shelf chips, covers as Grid, Compact or List (1.3, 1.4), sorted and
 /// filtered from the ••• menu (1.14–1.18). [hiddenShelf] is switched by the shell's Library-tab hold
 /// (Figma 1.37); while on, only hidden books show (Figma 1.39).
-// ponytail: select mode and the optional biometric lock (spec §9.5) come later.
+/// Select mode (Figma 1.26–1.30, 1.27b): check circles on covers, a toolbar in the tab bar's place.
+// ponytail: the optional biometric lock (spec §9.5) comes later.
 class LibraryPage extends StatefulWidget {
-  const LibraryPage({super.key, required this.hiddenShelf});
+  const LibraryPage({super.key, required this.hiddenShelf, required this.selecting});
 
   final ValueNotifier<bool> hiddenShelf;
+
+  /// True while select mode is on; the shell hides the tab bar.
+  final ValueNotifier<bool> selecting;
 
   @override
   State<LibraryPage> createState() => _LibraryPageState();
@@ -33,6 +37,88 @@ class _LibraryPageState extends State<LibraryPage> {
   int? _shelfId; // null = All
   bool _importing = false;
   LibrarySettings? _view;
+
+  /// Selected book ids; null = not in select mode.
+  Set<int>? _sel;
+
+  void _selectMode(bool on) {
+    Toast.hide();
+    setState(() => _sel = on ? {} : null);
+    widget.selecting.value = on;
+  }
+
+  void _toggle(BookItem b) => setState(() => _sel!.contains(b.id) ? _sel!.remove(b.id) : _sel!.add(b.id));
+
+  void _tap(BookItem b) => _sel == null ? _open(b) : _toggle(b);
+
+  void _hold(BookItem b, Rect r) => _sel == null ? _bookMenu(b, r) : _toggle(b);
+
+  List<BookItem> get _selected => [
+    for (final b in _books ?? const <BookItem>[])
+      if (_sel!.contains(b.id)) b,
+  ];
+
+  String _novels(int n) => n == 1 ? '1 novel' : '$n novels';
+
+  /// Toolbar actions (Figma 1.27b, 1.28–1.30). Each one ends select mode.
+  Future<void> _act(String action) async {
+    final books = _selected;
+    final ids = Int64List.fromList([for (final b in books) b.id]);
+    switch (action) {
+      case 'move':
+        if (!await showMoveToShelfSheet(context, books)) return;
+      case 'read' || 'unread':
+        await markBooksRead(bookIds: ids, read: action == 'read');
+      case 'remove':
+        final ok = await showDialog<bool>(
+          context: context,
+          builder: (context) => BtAlert(
+            title: 'Remove ${books.length == 1 ? '1 Novel' : '${books.length} Novels'}?',
+            message:
+                'Their downloaded chapters will be deleted. Your notes and reading progress are kept if you add '
+                'them again.',
+            action: 'Remove',
+            actionKey: const Key('remove-confirm'),
+            destructive: true,
+            onAction: () => Navigator.of(context).pop(true),
+          ),
+        );
+        if (ok != true) return;
+        await removeBooks(bookIds: ids);
+    }
+    if (!mounted) return;
+    _selectMode(false);
+    await _refresh();
+    if (!mounted) return;
+    final n = _novels(books.length);
+    switch (action) {
+      case 'read':
+        Toast.show(context, 'Marked $n as read', icon: 'tick-double');
+      case 'unread':
+        Toast.show(context, 'Marked $n as unread', icon: 'book');
+      case 'remove':
+        Toast.show(context, 'Removed $n', icon: 'delete');
+    }
+  }
+
+  Future<void> _selectMore(BuildContext button) async {
+    final choice = await showPopover<String>(
+      context,
+      anchor: rectOf(button),
+      width: 268,
+      above: true,
+      items: (context) => [
+        // ponytail: Move to New Source… and Share (Figma 1.27b) arrive with sources and sharing.
+        MenuRow(
+          key: const Key('select-unread'),
+          label: 'Mark as Unread',
+          icon: 'book',
+          onTap: () => Navigator.of(context).pop('unread'),
+        ),
+      ],
+    );
+    if (choice != null) await _act(choice);
+  }
 
   bool get _hidden => widget.hiddenShelf.value;
 
@@ -151,7 +237,7 @@ class _LibraryPageState extends State<LibraryPage> {
       case 'read':
         await _open(book);
       case 'shelf':
-        if (await showMoveToShelfSheet(context, book)) await _refresh();
+        if (await showMoveToShelfSheet(context, [book])) await _refresh();
       case 'hide':
         await _setHidden(book, !_hidden);
     }
@@ -186,6 +272,9 @@ class _LibraryPageState extends State<LibraryPage> {
     );
     if (!mounted) return;
     switch (choice) {
+      case 'select':
+        _selectMode(true);
+        return;
       case 'add':
         await _addBookFile();
       case 'edit':
@@ -209,8 +298,9 @@ class _LibraryPageState extends State<LibraryPage> {
             book: books[i],
             badge: v.badge,
             last: i == books.length - 1,
-            onTap: () => _open(books[i]),
-            onLongPress: (r) => _bookMenu(books[i], r),
+            checked: _sel?.contains(books[i].id),
+            onTap: () => _tap(books[i]),
+            onLongPress: (r) => _hold(books[i], r),
           ),
         ),
       );
@@ -247,8 +337,9 @@ class _LibraryPageState extends State<LibraryPage> {
               lines: lines,
               aspect: aspect,
               gap: compact ? 6 : 8,
-              onTap: () => _open(books[i]),
-              onLongPress: (r) => _bookMenu(books[i], r),
+              checked: _sel?.contains(books[i].id),
+              onTap: () => _tap(books[i]),
+              onLongPress: (r) => _hold(books[i], r),
             ),
           );
         },
@@ -366,84 +457,227 @@ class _LibraryPageState extends State<LibraryPage> {
     final bottom = MediaQuery.paddingOf(context).bottom;
     final showChips = (all?.isNotEmpty ?? false) || _hidden || _shelves.isNotEmpty;
     final filtered = view != null && view.filter != 'all';
-    return Stack(
-      children: [
-        CustomScrollView(
-          slivers: [
-            SliverSafeArea(
-              bottom: false,
-              sliver: SliverToBoxAdapter(
-                child: Padding(
-                  padding: const EdgeInsets.fromLTRB(20, 19, 16, 16),
-                  child: Row(
-                    children: [
-                      Expanded(
-                        child: Column(
-                          crossAxisAlignment: CrossAxisAlignment.start,
-                          children: [
-                            Text('Library', style: Txt.largeTitle),
-                            // Figma 1.12: the active Show filter under the title, with a way back.
-                            if (filtered)
-                              Row(
-                                children: [
-                                  Text(
-                                    '${showLabels[view.filter]} · ${books?.length ?? 0} '
-                                    '${books?.length == 1 ? 'novel' : 'novels'}',
-                                    style: Txt.footnote,
-                                  ),
-                                  const SizedBox(width: 8),
-                                  GestureDetector(
-                                    key: const Key('show-all'),
-                                    onTap: () => _setView(copyView(view, filter: 'all')),
-                                    child: Text('Show All', style: Txt.footnote.copyWith(color: Paper.accent)),
-                                  ),
-                                ],
+    return PopScope(
+      canPop: _sel == null,
+      onPopInvokedWithResult: (didPop, _) {
+        if (!didPop) _selectMode(false); // Android back leaves select mode
+      },
+      child: Stack(
+        children: [
+          CustomScrollView(
+            slivers: [
+              SliverSafeArea(
+                bottom: false,
+                sliver: SliverToBoxAdapter(
+                  child: Padding(
+                    padding: const EdgeInsets.fromLTRB(20, 19, 16, 16),
+                    child: Row(
+                      children: [
+                        Expanded(
+                          child: Column(
+                            crossAxisAlignment: CrossAxisAlignment.start,
+                            children: [
+                              Text(
+                                _sel == null ? 'Library' : '${_sel!.length} Selected',
+                                key: const Key('library-title'),
+                                style: Txt.largeTitle,
                               ),
-                          ],
-                        ),
-                      ),
-                      if (_importing)
-                        const Padding(
-                          padding: EdgeInsets.only(right: 12),
-                          child: SizedBox.square(
-                            dimension: 20,
-                            child: CircularProgressIndicator(strokeWidth: 2, color: Paper.accent),
+                              // Figma 1.12: the active Show filter under the title, with a way back.
+                              if (filtered && _sel == null)
+                                Row(
+                                  children: [
+                                    Text(
+                                      '${showLabels[view.filter]} · ${books?.length ?? 0} '
+                                      '${books?.length == 1 ? 'novel' : 'novels'}',
+                                      style: Txt.footnote,
+                                    ),
+                                    const SizedBox(width: 8),
+                                    GestureDetector(
+                                      key: const Key('show-all'),
+                                      onTap: () => _setView(copyView(view, filter: 'all')),
+                                      child: Text('Show All', style: Txt.footnote.copyWith(color: Paper.accent)),
+                                    ),
+                                  ],
+                                ),
+                            ],
                           ),
                         ),
-                      Builder(
-                        builder: (button) => GlassButton(
-                          key: const Key('library-more'),
-                          icon: 'more',
-                          label: 'Library Menu',
-                          onTap: () => _moreMenu(button),
-                        ),
-                      ),
-                    ],
+                        if (_importing)
+                          const Padding(
+                            padding: EdgeInsets.only(right: 12),
+                            child: SizedBox.square(
+                              dimension: 20,
+                              child: CircularProgressIndicator(strokeWidth: 2, color: Paper.accent),
+                            ),
+                          ),
+                        if (_sel != null)
+                          GestureDetector(
+                            key: const Key('select-done'),
+                            onTap: () => _selectMode(false),
+                            child: SizedBox(
+                              height: 44, // same as the ••• button, so nothing below moves
+                              child: Center(
+                                child: Text('Done', style: Txt.button.copyWith(color: Paper.accent)),
+                              ),
+                            ),
+                          )
+                        else
+                          Builder(
+                            builder: (button) => GlassButton(
+                              key: const Key('library-more'),
+                              icon: 'more',
+                              label: 'Library Menu',
+                              onTap: () => _moreMenu(button),
+                            ),
+                          ),
+                      ],
+                    ),
                   ),
                 ),
               ),
-            ),
-            if (showChips) SliverToBoxAdapter(child: _chips()),
-            if (books == null)
-              const SliverFillRemaining(child: SizedBox())
-            else if (books.isEmpty)
-              SliverFillRemaining(hasScrollBody: false, child: _empty())
-            else
-              _bookSliver(books, view!, bottom),
-          ],
-        ),
-        if (_hidden)
-          Positioned(
-            left: 0,
-            right: 0,
-            bottom: bottom + 108,
-            child: Center(
-              child: _HiddenPill(count: books?.length ?? 0, onHide: () => widget.hiddenShelf.value = false),
-            ),
+              if (showChips) SliverToBoxAdapter(child: _chips()),
+              if (_sel != null && books != null)
+                SliverToBoxAdapter(
+                  child: Padding(
+                    padding: const EdgeInsets.fromLTRB(16, 12, 16, 0),
+                    child: Align(
+                      alignment: Alignment.centerLeft,
+                      child: GestureDetector(
+                        key: const Key('select-all'),
+                        onTap: () =>
+                            setState(() => _sel = _sel!.length == books.length ? {} : {for (final b in books) b.id}),
+                        child: SizedBox(
+                          height: 28,
+                          child: Align(
+                            alignment: Alignment.centerLeft,
+                            child: Text(
+                              _sel!.length == books.length && books.isNotEmpty ? 'Deselect All' : 'Select All',
+                              style: Txt.subhead.copyWith(color: Paper.accent),
+                            ),
+                          ),
+                        ),
+                      ),
+                    ),
+                  ),
+                ),
+              if (books == null)
+                const SliverFillRemaining(child: SizedBox())
+              else if (books.isEmpty)
+                SliverFillRemaining(hasScrollBody: false, child: _empty())
+              else
+                _bookSliver(books, view!, bottom),
+            ],
           ),
-      ],
+          if (_sel != null) Positioned(left: 0, right: 0, bottom: 0, height: 150 + bottom, child: const BottomFade()),
+          if (_sel != null)
+            Positioned(
+              left: 16,
+              right: 16,
+              bottom: bottom + 32,
+              child: _SelectBar(
+                count: _sel!.length,
+                allDownloaded: _selected.every((b) => b.downloaded),
+                onAction: _act,
+                onMore: _selectMore,
+              ),
+            ),
+          if (_hidden && _sel == null)
+            Positioned(
+              left: 0,
+              right: 0,
+              bottom: bottom + 108,
+              child: Center(
+                child: _HiddenPill(count: books?.length ?? 0, onHide: () => widget.hiddenShelf.value = false),
+              ),
+            ),
+        ],
+      ),
     );
   }
+}
+
+/// Select-mode toolbar (Figma 1.27b "Selection toolbar"): glass capsule, five labelled buttons.
+class _SelectBar extends StatelessWidget {
+  const _SelectBar({required this.count, required this.allDownloaded, required this.onAction, required this.onMore});
+
+  final int count;
+  final bool allDownloaded;
+  final ValueChanged<String> onAction;
+  final void Function(BuildContext button) onMore;
+
+  @override
+  Widget build(BuildContext context) {
+    Widget item(String id, String label, String icon, {Color color = Paper.fg, bool enabled = true}) => Expanded(
+      child: Builder(
+        builder: (button) {
+          final on = enabled && count > 0;
+          return Semantics(
+            button: true,
+            enabled: on,
+            child: GestureDetector(
+              key: Key('select-$id'),
+              behavior: HitTestBehavior.opaque,
+              onTap: on ? () => id == 'more' ? onMore(button) : onAction(id) : null,
+              child: Opacity(
+                opacity: on ? 1 : 0.35,
+                child: Column(
+                  mainAxisAlignment: MainAxisAlignment.center,
+                  children: [
+                    BtIcon(icon, size: 22, color: color),
+                    const SizedBox(height: 2),
+                    // Figma is 412 wide; narrower phones shrink a long label instead of wrapping it.
+                    FittedBox(
+                      fit: BoxFit.scaleDown,
+                      child: Text(label, maxLines: 1, style: Txt.label.copyWith(color: color)),
+                    ),
+                  ],
+                ),
+              ),
+            ),
+          );
+        },
+      ),
+    );
+    return Glass(
+      radius: 32,
+      color: Paper.raised,
+      child: SizedBox(
+        height: 64,
+        child: Padding(
+          padding: const EdgeInsets.symmetric(horizontal: 6),
+          child: Row(
+            children: [
+              item('move', 'Move', 'folder'),
+              // Own books are always on the device; Download wakes up with online sources (Phase 2/4).
+              item('download', 'Download', 'download', enabled: !allDownloaded),
+              item('read', 'Mark as Read', 'tick-double'),
+              item('remove', 'Remove', 'delete', color: Paper.danger),
+              item('more', 'More', 'more'),
+            ],
+          ),
+        ),
+      ),
+    );
+  }
+}
+
+/// Select-mode check circle (Figma 1.26 "Checked" / "Unchecked"): 26 round, white ring.
+class _Check extends StatelessWidget {
+  const _Check({required this.on});
+
+  final bool on;
+
+  @override
+  Widget build(BuildContext context) => Container(
+    width: 26,
+    height: 26,
+    decoration: BoxDecoration(
+      color: on ? Paper.accent : const Color(0x40000000),
+      shape: BoxShape.circle,
+      border: Border.all(color: const Color(0xFFFFFFFF), width: 2),
+    ),
+    child: on ? const Center(child: BtIcon('tick', size: 14, color: Color(0xFFFFFFFF))) : null,
+  );
 }
 
 /// Figma 1.39 "Hidden pill": shown while the Hidden Shelf is open.
@@ -481,11 +715,13 @@ class _BookCell extends StatelessWidget {
     required this.lines,
     required this.gap,
     required this.aspect,
+    required this.checked,
     required this.onTap,
     required this.onLongPress,
   });
 
   final BookItem book;
+  final bool? checked;
   final String badge;
   final TextStyle titleStyle;
   final int lines;
@@ -513,6 +749,7 @@ class _BookCell extends StatelessWidget {
                     top: badge == 'dot' ? 8 : 5.5,
                     child: UnreadBadge(count: book.unread, style: badge),
                   ),
+                  if (checked != null) Positioned(top: 6, right: 6, child: _Check(on: checked!)),
                 ],
               ),
             ),
@@ -535,11 +772,13 @@ class _BookRow extends StatelessWidget {
     required this.book,
     required this.badge,
     required this.last,
+    required this.checked,
     required this.onTap,
     required this.onLongPress,
   });
 
   final BookItem book;
+  final bool? checked;
   final String badge;
   final bool last;
   final VoidCallback onTap;
@@ -580,7 +819,8 @@ class _BookRow extends StatelessWidget {
                       ],
                     ),
                   ),
-                  if (badge != 'off' && book.unread > 0) ...[
+                  if (checked != null) ...[const SizedBox(width: 14), _Check(on: checked!)],
+                  if (checked == null && badge != 'off' && book.unread > 0) ...[
                     const SizedBox(width: 14),
                     badge == 'dot'
                         ? UnreadBadge(count: book.unread, style: 'dot')

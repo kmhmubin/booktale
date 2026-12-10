@@ -72,7 +72,6 @@ List<BookItem> applyView(List<BookItem> books, LibrarySettings v) {
 
 /// ••• Library menu (Figma 1.14). Sort By, Show, Unread Badge and Cover Size open in place (1.15–1.18)
 /// with a ‹ row back. Options apply at once through [onChanged]; Add and Edit Shelves pop their value.
-// ponytail: the Select row arrives with select mode (Figma 1.26).
 class LibraryMenu extends StatefulWidget {
   const LibraryMenu({super.key, required this.view, required this.onChanged, required this.extra});
 
@@ -128,6 +127,13 @@ class _LibraryMenuState extends State<LibraryMenu> {
           label: 'Add a Book File…',
           icon: 'add',
           onTap: () => Navigator.of(context).pop('add'),
+        ),
+        const MenuGap(),
+        MenuRow(
+          key: const Key('menu-select'),
+          label: 'Select',
+          icon: 'check-circle',
+          onTap: () => Navigator.of(context).pop('select'),
         ),
         const MenuGap(),
         Padding(

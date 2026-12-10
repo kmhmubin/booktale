@@ -34,7 +34,8 @@ impl Store {
             "SELECT b.id, b.book_key, b.title, b.author, b.total_chapters, b.last_read_at, c.chapter_index, b.cover_rel_path,
                     b.added_at,
                     coalesce((SELECT max(fetched_at) FROM chapters x WHERE x.book_id = b.id), b.added_at),
-                    max(b.total_chapters - coalesce(p.furthest_chapter_index + 1, 0), 0),
+                    (SELECT count(*) FROM chapters x WHERE x.book_id = b.id AND x.is_read = 0
+                       AND x.chapter_index > coalesce(p.furthest_chapter_index, -1)),
                     NOT EXISTS (SELECT 1 FROM chapters x WHERE x.book_id = b.id AND x.content_rel_path IS NULL)
              FROM books b
              LEFT JOIN reading_progress p ON p.book_id = b.id LEFT JOIN chapters c ON c.id = p.chapter_id
@@ -60,6 +61,50 @@ impl Store {
             })
         })?;
         Ok(rows.collect::<rusqlite::Result<_>>()?)
+    }
+
+    /// Mark every chapter of these books read, or all unread again (the reading position is kept, but the
+    /// furthest chapter resets so the unread count is the whole book).
+    pub fn mark_books_read(&self, book_ids: &[i64], read: bool) -> Result<()> {
+        let tx = self.conn.unchecked_transaction()?;
+        let t = now();
+        for id in book_ids {
+            tx.execute(
+                "UPDATE chapters SET is_read = ?2, read_at = CASE WHEN ?2 THEN ?3 END WHERE book_id = ?1",
+                params![id, read, t],
+            )?;
+            if !read {
+                tx.execute("UPDATE reading_progress SET furthest_chapter_index = -1 WHERE book_id = ?1", [id])?;
+            }
+            tx.execute("UPDATE books SET updated_at = ?2 WHERE id = ?1", params![id, t])?;
+        }
+        tx.commit()?;
+        Ok(())
+    }
+
+    /// Remove books from the library and delete Booktale's copy of their text and file (Figma 1.30).
+    /// Rows stay, so notes, bookmarks, shelves and progress return if the same file is added again.
+    pub fn remove_books(&self, book_ids: &[i64]) -> Result<()> {
+        let tx = self.conn.unchecked_transaction()?;
+        let t = now();
+        for id in book_ids {
+            tx.execute(
+                "UPDATE books SET in_library = 0, file_rel_path = NULL, updated_at = ?2 WHERE id = ?1",
+                params![id, t],
+            )?;
+            tx.execute(
+                "UPDATE chapters SET content_rel_path = NULL, content_sha256 = NULL, byte_size = NULL, fetched_at = NULL WHERE book_id = ?1",
+                [id],
+            )?;
+        }
+        tx.commit()?;
+        // ponytail: files go after the commit; a crash in between leaves orphan files, never dangling rows.
+        for id in book_ids {
+            for dir in ["content", "books"] {
+                let _ = std::fs::remove_dir_all(self.path(&format!("{dir}/{id}")));
+            }
+        }
+        Ok(())
     }
 
     /// Move books onto (`true`) or off (`false`) the Hidden Shelf. Also used for Undo.

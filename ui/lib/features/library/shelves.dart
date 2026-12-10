@@ -66,9 +66,18 @@ Future<String?> showNewShelfDialog(BuildContext context, {void Function(int id)?
 
 /// Move to Shelf (Figma 1.24): tick the shelves this novel belongs on; Hidden is one more tick.
 /// Returns true if saved.
-Future<bool> showMoveToShelfSheet(BuildContext context, BookItem book) async {
+/// Several books (select mode, Figma 1.26): ticks start on the shelves they all share, and Done puts
+/// every book on exactly the ticked shelves.
+Future<bool> showMoveToShelfSheet(BuildContext context, List<BookItem> books) async {
+  final book = books.first;
   var shelves = await libraryShelves();
-  final ticked = (await bookShelfIds(bookId: book.id)).map((id) => id.toInt()).toSet();
+  Set<int>? shared;
+  for (final b in books) {
+    final ids = (await bookShelfIds(bookId: b.id)).map((id) => id.toInt()).toSet();
+    shared = shared == null ? ids : shared.intersection(ids);
+  }
+  final ticked = shared!;
+  final ids = Int64List.fromList([for (final b in books) b.id]);
   var hide = false;
   if (!context.mounted) return false;
   Widget tick(bool on) => on ? const BtIcon('tick', size: 18, color: Paper.accent) : const SizedBox(width: 18);
@@ -77,8 +86,10 @@ Future<bool> showMoveToShelfSheet(BuildContext context, BookItem book) async {
     title: 'Move to Shelf',
     confirmKey: const Key('move-to-shelf-done'),
     onConfirm: (context) async {
-      await setBookShelves(bookId: book.id, shelfIds: Int64List.fromList(ticked.toList()));
-      if (hide) await setHidden(bookIds: Int64List.fromList([book.id]), hidden: true);
+      for (final b in books) {
+        await setBookShelves(bookId: b.id, shelfIds: Int64List.fromList(ticked.toList()));
+      }
+      if (hide) await setHidden(bookIds: ids, hidden: true);
       if (context.mounted) Navigator.of(context).pop(true);
     },
     builder: (context, setState) => ListView(
@@ -95,7 +106,12 @@ Future<bool> showMoveToShelfSheet(BuildContext context, BookItem book) async {
               ),
               const SizedBox(width: 14),
               Expanded(
-                child: Text(book.title, style: Txt.novelTitleS, maxLines: 2, overflow: TextOverflow.ellipsis),
+                child: Text(
+                  books.length == 1 ? book.title : '${books.length} novels',
+                  style: Txt.novelTitleS,
+                  maxLines: 2,
+                  overflow: TextOverflow.ellipsis,
+                ),
               ),
             ],
           ),

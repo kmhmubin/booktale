@@ -307,6 +307,58 @@ void main() {
     final v = await librarySettings();
     expect((v.layout, v.filter), ('grid', 'all'));
   });
+
+  testWidgets('Select mode: Mark as Read, Remove, add the file back', (tester) async {
+    const txt = 'Alice in Wonderland';
+    Future<void> pump() async {
+      await Future<void>.delayed(const Duration(milliseconds: 150));
+      await tester.pumpAndSettle();
+    }
+
+    Future<void> select() async {
+      await tester.tap(find.byKey(const Key('library-more')));
+      await pump();
+      await tester.tap(find.byKey(const Key('menu-select')));
+      await pump();
+      await tester.tap(find.text(txt).last);
+      await pump();
+      expect(find.text('1 Selected'), findsOneWidget);
+    }
+
+    Future<void> soon(Finder f) async {
+      for (var i = 0; i < 20 && f.evaluate().isEmpty; i++) {
+        await pump();
+      }
+      expect(f, findsOneWidget);
+    }
+
+    await tester.pumpWidget(const BooktaleApp(key: Key('select')));
+    await pump();
+
+    await select();
+    await tester.tap(find.byKey(const Key('select-read')));
+    await pump();
+    await soon(find.text('Marked 1 novel as read'));
+    expect(tester.widget<Text>(find.byKey(const Key('library-title'))).data, 'Library');
+    final read = (await libraryBooks(hidden: false, shelfId: null)).firstWhere((b) => b.title == txt);
+    expect(read.unread, 0);
+
+    await select();
+    await tester.tap(find.byKey(const Key('select-remove')));
+    await pump();
+    await soon(find.text('Remove 1 Novel?'));
+    await tester.tap(find.byKey(const Key('remove-confirm')));
+    await pump();
+    await soon(find.text('Removed 1 novel'));
+    expect(find.text(txt), findsNothing);
+
+    // Adding the same file again brings the book back on the same rows, with its progress.
+    final bytes = (await rootBundle.load('assets/spike/alice.txt')).buffer.asUint8List();
+    expect(await importBook(fileName: 'Alice_in_Wonderland.txt', bytes: bytes), read.id);
+    final back = (await libraryBooks(hidden: false, shelfId: null)).firstWhere((b) => b.id == read.id);
+    expect(back.currentChapterIndex, read.currentChapterIndex);
+    Toast.hide();
+  });
 }
 
 /// Saves go through async FFI calls: poll until [get] returns [want].
