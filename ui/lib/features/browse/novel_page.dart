@@ -1,6 +1,7 @@
 import 'dart:ui' show ImageFilter;
 
 import 'package:flutter_rust_bridge/flutter_rust_bridge_for_generated.dart' show Int64List;
+import 'package:flutter/services.dart' show MethodChannel;
 import 'package:material_ui/material_ui.dart';
 
 import '../../src/rust/api/library.dart';
@@ -8,6 +9,7 @@ import '../../src/rust/api/sources.dart';
 import '../../theme/components.dart';
 import '../../theme/paper.dart';
 import '../library/library_page.dart' show BookCover, libraryChanged;
+import '../library/shelves.dart' show showNewShelfDialog;
 import '../reader/marks.dart' show markInk;
 import '../reader/reader_page.dart';
 import 'browse.dart' show NovelCell;
@@ -51,6 +53,8 @@ class _NovelPageState extends State<NovelPage> {
   List<MarkItem>? _marks; // Notes tab
   List<NovelCard>? _similar; // Similar tab
   String? _similarError;
+  List<ShelfItem> _shelves = const []; // all shelves, for the Shelf Menu (2.10)
+  Set<int> _onShelves = {}; // shelves this novel is on
 
   @override
   void dispose() {
@@ -108,10 +112,14 @@ class _NovelPageState extends State<NovelPage> {
     final id = _bookId!;
     final book = await bookItem(bookId: id);
     final chapters = await bookChapters(bookId: id);
+    final shelves = await libraryShelves();
+    final on = await bookShelfIds(bookId: id);
     if (!mounted) return;
     setState(() {
       _book = book;
       _chapters = chapters;
+      _shelves = shelves;
+      _onShelves = on.map((id) => id.toInt()).toSet();
     });
   }
 
@@ -150,13 +158,6 @@ class _NovelPageState extends State<NovelPage> {
       anchor: anchor,
       width: 240,
       items: (context) {
-        Widget label(String t) => Padding(
-          padding: const EdgeInsets.fromLTRB(18, 8, 18, 2),
-          child: Align(
-            alignment: Alignment.centerLeft,
-            child: Text(t, style: Txt.caption),
-          ),
-        );
         Widget choice(String value, String text, bool on) => MenuRow(
           key: Key('chapters-$value'),
           label: text,
@@ -171,11 +172,11 @@ class _NovelPageState extends State<NovelPage> {
             onTap: () => Navigator.of(context).pop('select'),
           ),
           const MenuGap(),
-          label('Sort'),
+          const MenuLabel('Sort'),
           choice('newest', 'Newest First', _newestFirst),
           choice('oldest', 'Oldest First', !_newestFirst),
           const MenuGap(),
-          label('Show'),
+          const MenuLabel('Show'),
           choice('all', 'All Chapters', _show == 'all'),
           choice('unread', 'Unread', _show == 'unread'),
           choice('downloaded', 'Downloaded', _show == 'downloaded'),
@@ -472,6 +473,90 @@ class _NovelPageState extends State<NovelPage> {
     if (mounted) _loadSimilar(); // In Library badges may have changed
   }
 
+  /// The library button's label: the novel's shelf, "Reading +1" for several, In Library for none (Figma 2.1).
+  String get _shelfLabel {
+    final names = [
+      for (final s in _shelves)
+        if (_onShelves.contains(s.id)) s.name,
+    ];
+    if (names.isEmpty) return 'In Library';
+    return names.length == 1 ? names.first : '${names.first} +${names.length - 1}';
+  }
+
+  /// Shelf Menu (Figma 2.10): tick to put the novel on a shelf or take it off, New Shelf…, Remove from Library.
+  Future<void> _shelfMenu(Rect anchor) async {
+    final v = await showPopover<String>(
+      context,
+      anchor: anchor,
+      width: 250,
+      items: (context) => [
+        if (_shelves.isNotEmpty) ...[
+          const MenuLabel('Shelves'),
+          for (final s in _shelves)
+            MenuRow(
+              key: Key('shelf-${s.id}'),
+              label: s.name,
+              leading: SizedBox(width: 18, child: _onShelves.contains(s.id) ? const BtIcon('tick', size: 18) : null),
+              onTap: () => Navigator.of(context).pop('${s.id}'),
+            ),
+        ],
+        MenuRow(
+          key: const Key('shelf-new'),
+          label: 'New Shelf…',
+          icon: 'add',
+          color: Paper.accent,
+          onTap: () => Navigator.of(context).pop('new'),
+        ),
+        const MenuGap(),
+        MenuRow(
+          key: const Key('shelf-remove'),
+          label: 'Remove from Library',
+          icon: 'delete',
+          color: Paper.danger,
+          onTap: () => Navigator.of(context).pop('remove'),
+        ),
+      ],
+    );
+    if (v == null || !mounted) return;
+    final id = _bookId!;
+    if (v == 'remove') return _setInLibrary(false);
+    if (v == 'new') {
+      await showNewShelfDialog(
+        context,
+        created: (shelf) => setBookShelves(bookId: id, shelfIds: Int64List.fromList([..._onShelves, shelf])),
+      );
+    } else {
+      final shelf = int.parse(v);
+      final on = {..._onShelves};
+      on.contains(shelf) ? on.remove(shelf) : on.add(shelf);
+      await setBookShelves(bookId: id, shelfIds: Int64List.fromList([...on]));
+    }
+    libraryChanged.value++;
+    await _refreshBook();
+  }
+
+  /// Source Menu (Figma 2.11). ponytail: Move to New Source… and Find on Other Sources (2.12–2.14) need a second
+  /// source to search; with FreeWebNovel the only one, the menu offers Open in Browser.
+  Future<void> _sourceMenu(Rect anchor) async {
+    final v = await showPopover<String>(
+      context,
+      anchor: anchor,
+      width: 260,
+      items: (context) => [
+        MenuLabel('Reading from ${widget.source.name}'),
+        MenuRow(
+          key: const Key('source-open'),
+          label: 'Open in Browser',
+          icon: 'globe',
+          onTap: () => Navigator.of(context).pop('open'),
+        ),
+      ],
+    );
+    if (v == 'open') {
+      await const MethodChannel('booktale/screen').invokeMethod<void>('openUrl', widget.url).catchError((_) {});
+    }
+  }
+
   Future<void> _setInLibrary(bool on) async {
     final ids = Int64List.fromList([_bookId!]);
     on ? await restoreBooks(bookIds: ids) : await removeBooks(bookIds: ids);
@@ -573,6 +658,7 @@ class _NovelPageState extends State<NovelPage> {
                         author: info?.author ?? _book?.author,
                         status: _status(info?.status),
                         source: widget.source.name,
+                        onSource: _sourceMenu,
                       ),
                       const SizedBox(height: 20),
                       if (_error != null && _book == null)
@@ -593,14 +679,19 @@ class _NovelPageState extends State<NovelPage> {
                               ),
                             ),
                             const SizedBox(width: 10),
-                            // ponytail: Figma 2.1 shows the shelf ("✓ Reading ▾", 2.10 Shelf Menu); until that menu
-                            // exists the button says In Library and taps to remove.
-                            SoftButton(
-                              key: const Key('novel-library'),
-                              label: _inLibrary ? 'In Library' : 'Add to Library',
-                              icon: _inLibrary ? 'tick' : 'add',
-                              on: _inLibrary,
-                              onTap: () => _setInLibrary(!_inLibrary),
+                            ConstrainedBox(
+                              // Long shelf names ellipsize; Add to Library always fits.
+                              constraints: const BoxConstraints(maxWidth: 200),
+                              child: Builder(
+                                builder: (b) => SoftButton(
+                                  key: const Key('novel-library'),
+                                  label: _inLibrary ? _shelfLabel : 'Add to Library',
+                                  icon: _inLibrary ? 'tick' : 'add',
+                                  on: _inLibrary,
+                                  menu: _inLibrary,
+                                  onTap: () => _inLibrary ? _shelfMenu(rectOf(b)) : _setInLibrary(true),
+                                ),
+                              ),
                             ),
                           ],
                         ),
@@ -872,11 +963,19 @@ class _Backdrop extends StatelessWidget {
 }
 
 class _Header extends StatelessWidget {
-  const _Header({required this.title, required this.cover, this.author, this.status, required this.source});
+  const _Header({
+    required this.title,
+    required this.cover,
+    this.author,
+    this.status,
+    required this.source,
+    required this.onSource,
+  });
 
   final String title;
   final String? cover, author, status;
   final String source;
+  final void Function(Rect anchor) onSource;
 
   @override
   Widget build(BuildContext context) => Row(
@@ -905,21 +1004,28 @@ class _Header extends StatelessWidget {
             ],
             if (status != null) ...[const SizedBox(height: 6), Text(status!, style: Txt.footnote)],
             const SizedBox(height: 10),
-            // ponytail: Figma's ▾ opens the Source Menu (2.11, move to another source); shown without it until then.
-            Container(
-              height: 28,
-              padding: const EdgeInsets.only(left: 10, right: 12),
-              decoration: BoxDecoration(color: Paper.selected, borderRadius: BorderRadius.circular(16)),
-              child: Row(
-                mainAxisSize: MainAxisSize.min,
-                children: [
-                  const BtIcon('extension', size: 15),
-                  const SizedBox(width: 5),
-                  Text(
-                    source,
-                    style: Txt.caption.copyWith(color: Paper.fg, fontWeight: FontWeight.w600),
+            Builder(
+              builder: (b) => GestureDetector(
+                key: const Key('novel-source'),
+                onTap: () => onSource(rectOf(b)),
+                child: Container(
+                  height: 28,
+                  padding: const EdgeInsets.only(left: 10, right: 8),
+                  decoration: BoxDecoration(color: Paper.selected, borderRadius: BorderRadius.circular(16)),
+                  child: Row(
+                    mainAxisSize: MainAxisSize.min,
+                    children: [
+                      const BtIcon('extension', size: 15),
+                      const SizedBox(width: 5),
+                      Text(
+                        source,
+                        style: Txt.caption.copyWith(color: Paper.fg, fontWeight: FontWeight.w600),
+                      ),
+                      const SizedBox(width: 5),
+                      const BtIcon('chev-down', size: 14),
+                    ],
                   ),
-                ],
+                ),
               ),
             ),
           ],
@@ -1091,36 +1197,30 @@ class _Synopsis extends StatelessWidget {
     child: LayoutBuilder(
       builder: (context, box) {
         if (expanded) return Text(text, style: _style);
-        bool fits(String t, {bool more = true}) {
-          final tp = TextPainter(
-            text: TextSpan(
-              text: t,
-              style: _style,
-              children: [if (more) TextSpan(text: '… More', style: _more)],
-            ),
-            maxLines: 4,
-            textDirection: TextDirection.ltr,
-            textScaler: MediaQuery.textScalerOf(context),
-          )..layout(maxWidth: box.maxWidth);
-          return !tp.didExceedMaxLines;
-        }
+        // The same span is measured and shown, so "More" never wraps onto a line of its own.
+        TextSpan span(String t) => TextSpan(
+          text: t.trimRight().replaceFirst(RegExp(r'[.…]+$'), ''), // no "Martial...… More"
+          style: _style,
+          children: [
+            const TextSpan(text: '… '),
+            TextSpan(text: 'More', style: _more),
+          ],
+        );
+        bool fits(InlineSpan s) => !(TextPainter(
+          text: s,
+          maxLines: 4,
+          textDirection: TextDirection.ltr,
+          textScaler: MediaQuery.textScalerOf(context),
+        )..layout(maxWidth: box.maxWidth)).didExceedMaxLines;
 
-        if (fits(text, more: false)) return Text(text, style: _style);
+        if (fits(TextSpan(text: text, style: _style))) return Text(text, style: _style);
         var lo = 0, hi = text.length; // longest prefix that still fits with "… More"
         while (lo < hi) {
           final mid = (lo + hi + 1) ~/ 2;
-          fits(text.substring(0, mid)) ? lo = mid : hi = mid - 1;
+          fits(span(text.substring(0, mid))) ? lo = mid : hi = mid - 1;
         }
-        return Text.rich(
-          TextSpan(
-            text: text.substring(0, lo).trimRight(),
-            style: _style,
-            children: [
-              const TextSpan(text: '… '),
-              TextSpan(text: 'More', style: _more),
-            ],
-          ),
-        );
+        // RichText, not Text.rich: no DefaultTextStyle merge, so it lays out exactly as measured.
+        return RichText(text: span(text.substring(0, lo)), textScaler: MediaQuery.textScalerOf(context));
       },
     ),
   );

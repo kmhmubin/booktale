@@ -508,6 +508,23 @@ void main() {
     expect(books.map((b) => b.title), contains(title));
     expect(books.firstWhere((b) => b.title == title).coverUrl, isNotNull);
 
+    // Shelf Menu (Figma 2.10): New Shelf… puts the novel on it and the button shows the shelf.
+    await tester.pump(const Duration(milliseconds: 300));
+    await tester.tap(find.byKey(const Key('novel-library')));
+    await tester.pumpAndSettle();
+    await tester.tap(find.byKey(const Key('shelf-new')));
+    await tester.pumpAndSettle();
+    await tester.enterText(find.byKey(const Key('shelf-name')), 'Webnovels');
+    await tester.tap(find.byKey(const Key('shelf-name-save')));
+    await until(find.descendant(of: find.byKey(const Key('novel-library')), matching: find.text('Webnovels')));
+    // Source Menu (Figma 2.11) opens with the source named.
+    await tester.tap(find.byKey(const Key('novel-source')));
+    await tester.pumpAndSettle();
+    expect(find.text('Reading from FreeWebNovel'), findsOneWidget);
+    expect(find.byKey(const Key('source-open')), findsOneWidget);
+    await tester.binding.handlePopRoute();
+    await tester.pumpAndSettle();
+
     // From the Library, the novel opens on its page with the saved chapters (Figma 2.1).
     for (var i = 0; i < 2; i++) {
       await tester.binding.handlePopRoute();

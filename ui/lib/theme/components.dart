@@ -154,10 +154,20 @@ class PillButton extends StatelessWidget {
 /// Secondary capsule beside a primary [PillButton]: same 48 height, soft fill (Figma "Add to Library").
 /// [on] tints it accent (the "In Library" state).
 class SoftButton extends StatelessWidget {
-  const SoftButton({super.key, required this.label, required this.icon, required this.onTap, this.on = false});
+  const SoftButton({
+    super.key,
+    required this.label,
+    required this.icon,
+    required this.onTap,
+    this.on = false,
+    this.menu = false,
+  });
 
   final String label, icon;
   final bool on;
+
+  /// Opens a menu: a ▾ after the label (Figma 2.1 "Reading ▾").
+  final bool menu;
   final VoidCallback? onTap;
 
   @override
@@ -179,13 +189,37 @@ class SoftButton extends StatelessWidget {
             children: [
               BtIcon(icon, size: 18, color: color),
               const SizedBox(width: 6),
-              Text(label, style: Txt.button.copyWith(color: color)),
+              Flexible(
+                child: Text(
+                  label,
+                  maxLines: 1,
+                  overflow: TextOverflow.ellipsis,
+                  style: Txt.button.copyWith(color: color),
+                ),
+              ),
+              if (menu) ...[const SizedBox(width: 6), BtIcon('chev-down', size: 14, color: color)],
             ],
           ),
         ),
       ),
     );
   }
+}
+
+/// Small grey heading inside a menu ("Shelves", "Sort", "Reading from …").
+class MenuLabel extends StatelessWidget {
+  const MenuLabel(this.text, {super.key});
+
+  final String text;
+
+  @override
+  Widget build(BuildContext context) => Padding(
+    padding: const EdgeInsets.fromLTRB(18, 8, 18, 2),
+    child: Align(
+      alignment: Alignment.centerLeft,
+      child: Text(text, style: Txt.caption.copyWith(color: Palette.of(context).fg2)),
+    ),
+  );
 }
 
 /// Segmented control (Figma "Segmented": Browse 5.22, novel page tabs 2.1, reader Contents 3.16, search scope

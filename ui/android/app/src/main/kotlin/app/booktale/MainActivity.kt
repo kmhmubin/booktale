@@ -88,6 +88,11 @@ class MainActivity : FlutterActivity() {
                         startActivity(Intent.createChooser(send, null))
                         result.success(null)
                     }
+                    // Source Menu > Open in Browser (Figma 2.11).
+                    "openUrl" -> {
+                        startActivity(Intent(Intent.ACTION_VIEW, android.net.Uri.parse(call.arguments as String)))
+                        result.success(null)
+                    }
                     "excludeGestures" -> {
                         val d = resources.displayMetrics.density
                         @Suppress("UNCHECKED_CAST")
