@@ -1,6 +1,9 @@
-//! Booktale core. Modules (storage, net, text, tts, sync, ...) are added phase by phase.
+//! Booktale core. Modules are added phase by phase (spec §6).
 
+pub mod formats;
+pub mod model;
 pub mod net;
+pub mod storage;
 pub mod text;
 pub mod tts;
 

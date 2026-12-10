@@ -1,0 +1,52 @@
+//! Data types shared by storage, formats and the UI bridge. No I/O here.
+
+use serde::{Deserialize, Serialize};
+
+/// One displayable piece of a chapter. Online HTML, EPUB and TXT all become these (spec §9.2).
+///
+/// Offsets are character offsets into the chapter's canonical text: the source paragraphs
+/// (headings included) joined with `\n`. Highlights, bookmarks and TTS positions use them,
+/// so they survive re-chunking and display-time term replacement.
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+#[serde(tag = "t")]
+pub enum ReaderBlock {
+    Heading { text: String },
+    Paragraph { text: String, original_start: u32, original_end: u32 },
+}
+
+/// What is stored per chapter in `content/<book_id>/<chapter_id>.zst` (zstd JSON).
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+pub struct ChapterDoc {
+    pub v: u32,
+    pub blocks: Vec<ReaderBlock>,
+}
+
+#[derive(Debug, Clone, PartialEq)]
+pub struct Book {
+    pub id: i64,
+    pub book_key: String,
+    pub title: String,
+    pub author: Option<String>,
+    pub total_chapters: u32,
+    pub last_read_at: Option<i64>,
+}
+
+#[derive(Debug, Clone, PartialEq)]
+pub struct Chapter {
+    pub id: i64,
+    pub book_id: i64,
+    pub chapter_index: u32,
+    pub title: String,
+    pub word_count: u32,
+    pub is_read: bool,
+}
+
+#[derive(Debug, Clone, PartialEq)]
+pub struct Progress {
+    pub chapter_id: i64,
+    pub furthest_chapter_index: u32,
+    /// Index into the chapter's `ReaderBlock`s: where the reader re-anchors (never jump by scroll offset).
+    pub paragraph_index: u32,
+    pub char_offset: u32,
+    pub fraction: f64,
+}

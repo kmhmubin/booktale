@@ -1,0 +1,400 @@
+//! SQLite metadata + zstd chapter files under one app data directory (spec §7).
+//! Prose never goes into SQLite; every stored path is relative to the data directory.
+
+use std::fmt;
+use std::fs;
+use std::io::Write;
+use std::path::{Path, PathBuf};
+use std::sync::atomic::{AtomicU64, Ordering};
+use std::time::{SystemTime, UNIX_EPOCH};
+
+use rusqlite::{Connection, OptionalExtension, params};
+use sha2::{Digest, Sha256};
+
+use crate::formats;
+use crate::model::{Book, Chapter, ChapterDoc, Progress, ReaderBlock};
+
+#[derive(Debug)]
+pub enum Error {
+    Db(rusqlite::Error),
+    Io(std::io::Error),
+    Doc(serde_json::Error),
+    NotFound,
+    /// The file had no readable text.
+    Empty,
+}
+
+impl fmt::Display for Error {
+    fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
+        match self {
+            Error::Db(e) => write!(f, "database: {e}"),
+            Error::Io(e) => write!(f, "file: {e}"),
+            Error::Doc(e) => write!(f, "chapter file: {e}"),
+            Error::NotFound => f.write_str("not found"),
+            Error::Empty => f.write_str("no text found in file"),
+        }
+    }
+}
+
+impl std::error::Error for Error {}
+
+impl From<rusqlite::Error> for Error {
+    fn from(e: rusqlite::Error) -> Self {
+        Error::Db(e)
+    }
+}
+impl From<std::io::Error> for Error {
+    fn from(e: std::io::Error) -> Self {
+        Error::Io(e)
+    }
+}
+impl From<serde_json::Error> for Error {
+    fn from(e: serde_json::Error) -> Self {
+        Error::Doc(e)
+    }
+}
+
+pub type Result<T> = std::result::Result<T, Error>;
+
+/// Versioned migrations; index + 1 = `PRAGMA user_version`. Append only, never edit a shipped one.
+/// Tables for later features are added by the migration that ships the feature (spec §7.2).
+const MIGRATIONS: &[&str] = &[r"
+CREATE TABLE books(
+    id INTEGER PRIMARY KEY,
+    book_key TEXT NOT NULL UNIQUE,
+    source_id TEXT,
+    remote_id TEXT,
+    title TEXT NOT NULL,
+    author TEXT,
+    synopsis TEXT,
+    cover_url TEXT,
+    cover_rel_path TEXT,
+    file_rel_path TEXT,
+    in_library INTEGER NOT NULL DEFAULT 1,
+    hidden_at INTEGER,
+    total_chapters INTEGER NOT NULL DEFAULT 0,
+    added_at INTEGER NOT NULL,
+    updated_at INTEGER NOT NULL,
+    last_read_at INTEGER,
+    deleted_at INTEGER
+);
+CREATE TABLE chapters(
+    id INTEGER PRIMARY KEY,
+    book_id INTEGER NOT NULL REFERENCES books(id) ON DELETE CASCADE,
+    chapter_index INTEGER NOT NULL,
+    chapter_number REAL,
+    remote_url TEXT,
+    title TEXT NOT NULL,
+    word_count INTEGER NOT NULL DEFAULT 0,
+    is_read INTEGER NOT NULL DEFAULT 0,
+    read_at INTEGER,
+    content_rel_path TEXT,
+    content_sha256 TEXT,
+    byte_size INTEGER,
+    fetched_at INTEGER,
+    UNIQUE(book_id, chapter_index)
+);
+CREATE INDEX chapters_remote ON chapters(book_id, remote_url);
+CREATE TABLE reading_progress(
+    book_id INTEGER PRIMARY KEY REFERENCES books(id) ON DELETE CASCADE,
+    chapter_id INTEGER NOT NULL REFERENCES chapters(id) ON DELETE CASCADE,
+    furthest_chapter_index INTEGER NOT NULL,
+    paragraph_index INTEGER NOT NULL DEFAULT 0,
+    char_offset INTEGER NOT NULL DEFAULT 0,
+    fraction REAL NOT NULL DEFAULT 0,
+    updated_at INTEGER NOT NULL
+);
+"];
+
+pub struct Store {
+    conn: Connection,
+    root: PathBuf,
+    /// Set when a corrupt database was moved aside on open; the UI tells the user.
+    pub quarantined: Option<PathBuf>,
+}
+
+fn now() -> i64 {
+    SystemTime::now().duration_since(UNIX_EPOCH).map_or(0, |d| d.as_secs() as i64)
+}
+
+fn hex(bytes: &[u8]) -> String {
+    bytes.iter().map(|b| format!("{b:02x}")).collect()
+}
+
+impl Store {
+    /// Open (or create) the store in `root`. A database that fails `quick_check` is renamed
+    /// to `booktale.sqlite.corrupt-<time>` and a fresh one is created instead of crashing.
+    pub fn open(root: impl Into<PathBuf>) -> Result<Store> {
+        let root = root.into();
+        fs::create_dir_all(root.join("db"))?;
+        fs::create_dir_all(root.join("tmp"))?;
+        let db_path = root.join("db/booktale.sqlite");
+        let (conn, quarantined) = match Self::connect(&db_path) {
+            Ok(c) => (c, None),
+            Err(_) if db_path.exists() => {
+                let aside = db_path.with_extension(format!("sqlite.corrupt-{}", now()));
+                fs::rename(&db_path, &aside)?;
+                for ext in ["sqlite-wal", "sqlite-shm"] {
+                    let _ = fs::remove_file(db_path.with_extension(ext));
+                }
+                (Self::connect(&db_path)?, Some(aside))
+            }
+            Err(e) => return Err(e),
+        };
+        Ok(Store { conn, root, quarantined })
+    }
+
+    fn connect(path: &Path) -> Result<Connection> {
+        let conn = Connection::open(path)?;
+        conn.pragma_update(None, "journal_mode", "WAL")?;
+        conn.pragma_update(None, "synchronous", "NORMAL")?;
+        conn.pragma_update(None, "foreign_keys", true)?;
+        let check: String = conn.query_row("PRAGMA quick_check", [], |r| r.get(0))?;
+        if check != "ok" {
+            return Err(Error::Db(rusqlite::Error::InvalidQuery));
+        }
+        let version: i64 = conn.query_row("PRAGMA user_version", [], |r| r.get(0))?;
+        for (i, sql) in MIGRATIONS.iter().enumerate().skip(version as usize) {
+            let tx = conn.unchecked_transaction()?;
+            tx.execute_batch(sql)?;
+            tx.pragma_update(None, "user_version", i as i64 + 1)?;
+            tx.commit()?;
+        }
+        Ok(conn)
+    }
+
+    /// Write `bytes` to `rel` via `tmp/` + rename, so a killed process never leaves a half file.
+    fn write_atomic(&self, rel: &str, bytes: &[u8]) -> Result<()> {
+        static N: AtomicU64 = AtomicU64::new(0);
+        let tmp = self.root.join("tmp").join(format!("{}-{}", std::process::id(), N.fetch_add(1, Ordering::Relaxed)));
+        let mut f = fs::File::create(&tmp)?;
+        f.write_all(bytes)?;
+        f.sync_all()?;
+        let dest = self.root.join(rel);
+        fs::create_dir_all(dest.parent().unwrap())?;
+        fs::rename(&tmp, dest)?;
+        Ok(())
+    }
+
+    /// Import a TXT file into the library. Importing the same bytes again returns the existing book.
+    pub fn import_txt(&mut self, path: &Path) -> Result<i64> {
+        let bytes = fs::read(path)?;
+        let sha = hex(&Sha256::digest(&bytes));
+        let key = format!("local:{}", &sha[..16]);
+        if let Some(id) = self.conn.query_row("SELECT id FROM books WHERE book_key = ?1", [&key], |r| r.get(0)).optional()? {
+            return Ok(id);
+        }
+        let chapters = formats::parse_txt(&bytes);
+        if chapters.is_empty() {
+            return Err(Error::Empty);
+        }
+        let file_name = path.file_name().map_or("book.txt".into(), |n| n.to_string_lossy().into_owned());
+        let title = path.file_stem().map_or("Untitled".into(), |s| s.to_string_lossy().replace(['_', '-'], " "));
+        let t = now();
+
+        // ponytail: files are written inside the transaction; a crash leaves orphan files, never dangling rows.
+        let tx = self.conn.unchecked_transaction()?;
+        tx.execute(
+            "INSERT INTO books(book_key, title, total_chapters, added_at, updated_at) VALUES (?1, ?2, ?3, ?4, ?4)",
+            params![key, title, chapters.len() as i64, t],
+        )?;
+        let book_id = tx.last_insert_rowid();
+        let file_rel = format!("books/{book_id}/{file_name}");
+        self.write_atomic(&file_rel, &bytes)?;
+        tx.execute("UPDATE books SET file_rel_path = ?1 WHERE id = ?2", params![file_rel, book_id])?;
+        for (i, ch) in chapters.into_iter().enumerate() {
+            tx.execute(
+                "INSERT INTO chapters(book_id, chapter_index, title, word_count) VALUES (?1, ?2, ?3, ?4)",
+                params![book_id, i as i64, ch.title, ch.word_count],
+            )?;
+            let chapter_id = tx.last_insert_rowid();
+            let rel = format!("content/{book_id}/{chapter_id}.zst");
+            let json = serde_json::to_vec(&ChapterDoc { v: 1, blocks: ch.blocks })?;
+            let zst = zstd::encode_all(&json[..], 3)?;
+            self.write_atomic(&rel, &zst)?;
+            tx.execute(
+                "UPDATE chapters SET content_rel_path = ?1, content_sha256 = ?2, byte_size = ?3, fetched_at = ?4 WHERE id = ?5",
+                params![rel, hex(&Sha256::digest(&zst)), zst.len() as i64, t, chapter_id],
+            )?;
+        }
+        tx.commit()?;
+        Ok(book_id)
+    }
+
+    /// Library books, most recently read first. Hidden and deleted books are left out.
+    pub fn books(&self) -> Result<Vec<Book>> {
+        let mut st = self.conn.prepare(
+            "SELECT id, book_key, title, author, total_chapters, last_read_at FROM books
+             WHERE in_library = 1 AND hidden_at IS NULL AND deleted_at IS NULL
+             ORDER BY last_read_at IS NULL, last_read_at DESC, added_at DESC",
+        )?;
+        let rows = st.query_map([], |r| {
+            Ok(Book {
+                id: r.get(0)?,
+                book_key: r.get(1)?,
+                title: r.get(2)?,
+                author: r.get(3)?,
+                total_chapters: r.get(4)?,
+                last_read_at: r.get(5)?,
+            })
+        })?;
+        Ok(rows.collect::<rusqlite::Result<_>>()?)
+    }
+
+    pub fn chapters(&self, book_id: i64) -> Result<Vec<Chapter>> {
+        let mut st = self.conn.prepare(
+            "SELECT id, book_id, chapter_index, title, word_count, is_read FROM chapters WHERE book_id = ?1 ORDER BY chapter_index",
+        )?;
+        let rows = st.query_map([book_id], |r| {
+            Ok(Chapter {
+                id: r.get(0)?,
+                book_id: r.get(1)?,
+                chapter_index: r.get(2)?,
+                title: r.get(3)?,
+                word_count: r.get(4)?,
+                is_read: r.get(5)?,
+            })
+        })?;
+        Ok(rows.collect::<rusqlite::Result<_>>()?)
+    }
+
+    /// The chapter's blocks from its zstd file. `NotFound` if the chapter has no stored content.
+    pub fn chapter_blocks(&self, chapter_id: i64) -> Result<Vec<ReaderBlock>> {
+        let rel: Option<String> = self
+            .conn
+            .query_row("SELECT content_rel_path FROM chapters WHERE id = ?1", [chapter_id], |r| r.get(0))
+            .optional()?
+            .flatten();
+        let rel = rel.ok_or(Error::NotFound)?;
+        let json = zstd::decode_all(fs::File::open(self.root.join(rel))?)?;
+        Ok(serde_json::from_slice::<ChapterDoc>(&json)?.blocks)
+    }
+
+    /// Save where the reader is. `furthest_chapter_index` only moves forward.
+    pub fn save_progress(&self, book_id: i64, chapter_id: i64, paragraph_index: u32, char_offset: u32, fraction: f64) -> Result<()> {
+        let t = now();
+        let n = self.conn.execute(
+            "INSERT INTO reading_progress(book_id, chapter_id, furthest_chapter_index, paragraph_index, char_offset, fraction, updated_at)
+             SELECT ?1, id, chapter_index, ?3, ?4, ?5, ?6 FROM chapters WHERE id = ?2 AND book_id = ?1
+             ON CONFLICT(book_id) DO UPDATE SET chapter_id = excluded.chapter_id,
+                 furthest_chapter_index = max(furthest_chapter_index, excluded.furthest_chapter_index),
+                 paragraph_index = excluded.paragraph_index, char_offset = excluded.char_offset,
+                 fraction = excluded.fraction, updated_at = excluded.updated_at",
+            params![book_id, chapter_id, paragraph_index, char_offset, fraction, t],
+        )?;
+        if n == 0 {
+            return Err(Error::NotFound);
+        }
+        self.conn.execute("UPDATE books SET last_read_at = ?1 WHERE id = ?2", params![t, book_id])?;
+        Ok(())
+    }
+
+    pub fn progress(&self, book_id: i64) -> Result<Option<Progress>> {
+        Ok(self
+            .conn
+            .query_row(
+                "SELECT chapter_id, furthest_chapter_index, paragraph_index, char_offset, fraction FROM reading_progress WHERE book_id = ?1",
+                [book_id],
+                |r| {
+                    Ok(Progress {
+                        chapter_id: r.get(0)?,
+                        furthest_chapter_index: r.get(1)?,
+                        paragraph_index: r.get(2)?,
+                        char_offset: r.get(3)?,
+                        fraction: r.get(4)?,
+                    })
+                },
+            )
+            .optional()?)
+    }
+
+    #[cfg(test)]
+    fn prose_in_db(&self, needle: &str) -> bool {
+        let dump: String = self
+            .conn
+            .query_row("SELECT group_concat(coalesce(title,'') || coalesce(synopsis,''), '|') FROM books", [], |r| r.get(0))
+            .unwrap_or_default();
+        dump.contains(needle)
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    const NOVEL: &str = "Chapter 1\n\nThe quick brown fox jumps.\n\nChapter 2\n\nআমি বাংলায় গান গাই।\n\nChapter 3\n\nThe end.";
+
+    fn setup() -> (tempfile::TempDir, Store, PathBuf) {
+        let dir = tempfile::tempdir().unwrap();
+        let file = dir.path().join("my_novel.txt");
+        fs::write(&file, NOVEL).unwrap();
+        let store = Store::open(dir.path().join("data")).unwrap();
+        (dir, store, file)
+    }
+
+    #[test]
+    fn import_list_and_read_back() {
+        let (_dir, mut store, file) = setup();
+        let id = store.import_txt(&file).unwrap();
+        assert_eq!(store.import_txt(&file).unwrap(), id, "same bytes, same book");
+
+        let books = store.books().unwrap();
+        assert_eq!(books.len(), 1);
+        assert_eq!(books[0].title, "my novel");
+        assert_eq!(books[0].total_chapters, 3);
+        assert!(books[0].book_key.starts_with("local:"));
+
+        let chapters = store.chapters(id).unwrap();
+        assert_eq!(chapters.iter().map(|c| c.title.as_str()).collect::<Vec<_>>(), ["Chapter 1", "Chapter 2", "Chapter 3"]);
+        let blocks = store.chapter_blocks(chapters[1].id).unwrap();
+        assert!(matches!(&blocks[1], ReaderBlock::Paragraph { text, .. } if text == "আমি বাংলায় গান গাই।"));
+
+        assert!(!store.prose_in_db("quick brown fox"), "prose stays out of SQLite");
+        assert!(store.root.join(format!("books/{id}/my_novel.txt")).exists());
+        assert_eq!(fs::read_dir(store.root.join("tmp")).unwrap().count(), 0, "no leftover temp files");
+    }
+
+    #[test]
+    fn progress_keeps_furthest_chapter() {
+        let (_dir, mut store, file) = setup();
+        let id = store.import_txt(&file).unwrap();
+        let ch = store.chapters(id).unwrap();
+        assert_eq!(store.progress(id).unwrap(), None);
+
+        store.save_progress(id, ch[2].id, 1, 0, 0.9).unwrap();
+        store.save_progress(id, ch[0].id, 1, 5, 0.1).unwrap(); // re-reading chapter 1
+        let p = store.progress(id).unwrap().unwrap();
+        assert_eq!((p.chapter_id, p.furthest_chapter_index, p.char_offset), (ch[0].id, 2, 5));
+        assert!(store.books().unwrap()[0].last_read_at.is_some());
+
+        assert!(matches!(store.save_progress(id, 9999, 0, 0, 0.0), Err(Error::NotFound)));
+    }
+
+    #[test]
+    fn reopen_keeps_data_and_corrupt_db_is_quarantined() {
+        let (dir, mut store, file) = setup();
+        store.import_txt(&file).unwrap();
+        drop(store);
+        let store = Store::open(dir.path().join("data")).unwrap();
+        assert_eq!(store.books().unwrap().len(), 1);
+        assert!(store.quarantined.is_none());
+        drop(store);
+
+        let db = dir.path().join("data/db/booktale.sqlite");
+        for ext in ["sqlite-wal", "sqlite-shm"] {
+            let _ = fs::remove_file(db.with_extension(ext));
+        }
+        fs::write(&db, b"this is not a database, just garbage bytes that fill a page...".repeat(100)).unwrap();
+        let store = Store::open(dir.path().join("data")).unwrap();
+        assert!(store.quarantined.as_ref().unwrap().exists());
+        assert!(store.books().unwrap().is_empty());
+    }
+
+    #[test]
+    fn empty_file_is_rejected() {
+        let (dir, mut store, _) = setup();
+        let empty = dir.path().join("empty.txt");
+        fs::write(&empty, "\n\n  \n").unwrap();
+        assert!(matches!(store.import_txt(&empty), Err(Error::Empty)));
+    }
+}

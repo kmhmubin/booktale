@@ -1,28 +1,87 @@
 //! Plain-text processing. Grows into BloatRemover, SentenceParser, TermReplacer, ...
 
+use std::ops::Range;
+
+/// Decode a text file's bytes to a `String` with `\n` line endings.
+///
+/// BOM (UTF-8/16) wins, then valid UTF-8, then a guess (chardetng: legacy code pages
+/// such as Windows-1252, GBK, Shift_JIS).
+// ponytail: UTF-16 without a BOM is decoded as a guess and will come out wrong; add a NUL-byte check if such files show up.
+pub fn decode(bytes: &[u8]) -> String {
+    let text = if let Some((enc, bom_len)) = encoding_rs::Encoding::for_bom(bytes) {
+        enc.decode_without_bom_handling(&bytes[bom_len..]).0.into_owned()
+    } else if let Ok(s) = std::str::from_utf8(bytes) {
+        s.to_owned()
+    } else {
+        let mut det = chardetng::EncodingDetector::new(chardetng::Iso2022JpDetection::Deny);
+        det.feed(bytes, true);
+        det.guess(None, chardetng::Utf8Detection::Allow).decode_without_bom_handling(bytes).0.into_owned()
+    };
+    text.replace("\r\n", "\n").replace('\r', "\n")
+}
+
+/// Lines at most this long, three or more in a block, are kept as separate paragraphs
+/// (tables of contents, lists, verse) instead of being joined as hard-wrapped prose.
+const SHORT_LINE: usize = 45;
+
 /// Split plain text into paragraphs.
 ///
 /// Blank lines separate paragraphs; single line breaks inside a paragraph become spaces
-/// (hard-wrapped TXT). If the text has no blank lines at all, every line is a paragraph.
-// ponytail: blank-line heuristic only; TxtChapterDetector / indentation rules come with TXT import in Phase 1.
+/// (hard-wrapped TXT), except in blocks of 3+ short lines (lists). If the text has no
+/// blank lines at all, every line is a paragraph.
 pub fn paragraphs(text: &str) -> Vec<String> {
+    fn flush(block: &mut Vec<&str>, out: &mut Vec<String>) {
+        let join = |lines: &[&str]| lines.iter().flat_map(|l| l.split_whitespace()).collect::<Vec<_>>().join(" ");
+        if block.len() >= 3 && block.iter().all(|l| l.chars().count() <= SHORT_LINE) {
+            out.extend(block.iter().map(|l| join(&[l])));
+        } else if !block.is_empty() {
+            out.push(join(block));
+        }
+        block.clear();
+    }
     let text = text.strip_prefix('\u{feff}').unwrap_or(text);
     let has_blank_line = text.lines().any(|l| l.trim().is_empty());
     let mut out = Vec::new();
-    let mut cur: Vec<&str> = Vec::new();
+    let mut block = Vec::new();
     for line in text.lines() {
         let line = line.trim();
         if !line.is_empty() {
-            cur.extend(line.split_whitespace());
+            block.push(line);
         }
-        if (line.is_empty() || !has_blank_line) && !cur.is_empty() {
-            out.push(cur.join(" "));
-            cur.clear();
+        if line.is_empty() || !has_blank_line {
+            flush(&mut block, &mut out);
         }
     }
-    if !cur.is_empty() {
-        out.push(cur.join(" "));
+    flush(&mut block, &mut out);
+    out
+}
+
+/// Byte ranges of `paragraph` cut into pieces of at most `max_chars` characters,
+/// at sentence ends where possible (else clause, space, hard cut). Ranges are trimmed,
+/// in order, and cover every word. Long paragraphs stall Flutter layout (spec §9.2).
+#[allow(clippy::single_range_in_vec_init)] // one whole-paragraph range, not a range of indices
+pub fn chunk_ranges(paragraph: &str, max_chars: usize) -> Vec<Range<usize>> {
+    if paragraph.chars().count() <= max_chars {
+        return vec![0..paragraph.len()];
     }
+    let base = paragraph.as_ptr() as usize;
+    let mut out: Vec<Range<usize>> = Vec::new();
+    let mut cur: Option<Range<usize>> = None;
+    for sentence in sentences(paragraph) {
+        for piece in split_long(sentence, max_chars) {
+            let start = piece.as_ptr() as usize - base;
+            let r = start..start + piece.len();
+            cur = match cur {
+                Some(c) if paragraph[c.start..r.end].chars().count() <= max_chars => Some(c.start..r.end),
+                Some(c) => {
+                    out.push(c);
+                    Some(r)
+                }
+                None => Some(r),
+            };
+        }
+    }
+    out.extend(cur);
     out
 }
 
@@ -159,6 +218,48 @@ mod tests {
         assert_eq!(script_language("Hello world"), "");
         assert_eq!(script_language("Hello বাংলা"), ""); // tie: no strong signal
         assert_eq!(script_language("12 34 !"), "");
+    }
+
+    #[test]
+    fn short_line_blocks_stay_separate() {
+        let toc = "Contents\n\nChapter I. Down the Rabbit-Hole\nChapter II. The Pool of Tears\nChapter III. A Caucus-Race\n\nAlice was beginning to get very tired of sitting by her sister on the bank,\nand of having nothing to do.";
+        assert_eq!(
+            paragraphs(toc),
+            [
+                "Contents",
+                "Chapter I. Down the Rabbit-Hole",
+                "Chapter II. The Pool of Tears",
+                "Chapter III. A Caucus-Race",
+                "Alice was beginning to get very tired of sitting by her sister on the bank, and of having nothing to do."
+            ]
+        );
+    }
+
+    #[test]
+    fn decode_handles_bom_utf8_and_legacy() {
+        use super::decode;
+        assert_eq!(decode(b"\xef\xbb\xbfhi\r\nthere\r"), "hi\nthere\n");
+        assert_eq!(decode(&[0xff, 0xfe, b'h', 0, b'i', 0]), "hi");
+        assert_eq!(decode("আমি\r\n".as_bytes()), "আমি\n");
+        // Windows-1252: "café" with é = 0xE9
+        assert_eq!(decode(b"caf\xe9 au lait, tr\xe8s bien"), "café au lait, très bien");
+    }
+
+    #[test]
+    fn chunks_cover_text_within_limit() {
+        use super::chunk_ranges;
+        assert_eq!(chunk_ranges("short one.", 800), vec![0..10]);
+        let p = "এটি একটি বাক্য। ".repeat(200);
+        let p = p.trim();
+        let ranges = chunk_ranges(p, 100);
+        assert!(ranges.len() > 1);
+        assert!(ranges.iter().all(|r| p[r.clone()].chars().count() <= 100));
+        assert!(ranges.iter().all(|r| p[r.clone()].ends_with('।'))); // cut at sentence ends
+        let rejoined: Vec<&str> = ranges.iter().flat_map(|r| p[r.clone()].split_whitespace()).collect();
+        assert_eq!(rejoined, p.split_whitespace().collect::<Vec<_>>());
+        assert!(ranges.windows(2).all(|w| w[0].end <= w[1].start));
+        let one_word = "x".repeat(250);
+        assert_eq!(chunk_ranges(&one_word, 100), [0..100, 100..200, 200..250]);
     }
 
     #[test]
