@@ -10,6 +10,7 @@ import 'api/hello.dart';
 import 'api/library.dart';
 import 'api/net.dart';
 import 'api/reader.dart';
+import 'api/sources.dart';
 import 'api/tts.dart';
 
 import 'dart:async';
@@ -43,6 +44,9 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
   bool dco_decode_bool(dynamic raw);
 
   @protected
+  BookItem dco_decode_box_autoadd_book_item(dynamic raw);
+
+  @protected
   PlatformInt64 dco_decode_box_autoadd_i_64(dynamic raw);
 
   @protected
@@ -59,6 +63,9 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
 
   @protected
   ChapterItem dco_decode_chapter_item(dynamic raw);
+
+  @protected
+  ChapterPageResult dco_decode_chapter_page_result(dynamic raw);
 
   @protected
   double dco_decode_f_64(dynamic raw);
@@ -91,6 +98,9 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
   List<MarkItem> dco_decode_list_mark_item(dynamic raw);
 
   @protected
+  List<NovelCard> dco_decode_list_novel_card(dynamic raw);
+
+  @protected
   Int64List dco_decode_list_prim_i_64_strict(dynamic raw);
 
   @protected
@@ -109,13 +119,28 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
   List<ShelfItem> dco_decode_list_shelf_item(dynamic raw);
 
   @protected
+  List<SourceInfo> dco_decode_list_source_info(dynamic raw);
+
+  @protected
   Margins dco_decode_margins(dynamic raw);
 
   @protected
   MarkItem dco_decode_mark_item(dynamic raw);
 
   @protected
+  NovelCard dco_decode_novel_card(dynamic raw);
+
+  @protected
+  NovelCards dco_decode_novel_cards(dynamic raw);
+
+  @protected
+  NovelInfo dco_decode_novel_info(dynamic raw);
+
+  @protected
   String? dco_decode_opt_String(dynamic raw);
+
+  @protected
+  BookItem? dco_decode_opt_box_autoadd_book_item(dynamic raw);
 
   @protected
   PlatformInt64? dco_decode_opt_box_autoadd_i_64(dynamic raw);
@@ -137,6 +162,9 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
 
   @protected
   ShelfItem dco_decode_shelf_item(dynamic raw);
+
+  @protected
+  SourceInfo dco_decode_source_info(dynamic raw);
 
   @protected
   Spacing dco_decode_spacing(dynamic raw);
@@ -169,6 +197,9 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
   bool sse_decode_bool(SseDeserializer deserializer);
 
   @protected
+  BookItem sse_decode_box_autoadd_book_item(SseDeserializer deserializer);
+
+  @protected
   PlatformInt64 sse_decode_box_autoadd_i_64(SseDeserializer deserializer);
 
   @protected
@@ -191,6 +222,11 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
 
   @protected
   ChapterItem sse_decode_chapter_item(SseDeserializer deserializer);
+
+  @protected
+  ChapterPageResult sse_decode_chapter_page_result(
+    SseDeserializer deserializer,
+  );
 
   @protected
   double sse_decode_f_64(SseDeserializer deserializer);
@@ -225,6 +261,9 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
   List<MarkItem> sse_decode_list_mark_item(SseDeserializer deserializer);
 
   @protected
+  List<NovelCard> sse_decode_list_novel_card(SseDeserializer deserializer);
+
+  @protected
   Int64List sse_decode_list_prim_i_64_strict(SseDeserializer deserializer);
 
   @protected
@@ -243,13 +282,28 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
   List<ShelfItem> sse_decode_list_shelf_item(SseDeserializer deserializer);
 
   @protected
+  List<SourceInfo> sse_decode_list_source_info(SseDeserializer deserializer);
+
+  @protected
   Margins sse_decode_margins(SseDeserializer deserializer);
 
   @protected
   MarkItem sse_decode_mark_item(SseDeserializer deserializer);
 
   @protected
+  NovelCard sse_decode_novel_card(SseDeserializer deserializer);
+
+  @protected
+  NovelCards sse_decode_novel_cards(SseDeserializer deserializer);
+
+  @protected
+  NovelInfo sse_decode_novel_info(SseDeserializer deserializer);
+
+  @protected
   String? sse_decode_opt_String(SseDeserializer deserializer);
+
+  @protected
+  BookItem? sse_decode_opt_box_autoadd_book_item(SseDeserializer deserializer);
 
   @protected
   PlatformInt64? sse_decode_opt_box_autoadd_i_64(SseDeserializer deserializer);
@@ -273,6 +327,9 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
 
   @protected
   ShelfItem sse_decode_shelf_item(SseDeserializer deserializer);
+
+  @protected
+  SourceInfo sse_decode_source_info(SseDeserializer deserializer);
 
   @protected
   Spacing sse_decode_spacing(SseDeserializer deserializer);
@@ -305,6 +362,12 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
   void sse_encode_bool(bool self, SseSerializer serializer);
 
   @protected
+  void sse_encode_box_autoadd_book_item(
+    BookItem self,
+    SseSerializer serializer,
+  );
+
+  @protected
   void sse_encode_box_autoadd_i_64(
     PlatformInt64 self,
     SseSerializer serializer,
@@ -333,6 +396,12 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
 
   @protected
   void sse_encode_chapter_item(ChapterItem self, SseSerializer serializer);
+
+  @protected
+  void sse_encode_chapter_page_result(
+    ChapterPageResult self,
+    SseSerializer serializer,
+  );
 
   @protected
   void sse_encode_f_64(double self, SseSerializer serializer);
@@ -374,6 +443,12 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
   void sse_encode_list_mark_item(List<MarkItem> self, SseSerializer serializer);
 
   @protected
+  void sse_encode_list_novel_card(
+    List<NovelCard> self,
+    SseSerializer serializer,
+  );
+
+  @protected
   void sse_encode_list_prim_i_64_strict(
     Int64List self,
     SseSerializer serializer,
@@ -407,13 +482,34 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
   );
 
   @protected
+  void sse_encode_list_source_info(
+    List<SourceInfo> self,
+    SseSerializer serializer,
+  );
+
+  @protected
   void sse_encode_margins(Margins self, SseSerializer serializer);
 
   @protected
   void sse_encode_mark_item(MarkItem self, SseSerializer serializer);
 
   @protected
+  void sse_encode_novel_card(NovelCard self, SseSerializer serializer);
+
+  @protected
+  void sse_encode_novel_cards(NovelCards self, SseSerializer serializer);
+
+  @protected
+  void sse_encode_novel_info(NovelInfo self, SseSerializer serializer);
+
+  @protected
   void sse_encode_opt_String(String? self, SseSerializer serializer);
+
+  @protected
+  void sse_encode_opt_box_autoadd_book_item(
+    BookItem? self,
+    SseSerializer serializer,
+  );
 
   @protected
   void sse_encode_opt_box_autoadd_i_64(
@@ -447,6 +543,9 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
 
   @protected
   void sse_encode_shelf_item(ShelfItem self, SseSerializer serializer);
+
+  @protected
+  void sse_encode_source_info(SourceInfo self, SseSerializer serializer);
 
   @protected
   void sse_encode_spacing(Spacing self, SseSerializer serializer);

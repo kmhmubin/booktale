@@ -7,7 +7,7 @@ import '../frb_generated.dart';
 
 import 'package:flutter_rust_bridge/flutter_rust_bridge_for_generated.dart';
 
-// These functions are ignored because they are not marked as `pub`: `store`, `with`
+// These functions are ignored because they are not marked as `pub`: `item`, `store`, `with`
 
 /// Open the library in the app data directory. Returns the path of a damaged database
 /// that was moved aside, so the UI can tell the user.
@@ -31,6 +31,10 @@ Future<List<BookItem>> libraryBooks({
   hidden: hidden,
   shelfId: shelfId,
 );
+
+/// One book, in the library or not (an online novel opened from Browse).
+Future<BookItem?> bookItem({required PlatformInt64 bookId}) =>
+    RustLib.instance.api.crateApiLibraryBookItem(bookId: bookId);
 
 Future<List<ShelfItem>> libraryShelves() =>
     RustLib.instance.api.crateApiLibraryLibraryShelves();
@@ -96,6 +100,8 @@ Future<void> setBookShelves({
 Future<List<ChapterItem>> bookChapters({required PlatformInt64 bookId}) =>
     RustLib.instance.api.crateApiLibraryBookChapters(bookId: bookId);
 
+/// The chapter's blocks. An online chapter not yet on the device is fetched from its source first
+/// (outside the store lock) and kept.
 Future<List<Block>> chapterBlocks({required PlatformInt64 chapterId}) =>
     RustLib.instance.api.crateApiLibraryChapterBlocks(chapterId: chapterId);
 
@@ -247,6 +253,9 @@ class BookItem {
 
   /// Absolute path of the cover image file, if the book has one.
   final String? coverPath;
+
+  /// Online novels: the source's cover image URL.
+  final String? coverUrl;
   final PlatformInt64 addedAt;
   final PlatformInt64 latestChapterAt;
   final PlatformInt64? lastReadAt;
@@ -260,6 +269,7 @@ class BookItem {
     required this.totalChapters,
     this.currentChapterIndex,
     this.coverPath,
+    this.coverUrl,
     required this.addedAt,
     required this.latestChapterAt,
     this.lastReadAt,
@@ -275,6 +285,7 @@ class BookItem {
       totalChapters.hashCode ^
       currentChapterIndex.hashCode ^
       coverPath.hashCode ^
+      coverUrl.hashCode ^
       addedAt.hashCode ^
       latestChapterAt.hashCode ^
       lastReadAt.hashCode ^
@@ -292,6 +303,7 @@ class BookItem {
           totalChapters == other.totalChapters &&
           currentChapterIndex == other.currentChapterIndex &&
           coverPath == other.coverPath &&
+          coverUrl == other.coverUrl &&
           addedAt == other.addedAt &&
           latestChapterAt == other.latestChapterAt &&
           lastReadAt == other.lastReadAt &&

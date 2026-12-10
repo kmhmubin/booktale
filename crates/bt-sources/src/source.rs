@@ -39,6 +39,7 @@ pub struct ChapterLink {
 }
 
 #[derive(Debug, Clone, PartialEq, Deserialize)]
+#[serde(rename_all = "camelCase")]
 pub struct NovelDetails {
     pub url: String,
     pub title: String,
@@ -47,7 +48,17 @@ pub struct NovelDetails {
     pub summary: Option<String>,
     pub status: Option<String>,
     pub genres: Vec<String>,
+    /// First page of the chapter list when `more_chapters`; load the rest with [`Source::chapter_page`].
     pub chapters: Vec<ChapterLink>,
+    #[serde(default)]
+    pub more_chapters: bool,
+}
+
+#[derive(Debug, Clone, PartialEq, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct ChapterPage {
+    pub chapters: Vec<ChapterLink>,
+    pub has_next: bool,
 }
 
 #[derive(Debug, PartialEq)]
@@ -108,6 +119,11 @@ impl Source {
 
     pub fn novel(&self, url: &str) -> Result<NovelDetails, SourceError> {
         self.call(&format!("__source.novel({})", js_str(url)))
+    }
+
+    /// Page `page` (2, 3, …) of a novel's chapter list.
+    pub fn chapter_page(&self, url: &str, page: u32) -> Result<ChapterPage, SourceError> {
+        self.call(&format!("__source.chapterPage({}, {page})", js_str(url)))
     }
 
     /// The chapter's text as `(is_heading, text)` paragraphs.

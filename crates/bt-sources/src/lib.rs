@@ -28,7 +28,7 @@ pub fn eval_js(code: &str, timeout: Duration) -> Result<String, String> {
 
 mod source;
 
-pub use source::{ChapterLink, NovelDetails, NovelItem, NovelPage, Source, SourceError};
+pub use source::{ChapterLink, ChapterPage, NovelDetails, NovelItem, NovelPage, Source, SourceError};
 
 #[cfg(test)]
 mod tests {

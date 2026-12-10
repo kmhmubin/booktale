@@ -6,6 +6,7 @@ pub mod library;
 pub mod marks;
 pub mod model;
 pub mod net;
+pub mod remote;
 pub mod search;
 pub mod settings;
 pub mod storage;

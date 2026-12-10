@@ -17,7 +17,8 @@ const bt = {
 
 /**
  * Most HTML novel sites in ~30 lines: list pages, a novel page and a chapter page described by CSS selectors.
- * Any of `popular`, `search`, `novel`, `chapters`, `chapter` may be a function instead, to override.
+ * `chapterPage(url, page)` → `{ chapters, hasNext }` pages a long chapter list: the novel page returns page 1 and
+ * the app loads the rest while the reader browses (spec §9.1 progressive TOC).
  */
 function defineHtmlSource(c) {
   const abs = (href) => (href ? bt.url.resolve(c.baseUrl, href) : null);
@@ -65,9 +66,13 @@ function defineHtmlSource(c) {
         summary: text(html, p.summary),
         status: text(html, p.status),
         genres: p.genres ? bt.html.select(html, p.genres).map((g) => g.text).filter(Boolean) : [],
-        chapters: c.chapters ? c.chapters(url, html) : chapterLinks(html),
+        ...(c.chapterPage
+          ? (({ chapters, hasNext }) => ({ chapters, moreChapters: hasNext }))(c.chapterPage(url, 1))
+          : { chapters: chapterLinks(html), moreChapters: false }),
       };
     },
+    /** Page `page` (from 2) of a long chapter list: `{ chapters, hasNext }`. */
+    chapterPage: (url, page) => c.chapterPage(url, page),
     chapter: (url) => {
       const el = one(bt.http.get(url), c.content);
       if (!el) throw new Error('No chapter text at ' + url);

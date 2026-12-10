@@ -16,24 +16,13 @@ defineHtmlSource({
     genres: 'span[title=Genre] + div a',
     chapter: 'ul#idData li a, ul.chapter-list li a',
   },
-  // The novel page lists 40 chapters; the site's own JSON endpoint pages the rest, 200 at a time.
-  chapters: (url, html) => {
-    const out = [];
-    const seen = new Set();
-    for (let page = 1; page <= 100; page++) {
-      const json = JSON.parse(bt.http.get(`${url}?ajax=chapters&page=${page}&pageSize=200`));
-      const links = bt.html.select(json.html || '', 'a[href*=chapter]');
-      let added = false;
-      for (const a of links) {
-        const u = bt.url.resolve(url, a.attrs.href);
-        if (seen.has(u)) continue;
-        seen.add(u);
-        out.push({ title: a.attrs.title || a.text, url: u });
-        added = true;
-      }
-      if (!added) break;
-    }
-    return out;
+  // The novel page lists 40 chapters; the site's own JSON endpoint pages the full list, 200 at a time.
+  chapterPage: (url, page) => {
+    const json = JSON.parse(bt.http.get(`${url}?ajax=chapters&page=${page}&pageSize=200`));
+    const chapters = bt.html
+      .select(json.html || '', 'a[href*=chapter]')
+      .map((a) => ({ title: a.attrs.title || a.text, url: bt.url.resolve(url, a.attrs.href) }));
+    return { chapters, hasNext: chapters.length >= 200 };
   },
   content: 'div.txt',
 });

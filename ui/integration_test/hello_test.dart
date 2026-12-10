@@ -466,6 +466,46 @@ void main() {
     await tester.tap(find.text('Cancel'));
     await tester.pumpAndSettle();
   });
+
+  testWidgets('Browse a source, open a novel, read online, add to library (live site)', (tester) async {
+    Future<void> until(Finder f, {int tries = 60}) async {
+      for (var i = 0; i < tries && f.evaluate().isEmpty; i++) {
+        await Future<void>.delayed(const Duration(milliseconds: 500));
+        await tester.pump();
+      }
+      expect(f, findsWidgets);
+    }
+
+    await tester.pumpWidget(const BooktaleApp(key: Key('browse')));
+    await Future<void>.delayed(const Duration(milliseconds: 300));
+    await tester.pumpAndSettle();
+    await tester.tap(find.text('Browse'));
+    await until(find.byKey(const Key('source-freewebnovel')));
+    await tester.tap(find.byKey(const Key('source-freewebnovel')));
+    await until(find.byKey(const Key('novel-0')));
+    final title = tester
+        .widget<Text>(find.descendant(of: find.byKey(const Key('novel-0')), matching: find.byType(Text)).last)
+        .data!;
+
+    await tester.tap(find.byKey(const Key('novel-0')));
+    await until(find.byKey(const Key('novel-read')));
+    await until(find.byKey(const Key('chapter-0')));
+
+    // Start Reading fetches chapter 1 from the site into the reader.
+    await tester.tap(find.byKey(const Key('novel-read')));
+    await until(find.byKey(const Key('reader-time-left')));
+    expect(find.text('CHAPTER 1'), findsOneWidget);
+    await tester.binding.handlePopRoute();
+    await until(find.byKey(const Key('novel-library')));
+    await tester.pump(const Duration(milliseconds: 400));
+
+    await tester.tap(find.byKey(const Key('novel-library')));
+    await until(find.text('Added to Library'));
+    Toast.hide();
+    final books = await libraryBooks(hidden: false, shelfId: null);
+    expect(books.map((b) => b.title), contains(title));
+    expect(books.firstWhere((b) => b.title == title).coverUrl, isNotNull);
+  });
 }
 
 /// Saves go through async FFI calls: poll until [get] returns [want].

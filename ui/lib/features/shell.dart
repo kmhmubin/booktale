@@ -2,11 +2,12 @@ import 'package:material_ui/material_ui.dart';
 
 import '../theme/components.dart';
 import '../theme/paper.dart';
+import 'browse/browse.dart';
 import 'library/library_page.dart';
 
 /// App shell (Figma 1.1 "Tab bar"): floating glass tab pill (Library · Recent · Browse · More)
 /// plus a separate Search circle. Touch and hold Library to show the Hidden Shelf (Figma 1.37).
-// ponytail: Recent, Browse, More and Search are placeholders until their phases land.
+// ponytail: Recent, More and Search are placeholders until their phases land.
 class HomeShell extends StatefulWidget {
   const HomeShell({super.key});
 
@@ -60,7 +61,9 @@ class _HomeShellState extends State<HomeShell> {
             index: _tab,
             children: [
               LibraryPage(hiddenShelf: _hiddenShelf, selecting: _selecting),
-              for (final (label, _) in _tabs.skip(1)) _Placeholder(title: label),
+              const _Placeholder(title: 'Recent'),
+              const BrowsePage(),
+              const _Placeholder(title: 'More'),
               const _Placeholder(title: 'Search'),
             ],
           ),

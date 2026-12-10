@@ -30,21 +30,36 @@ impl Store {
             Visibility::ExcludeHidden => "b.hidden_at IS NULL",
             Visibility::OnlyHidden => "b.hidden_at IS NOT NULL",
         };
+        self.books_where(
+            &format!(
+                "b.in_library = 1 AND {hidden}
+                 AND (?1 IS NULL OR EXISTS (SELECT 1 FROM book_shelves s WHERE s.book_id = b.id AND s.shelf_id = ?1))"
+            ),
+            shelf,
+        )
+    }
+
+    /// One book, in the library or not (an online novel being read before it is added).
+    pub fn book(&self, id: i64) -> Result<Option<Book>> {
+        Ok(self.books_where("b.id = ?1", Some(id))?.pop())
+    }
+
+    fn books_where(&self, cond: &str, p: Option<i64>) -> Result<Vec<Book>> {
         let sql = format!(
             "SELECT b.id, b.book_key, b.title, b.author, b.total_chapters, b.last_read_at, c.chapter_index, b.cover_rel_path,
                     b.added_at,
                     coalesce((SELECT max(fetched_at) FROM chapters x WHERE x.book_id = b.id), b.added_at),
                     (SELECT count(*) FROM chapters x WHERE x.book_id = b.id AND x.is_read = 0
                        AND x.chapter_index > coalesce(p.furthest_chapter_index, -1)),
-                    NOT EXISTS (SELECT 1 FROM chapters x WHERE x.book_id = b.id AND x.content_rel_path IS NULL)
+                    NOT EXISTS (SELECT 1 FROM chapters x WHERE x.book_id = b.id AND x.content_rel_path IS NULL),
+                    b.cover_url
              FROM books b
              LEFT JOIN reading_progress p ON p.book_id = b.id LEFT JOIN chapters c ON c.id = p.chapter_id
-             WHERE b.in_library = 1 AND b.deleted_at IS NULL AND {hidden}
-               AND (?1 IS NULL OR EXISTS (SELECT 1 FROM book_shelves s WHERE s.book_id = b.id AND s.shelf_id = ?1))
+             WHERE b.deleted_at IS NULL AND {cond}
              ORDER BY b.last_read_at IS NULL, b.last_read_at DESC, b.added_at DESC"
         );
         let mut st = self.conn.prepare(&sql)?;
-        let rows = st.query_map([shelf], |r| {
+        let rows = st.query_map([p], |r| {
             Ok(Book {
                 id: r.get(0)?,
                 book_key: r.get(1)?,
@@ -58,6 +73,7 @@ impl Store {
                 latest_chapter_at: r.get(9)?,
                 unread: r.get(10)?,
                 downloaded: r.get(11)?,
+                cover_url: r.get(12)?,
             })
         })?;
         Ok(rows.collect::<rusqlite::Result<_>>()?)

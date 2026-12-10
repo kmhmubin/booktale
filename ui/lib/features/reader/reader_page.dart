@@ -40,9 +40,12 @@ final _rtl = RegExp(r'[֐-ࣿיִ-﷿ﹰ-﻿]');
 // evicts far chapters when long sessions need it. The pill's Listen and Auto-Scroll buttons and the
 // More menu's other rows (Figma 3.3, 3.5) are left out until those features exist.
 class ReaderPage extends StatefulWidget {
-  const ReaderPage({super.key, required this.book});
+  const ReaderPage({super.key, required this.book, this.startChapter});
 
   final BookItem book;
+
+  /// Open at the start of this chapter (index) instead of where reading stopped (novel page rows).
+  final int? startChapter;
 
   @override
   State<ReaderPage> createState() => _ReaderPageState();
@@ -61,6 +64,7 @@ class _ReaderPageState extends State<ReaderPage> with SingleTickerProviderStateM
   int _gen = 0; // bumped on every jump; stale loads are dropped
   int _anchorGen = 0; // key of the anchor sliver; changes only when a jump's blocks arrive
   bool _loadingPrev = false, _loadingNext = false, _ready = false;
+  String? _error; // an online chapter could not be fetched
   bool _chrome = false; // opens immersive (Figma 3.1); a tap shows the controls (3.3)
   EdgeInsets _bars = EdgeInsets.zero; // largest system bar insets seen, so text never moves as bars hide
   _Item? _top;
@@ -128,11 +132,16 @@ class _ReaderPageState extends State<ReaderPage> with SingleTickerProviderStateM
     _settings = ValueNotifier(settings)..addListener(() => setState(() {}));
     _loadMarks();
     _loadHl();
-    final c = pos == null ? 0 : max(0, chapters.indexWhere((ch) => ch.id == pos.chapterId));
+    final start = widget.startChapter;
+    final c = start != null
+        ? start.clamp(0, chapters.length - 1)
+        : pos == null
+        ? 0
+        : max(0, chapters.indexWhere((ch) => ch.id == pos.chapterId));
     SystemChrome.setEnabledSystemUIMode(SystemUiMode.immersiveSticky);
-    await _open(c, pos?.paragraphIndex ?? 0);
+    await _open(c, start != null ? 0 : pos?.paragraphIndex ?? 0);
     // Figma 3.2: say where reading resumed, with a way back to the chapter start.
-    if (mounted && pos != null && pos.paragraphIndex > 0) {
+    if (mounted && _ready && start == null && pos != null && pos.paragraphIndex > 0) {
       Toast.show(
         context,
         'Resumed at ${(pos.fraction * 100).round()}%',
@@ -158,8 +167,15 @@ class _ReaderPageState extends State<ReaderPage> with SingleTickerProviderStateM
   /// Jump: rebuild the list anchored at block [block] of chapter [c].
   Future<void> _open(int c, int block) async {
     final gen = ++_gen;
-    final items = _items(c, await chapterBlocks(chapterId: _chapters[c].id));
+    final List<_Item> items;
+    try {
+      items = _items(c, await chapterBlocks(chapterId: _chapters[c].id));
+    } catch (e) {
+      if (gen == _gen && mounted) setState(() => _error = '$e');
+      return;
+    }
     if (gen != _gen || !mounted) return;
+    _error = null;
     final at = min(max(block, 0), max(0, items.length - 1));
     if (_scroll.hasClients) _scroll.jumpTo(0); // new centre: drop the old offset and any fling
     setState(() {
@@ -186,7 +202,14 @@ class _ReaderPageState extends State<ReaderPage> with SingleTickerProviderStateM
     final gen = _gen;
     Future(() async {
       final c = _last + 1;
-      final items = _items(c, await chapterBlocks(chapterId: _chapters[c].id));
+      final List<_Item> items;
+      try {
+        items = _items(c, await chapterBlocks(chapterId: _chapters[c].id));
+      } catch (_) {
+        // ponytail: an online neighbour that fails to load is retried on the next scroll; no inline error yet.
+        if (gen == _gen && mounted) _loadingNext = false;
+        return;
+      }
       if (gen != _gen || !mounted) return;
       setState(() {
         _after.addAll(items);
@@ -203,7 +226,14 @@ class _ReaderPageState extends State<ReaderPage> with SingleTickerProviderStateM
     final gen = _gen;
     Future(() async {
       final c = _first - 1;
-      final items = _items(c, await chapterBlocks(chapterId: _chapters[c].id));
+      final List<_Item> items;
+      try {
+        items = _items(c, await chapterBlocks(chapterId: _chapters[c].id));
+      } catch (_) {
+        // ponytail: an online neighbour that fails to load is retried on the next scroll; no inline error yet.
+        if (gen == _gen && mounted) _loadingPrev = false;
+        return;
+      }
       if (gen != _gen || !mounted) return;
       setState(() {
         _before.addAll(items.reversed);
@@ -963,9 +993,37 @@ class _ReaderPageState extends State<ReaderPage> with SingleTickerProviderStateM
   Widget build(BuildContext context) {
     final settings = _settings?.value;
     if (!_ready || settings == null) {
-      return const Scaffold(
+      final error = _error;
+      return Scaffold(
         backgroundColor: Paper.bg,
-        body: Center(child: CircularProgressIndicator(color: Paper.accent)),
+        body: error == null
+            ? const Center(child: CircularProgressIndicator(color: Paper.accent))
+            : Padding(
+                padding: const EdgeInsets.all(32),
+                child: Column(
+                  mainAxisAlignment: MainAxisAlignment.center,
+                  children: [
+                    Text("Couldn't Load This Chapter", style: Txt.headline, textAlign: TextAlign.center),
+                    const SizedBox(height: 8),
+                    Text(
+                      error,
+                      style: Txt.subhead.copyWith(color: Paper.fg2),
+                      textAlign: TextAlign.center,
+                    ),
+                    const SizedBox(height: 20),
+                    PillButton(
+                      key: const Key('reader-retry'),
+                      label: 'Try Again',
+                      onTap: () {
+                        setState(() => _error = null);
+                        _init();
+                      },
+                    ),
+                    const SizedBox(height: 8),
+                    LinkButton(label: 'Close', onTap: () => Navigator.of(context).pop()),
+                  ],
+                ),
+              ),
       );
     }
     final look = ReaderLook.of(settings, MediaQuery.platformBrightnessOf(context));
@@ -1531,7 +1589,7 @@ class _NowPlaying extends StatelessWidget {
             children: [
               SizedBox.square(
                 dimension: 40,
-                child: BookCover(title: book.title, path: book.coverPath, radius: 10),
+                child: BookCover(title: book.title, path: book.coverPath, url: book.coverUrl, radius: 10),
               ),
               const SizedBox(width: 12),
               Expanded(

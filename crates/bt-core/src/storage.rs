@@ -173,7 +173,7 @@ pub(crate) fn now() -> i64 {
     SystemTime::now().duration_since(UNIX_EPOCH).map_or(0, |d| d.as_secs() as i64)
 }
 
-fn hex(bytes: &[u8]) -> String {
+pub(crate) fn hex(bytes: &[u8]) -> String {
     bytes.iter().map(|b| format!("{b:02x}")).collect()
 }
 
@@ -220,7 +220,7 @@ impl Store {
     }
 
     /// Write `bytes` to `rel` via `tmp/` + rename, so a killed process never leaves a half file.
-    fn write_atomic(&self, rel: &str, bytes: &[u8]) -> Result<()> {
+    pub(crate) fn write_atomic(&self, rel: &str, bytes: &[u8]) -> Result<()> {
         static N: AtomicU64 = AtomicU64::new(0);
         let tmp = self.root.join("tmp").join(format!("{}-{}", std::process::id(), N.fetch_add(1, Ordering::Relaxed)));
         let mut f = fs::File::create(&tmp)?;

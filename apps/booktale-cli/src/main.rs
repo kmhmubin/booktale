@@ -155,6 +155,10 @@ fn test_source(path: &str) -> Result<(), Box<dyn std::error::Error>> {
         novel.genres.len(),
         novel.chapters.len()
     );
+    if novel.more_chapters {
+        let more = src.chapter_page(&first.url, 2)?;
+        println!("  page 2    {} chapters, more: {}", more.chapters.len(), more.has_next);
+    }
     let ch = novel.chapters.first().ok_or("novel: no chapters")?;
 
     let paras = src.chapter(&ch.url)?;

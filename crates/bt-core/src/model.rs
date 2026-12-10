@@ -33,6 +33,8 @@ pub struct Book {
     pub current_chapter_index: Option<u32>,
     /// Relative to the data directory (`Store::path`).
     pub cover_rel_path: Option<String>,
+    /// Online novels: the source's cover image.
+    pub cover_url: Option<String>,
     pub added_at: i64,
     /// When the newest chapter arrived (own books: when added).
     pub latest_chapter_at: i64,

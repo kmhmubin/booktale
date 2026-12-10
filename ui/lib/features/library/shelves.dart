@@ -102,7 +102,7 @@ Future<bool> showMoveToShelfSheet(BuildContext context, List<BookItem> books) as
               SizedBox(
                 width: 28,
                 height: 42,
-                child: BookCover(title: book.title, path: book.coverPath, radius: 3),
+                child: BookCover(title: book.title, path: book.coverPath, url: book.coverUrl, radius: 3),
               ),
               const SizedBox(width: 14),
               Expanded(

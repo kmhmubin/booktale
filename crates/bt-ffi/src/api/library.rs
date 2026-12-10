@@ -17,7 +17,7 @@ fn store() -> Result<MutexGuard<'static, Option<Store>>, String> {
 }
 
 /// Run `f` on the open store, turning core errors into messages for the UI.
-fn with<T>(f: impl FnOnce(&mut Store) -> bt_core::storage::Result<T>) -> Result<T, String> {
+pub(crate) fn with<T>(f: impl FnOnce(&mut Store) -> bt_core::storage::Result<T>) -> Result<T, String> {
     f(store()?.as_mut().unwrap()).map_err(|e| e.to_string())
 }
 
@@ -44,6 +44,8 @@ pub struct BookItem {
     pub current_chapter_index: Option<u32>,
     /// Absolute path of the cover image file, if the book has one.
     pub cover_path: Option<String>,
+    /// Online novels: the source's cover image URL.
+    pub cover_url: Option<String>,
     pub added_at: i64,
     pub latest_chapter_at: i64,
     pub last_read_at: Option<i64>,
@@ -54,24 +56,29 @@ pub struct BookItem {
 /// Books on the library page. `hidden` = the Hidden Shelf; `shelf_id` narrows to a shelf (None = All).
 pub fn library_books(hidden: bool, shelf_id: Option<i64>) -> Result<Vec<BookItem>, String> {
     let vis = if hidden { Visibility::OnlyHidden } else { Visibility::ExcludeHidden };
-    with(|s| Ok((s.books(vis, shelf_id)?, s.path("")))).map(|(books, root)| {
-        books
-            .into_iter()
-            .map(|b| BookItem {
-                id: b.id,
-                title: b.title,
-                author: b.author,
-                total_chapters: b.total_chapters,
-                current_chapter_index: b.current_chapter_index,
-                cover_path: b.cover_rel_path.map(|rel| root.join(rel).display().to_string()),
-                added_at: b.added_at,
-                latest_chapter_at: b.latest_chapter_at,
-                last_read_at: b.last_read_at,
-                unread: b.unread,
-                downloaded: b.downloaded,
-            })
-            .collect()
-    })
+    with(|s| Ok((s.books(vis, shelf_id)?, s.path("")))).map(|(books, root)| books.into_iter().map(|b| item(b, &root)).collect())
+}
+
+/// One book, in the library or not (an online novel opened from Browse).
+pub fn book_item(book_id: i64) -> Result<Option<BookItem>, String> {
+    with(|s| Ok((s.book(book_id)?, s.path("")))).map(|(b, root)| b.map(|b| item(b, &root)))
+}
+
+fn item(b: bt_core::model::Book, root: &std::path::Path) -> BookItem {
+    BookItem {
+        id: b.id,
+        title: b.title,
+        author: b.author,
+        total_chapters: b.total_chapters,
+        current_chapter_index: b.current_chapter_index,
+        cover_path: b.cover_rel_path.map(|rel| root.join(rel).display().to_string()),
+        cover_url: b.cover_url,
+        added_at: b.added_at,
+        latest_chapter_at: b.latest_chapter_at,
+        last_read_at: b.last_read_at,
+        unread: b.unread,
+        downloaded: b.downloaded,
+    }
 }
 
 pub struct ShelfItem {
@@ -162,7 +169,13 @@ pub struct Block {
     pub end: u32,
 }
 
+/// The chapter's blocks. An online chapter not yet on the device is fetched from its source first
+/// (outside the store lock) and kept.
 pub fn chapter_blocks(chapter_id: i64) -> Result<Vec<Block>, String> {
+    if let Some((source_id, url)) = with(|s| s.chapter_source(chapter_id))? {
+        let paras = super::sources::source(&source_id)?.chapter(&url).map_err(|e| e.to_string())?;
+        with(|s| s.save_chapter_text(chapter_id, paras))?;
+    }
     with(|s| s.chapter_blocks(chapter_id)).map(|blocks| {
         blocks
             .into_iter()

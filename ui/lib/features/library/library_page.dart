@@ -19,6 +19,9 @@ import 'shelves.dart';
 /// (Figma 1.37); while on, only hidden books show (Figma 1.39).
 /// Select mode (Figma 1.26–1.30, 1.27b): check circles on covers, a toolbar in the tab bar's place.
 // ponytail: the optional biometric lock (spec §9.5) comes later.
+/// Bumped when another screen adds or removes library books (Browse), so the kept-alive Library tab reloads.
+final libraryChanged = ValueNotifier(0);
+
 class LibraryPage extends StatefulWidget {
   const LibraryPage({super.key, required this.hiddenShelf, required this.selecting});
 
@@ -126,12 +129,14 @@ class _LibraryPageState extends State<LibraryPage> {
   void initState() {
     super.initState();
     widget.hiddenShelf.addListener(_hiddenChanged);
+    libraryChanged.addListener(_refresh);
     _refresh();
   }
 
   @override
   void dispose() {
     widget.hiddenShelf.removeListener(_hiddenChanged);
+    libraryChanged.removeListener(_refresh);
     super.dispose();
   }
 
@@ -214,7 +219,7 @@ class _LibraryPageState extends State<LibraryPage> {
           borderRadius: BorderRadius.circular(14),
           boxShadow: const [BoxShadow(color: Color(0x59000000), offset: Offset(0, 16), blurRadius: 40)],
         ),
-        child: BookCover(title: book.title, path: book.coverPath, radius: 14),
+        child: BookCover(title: book.title, path: book.coverPath, url: book.coverUrl, radius: 14),
       ),
       items: (context) => [
         MenuRow(
@@ -794,7 +799,7 @@ class _BookCell extends StatelessWidget {
               child: Stack(
                 fit: StackFit.expand,
                 children: [
-                  BookCover(title: book.title, path: book.coverPath),
+                  BookCover(title: book.title, path: book.coverPath, url: book.coverUrl),
                   Positioned(
                     left: badge == 'dot' ? 8 : 5.5,
                     top: badge == 'dot' ? 8 : 5.5,
@@ -856,7 +861,7 @@ class _BookRow extends StatelessWidget {
                   SizedBox(
                     width: 46,
                     height: 69,
-                    child: BookCover(title: book.title, path: book.coverPath, radius: 5),
+                    child: BookCover(title: book.title, path: book.coverPath, url: book.coverUrl, radius: 5),
                   ),
                   const SizedBox(width: 14),
                   Expanded(
@@ -895,10 +900,13 @@ class _BookRow extends StatelessWidget {
 /// Novel cover (Figma "Cover"): image decoded at display size (spec §9.2 image rule 1), hairline
 /// border, spine light, cover shadow. [TextCover] if there's no artwork.
 class BookCover extends StatelessWidget {
-  const BookCover({super.key, required this.title, this.path, this.radius = 6});
+  const BookCover({super.key, required this.title, this.path, this.url, this.radius = 6});
 
   final String title;
   final String? path;
+
+  /// Online novels: the source's cover image, used when there is no local file.
+  final String? url;
   final double radius;
 
   @override
@@ -913,7 +921,14 @@ class BookCover extends StatelessWidget {
           builder: (context, box) => Stack(
             fit: StackFit.expand,
             children: [
-              if (path == null)
+              if (path == null && url != null)
+                Image.network(
+                  url!,
+                  fit: BoxFit.cover,
+                  cacheWidth: (box.maxWidth * MediaQuery.devicePixelRatioOf(context)).round(),
+                  errorBuilder: (_, _, _) => TextCover(title: title),
+                )
+              else if (path == null)
                 TextCover(title: title)
               else
                 Image.file(
