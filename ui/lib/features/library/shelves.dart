@@ -2,13 +2,18 @@ import 'package:flutter_rust_bridge/flutter_rust_bridge_for_generated.dart' show
 import 'package:material_ui/material_ui.dart';
 
 import '../../src/rust/api/library.dart';
+import '../../theme/components.dart';
 import '../../theme/paper.dart';
+import 'library_page.dart' show BookCover;
 
-/// Ask for a shelf name; [save] runs the Rust call and its error (duplicate, empty) is shown
-/// under the field. Returns the saved name, or null on Cancel.
+String _novels(int n) => n == 1 ? '1 novel' : '$n novels';
+
+/// Shelf name alert (Figma 1.31 / 1.33). [save] runs the Rust call; its error (duplicate,
+/// empty) shows under the field. Returns the saved name, or null on Cancel.
 Future<String?> showShelfNameDialog(
   BuildContext context, {
   required String title,
+  required String message,
   required String action,
   String initial = '',
   required Future<void> Function(String name) save,
@@ -17,6 +22,7 @@ Future<String?> showShelfNameDialog(
   String? error;
   return showDialog<String>(
     context: context,
+    barrierColor: Paper.dim,
     builder: (context) => StatefulBuilder(
       builder: (context, setState) {
         Future<void> submit() async {
@@ -28,20 +34,19 @@ Future<String?> showShelfNameDialog(
           }
         }
 
-        return AlertDialog(
-          title: Text(title),
-          content: TextField(
-            key: const Key('shelf-name'),
+        return BtAlert(
+          title: title,
+          message: message,
+          field: AlertField(
+            fieldKey: const Key('shelf-name'),
             controller: field,
-            autofocus: true,
-            textCapitalization: TextCapitalization.sentences,
-            decoration: InputDecoration(hintText: 'Shelf name', errorText: error),
+            hint: 'Shelf name',
+            error: error,
             onSubmitted: (_) => submit(),
           ),
-          actions: [
-            TextButton(onPressed: () => Navigator.of(context).pop(), child: const Text('Cancel')),
-            TextButton(key: const Key('shelf-name-save'), onPressed: submit, child: Text(action)),
-          ],
+          action: action,
+          actionKey: const Key('shelf-name-save'),
+          onAction: submit,
         );
       },
     ),
@@ -51,6 +56,7 @@ Future<String?> showShelfNameDialog(
 Future<String?> showNewShelfDialog(BuildContext context, {void Function(int id)? created}) => showShelfNameDialog(
   context,
   title: 'New Shelf',
+  message: 'Enter a name for this shelf.',
   action: 'Create',
   save: (name) async {
     final id = await createShelf(name: name);
@@ -58,172 +64,221 @@ Future<String?> showNewShelfDialog(BuildContext context, {void Function(int id)?
   },
 );
 
-/// Move to Shelf: tick the shelves this book belongs on. Returns true if saved.
+/// Move to Shelf (Figma 1.24): tick the shelves this novel belongs on; Hidden is one more tick.
+/// Returns true if saved.
 Future<bool> showMoveToShelfSheet(BuildContext context, BookItem book) async {
   var shelves = await libraryShelves();
   final ticked = (await bookShelfIds(bookId: book.id)).map((id) => id.toInt()).toSet();
+  var hide = false;
   if (!context.mounted) return false;
-  final saved = await showModalBottomSheet<bool>(
-    context: context,
-    isScrollControlled: true,
-    backgroundColor: Paper.panel,
-    builder: (context) => StatefulBuilder(
-      builder: (context, setState) => SafeArea(
-        child: Column(
-          mainAxisSize: MainAxisSize.min,
-          children: [
-            Row(
-              children: [
-                TextButton(onPressed: () => Navigator.of(context).pop(false), child: const Text('Cancel')),
-                const Expanded(
-                  child: Text(
-                    'Move to Shelf',
-                    textAlign: TextAlign.center,
-                    style: TextStyle(fontSize: 17, fontWeight: FontWeight.w600),
-                  ),
-                ),
-                TextButton(
-                  key: const Key('move-to-shelf-done'),
-                  onPressed: () async {
-                    await setBookShelves(bookId: book.id, shelfIds: Int64List.fromList(ticked.toList()));
-                    if (context.mounted) Navigator.of(context).pop(true);
-                  },
-                  child: const Text('Done'),
-                ),
-              ],
-            ),
-            Flexible(
-              child: ListView(
-                shrinkWrap: true,
-                children: [
-                  for (final s in shelves)
-                    CheckboxListTile(
-                      title: Text(s.name),
-                      value: ticked.contains(s.id),
-                      onChanged: (v) => setState(() => v! ? ticked.add(s.id) : ticked.remove(s.id)),
-                    ),
-                  ListTile(
-                    leading: const Icon(Icons.add),
-                    title: const Text('New Shelf'),
-                    onTap: () async {
-                      await showNewShelfDialog(context, created: ticked.add);
-                      final fresh = await libraryShelves();
-                      setState(() => shelves = fresh);
-                    },
-                  ),
-                ],
+  Widget tick(bool on) => on ? const BtIcon('tick', size: 18, color: Paper.accent) : const SizedBox(width: 18);
+  final saved = await showBtSheet<bool>(
+    context,
+    title: 'Move to Shelf',
+    confirmKey: const Key('move-to-shelf-done'),
+    onConfirm: (context) async {
+      await setBookShelves(bookId: book.id, shelfIds: Int64List.fromList(ticked.toList()));
+      if (hide) await setHidden(bookIds: Int64List.fromList([book.id]), hidden: true);
+      if (context.mounted) Navigator.of(context).pop(true);
+    },
+    builder: (context, setState) => ListView(
+      shrinkWrap: true,
+      children: [
+        Padding(
+          padding: const EdgeInsets.only(bottom: 14),
+          child: Row(
+            children: [
+              SizedBox(
+                width: 28,
+                height: 42,
+                child: BookCover(title: book.title, path: book.coverPath, radius: 3),
               ),
+              const SizedBox(width: 14),
+              Expanded(
+                child: Text(book.title, style: Txt.novelTitleS, maxLines: 2, overflow: TextOverflow.ellipsis),
+              ),
+            ],
+          ),
+        ),
+        if (shelves.isNotEmpty)
+          Group(
+            children: [
+              for (final s in shelves)
+                MenuRow(
+                  label: s.name,
+                  trailing: tick(ticked.contains(s.id)),
+                  onTap: () => setState(() => ticked.contains(s.id) ? ticked.remove(s.id) : ticked.add(s.id)),
+                ),
+            ],
+          ),
+        const SizedBox(height: 14),
+        Group(
+          children: [
+            MenuRow(
+              label: 'Hidden',
+              leading: const BtIcon('eye-off', size: 18, color: Paper.accent),
+              trailing: tick(hide),
+              onTap: () => setState(() => hide = !hide),
             ),
           ],
         ),
-      ),
+        const SizedBox(height: 14),
+        Group(
+          children: [
+            MenuRow(
+              label: 'New Shelf…',
+              color: Paper.accent,
+              leading: const BtIcon('add', size: 18, color: Paper.accent),
+              onTap: () async {
+                await showNewShelfDialog(context, created: ticked.add);
+                final fresh = await libraryShelves();
+                setState(() => shelves = fresh);
+              },
+            ),
+          ],
+        ),
+        const SizedBox(height: 14),
+        Text('A novel can be on more than one shelf.', style: Txt.caption),
+      ],
     ),
   );
   return saved ?? false;
 }
 
-/// Edit Shelves: rename (tap), reorder (drag), delete. "All" is not a shelf and isn't listed.
-class EditShelvesPage extends StatefulWidget {
-  const EditShelvesPage({super.key});
+/// Edit Shelves (Figma 1.32): tap to rename, drag to reorder, bin to delete, Hidden row opens the
+/// Hidden Shelf. Returns true when the Hidden row was chosen.
+Future<bool> showEditShelvesSheet(BuildContext context) async {
+  var shelves = await libraryShelves();
+  var hiddenTotal = (await hiddenCount()).toInt();
+  final all = (await libraryBooks(hidden: false, shelfId: null)).length;
+  if (!context.mounted) return false;
 
-  @override
-  State<EditShelvesPage> createState() => _EditShelvesPageState();
-}
+  final result = await showBtSheet<bool>(
+    context,
+    title: 'Shelves',
+    onConfirm: (context) async => Navigator.of(context).pop(false),
+    builder: (context, setState) {
+      Future<void> reload() async {
+        final fresh = await libraryShelves();
+        final hidden = (await hiddenCount()).toInt();
+        setState(() {
+          shelves = fresh;
+          hiddenTotal = hidden;
+        });
+      }
 
-class _EditShelvesPageState extends State<EditShelvesPage> {
-  List<ShelfItem> _shelves = const [];
-
-  @override
-  void initState() {
-    super.initState();
-    _load();
-  }
-
-  Future<void> _load() async {
-    final shelves = await libraryShelves();
-    if (mounted) setState(() => _shelves = shelves);
-  }
-
-  Future<void> _delete(ShelfItem s) async {
-    final ok = await showDialog<bool>(
-      context: context,
-      builder: (context) => AlertDialog(
-        title: Text('Delete “${s.name}”?'),
-        content: const Text('The books on this shelf stay in your library.'),
-        actions: [
-          TextButton(onPressed: () => Navigator.of(context).pop(false), child: const Text('Cancel')),
-          TextButton(
-            onPressed: () => Navigator.of(context).pop(true),
-            style: TextButton.styleFrom(foregroundColor: Theme.of(context).colorScheme.error),
-            child: const Text('Delete'),
+      Future<void> delete(ShelfItem s) async {
+        final ok = await showDialog<bool>(
+          context: context,
+          barrierColor: Paper.dim,
+          builder: (context) => BtAlert(
+            title: 'Delete “${s.name}”?',
+            message: 'The novels on this shelf stay in your library.',
+            action: 'Delete',
+            destructive: true,
+            onAction: () => Navigator.of(context).pop(true),
           ),
-        ],
-      ),
-    );
-    if (ok == true) {
-      await deleteShelf(id: s.id);
-      await _load();
-    }
-  }
+        );
+        if (ok == true) {
+          await deleteShelf(id: s.id);
+          await reload();
+        }
+      }
 
-  @override
-  Widget build(BuildContext context) {
-    return Scaffold(
-      appBar: AppBar(
-        title: const Text('Edit Shelves'),
-        backgroundColor: Paper.bg,
-        actions: [
-          IconButton(
-            tooltip: 'New Shelf',
-            onPressed: () async {
-              await showNewShelfDialog(context);
-              await _load();
-            },
-            icon: const Icon(Icons.add),
+      Widget row(ShelfItem s, int i) => MenuRow(
+        label: s.name,
+        detail: _novels(s.bookCount),
+        leading: Semantics(
+          button: true,
+          label: 'Delete ${s.name}',
+          child: GestureDetector(
+            onTap: () => delete(s),
+            child: const BtIcon('delete', color: Paper.danger),
           ),
-        ],
-      ),
-      body: _shelves.isEmpty
-          ? const Center(
-              child: Text('No shelves yet. Tap + to make one.', style: TextStyle(color: Paper.fg2)),
-            )
-          : ReorderableListView.builder(
-              buildDefaultDragHandles: false,
-              itemCount: _shelves.length,
-              onReorderItem: (from, to) {
-                setState(() => _shelves.insert(to, _shelves.removeAt(from)));
-                reorderShelves(ids: Int64List.fromList([for (final s in _shelves) s.id]));
-              },
-              itemBuilder: (context, i) {
-                final s = _shelves[i];
-                return ListTile(
-                  key: ValueKey(s.id),
-                  title: Text(s.name),
-                  subtitle: Text(s.bookCount == 1 ? '1 book' : '${s.bookCount} books'),
-                  onTap: () async {
-                    await showShelfNameDialog(
-                      context,
-                      title: 'Rename Shelf',
-                      action: 'Save',
-                      initial: s.name,
-                      save: (name) => renameShelf(id: s.id, name: name),
-                    );
-                    await _load();
+        ),
+        trailing: ReorderableDragStartListener(
+          index: i,
+          child: const Padding(
+            padding: EdgeInsets.all(4),
+            child: BtIcon('list', color: Paper.fg2),
+          ),
+        ),
+        onTap: () async {
+          await showShelfNameDialog(
+            context,
+            title: 'Rename Shelf',
+            message: 'Enter a new name for this shelf.',
+            action: 'Save',
+            initial: s.name,
+            save: (name) => renameShelf(id: s.id, name: name),
+          );
+          await reload();
+        },
+      );
+
+      return ListView(
+        shrinkWrap: true,
+        children: [
+          DecoratedBox(
+            decoration: BoxDecoration(color: Paper.selected, borderRadius: BorderRadius.circular(18)),
+            child: Column(
+              children: [
+                MenuRow(label: 'All', detail: '${_novels(all)} · Always first', leading: const SizedBox(width: 20)),
+                ReorderableListView.builder(
+                  shrinkWrap: true,
+                  physics: const NeverScrollableScrollPhysics(),
+                  buildDefaultDragHandles: false,
+                  itemCount: shelves.length,
+                  proxyDecorator: (child, _, _) => Material(color: const Color(0xFFFFFDF8), elevation: 4, child: child),
+                  onReorderItem: (from, to) {
+                    setState(() => shelves.insert(to, shelves.removeAt(from)));
+                    reorderShelves(ids: Int64List.fromList([for (final s in shelves) s.id]));
                   },
-                  trailing: Row(
-                    mainAxisSize: MainAxisSize.min,
+                  itemBuilder: (context, i) => Column(
+                    key: ValueKey(shelves[i].id),
                     children: [
-                      IconButton(
-                        tooltip: 'Delete Shelf',
-                        onPressed: () => _delete(s),
-                        icon: const Icon(Icons.delete_outline),
-                      ),
-                      ReorderableDragStartListener(index: i, child: const Icon(Icons.drag_handle)),
+                      Container(height: 1, margin: const EdgeInsets.only(left: 14), color: Paper.sep),
+                      row(shelves[i], i),
                     ],
                   ),
-                );
-              },
+                ),
+              ],
             ),
-    );
-  }
+          ),
+          const SizedBox(height: 14),
+          Group(
+            children: [
+              MenuRow(
+                key: const Key('edit-shelves-hidden'),
+                label: 'Hidden · ${_novels(hiddenTotal)}',
+                leading: const BtIcon('eye-off', size: 18, color: Paper.accent),
+                trailing: const BtIcon('chev-right', size: 15, color: Paper.fg2),
+                onTap: () => Navigator.of(context).pop(true),
+              ),
+            ],
+          ),
+          const SizedBox(height: 14),
+          Group(
+            children: [
+              MenuRow(
+                label: 'New Shelf…',
+                color: Paper.accent,
+                leading: const BtIcon('add', size: 18, color: Paper.accent),
+                onTap: () async {
+                  await showNewShelfDialog(context);
+                  await reload();
+                },
+              ),
+            ],
+          ),
+          const SizedBox(height: 14),
+          Text(
+            'Tap a shelf to rename it. Drag to change the order. Novels stay in your library when a shelf is deleted.',
+            style: Txt.caption,
+          ),
+        ],
+      );
+    },
+  );
+  return result ?? false;
 }

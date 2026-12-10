@@ -1,0 +1,197 @@
+import 'package:material_ui/material_ui.dart';
+
+import '../theme/components.dart';
+import '../theme/paper.dart';
+import 'library/library_page.dart';
+
+/// App shell (Figma 1.1 "Tab bar"): floating glass tab pill (Library · Recent · Browse · More)
+/// plus a separate Search circle. Touch and hold Library to show the Hidden Shelf (Figma 1.37).
+// ponytail: Recent, Browse, More and Search are placeholders until their phases land.
+class HomeShell extends StatefulWidget {
+  const HomeShell({super.key});
+
+  @override
+  State<HomeShell> createState() => _HomeShellState();
+}
+
+class _HomeShellState extends State<HomeShell> {
+  int _tab = 0;
+  final _hiddenShelf = ValueNotifier(false);
+
+  static const _tabs = [('Library', 'library'), ('Recent', 'clock'), ('Browse', 'browse'), ('More', 'more-tab')];
+
+  @override
+  void dispose() {
+    _hiddenShelf.dispose();
+    super.dispose();
+  }
+
+  Future<void> _libraryHold(BuildContext tabContext) async {
+    final show = await showPopover<bool>(
+      context,
+      anchor: rectOf(tabContext),
+      width: 216,
+      above: true,
+      items: (context) => [
+        MenuRow(
+          key: const Key('toggle-hidden-shelf'),
+          label: _hiddenShelf.value ? 'Hide Hidden Shelf' : 'Show Hidden Shelf',
+          icon: _hiddenShelf.value ? 'eye' : 'eye-off',
+          onTap: () => Navigator.of(context).pop(!_hiddenShelf.value),
+        ),
+      ],
+    );
+    if (show == null) return;
+    setState(() => _tab = 0);
+    _hiddenShelf.value = show;
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final bottom = MediaQuery.paddingOf(context).bottom;
+    return Scaffold(
+      body: Stack(
+        children: [
+          IndexedStack(
+            index: _tab,
+            children: [
+              LibraryPage(hiddenShelf: _hiddenShelf),
+              for (final (label, _) in _tabs.skip(1)) _Placeholder(title: label),
+              const _Placeholder(title: 'Search'),
+            ],
+          ),
+          // Content fades out under the tab bar.
+          Positioned(
+            left: 0,
+            right: 0,
+            bottom: 0,
+            height: 150 + bottom,
+            child: const IgnorePointer(
+              child: DecoratedBox(
+                decoration: BoxDecoration(
+                  gradient: LinearGradient(
+                    begin: Alignment.topCenter,
+                    end: Alignment.bottomCenter,
+                    colors: [Color(0x00F6F1E7), Paper.bg],
+                    stops: [0, 0.7],
+                  ),
+                ),
+              ),
+            ),
+          ),
+          Positioned(
+            left: 10,
+            right: 10,
+            bottom: bottom + 32,
+            child: Row(
+              children: [
+                Expanded(
+                  child: Glass(
+                    radius: 32,
+                    child: SizedBox(
+                      height: 64,
+                      child: Padding(
+                        padding: const EdgeInsets.symmetric(horizontal: 4),
+                        child: Row(
+                          children: [
+                            for (var i = 0; i < _tabs.length; i++)
+                              Expanded(
+                                child: Builder(
+                                  builder: (tabContext) => _TabCell(
+                                    key: Key('tab-${_tabs[i].$1.toLowerCase()}'),
+                                    label: _tabs[i].$1,
+                                    icon: _tabs[i].$2,
+                                    selected: _tab == i,
+                                    onTap: () => setState(() => _tab = i),
+                                    onLongPress: i == 0 ? () => _libraryHold(tabContext) : null,
+                                  ),
+                                ),
+                              ),
+                          ],
+                        ),
+                      ),
+                    ),
+                  ),
+                ),
+                const SizedBox(width: 10),
+                GlassButton(
+                  key: const Key('tab-search'),
+                  icon: 'search',
+                  label: 'Search',
+                  size: 64,
+                  onTap: () => setState(() => _tab = _tabs.length),
+                ),
+              ],
+            ),
+          ),
+        ],
+      ),
+    );
+  }
+}
+
+class _TabCell extends StatelessWidget {
+  const _TabCell({
+    super.key,
+    required this.label,
+    required this.icon,
+    required this.selected,
+    required this.onTap,
+    this.onLongPress,
+  });
+
+  final String label, icon;
+  final bool selected;
+  final VoidCallback onTap;
+  final VoidCallback? onLongPress;
+
+  @override
+  Widget build(BuildContext context) {
+    final color = selected ? Paper.accent : Paper.fg;
+    return Semantics(
+      selected: selected,
+      button: true,
+      child: GestureDetector(
+        behavior: HitTestBehavior.opaque,
+        onTap: onTap,
+        onLongPress: onLongPress,
+        child: Container(
+          height: 56,
+          decoration: BoxDecoration(color: selected ? Paper.selected : null, borderRadius: BorderRadius.circular(28)),
+          child: Column(
+            mainAxisAlignment: MainAxisAlignment.center,
+            children: [
+              BtIcon(icon, size: 22, color: color),
+              const SizedBox(height: 2),
+              Text(label, style: Txt.label.copyWith(color: color), maxLines: 1),
+            ],
+          ),
+        ),
+      ),
+    );
+  }
+}
+
+class _Placeholder extends StatelessWidget {
+  const _Placeholder({required this.title});
+
+  final String title;
+
+  @override
+  Widget build(BuildContext context) => SafeArea(
+    child: Padding(
+      padding: const EdgeInsets.fromLTRB(20, 18, 20, 0),
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          Text(title, style: Txt.largeTitle),
+          const Spacer(),
+          Center(
+            child: Text('Coming in a later update.', style: Txt.subhead.copyWith(color: Paper.fg2)),
+          ),
+          const Spacer(flex: 2),
+        ],
+      ),
+    ),
+  );
+}

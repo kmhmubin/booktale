@@ -4,6 +4,7 @@ import 'package:flutter/rendering.dart';
 import 'package:material_ui/material_ui.dart';
 
 import '../../src/rust/api/library.dart';
+import '../../theme/components.dart';
 import '../../theme/paper.dart';
 
 /// A block in the reader list, tagged with where it came from.
@@ -24,7 +25,8 @@ final _rtl = RegExp(r'[֐-ࣿיִ-﷿ﹰ-﻿]');
 /// opening at a saved position or a chapter never lays out the text in between, and
 /// loading the previous chapter never moves what is on screen (spec §9.2, Phase 0.5 finding 4).
 // ponytail: loaded chapters stay in memory for the session (~10 KB each); StreamWindowPlanner
-// evicts far chapters when long sessions need it. Themes/fonts (1e), Listen, Auto-Scroll later.
+// evicts far chapters when long sessions need it. The pill's Listen, Auto-Scroll and More buttons
+// (Figma 3.3) are left out until those features exist.
 class ReaderPage extends StatefulWidget {
   const ReaderPage({super.key, required this.book});
 
@@ -147,16 +149,23 @@ class _ReaderPageState extends State<ReaderPage> {
     return null;
   }
 
+  /// How far into the current chapter the top block is, 0–1.
+  double get _fraction {
+    final t = _top;
+    if (t == null) return 0;
+    final inChapter = [..._before, ..._after].where((i) => i.chapter == t.chapter).length;
+    return inChapter == 0 ? 0 : t.block / inChapter;
+  }
+
   void _save() {
     final t = _top;
     if (t == null) return;
-    final inChapter = [..._before, ..._after].where((i) => i.chapter == t.chapter).length;
     saveReadingPosition(
       bookId: widget.book.id,
       chapterId: _chapters[t.chapter].id,
       paragraphIndex: t.block,
       charOffset: t.data.start,
-      fraction: inChapter == 0 ? 0 : t.block / inChapter,
+      fraction: _fraction,
     );
   }
 
@@ -179,19 +188,13 @@ class _ReaderPageState extends State<ReaderPage> {
   Widget _block(_Item it, TextStyle body) {
     final b = it.data;
     final dir = _rtl.hasMatch(b.text.substring(0, min(60, b.text.length))) ? TextDirection.rtl : TextDirection.ltr;
-    final heading = TextStyle(
-      fontFamily: 'serif',
-      fontSize: 24,
-      height: 1.3,
-      fontWeight: FontWeight.w600,
-      color: Paper.fg,
-    );
+    final heading = Txt.novelTitleL;
     final chapterStart = it.block == 0 && it.chapter > 0;
     return MetaData(
       metaData: it,
       behavior: HitTestBehavior.translucent,
       child: Padding(
-        padding: EdgeInsets.only(top: chapterStart ? 56 : 0, bottom: b.heading ? 24 : 16),
+        padding: EdgeInsets.only(top: chapterStart ? 56 : 0, bottom: b.heading ? 22 : 16),
         child: Column(
           crossAxisAlignment: CrossAxisAlignment.stretch,
           children: [
@@ -208,37 +211,52 @@ class _ReaderPageState extends State<ReaderPage> {
     );
   }
 
+  /// Contents (Figma 3.15): numbered chapter list, current chapter tinted.
+  // ponytail: Chapters only; the Bookmarks and Notes segments and chapter search come with those features.
   void _showContents() {
     final current = _top?.chapter ?? _first;
-    showModalBottomSheet<void>(
-      context: context,
-      isScrollControlled: true,
-      backgroundColor: Paper.panel,
-      builder: (context) => SizedBox(
+    final pct = (_fraction * 100).round();
+    showBtSheet<void>(
+      context,
+      title: 'Contents',
+      builder: (context, _) => SizedBox(
         height: MediaQuery.sizeOf(context).height * 0.7,
-        child: Column(
-          children: [
-            const Padding(
-              padding: EdgeInsets.all(16),
-              child: Text('Contents', style: TextStyle(fontSize: 17, fontWeight: FontWeight.w600)),
-            ),
-            Expanded(
-              child: ListView.builder(
-                controller: ScrollController(initialScrollOffset: max(0, (current - 3) * 52.0)),
-                itemExtent: 52,
-                itemCount: _chapters.length,
-                itemBuilder: (context, i) => ListTile(
-                  title: Text(_chapters[i].title, maxLines: 1, overflow: TextOverflow.ellipsis),
-                  selected: i == current,
-                  trailing: i == current ? const Icon(Icons.bookmark, size: 18) : null,
-                  onTap: () {
-                    Navigator.of(context).pop();
-                    _open(i, 0);
-                  },
+        child: ListView.builder(
+          controller: ScrollController(initialScrollOffset: max(0, (current - 3) * 51.0)),
+          itemExtent: 51,
+          itemCount: _chapters.length,
+          itemBuilder: (context, i) {
+            final on = i == current;
+            return GestureDetector(
+              behavior: HitTestBehavior.opaque,
+              onTap: () {
+                Navigator.of(context).pop();
+                _open(i, 0);
+              },
+              child: Container(
+                padding: const EdgeInsets.symmetric(horizontal: 10),
+                decoration: on ? BoxDecoration(color: Paper.accentTint, borderRadius: BorderRadius.circular(14)) : null,
+                child: Row(
+                  children: [
+                    SizedBox(
+                      width: 40,
+                      child: Text('${i + 1}', style: Txt.footnote.copyWith(color: on ? Paper.accent : Paper.fg2)),
+                    ),
+                    Expanded(
+                      child: Column(
+                        mainAxisAlignment: MainAxisAlignment.center,
+                        crossAxisAlignment: CrossAxisAlignment.start,
+                        children: [
+                          Text(_chapters[i].title, style: Txt.body, maxLines: 1, overflow: TextOverflow.ellipsis),
+                          if (on) Text('$pct%', style: Txt.caption.copyWith(color: Paper.accent)),
+                        ],
+                      ),
+                    ),
+                  ],
                 ),
               ),
-            ),
-          ],
+            );
+          },
         ),
       ),
     );
@@ -246,16 +264,16 @@ class _ReaderPageState extends State<ReaderPage> {
 
   @override
   Widget build(BuildContext context) {
-    const body = TextStyle(fontFamily: 'serif', fontSize: 19, height: 1.6, color: Paper.fg);
+    final body = Txt.reading;
     final width = MediaQuery.sizeOf(context).width;
-    final side = max(20.0, (width - 680) / 2); // readable column on tablets
+    final side = max(24.0, (width - 600) / 2); // readable column on tablets (Figma T3: 600)
     final insets = MediaQuery.paddingOf(context);
     final current = _top?.chapter ?? _first;
 
     return Scaffold(
       backgroundColor: Paper.bg,
       body: !_ready
-          ? const Center(child: CircularProgressIndicator())
+          ? const Center(child: CircularProgressIndicator(color: Paper.accent))
           : Stack(
               children: [
                 GestureDetector(
@@ -295,63 +313,82 @@ class _ReaderPageState extends State<ReaderPage> {
                     ),
                   ),
                 ),
+                // Scroll edges: text fades under the controls (Figma 3.3).
+                const _Edge(top: true),
+                const _Edge(top: false),
                 _Chrome(
                   visible: _chrome,
                   top: true,
-                  child: Row(
-                    children: [
-                      IconButton(
-                        key: const Key('reader-close'),
-                        tooltip: 'Close',
-                        onPressed: () => Navigator.of(context).pop(),
-                        icon: const Icon(Icons.close),
-                      ),
-                      Expanded(
-                        child: Column(
-                          mainAxisSize: MainAxisSize.min,
-                          children: [
-                            Text(
-                              widget.book.title,
-                              maxLines: 1,
-                              overflow: TextOverflow.ellipsis,
-                              style: const TextStyle(fontWeight: FontWeight.w600),
-                            ),
-                            Text(
-                              '${_chapters[current].title} · ${current + 1} of ${_chapters.length}',
-                              key: const Key('reader-chapter'),
-                              maxLines: 1,
-                              overflow: TextOverflow.ellipsis,
-                              style: const TextStyle(fontSize: 12, color: Paper.fg2),
-                            ),
-                          ],
+                  child: Padding(
+                    padding: const EdgeInsets.fromLTRB(16, 14, 16, 0),
+                    child: Row(
+                      children: [
+                        GlassButton(
+                          key: const Key('reader-close'),
+                          icon: 'close',
+                          iconSize: 22,
+                          label: 'Close',
+                          onTap: () => Navigator.of(context).pop(),
                         ),
-                      ),
-                      const SizedBox(width: 48),
-                    ],
+                        Expanded(
+                          child: Column(
+                            mainAxisSize: MainAxisSize.min,
+                            children: [
+                              Text(
+                                'Chapter ${current + 1} of ${_chapters.length}',
+                                key: const Key('reader-chapter'),
+                                maxLines: 1,
+                                overflow: TextOverflow.ellipsis,
+                                style: Txt.caption,
+                              ),
+                              Text(
+                                _chapters[current].title,
+                                maxLines: 1,
+                                overflow: TextOverflow.ellipsis,
+                                style: Txt.subhead,
+                              ),
+                            ],
+                          ),
+                        ),
+                        _ProgressRing(fraction: _fraction),
+                      ],
+                    ),
                   ),
                 ),
                 _Chrome(
                   visible: _chrome,
                   top: false,
-                  child: Row(
-                    mainAxisSize: MainAxisSize.min,
-                    children: [
-                      IconButton(
-                        tooltip: 'Previous Chapter',
-                        onPressed: current > 0 ? () => _open(current - 1, 0) : null,
-                        icon: const Icon(Icons.chevron_left),
+                  child: Glass(
+                    radius: 26,
+                    color: const Color(0xE6FFFDF8),
+                    child: Padding(
+                      padding: const EdgeInsets.all(4),
+                      child: Row(
+                        mainAxisSize: MainAxisSize.min,
+                        children: [
+                          _PillButton(
+                            icon: 'back',
+                            size: 18,
+                            label: 'Previous Chapter',
+                            onTap: current > 0 ? () => _open(current - 1, 0) : null,
+                          ),
+                          const _Divider(),
+                          _PillButton(
+                            key: const Key('reader-contents'),
+                            icon: 'list',
+                            label: 'Contents',
+                            onTap: _showContents,
+                          ),
+                          const _Divider(),
+                          _PillButton(
+                            icon: 'chev-right',
+                            size: 18,
+                            label: 'Next Chapter',
+                            onTap: current < _chapters.length - 1 ? () => _open(current + 1, 0) : null,
+                          ),
+                        ],
                       ),
-                      TextButton(
-                        key: const Key('reader-contents'),
-                        onPressed: _showContents,
-                        child: const Text('Contents'),
-                      ),
-                      IconButton(
-                        tooltip: 'Next Chapter',
-                        onPressed: current < _chapters.length - 1 ? () => _open(current + 1, 0) : null,
-                        icon: const Icon(Icons.chevron_right),
-                      ),
-                    ],
+                    ),
                   ),
                 ),
               ],
@@ -360,7 +397,7 @@ class _ReaderPageState extends State<ReaderPage> {
   }
 }
 
-/// Top bar or bottom pill that fades away while reading.
+/// Top controls or bottom pill; fades away while reading.
 class _Chrome extends StatelessWidget {
   const _Chrome({required this.visible, required this.top, required this.child});
 
@@ -370,31 +407,122 @@ class _Chrome extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    final bar = DecoratedBox(
-      decoration: BoxDecoration(
-        color: Paper.panel.withValues(alpha: 0.94),
-        borderRadius: top ? null : BorderRadius.circular(28),
-        border: top ? const Border(bottom: BorderSide(color: Paper.sep)) : Border.all(color: Paper.sep),
-      ),
-      child: SafeArea(
-        bottom: false,
-        top: top,
-        child: Padding(padding: const EdgeInsets.all(4), child: child),
-      ),
-    );
+    final pad = MediaQuery.paddingOf(context);
     return Positioned(
-      top: top ? 0 : null,
+      top: top ? pad.top : null,
       left: 0,
       right: 0,
-      bottom: top ? null : MediaQuery.paddingOf(context).bottom + 16,
+      bottom: top ? null : pad.bottom + 28,
       child: IgnorePointer(
         ignoring: !visible,
         child: AnimatedOpacity(
           opacity: visible ? 1 : 0,
           duration: const Duration(milliseconds: 200),
-          child: top ? bar : Center(child: bar),
+          child: top ? child : Center(child: child),
         ),
       ),
     );
   }
+}
+
+class _Edge extends StatelessWidget {
+  const _Edge({required this.top});
+
+  final bool top;
+
+  @override
+  Widget build(BuildContext context) {
+    final pad = MediaQuery.paddingOf(context);
+    return Positioned(
+      left: 0,
+      right: 0,
+      top: top ? 0 : null,
+      bottom: top ? null : 0,
+      height: top ? pad.top + 90 : pad.bottom + 120,
+      child: IgnorePointer(
+        child: DecoratedBox(
+          decoration: BoxDecoration(
+            gradient: LinearGradient(
+              begin: top ? Alignment.topCenter : Alignment.bottomCenter,
+              end: top ? Alignment.bottomCenter : Alignment.topCenter,
+              colors: const [Paper.bg, Paper.bg, Color(0x00F6F1E7)],
+              stops: const [0, 0.55, 1],
+            ),
+          ),
+        ),
+      ),
+    );
+  }
+}
+
+class _PillButton extends StatelessWidget {
+  const _PillButton({super.key, required this.icon, required this.label, required this.onTap, this.size = 20});
+
+  final String icon, label;
+  final VoidCallback? onTap;
+  final double size;
+
+  @override
+  Widget build(BuildContext context) => Semantics(
+    button: true,
+    enabled: onTap != null,
+    label: label,
+    child: GestureDetector(
+      behavior: HitTestBehavior.opaque,
+      onTap: onTap,
+      child: SizedBox.square(
+        dimension: 44,
+        child: Center(
+          child: BtIcon(icon, size: size, color: onTap == null ? Paper.sep : Paper.fg),
+        ),
+      ),
+    ),
+  );
+}
+
+class _Divider extends StatelessWidget {
+  const _Divider();
+
+  @override
+  Widget build(BuildContext context) => Container(width: 1, height: 20, color: Paper.sep);
+}
+
+/// Figma "Reading progress": glass circle with an accent ring and the chapter percentage.
+class _ProgressRing extends StatelessWidget {
+  const _ProgressRing({required this.fraction});
+
+  final double fraction;
+
+  @override
+  Widget build(BuildContext context) => Glass(
+    radius: 22,
+    color: const Color(0xE6FFFDF8),
+    child: SizedBox.square(
+      dimension: 44,
+      child: CustomPaint(
+        painter: _Ring(fraction),
+        child: Center(child: Text('${(fraction * 100).round()}%', style: Txt.label.copyWith(fontSize: 10))),
+      ),
+    ),
+  );
+}
+
+class _Ring extends CustomPainter {
+  _Ring(this.fraction);
+
+  final double fraction;
+
+  @override
+  void paint(Canvas canvas, Size size) {
+    final rect = Rect.fromCircle(center: size.center(Offset.zero), radius: 17);
+    final p = Paint()
+      ..style = PaintingStyle.stroke
+      ..strokeWidth = 2.5
+      ..strokeCap = StrokeCap.round;
+    canvas.drawArc(rect, 0, 2 * pi, false, p..color = Paper.sep);
+    if (fraction > 0) canvas.drawArc(rect, -pi / 2, 2 * pi * fraction, false, p..color = Paper.accent);
+  }
+
+  @override
+  bool shouldRepaint(_Ring old) => old.fraction != fraction;
 }

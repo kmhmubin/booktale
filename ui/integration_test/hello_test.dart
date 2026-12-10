@@ -4,6 +4,7 @@ import 'package:booktale/main.dart';
 import 'package:booktale/src/rust/api/hello.dart';
 import 'package:booktale/src/rust/api/library.dart';
 import 'package:booktale/src/rust/frb_generated.dart';
+import 'package:booktale/theme/components.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:integration_test/integration_test.dart';
@@ -23,18 +24,19 @@ void main() {
   testWidgets('import a TXT, read, jump chapters, resume where you left off', (tester) async {
     await tester.pumpWidget(const BooktaleApp());
     await tester.pumpAndSettle();
-    expect(find.text('No books yet'), findsOneWidget);
+    expect(find.text('Your Library Is Empty'), findsOneWidget);
 
     final bytes = (await rootBundle.load('assets/spike/alice.txt')).buffer.asUint8List();
     await importBook(fileName: 'Alice_in_Wonderland.txt', bytes: bytes);
     await tester.pumpWidget(const BooktaleApp(key: Key('reload')));
     await tester.pumpAndSettle();
-    expect(find.text('13 chapters'), findsOneWidget);
+    expect(find.text('Alice in Wonderland'), findsWidgets);
 
     // Open: first chapter.
     await tester.tap(find.text('Alice in Wonderland').last);
     await tester.pumpAndSettle();
-    expect(find.textContaining('Start · 1 of 13'), findsOneWidget);
+    expect(find.text('Chapter 1 of 13'), findsOneWidget);
+    expect(find.text('Start'), findsWidgets);
 
     // Contents -> Chapter III.
     await tester.tap(find.byKey(const Key('reader-contents')));
@@ -49,14 +51,18 @@ void main() {
     await tester.pumpAndSettle();
     expect(find.textContaining('3 of 13'), findsOneWidget);
 
-    // Close -> Library shows progress; reopen resumes in Chapter II.
+    // Close -> the cover menu offers Continue Reading at Chapter 3; it resumes in Chapter II.
     await tester.tapAt(tester.getCenter(find.byType(Scrollable).first)); // dragging hid the bars; tap shows them
     await tester.pumpAndSettle();
     await tester.tap(find.byKey(const Key('reader-close')));
     await tester.pumpAndSettle();
-    expect(find.text('Ch 3 of 13'), findsOneWidget);
-
-    await tester.tap(find.text('Alice in Wonderland').last);
+    final g = await tester.startGesture(tester.getCenter(find.text('Alice in Wonderland').last));
+    await Future<void>.delayed(const Duration(milliseconds: 700));
+    await tester.pump();
+    await g.up();
+    await tester.pumpAndSettle();
+    expect(find.text('Chapter 3'), findsOneWidget);
+    await tester.tap(find.text('Continue Reading'));
     await tester.pumpAndSettle();
     expect(find.textContaining('3 of 13'), findsOneWidget);
   });
@@ -71,13 +77,18 @@ void main() {
 
     await tester.tap(find.text('Alice’s Adventures in Wonderland'));
     await tester.pumpAndSettle();
-    expect(find.textContaining('CHAPTER I. Down the Rabbit-Hole · 1 of 12'), findsOneWidget);
+    expect(find.text('Chapter 1 of 12'), findsOneWidget);
+    expect(find.text('CHAPTER I. Down the Rabbit-Hole'), findsWidgets);
     expect(find.textContaining('Alice was beginning to get very tired'), findsOneWidget);
   });
 
   testWidgets('shelves and the Hidden Shelf', (tester) async {
     const txt = 'Alice in Wonderland', epub = 'Alice’s Adventures in Wonderland';
-    Future<void> pump() => tester.pumpAndSettle();
+    // Rust calls answer on another thread; give them a moment before settling frames.
+    Future<void> pump() async {
+      await Future<void>.delayed(const Duration(milliseconds: 100));
+      await tester.pumpAndSettle();
+    }
     // Real-time hold: on a device, pump(duration) doesn't wait, so tester.longPress can lift
     // the finger before the 500 ms long-press timer fires.
     Future<void> hold(Finder f) async {
@@ -90,14 +101,21 @@ void main() {
 
     Future<void> holdBook(String title) => hold(find.text(title).last);
 
+    // Wait (up to 2 s) for an async Rust refresh to show the expected grid.
+    Future<void> expectSoon(Finder f, Matcher m) async {
+      for (var i = 0; i < 20 && !m.matches(f, {}); i++) {
+        await Future<void>.delayed(const Duration(milliseconds: 100));
+        await tester.pumpAndSettle();
+      }
+      expect(f, m);
+    }
+
     await tester.pumpWidget(const BooktaleApp(key: Key('shelves')));
     await pump();
 
     // New Shelf, then a duplicate name is refused with Rust's message.
     for (final name in ['Favourites', 'favourites']) {
-      await tester.tap(find.byKey(const Key('library-more')));
-      await pump();
-      await tester.tap(find.text('New Shelf'));
+      await tester.tap(find.byKey(const Key('new-shelf')));
       await pump();
       await tester.enterText(find.byKey(const Key('shelf-name')), name);
       await tester.tap(find.byKey(const Key('shelf-name-save')));
@@ -106,20 +124,20 @@ void main() {
     expect(find.text('You already have a shelf named “favourites”.'), findsOneWidget);
     await tester.tap(find.text('Cancel'));
     await pump();
-    expect(find.widgetWithText(ChoiceChip, 'Favourites'), findsOneWidget);
+    expect(find.text('Favourites'), findsOneWidget);
 
     // Move the TXT book to the shelf; the chip narrows the grid.
     await holdBook(txt);
     await tester.tap(find.text('Move to Shelf'));
     await pump();
-    await tester.tap(find.widgetWithText(CheckboxListTile, 'Favourites'));
+    await tester.tap(find.text('Favourites').last);
     await tester.tap(find.byKey(const Key('move-to-shelf-done')));
     await pump();
-    await tester.tap(find.widgetWithText(ChoiceChip, 'Favourites'));
+    await tester.tap(find.text('Favourites'));
     await pump();
     expect(find.text(txt), findsWidgets);
     expect(find.text(epub), findsNothing);
-    await tester.tap(find.widgetWithText(ChoiceChip, 'All'));
+    await tester.tap(find.text('All'));
     await pump();
 
     // Hide the EPUB with Undo, then hide it for real: gone from All, only on the Hidden Shelf.
@@ -127,7 +145,7 @@ void main() {
       await holdBook(epub);
       await tester.tap(find.text('Move to Hidden Shelf'));
       await pump();
-      expect(find.text('Moved to Hidden Shelf'), findsOneWidget);
+      expect(find.text('Moved to Hidden'), findsOneWidget);
       expect(find.text(epub), findsNothing);
     }
 
@@ -135,20 +153,22 @@ void main() {
     await tester.tap(find.text('Undo'));
     await pump();
     expect(find.text(epub), findsOneWidget);
-    // Test-runner quirk: after an Undo toast, synthetic holds stop registering (checked with real
-    // touches on the phone via adb: they work). A fresh app widget resets the runner's gesture state.
+    // Test-runner quirk: after an Undo, synthetic holds stop registering (real touches on the
+    // phone via adb work). A fresh app widget resets the runner's gesture state.
     await tester.pumpWidget(const BooktaleApp(key: Key('shelves-2')));
     await pump();
     await hideEpub();
 
-    await hold(find.byKey(const Key('library-title')).hitTestable().first);
+    // Touch and hold the Library tab -> Show Hidden Shelf.
+    await hold(find.byKey(const Key('tab-library')));
     await tester.tap(find.text('Show Hidden Shelf'));
     await pump();
-    expect(find.text(epub), findsOneWidget);
+    await expectSoon(find.text(epub), findsOneWidget);
     expect(find.text(txt), findsNothing);
     await tester.tap(find.byKey(const Key('hide-again')));
     await pump();
-    expect(find.text(epub), findsNothing);
+    await expectSoon(find.text(epub), findsNothing);
     expect(find.text(txt), findsWidgets);
+    Toast.hide(); // no timer left behind
   });
 }

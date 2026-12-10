@@ -1,0 +1,618 @@
+import 'dart:async';
+import 'dart:ui' show ImageFilter;
+
+import 'package:flutter_svg/flutter_svg.dart';
+import 'package:material_ui/material_ui.dart';
+
+import 'paper.dart';
+
+/// Hugeicons (stroke rounded) exported from the Figma Components page, recoloured per use.
+class BtIcon extends StatelessWidget {
+  const BtIcon(this.name, {super.key, this.size = 20, this.color = Paper.fg});
+
+  final String name;
+  final double size;
+  final Color color;
+
+  @override
+  Widget build(BuildContext context) => SvgPicture.asset(
+    'assets/icons/$name.svg',
+    width: size,
+    height: size,
+    colorFilter: ColorFilter.mode(color, BlendMode.srcIn),
+  );
+}
+
+/// Frosted glass surface (Figma Shadow/Glass: blur 12 + soft drop shadow).
+class Glass extends StatelessWidget {
+  const Glass({super.key, required this.child, required this.radius, this.color = Paper.glass});
+
+  final Widget child;
+  final double radius;
+  final Color color;
+
+  @override
+  Widget build(BuildContext context) {
+    final r = BorderRadius.circular(radius);
+    return DecoratedBox(
+      decoration: BoxDecoration(borderRadius: r, boxShadow: Paper.glassShadow),
+      child: ClipRRect(
+        borderRadius: r,
+        child: BackdropFilter(
+          filter: ImageFilter.blur(sigmaX: 12, sigmaY: 12),
+          child: DecoratedBox(
+            decoration: BoxDecoration(
+              color: color,
+              borderRadius: r,
+              border: Border.all(color: Paper.glassBorder, width: 0.5),
+            ),
+            child: child,
+          ),
+        ),
+      ),
+    );
+  }
+}
+
+/// Round glass control for top bars and sheet headers (Figma "Glass Button").
+class GlassButton extends StatelessWidget {
+  const GlassButton({
+    super.key,
+    required this.icon,
+    required this.onTap,
+    this.size = 44,
+    this.iconSize = 24,
+    this.label,
+  });
+
+  final String icon;
+  final VoidCallback? onTap;
+  final double size, iconSize;
+  final String? label;
+
+  @override
+  Widget build(BuildContext context) => Semantics(
+    button: true,
+    label: label,
+    child: GestureDetector(
+      onTap: onTap,
+      child: Glass(
+        radius: size / 2,
+        child: SizedBox.square(
+          dimension: size,
+          child: Center(child: BtIcon(icon, size: iconSize)),
+        ),
+      ),
+    ),
+  );
+}
+
+/// Shelf chip: 36 high pill, inverse when selected.
+class ShelfChip extends StatelessWidget {
+  const ShelfChip({super.key, required this.label, required this.selected, required this.onTap, this.icon});
+
+  final String label;
+  final bool selected;
+  final VoidCallback onTap;
+  final String? icon;
+
+  @override
+  Widget build(BuildContext context) {
+    final fg = selected ? Paper.onInverse : Paper.fg;
+    return Semantics(
+      selected: selected,
+      button: true,
+      child: GestureDetector(
+        onTap: onTap,
+        child: Container(
+          height: 36,
+          padding: const EdgeInsets.symmetric(horizontal: 14),
+          decoration: BoxDecoration(
+            color: selected ? Paper.inverse : Paper.selected,
+            borderRadius: BorderRadius.circular(18),
+          ),
+          child: Row(
+            mainAxisSize: MainAxisSize.min,
+            children: [
+              if (icon != null) ...[BtIcon(icon!, size: 16, color: fg), const SizedBox(width: 6)],
+              Text(label, style: Txt.subhead.copyWith(color: fg)),
+            ],
+          ),
+        ),
+      ),
+    );
+  }
+}
+
+/// Primary action: inverse pill (Figma "Browse Novels").
+class PillButton extends StatelessWidget {
+  const PillButton({super.key, required this.label, required this.onTap, this.height = 50, this.padding = 28});
+
+  final String label;
+  final VoidCallback? onTap;
+  final double height, padding;
+
+  @override
+  Widget build(BuildContext context) => Semantics(
+    button: true,
+    child: GestureDetector(
+      onTap: onTap,
+      child: Container(
+        height: height,
+        padding: EdgeInsets.symmetric(horizontal: padding),
+        decoration: BoxDecoration(color: Paper.inverse, borderRadius: BorderRadius.circular(height / 2)),
+        child: Row(
+          mainAxisSize: MainAxisSize.min,
+          children: [Text(label, style: Txt.button.copyWith(color: Paper.onInverse))],
+        ),
+      ),
+    ),
+  );
+}
+
+/// Secondary action: accent text button.
+class LinkButton extends StatelessWidget {
+  const LinkButton({super.key, required this.label, required this.onTap});
+
+  final String label;
+  final VoidCallback? onTap;
+
+  @override
+  Widget build(BuildContext context) => Semantics(
+    button: true,
+    child: GestureDetector(
+      behavior: HitTestBehavior.opaque,
+      onTap: onTap,
+      child: Padding(
+        padding: const EdgeInsets.symmetric(vertical: 4),
+        child: Text(label, style: Txt.button.copyWith(color: Paper.accent)),
+      ),
+    ),
+  );
+}
+
+/// Rounded group of rows (Figma "List" inside sheets), separators between rows.
+class Group extends StatelessWidget {
+  const Group({super.key, required this.children});
+
+  final List<Widget> children;
+
+  @override
+  Widget build(BuildContext context) => DecoratedBox(
+    decoration: BoxDecoration(color: Paper.selected, borderRadius: BorderRadius.circular(18)),
+    child: Column(
+      children: [
+        for (var i = 0; i < children.length; i++) ...[
+          if (i > 0) Container(height: 1, margin: const EdgeInsets.only(left: 14), color: Paper.sep),
+          children[i],
+        ],
+      ],
+    ),
+  );
+}
+
+/// One menu or group row: label (and optional detail) with a trailing icon.
+class MenuRow extends StatelessWidget {
+  const MenuRow({
+    super.key,
+    required this.label,
+    this.detail,
+    this.icon,
+    this.leading,
+    this.trailing,
+    this.color = Paper.fg,
+    this.onTap,
+    this.onLongPress,
+  });
+
+  final String label;
+  final String? detail;
+  final String? icon;
+  final Widget? leading, trailing;
+  final Color color;
+  final VoidCallback? onTap, onLongPress;
+
+  @override
+  Widget build(BuildContext context) => Semantics(
+    button: onTap != null,
+    child: InkWell(
+      onTap: onTap,
+      onLongPress: onLongPress,
+      child: Container(
+        constraints: BoxConstraints(minHeight: detail == null ? 46 : 56),
+        padding: const EdgeInsets.symmetric(horizontal: 18),
+        child: Row(
+          children: [
+            if (leading != null) ...[leading!, const SizedBox(width: 12)],
+            Expanded(
+              child: Column(
+                crossAxisAlignment: CrossAxisAlignment.start,
+                mainAxisSize: MainAxisSize.min,
+                children: [
+                  Text(
+                    label,
+                    style: Txt.body.copyWith(color: color),
+                    maxLines: 1,
+                    overflow: TextOverflow.ellipsis,
+                  ),
+                  if (detail != null) Text(detail!, style: Txt.footnote, maxLines: 1, overflow: TextOverflow.ellipsis),
+                ],
+              ),
+            ),
+            if (trailing != null) ...[const SizedBox(width: 12), trailing!],
+            if (icon != null) ...[const SizedBox(width: 12), BtIcon(icon!, color: color)],
+          ],
+        ),
+      ),
+    ),
+  );
+}
+
+/// Thick gap between menu groups.
+class MenuGap extends StatelessWidget {
+  const MenuGap({super.key});
+
+  @override
+  Widget build(BuildContext context) => Container(height: 6, color: Paper.sep.withValues(alpha: 0.6));
+}
+
+/// Popover menu (Figma "Menu"): raised glass card, 24 radius, anchored to [anchor].
+/// Rows pop the route with their value via [MenuRow.onTap] → `Navigator.pop(context, value)`.
+/// [preview] (the cover menu's lifted cover) is drawn above the card; [dim] darkens the screen.
+Future<T?> showPopover<T>(
+  BuildContext context, {
+  required Rect anchor,
+  required List<Widget> Function(BuildContext context) items,
+  double width = 264,
+  bool dim = false,
+  Widget? preview,
+  Size previewSize = Size.zero,
+  bool above = false,
+}) {
+  Toast.hide(); // a toast would float over the menu
+  return Navigator.of(context).push<T>(
+    PageRouteBuilder<T>(
+      opaque: false,
+      barrierDismissible: true,
+      barrierColor: dim ? Paper.dim : const Color(0x00000000),
+      transitionDuration: const Duration(milliseconds: 220),
+      reverseTransitionDuration: const Duration(milliseconds: 150),
+      pageBuilder: (context, _, _) => Material(
+        type: MaterialType.transparency,
+        child: LayoutBuilder(
+          builder: (context, box) {
+            final pad = MediaQuery.paddingOf(context);
+            // With a preview (cover menu) both are centred on screen, as in Figma 1.19.
+            final menuLeft = preview == null
+                ? (anchor.right - width).clamp(16.0, box.maxWidth - width - 16)
+                : (box.maxWidth - width) / 2;
+            final card = Glass(
+              radius: 24,
+              color: Paper.raised,
+              child: SizedBox(
+                width: width,
+                child: Padding(
+                  padding: const EdgeInsets.symmetric(vertical: 6),
+                  child: Material(
+                    type: MaterialType.transparency,
+                    child: Column(mainAxisSize: MainAxisSize.min, children: items(context)),
+                  ),
+                ),
+              ),
+            );
+            final previewTop = (anchor.center.dy - previewSize.height / 2).clamp(
+              pad.top + 8,
+              box.maxHeight * 0.45 - previewSize.height,
+            );
+            return Stack(
+              children: [
+                if (preview != null)
+                  Positioned(
+                    left: (box.maxWidth - previewSize.width) / 2,
+                    top: previewTop,
+                    width: previewSize.width,
+                    height: previewSize.height,
+                    child: preview,
+                  ),
+                Positioned(
+                  left: menuLeft,
+                  top: preview != null ? previewTop + previewSize.height + 16 : (above ? null : anchor.bottom + 8),
+                  bottom: above ? box.maxHeight - anchor.top + 8 : null,
+                  child: card,
+                ),
+              ],
+            );
+          },
+        ),
+      ),
+      transitionsBuilder: (context, a, _, child) {
+        final curve = CurvedAnimation(parent: a, curve: Curves.easeOutCubic, reverseCurve: Curves.easeIn);
+        return FadeTransition(
+          opacity: curve,
+          child: ScaleTransition(scale: Tween(begin: 0.94, end: 1.0).animate(curve), child: child),
+        );
+      },
+    ),
+  );
+}
+
+/// Rect of the widget behind [context], in global coordinates.
+Rect rectOf(BuildContext context) {
+  final box = context.findRenderObject()! as RenderBox;
+  return box.localToGlobal(Offset.zero) & box.size;
+}
+
+/// Inset sheet (Figma "Sheet"): ✕ · title · ✓ header. ✓ is hidden when [onConfirm] is null.
+Future<T?> showBtSheet<T>(
+  BuildContext context, {
+  required String title,
+  required Widget Function(BuildContext context, StateSetter setState) builder,
+  Future<void> Function(BuildContext context)? onConfirm,
+  Key? confirmKey,
+}) {
+  Toast.hide();
+  return showModalBottomSheet<T>(
+    context: context,
+    isScrollControlled: true,
+    useSafeArea: true,
+    backgroundColor: const Color(0x00000000),
+    barrierColor: Paper.dim,
+    elevation: 0,
+    builder: (context) => Padding(
+      padding: EdgeInsets.fromLTRB(8, 0, 8, 8 + MediaQuery.viewInsetsOf(context).bottom),
+      child: Glass(
+        radius: 36,
+        color: const Color(0xF7FFFDF8),
+        child: StatefulBuilder(
+          builder: (context, setState) => Padding(
+            padding: const EdgeInsets.fromLTRB(20, 18, 20, 24),
+            child: Material(
+              type: MaterialType.transparency,
+              child: Column(
+                mainAxisSize: MainAxisSize.min,
+                crossAxisAlignment: CrossAxisAlignment.stretch,
+                children: [
+                  SizedBox(
+                    height: 44,
+                    child: Row(
+                      children: [
+                        SizedBox(
+                          width: 88,
+                          child: Align(
+                            alignment: Alignment.centerLeft,
+                            child: GlassButton(
+                              icon: 'close',
+                              label: 'Close',
+                              size: 40,
+                              iconSize: 18,
+                              onTap: () => Navigator.of(context).pop(),
+                            ),
+                          ),
+                        ),
+                        Expanded(
+                          child: Text(title, textAlign: TextAlign.center, style: Txt.headline, maxLines: 1),
+                        ),
+                        SizedBox(
+                          width: 88,
+                          child: onConfirm == null
+                              ? null
+                              : Align(
+                                  alignment: Alignment.centerRight,
+                                  child: Semantics(
+                                    button: true,
+                                    label: 'Done',
+                                    child: GestureDetector(
+                                      key: confirmKey,
+                                      onTap: () => onConfirm(context),
+                                      child: Container(
+                                        width: 40,
+                                        height: 40,
+                                        decoration: const BoxDecoration(
+                                          color: Paper.accent,
+                                          shape: BoxShape.circle,
+                                          boxShadow: Paper.glassShadow,
+                                        ),
+                                        alignment: Alignment.center,
+                                        child: const BtIcon('tick', size: 18, color: Paper.onInverse),
+                                      ),
+                                    ),
+                                  ),
+                                ),
+                        ),
+                      ],
+                    ),
+                  ),
+                  const SizedBox(height: 14),
+                  Flexible(child: builder(context, setState)),
+                ],
+              ),
+            ),
+          ),
+        ),
+      ),
+    ),
+  );
+}
+
+/// Centred alert (Figma "Alert"): title, message, optional [field], two side-by-side buttons.
+class BtAlert extends StatelessWidget {
+  const BtAlert({
+    super.key,
+    required this.title,
+    this.message,
+    this.field,
+    required this.action,
+    required this.onAction,
+    this.actionKey,
+    this.destructive = false,
+  });
+
+  final String title;
+  final String? message;
+  final Widget? field;
+  final String action;
+  final VoidCallback onAction;
+  final Key? actionKey;
+  final bool destructive;
+
+  @override
+  Widget build(BuildContext context) {
+    Widget button(String label, TextStyle style, VoidCallback onTap, {Key? key}) => Expanded(
+      child: InkWell(
+        key: key,
+        onTap: onTap,
+        child: SizedBox(
+          height: 46,
+          child: Center(child: Text(label, style: style)),
+        ),
+      ),
+    );
+    return Dialog(
+      backgroundColor: Paper.panel,
+      insetPadding: const EdgeInsets.symmetric(horizontal: 48),
+      shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(28)),
+      clipBehavior: Clip.antiAlias,
+      child: ConstrainedBox(
+        constraints: const BoxConstraints(maxWidth: 300),
+        child: Column(
+          mainAxisSize: MainAxisSize.min,
+          children: [
+            Padding(
+              padding: const EdgeInsets.fromLTRB(18, 24, 18, 18),
+              child: Column(
+                children: [
+                  Text(title, style: Txt.headline, textAlign: TextAlign.center),
+                  if (message != null) ...[
+                    const SizedBox(height: 6),
+                    Text(message!, style: Txt.footnote, textAlign: TextAlign.center),
+                  ],
+                  if (field != null) ...[const SizedBox(height: 10), field!],
+                ],
+              ),
+            ),
+            Container(height: 1, color: Paper.sep),
+            Row(
+              children: [
+                button('Cancel', Txt.body.copyWith(color: Paper.accent), () => Navigator.of(context).pop()),
+                Container(width: 1, height: 46, color: Paper.sep),
+                button(
+                  action,
+                  Txt.button.copyWith(color: destructive ? Paper.danger : Paper.accent),
+                  onAction,
+                  key: actionKey,
+                ),
+              ],
+            ),
+          ],
+        ),
+      ),
+    );
+  }
+}
+
+/// Text field inside an alert (Figma "Field").
+class AlertField extends StatelessWidget {
+  const AlertField({super.key, required this.controller, this.error, this.onSubmitted, this.hint, this.fieldKey});
+
+  final TextEditingController controller;
+  final String? error, hint;
+  final ValueChanged<String>? onSubmitted;
+  final Key? fieldKey;
+
+  @override
+  Widget build(BuildContext context) => Column(
+    crossAxisAlignment: CrossAxisAlignment.start,
+    children: [
+      TextField(
+        key: fieldKey,
+        controller: controller,
+        autofocus: true,
+        textCapitalization: TextCapitalization.sentences,
+        style: Txt.body,
+        onSubmitted: onSubmitted,
+        decoration: InputDecoration(
+          isDense: true,
+          hintText: hint,
+          hintStyle: Txt.body.copyWith(color: Paper.fg2),
+          filled: true,
+          fillColor: Paper.selected,
+          contentPadding: const EdgeInsets.symmetric(horizontal: 12, vertical: 8),
+          border: OutlineInputBorder(borderRadius: BorderRadius.circular(10), borderSide: BorderSide.none),
+        ),
+      ),
+      if (error != null)
+        Padding(
+          padding: const EdgeInsets.only(top: 6),
+          child: Text(error!, style: Txt.footnote.copyWith(color: Paper.danger)),
+        ),
+    ],
+  );
+}
+
+/// Floating toast (Figma "Toast"): inverse pill above the tab bar, optional Undo, times out.
+abstract final class Toast {
+  static OverlayEntry? _entry;
+  static Timer? _timer;
+
+  static void show(BuildContext context, String text, {String? icon, VoidCallback? undo}) {
+    hide();
+    final overlay = Overlay.of(context, rootOverlay: true);
+    _entry = OverlayEntry(
+      builder: (context) => Positioned(
+        left: 16,
+        right: 16,
+        bottom: MediaQuery.paddingOf(context).bottom + 108,
+        child: Center(
+          child: Material(
+            type: MaterialType.transparency,
+            child: Container(
+              height: 44,
+              padding: const EdgeInsets.symmetric(horizontal: 16),
+              decoration: BoxDecoration(
+                color: const Color(0xD61E1A15),
+                borderRadius: BorderRadius.circular(22),
+                boxShadow: Paper.glassShadow,
+              ),
+              child: Row(
+                mainAxisSize: MainAxisSize.min,
+                children: [
+                  if (icon != null) ...[BtIcon(icon, size: 18, color: Paper.onInverse), const SizedBox(width: 10)],
+                  Flexible(
+                    child: Text(
+                      text,
+                      style: Txt.subhead.copyWith(color: Paper.onInverse),
+                      maxLines: 1,
+                      overflow: TextOverflow.ellipsis,
+                    ),
+                  ),
+                  if (undo != null) ...[
+                    const SizedBox(width: 10),
+                    GestureDetector(
+                      behavior: HitTestBehavior.opaque,
+                      onTap: () {
+                        hide();
+                        undo();
+                      },
+                      child: Padding(
+                        padding: const EdgeInsets.symmetric(vertical: 12),
+                        child: Text('Undo', style: Txt.subhead.copyWith(color: Paper.onInverse.withValues(alpha: 0.7))),
+                      ),
+                    ),
+                  ],
+                ],
+              ),
+            ),
+          ),
+        ),
+      ),
+    );
+    overlay.insert(_entry!);
+    _timer = Timer(const Duration(seconds: 8), hide);
+  }
+
+  static void hide() {
+    _timer?.cancel();
+    _entry?.remove();
+    _entry = null;
+  }
+}

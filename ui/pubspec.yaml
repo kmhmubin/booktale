@@ -11,6 +11,7 @@ dependencies:
   flutter:
     sdk: flutter
   flutter_rust_bridge: 2.13.0
+  flutter_svg: ^2.5.1
   material_ui: ^1.1.0
   path_provider: ^2.1.6
   rust_lib_booktale:
@@ -29,3 +30,12 @@ flutter:
   uses-material-design: true
   assets:
     - assets/spike/
+    - assets/icons/
+    - assets/golpo/
+  fonts:
+    - family: Inter
+      fonts:
+        - asset: assets/fonts/Inter.ttf
+    - family: Newsreader
+      fonts:
+        - asset: assets/fonts/Newsreader.ttf

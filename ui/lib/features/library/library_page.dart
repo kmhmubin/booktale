@@ -3,20 +3,24 @@ import 'dart:io';
 import 'package:file_picker/file_picker.dart';
 import 'package:flutter/foundation.dart';
 import 'package:flutter_rust_bridge/flutter_rust_bridge_for_generated.dart' show Int64List;
+import 'package:flutter_svg/flutter_svg.dart';
 import 'package:material_ui/material_ui.dart';
 
 import '../../spike/spikes_page.dart';
 import '../../src/rust/api/library.dart';
+import '../../theme/components.dart';
 import '../../theme/paper.dart';
 import '../reader/reader_page.dart';
 import 'shelves.dart';
 
-/// Library: books on the device, most recently read first, narrowed by shelf chips.
-/// The Hidden Shelf is revealed by touching and holding the Library title.
-// ponytail: grid only; list view, sort/filter and select mode come later. The hold moves to the
-// Library tab when the tab bar shell lands; optional biometric lock (spec §9.5) is a later setting.
+/// Library (Figma 1.1): large title, shelf chips, cover grid. [hiddenShelf] is switched by the
+/// shell's Library-tab hold (Figma 1.37); while on, only hidden books show (Figma 1.39).
+// ponytail: grid only; list view, sort, show filters, select mode and the optional biometric lock
+// (spec §9.5) come later.
 class LibraryPage extends StatefulWidget {
-  const LibraryPage({super.key});
+  const LibraryPage({super.key, required this.hiddenShelf});
+
+  final ValueNotifier<bool> hiddenShelf;
 
   @override
   State<LibraryPage> createState() => _LibraryPageState();
@@ -26,12 +30,25 @@ class _LibraryPageState extends State<LibraryPage> {
   List<BookItem>? _books;
   List<ShelfItem> _shelves = const [];
   int? _shelfId; // null = All
-  bool _hidden = false; // showing the Hidden Shelf
   bool _importing = false;
+
+  bool get _hidden => widget.hiddenShelf.value;
 
   @override
   void initState() {
     super.initState();
+    widget.hiddenShelf.addListener(_hiddenChanged);
+    _refresh();
+  }
+
+  @override
+  void dispose() {
+    widget.hiddenShelf.removeListener(_hiddenChanged);
+    super.dispose();
+  }
+
+  void _hiddenChanged() {
+    Toast.hide(); // it sits where the Hidden pill goes
     _refresh();
   }
 
@@ -48,24 +65,13 @@ class _LibraryPageState extends State<LibraryPage> {
     }
   }
 
-  void _select({int? shelf, bool hidden = false}) {
-    setState(() {
-      _shelfId = shelf;
-      _hidden = hidden;
-    });
-    _refresh();
-  }
-
-  void _toast(String text, {VoidCallback? undo}) {
-    final messenger = ScaffoldMessenger.of(context)..hideCurrentSnackBar();
-    messenger.showSnackBar(
-      SnackBar(
-        content: Text(text),
-        action: undo == null ? null : SnackBarAction(label: 'Undo', onPressed: undo),
-        persist: false, // Undo toasts time out (Figma); Flutter keeps toasts with an action by default
-        duration: const Duration(seconds: 8),
-      ),
-    );
+  void _select({int? shelf}) {
+    setState(() => _shelfId = shelf);
+    if (_hidden) {
+      widget.hiddenShelf.value = false; // listener refreshes
+    } else {
+      _refresh();
+    }
   }
 
   Future<void> _addBookFile() async {
@@ -75,9 +81,9 @@ class _LibraryPageState extends State<LibraryPage> {
     for (final f in files) {
       try {
         await importBook(fileName: f.name, bytes: await f.xFile.readAsBytes());
-        if (mounted) _toast('Added ${f.name}');
+        if (mounted) Toast.show(context, 'Added ${f.name}', icon: 'tick');
       } catch (e) {
-        if (mounted) _toast('Couldn’t add ${f.name}: $e');
+        if (mounted) Toast.show(context, 'Couldn’t add ${f.name}: $e');
       }
     }
     if (mounted) setState(() => _importing = false);
@@ -93,8 +99,10 @@ class _LibraryPageState extends State<LibraryPage> {
     await setHidden(bookIds: Int64List.fromList([book.id]), hidden: hidden);
     await _refresh();
     if (!mounted) return;
-    _toast(
-      hidden ? 'Moved to Hidden Shelf' : 'Moved back to your Library',
+    Toast.show(
+      context,
+      hidden ? 'Moved to Hidden' : 'Moved back to Library',
+      icon: hidden ? 'eye-off' : 'eye',
       undo: () async {
         await setHidden(bookIds: Int64List.fromList([book.id]), hidden: !hidden);
         await _refresh();
@@ -102,41 +110,41 @@ class _LibraryPageState extends State<LibraryPage> {
     );
   }
 
-  /// Touch and hold a cover.
-  Future<void> _bookMenu(BookItem book) async {
-    final action = await showModalBottomSheet<String>(
-      context: context,
-      backgroundColor: Paper.panel,
-      builder: (context) => SafeArea(
-        child: Column(
-          mainAxisSize: MainAxisSize.min,
-          children: [
-            Padding(
-              padding: const EdgeInsets.fromLTRB(16, 16, 16, 8),
-              child: Text(
-                book.title,
-                maxLines: 1,
-                overflow: TextOverflow.ellipsis,
-                style: const TextStyle(fontWeight: FontWeight.w600),
-              ),
-            ),
-            if (!_hidden)
-              ListTile(
-                leading: const Icon(Icons.bookmarks_outlined),
-                title: const Text('Move to Shelf'),
-                onTap: () => Navigator.of(context).pop('shelf'),
-              ),
-            ListTile(
-              leading: Icon(_hidden ? Icons.visibility_outlined : Icons.visibility_off_outlined),
-              title: Text(_hidden ? 'Remove from Hidden Shelf' : 'Move to Hidden Shelf'),
-              onTap: () => Navigator.of(context).pop('hide'),
-            ),
-          ],
+  /// Touch and hold a cover (Figma 1.19): lifted cover over a dimmed screen, menu below.
+  Future<void> _bookMenu(BookItem book, Rect cover) async {
+    final current = book.currentChapterIndex;
+    final action = await showPopover<String>(
+      context,
+      anchor: cover,
+      dim: true,
+      previewSize: const Size(168, 252),
+      preview: DecoratedBox(
+        decoration: BoxDecoration(
+          borderRadius: BorderRadius.circular(14),
+          boxShadow: const [BoxShadow(color: Color(0x59000000), offset: Offset(0, 16), blurRadius: 40)],
         ),
+        child: BookCover(title: book.title, path: book.coverPath, radius: 14),
       ),
+      items: (context) => [
+        MenuRow(
+          label: current == null ? 'Start Reading' : 'Continue Reading',
+          detail: 'Chapter ${(current ?? 0) + 1}',
+          icon: 'book-open',
+          onTap: () => Navigator.of(context).pop('read'),
+        ),
+        if (!_hidden) MenuRow(label: 'Move to Shelf', icon: 'folder', onTap: () => Navigator.of(context).pop('shelf')),
+        const MenuGap(),
+        MenuRow(
+          label: _hidden ? 'Remove from Hidden Shelf' : 'Move to Hidden Shelf',
+          icon: _hidden ? 'eye' : 'eye-off',
+          onTap: () => Navigator.of(context).pop('hide'),
+        ),
+      ],
     );
     if (!mounted) return;
     switch (action) {
+      case 'read':
+        await _open(book);
       case 'shelf':
         if (await showMoveToShelfSheet(context, book)) await _refresh();
       case 'hide':
@@ -144,29 +152,39 @@ class _LibraryPageState extends State<LibraryPage> {
     }
   }
 
-  /// Touch and hold the Library title (stand-in for the Library tab).
-  Future<void> _titleMenu(LongPressStartDetails d) async {
-    final p = d.globalPosition;
-    final choice = await showMenu<bool>(
-      context: context,
-      position: RelativeRect.fromLTRB(p.dx, p.dy, p.dx, p.dy),
-      items: [
-        PopupMenuItem(
-          key: const Key('toggle-hidden-shelf'),
-          value: !_hidden,
-          child: Text(_hidden ? 'Hide Again' : 'Show Hidden Shelf'),
+  /// ••• (Figma 1.14), trimmed to what exists today.
+  Future<void> _moreMenu(BuildContext button) async {
+    final choice = await showPopover<String>(
+      context,
+      anchor: rectOf(button),
+      width: 232,
+      items: (context) => [
+        MenuRow(
+          key: const Key('menu-add-book'),
+          label: 'Add a Book File…',
+          icon: 'add',
+          onTap: () => Navigator.of(context).pop('add'),
         ),
+        const MenuGap(),
+        MenuRow(
+          key: const Key('menu-edit-shelves'),
+          label: 'Edit Shelves',
+          icon: 'folder',
+          onTap: () => Navigator.of(context).pop('edit'),
+        ),
+        if (kDebugMode) ...[
+          const MenuGap(),
+          MenuRow(label: 'Developer Spikes', onTap: () => Navigator.of(context).pop('spikes')),
+        ],
       ],
     );
-    if (choice != null) _select(hidden: choice);
-  }
-
-  Future<void> _moreMenu(String choice) async {
+    if (!mounted) return;
     switch (choice) {
-      case 'new':
-        await showNewShelfDialog(context);
+      case 'add':
+        await _addBookFile();
       case 'edit':
-        await Navigator.of(context).push(MaterialPageRoute<void>(builder: (_) => const EditShelvesPage()));
+        final show = await showEditShelvesSheet(context);
+        if (show) widget.hiddenShelf.value = true;
       case 'spikes':
         await Navigator.of(context).push(MaterialPageRoute<void>(builder: (_) => const SpikesPage()));
     }
@@ -174,52 +192,97 @@ class _LibraryPageState extends State<LibraryPage> {
   }
 
   Widget _chips() {
-    Widget chip(String label, bool selected, VoidCallback onTap, {Key? key}) => Padding(
-      padding: const EdgeInsets.only(right: 8),
-      child: ChoiceChip(key: key, label: Text(label), selected: selected, onSelected: (_) => onTap()),
-    );
     return SizedBox(
-      height: 48,
-      child: ListView(
-        scrollDirection: Axis.horizontal,
-        padding: const EdgeInsets.symmetric(horizontal: 16),
-        children: _hidden
-            ? [
-                chip('Hidden', true, () {}, key: const Key('chip-hidden')),
-                TextButton(key: const Key('hide-again'), onPressed: () => _select(), child: const Text('Hide Again')),
-              ]
-            : [
-                chip('All', _shelfId == null, () => _select()),
-                for (final s in _shelves) chip(s.name, _shelfId == s.id, () => _select(shelf: s.id)),
-              ],
+      height: 36,
+      child: Stack(
+        children: [
+          ListView(
+            scrollDirection: Axis.horizontal,
+            padding: const EdgeInsets.symmetric(horizontal: 16),
+            children: [
+              for (final chip in [
+                ShelfChip(label: 'All', selected: !_hidden && _shelfId == null, onTap: () => _select()),
+                if (_hidden)
+                  ShelfChip(
+                    key: const Key('chip-hidden'),
+                    label: 'Hidden',
+                    icon: 'eye-off',
+                    selected: true,
+                    onTap: () {},
+                  ),
+                for (final s in _shelves)
+                  ShelfChip(
+                    label: s.name,
+                    selected: !_hidden && _shelfId == s.id,
+                    onTap: () => _select(shelf: s.id),
+                  ),
+                Semantics(
+                  button: true,
+                  label: 'New Shelf',
+                  child: GestureDetector(
+                    key: const Key('new-shelf'),
+                    onTap: () async {
+                      await showNewShelfDialog(context);
+                      await _refresh();
+                    },
+                    child: CustomPaint(
+                      painter: _DashedCircle(),
+                      child: const SizedBox.square(
+                        dimension: 36,
+                        child: Center(child: BtIcon('add', size: 18, color: Paper.fg2)),
+                      ),
+                    ),
+                  ),
+                ),
+              ])
+                Padding(padding: const EdgeInsets.only(right: 8), child: chip),
+            ],
+          ),
+          const Positioned(
+            right: 0,
+            top: 0,
+            bottom: 0,
+            width: 48,
+            child: IgnorePointer(
+              child: DecoratedBox(
+                decoration: BoxDecoration(gradient: LinearGradient(colors: [Color(0x00F6F1E7), Paper.bg])),
+              ),
+            ),
+          ),
+        ],
       ),
     );
   }
 
   Widget _empty() {
     final (title, hint) = _hidden
-        ? ('Hidden Shelf is empty', 'Touch and hold a cover, then choose Move to Hidden Shelf.')
+        ? ('Hidden Shelf Is Empty', 'Touch and hold a cover, then choose Move to Hidden Shelf.')
         : _shelfId != null
-        ? ('No books on this shelf', 'Touch and hold a cover, then choose Move to Shelf.')
-        : ('No books yet', 'Add an EPUB or TXT file from your device.');
+        ? ('No Novels on This Shelf', 'Touch and hold a cover, then choose Move to Shelf.')
+        // Figma 1.8 also offers Browse and Restore; those buttons arrive with their phases.
+        : ('Your Library Is Empty', 'Add an EPUB or TXT file from your device.');
     return Center(
       child: Padding(
-        padding: const EdgeInsets.all(32),
+        padding: const EdgeInsets.fromLTRB(40, 0, 40, 120),
         child: Column(
           mainAxisSize: MainAxisSize.min,
           children: [
-            Icon(_hidden ? Icons.visibility_off_outlined : Icons.menu_book_outlined, size: 48, color: Paper.fg2),
-            const SizedBox(height: 12),
-            Text(title, style: const TextStyle(fontSize: 20, fontWeight: FontWeight.w600)),
-            const SizedBox(height: 4),
+            const Golpo(size: 150),
+            const SizedBox(height: 16),
+            Text(title, style: Txt.section, textAlign: TextAlign.center),
+            const SizedBox(height: 10),
             Text(
               hint,
               textAlign: TextAlign.center,
-              style: const TextStyle(color: Paper.fg2),
+              style: Txt.subhead.copyWith(color: Paper.fg2),
             ),
             if (!_hidden && _shelfId == null) ...[
-              const SizedBox(height: 16),
-              FilledButton(onPressed: _addBookFile, child: const Text('Add a Book File')),
+              const SizedBox(height: 20),
+              PillButton(
+                key: const Key('add-book-file'),
+                label: 'Add a Book File',
+                onTap: _importing ? null : _addBookFile,
+              ),
             ],
           ],
         ),
@@ -230,138 +293,208 @@ class _LibraryPageState extends State<LibraryPage> {
   @override
   Widget build(BuildContext context) {
     final books = _books;
-    return Scaffold(
-      body: CustomScrollView(
-        slivers: [
-          SliverAppBar.large(
-            title: GestureDetector(
-              key: const Key('library-title'),
-              onLongPressStart: _titleMenu,
-              child: const Text('Library'),
+    final bottom = MediaQuery.paddingOf(context).bottom;
+    final showChips = (books?.isNotEmpty ?? false) || _hidden || _shelves.isNotEmpty;
+    return Stack(
+      children: [
+        CustomScrollView(
+          slivers: [
+            SliverSafeArea(
+              bottom: false,
+              sliver: SliverToBoxAdapter(
+                child: Padding(
+                  padding: const EdgeInsets.fromLTRB(20, 19, 16, 16),
+                  child: Row(
+                    children: [
+                      Expanded(child: Text('Library', style: Txt.largeTitle)),
+                      if (_importing)
+                        const Padding(
+                          padding: EdgeInsets.only(right: 12),
+                          child: SizedBox.square(
+                            dimension: 20,
+                            child: CircularProgressIndicator(strokeWidth: 2, color: Paper.accent),
+                          ),
+                        ),
+                      Builder(
+                        builder: (button) => GlassButton(
+                          key: const Key('library-more'),
+                          icon: 'more',
+                          label: 'Library Menu',
+                          onTap: () => _moreMenu(button),
+                        ),
+                      ),
+                    ],
+                  ),
+                ),
+              ),
             ),
-            backgroundColor: Paper.bg,
-            actions: [
-              IconButton(
-                key: const Key('add-book-file'),
-                tooltip: 'Add a Book File',
-                onPressed: _importing ? null : _addBookFile,
-                icon: _importing
-                    ? const SizedBox.square(dimension: 20, child: CircularProgressIndicator(strokeWidth: 2))
-                    : const Icon(Icons.add),
+            if (showChips) SliverToBoxAdapter(child: _chips()),
+            if (books == null)
+              const SliverFillRemaining(child: SizedBox())
+            else if (books.isEmpty)
+              SliverFillRemaining(hasScrollBody: false, child: _empty())
+            else
+              SliverPadding(
+                padding: EdgeInsets.fromLTRB(16, 12, 16, 170 + bottom),
+                sliver: SliverLayoutBuilder(
+                  builder: (context, c) {
+                    // Figma cell: 116 wide, 116×180 cover, two Newsreader title lines.
+                    const maxCell = 130.0, gap = 16.0;
+                    final cols = ((c.crossAxisExtent + gap) / (maxCell + gap)).ceil();
+                    final cellW = (c.crossAxisExtent - gap * (cols - 1)) / cols;
+                    final textH = MediaQuery.textScalerOf(context).scale(14) * 18 / 14 * 2;
+                    return SliverGrid.builder(
+                      gridDelegate: SliverGridDelegateWithFixedCrossAxisCount(
+                        crossAxisCount: cols,
+                        mainAxisSpacing: 20,
+                        crossAxisSpacing: gap,
+                        mainAxisExtent: cellW * 180 / 116 + 8 + textH + 2,
+                      ),
+                      itemCount: books.length,
+                      itemBuilder: (context, i) => _BookCell(
+                        book: books[i],
+                        onTap: () => _open(books[i]),
+                        onLongPress: (r) => _bookMenu(books[i], r),
+                      ),
+                    );
+                  },
+                ),
               ),
-              PopupMenuButton<String>(
-                key: const Key('library-more'),
-                tooltip: 'More',
-                icon: const Icon(Icons.more_horiz),
-                onSelected: _moreMenu,
-                itemBuilder: (context) => [
-                  const PopupMenuItem(value: 'new', child: Text('New Shelf')),
-                  const PopupMenuItem(value: 'edit', child: Text('Edit Shelves')),
-                  if (kDebugMode) const PopupMenuItem(value: 'spikes', child: Text('Developer spikes')),
-                ],
-              ),
-            ],
+          ],
+        ),
+        if (_hidden)
+          Positioned(
+            left: 0,
+            right: 0,
+            bottom: bottom + 108,
+            child: Center(
+              child: _HiddenPill(count: books?.length ?? 0, onHide: () => widget.hiddenShelf.value = false),
+            ),
           ),
-          if (_hidden || _shelves.isNotEmpty) SliverToBoxAdapter(child: _chips()),
-          if (books == null)
-            const SliverFillRemaining(child: Center(child: CircularProgressIndicator()))
-          else if (books.isEmpty)
-            SliverFillRemaining(hasScrollBody: false, child: _empty())
-          else
-            SliverPadding(
-              padding: const EdgeInsets.fromLTRB(16, 8, 16, 32),
-              sliver: SliverLayoutBuilder(
-                builder: (context, c) {
-                  // Tile height = 2:3 cover + two title lines + one detail line at the user's text size.
-                  const maxTile = 130.0, gap = 16.0;
-                  final cols = ((c.crossAxisExtent + gap) / (maxTile + gap)).ceil();
-                  final tileW = (c.crossAxisExtent - gap * (cols - 1)) / cols;
-                  final scale = MediaQuery.textScalerOf(context);
-                  final textH = scale.scale(13) * 1.25 * 2 + 2 + scale.scale(12) * 1.5;
-                  return SliverGrid.builder(
-                    gridDelegate: SliverGridDelegateWithFixedCrossAxisCount(
-                      crossAxisCount: cols,
-                      mainAxisSpacing: 20,
-                      crossAxisSpacing: gap,
-                      mainAxisExtent: tileW * 1.5 + 8 + textH + 4,
-                    ),
-                    itemCount: books.length,
-                    itemBuilder: (context, i) =>
-                        _BookTile(book: books[i], onTap: () => _open(books[i]), onLongPress: () => _bookMenu(books[i])),
-                  );
-                },
-              ),
-            ),
-        ],
-      ),
+      ],
     );
   }
 }
 
-class _BookTile extends StatelessWidget {
-  const _BookTile({required this.book, required this.onTap, required this.onLongPress});
+/// Figma 1.39 "Hidden pill": shown while the Hidden Shelf is open.
+class _HiddenPill extends StatelessWidget {
+  const _HiddenPill({required this.count, required this.onHide});
+
+  final int count;
+  final VoidCallback onHide;
+
+  @override
+  Widget build(BuildContext context) => Glass(
+    radius: 24,
+    color: const Color(0xE6FFFDF8),
+    child: Padding(
+      padding: const EdgeInsets.fromLTRB(16, 6, 6, 6),
+      child: Row(
+        mainAxisSize: MainAxisSize.min,
+        children: [
+          const BtIcon('eye-off', size: 18),
+          const SizedBox(width: 10),
+          Text('Hidden shelf · $count ${count == 1 ? 'novel' : 'novels'}', style: Txt.subhead),
+          const SizedBox(width: 10),
+          PillButton(key: const Key('hide-again'), label: 'Hide', onTap: onHide, height: 36, padding: 16),
+        ],
+      ),
+    ),
+  );
+}
+
+class _BookCell extends StatelessWidget {
+  const _BookCell({required this.book, required this.onTap, required this.onLongPress});
 
   final BookItem book;
   final VoidCallback onTap;
-  final VoidCallback onLongPress;
+  final void Function(Rect cover) onLongPress;
 
   @override
   Widget build(BuildContext context) {
-    final current = book.currentChapterIndex;
-    return GestureDetector(
-      onTap: onTap,
-      onLongPress: onLongPress,
-      child: Column(
-        crossAxisAlignment: CrossAxisAlignment.start,
-        children: [
-          AspectRatio(
-            aspectRatio: 2 / 3,
-            child: BookCover(title: book.title, path: book.coverPath),
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.start,
+      children: [
+        Builder(
+          builder: (cover) => GestureDetector(
+            onTap: onTap,
+            onLongPress: () => onLongPress(rectOf(cover)),
+            child: AspectRatio(
+              aspectRatio: 116 / 180,
+              child: BookCover(title: book.title, path: book.coverPath),
+            ),
           ),
-          const SizedBox(height: 8),
-          Text(
-            book.title,
-            maxLines: 2,
-            overflow: TextOverflow.ellipsis,
-            style: const TextStyle(fontSize: 13, fontWeight: FontWeight.w600, height: 1.25),
-          ),
-          const SizedBox(height: 2),
-          Text(
-            current == null ? '${book.totalChapters} chapters' : 'Ch ${current + 1} of ${book.totalChapters}',
-            style: const TextStyle(fontSize: 12, color: Paper.fg2),
-          ),
-        ],
-      ),
+        ),
+        const SizedBox(height: 8),
+        GestureDetector(
+          onTap: onTap,
+          onLongPress: () => onLongPress(rectOf(context)),
+          child: Text(book.title, maxLines: 2, overflow: TextOverflow.ellipsis, style: Txt.novelTitleS),
+        ),
+      ],
     );
   }
 }
 
-/// The book's cover image, decoded at display size (spec §9.2 image rule 1); [TextCover] if none.
+/// Novel cover (Figma "Cover"): image decoded at display size (spec §9.2 image rule 1), hairline
+/// border, spine light, cover shadow. [TextCover] if there's no artwork.
 class BookCover extends StatelessWidget {
-  const BookCover({super.key, required this.title, this.path});
+  const BookCover({super.key, required this.title, this.path, this.radius = 6});
 
   final String title;
   final String? path;
+  final double radius;
 
   @override
   Widget build(BuildContext context) {
     final path = this.path;
-    if (path == null) return TextCover(title: title);
-    return LayoutBuilder(
-      builder: (context, box) => ClipRRect(
-        borderRadius: BorderRadius.circular(6),
-        child: Image.file(
-          File(path),
-          fit: BoxFit.cover,
-          cacheWidth: (box.maxWidth * MediaQuery.devicePixelRatioOf(context)).round(),
-          errorBuilder: (_, _, _) => TextCover(title: title),
+    final r = BorderRadius.circular(radius);
+    return DecoratedBox(
+      decoration: BoxDecoration(borderRadius: r, boxShadow: Paper.coverShadow),
+      child: ClipRRect(
+        borderRadius: r,
+        child: LayoutBuilder(
+          builder: (context, box) => Stack(
+            fit: StackFit.expand,
+            children: [
+              if (path == null)
+                TextCover(title: title)
+              else
+                Image.file(
+                  File(path),
+                  fit: BoxFit.cover,
+                  cacheWidth: (box.maxWidth * MediaQuery.devicePixelRatioOf(context)).round(),
+                  errorBuilder: (_, _, _) => TextCover(title: title),
+                ),
+              const Positioned(
+                left: 0,
+                top: 0,
+                bottom: 0,
+                width: 10,
+                child: DecoratedBox(
+                  decoration: BoxDecoration(
+                    gradient: LinearGradient(
+                      colors: [Color(0x29FFFFFF), Color(0x00FFFFFF), Color(0x14000000), Color(0x00000000)],
+                      stops: [0, 0.5, 0.7, 1],
+                    ),
+                  ),
+                ),
+              ),
+              DecoratedBox(
+                decoration: BoxDecoration(
+                  borderRadius: r,
+                  border: Border.all(color: const Color(0x1FFFFFFF), width: 0.5),
+                ),
+              ),
+            ],
+          ),
         ),
       ),
     );
   }
 }
 
-/// Cover for books without artwork: the title on a tone picked from the title.
+/// Cover for books without artwork: the title in Newsreader on a tone picked from the title.
 class TextCover extends StatelessWidget {
   const TextCover({super.key, required this.title});
 
@@ -372,12 +505,8 @@ class TextCover extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final tone = _tones[title.codeUnits.fold(0, (a, c) => a + c) % _tones.length];
-    return DecoratedBox(
-      decoration: BoxDecoration(
-        color: tone,
-        borderRadius: BorderRadius.circular(6),
-        boxShadow: const [BoxShadow(color: Color(0x22000000), blurRadius: 6, offset: Offset(0, 2))],
-      ),
+    return ColoredBox(
+      color: tone,
       child: Padding(
         padding: const EdgeInsets.all(10),
         child: Align(
@@ -386,10 +515,64 @@ class TextCover extends StatelessWidget {
             title,
             maxLines: 4,
             overflow: TextOverflow.ellipsis,
-            style: const TextStyle(color: Color(0xFFFFFDF8), fontFamily: 'serif', fontSize: 15, height: 1.2),
+            style: Txt.novelTitleS.copyWith(color: const Color(0xFFFFFDF8), fontSize: 13, height: 1.2),
           ),
         ),
       ),
     );
   }
+}
+
+/// Golpo the cat with a bookshelf (Figma "Golpo/Welcome"), for empty states.
+class Golpo extends StatelessWidget {
+  const Golpo({super.key, required this.size});
+
+  final double size;
+
+  @override
+  Widget build(BuildContext context) {
+    // Layer insets from the Figma component, as fractions of the 240 frame (left, top, right, bottom).
+    Widget layer(String name, double l, double t, double r, double b) => Positioned(
+      left: size * l,
+      top: size * t,
+      right: size * r,
+      bottom: size * b,
+      child: SvgPicture.asset('assets/golpo/$name.svg', fit: BoxFit.fill),
+    );
+    return SizedBox.square(
+      dimension: size,
+      child: Stack(
+        children: [
+          layer('accent', .305, .1125, .32, .5125),
+          layer('bookshelf', .3325, .4275, .3425, .155),
+          layer('cat', .4175, .1481, .2825, .4327),
+        ],
+      ),
+    );
+  }
+}
+
+class _DashedCircle extends CustomPainter {
+  @override
+  void paint(Canvas canvas, Size size) {
+    final paint = Paint()
+      ..color = Paper.sep
+      ..style = PaintingStyle.stroke
+      ..strokeWidth = 1;
+    final r = size.width / 2 - 0.5;
+    const dashes = 16;
+    for (var i = 0; i < dashes; i++) {
+      final a = i * 2 * 3.14159265 / dashes;
+      canvas.drawArc(
+        Rect.fromCircle(center: size.center(Offset.zero), radius: r),
+        a,
+        3.14159265 / dashes,
+        false,
+        paint,
+      );
+    }
+  }
+
+  @override
+  bool shouldRepaint(covariant CustomPainter oldDelegate) => false;
 }
