@@ -1477,7 +1477,7 @@ fn wire__crate__api__sources__source_chapter_page_impl(
             let api_from = <u32>::sse_decode(&mut deserializer);
             deserializer.end();
             move |context| {
-                transform_result_sse::<_, String>((move || {
+                transform_result_sse::<_, crate::api::sources::SourceFailure>((move || {
                     let output_ok = crate::api::sources::source_chapter_page(
                         api_source_id,
                         api_book_id,
@@ -1517,7 +1517,7 @@ fn wire__crate__api__sources__source_novel_impl(
             let api_url = <String>::sse_decode(&mut deserializer);
             deserializer.end();
             move |context| {
-                transform_result_sse::<_, String>((move || {
+                transform_result_sse::<_, crate::api::sources::SourceFailure>((move || {
                     let output_ok = crate::api::sources::source_novel(api_source_id, api_url)?;
                     std::result::Result::Ok(output_ok)
                 })())
@@ -1552,7 +1552,7 @@ fn wire__crate__api__sources__source_novels_impl(
             let api_page = <u32>::sse_decode(&mut deserializer);
             deserializer.end();
             move |context| {
-                transform_result_sse::<_, String>((move || {
+                transform_result_sse::<_, crate::api::sources::SourceFailure>((move || {
                     let output_ok =
                         crate::api::sources::source_novels(api_source_id, api_query, api_page)?;
                     std::result::Result::Ok(output_ok)
@@ -2106,11 +2106,15 @@ impl SseDecode for crate::api::sources::NovelCard {
         let mut var_url = <String>::sse_decode(deserializer);
         let mut var_cover = <Option<String>>::sse_decode(deserializer);
         let mut var_inLibrary = <bool>::sse_decode(deserializer);
+        let mut var_chapters = <Option<u32>>::sse_decode(deserializer);
+        let mut var_genre = <Option<String>>::sse_decode(deserializer);
         return crate::api::sources::NovelCard {
             title: var_title,
             url: var_url,
             cover: var_cover,
             in_library: var_inLibrary,
+            chapters: var_chapters,
+            genre: var_genre,
         };
     }
 }
@@ -2141,6 +2145,8 @@ impl SseDecode for crate::api::sources::NovelInfo {
         let mut var_sourceName = <String>::sse_decode(deserializer);
         let mut var_moreChapters = <bool>::sse_decode(deserializer);
         let mut var_firstPage = <u32>::sse_decode(deserializer);
+        let mut var_chapterCount = <Option<u32>>::sse_decode(deserializer);
+        let mut var_similar = <Vec<crate::api::sources::NovelCard>>::sse_decode(deserializer);
         return crate::api::sources::NovelInfo {
             book_id: var_bookId,
             in_library: var_inLibrary,
@@ -2153,6 +2159,8 @@ impl SseDecode for crate::api::sources::NovelInfo {
             source_name: var_sourceName,
             more_chapters: var_moreChapters,
             first_page: var_firstPage,
+            chapter_count: var_chapterCount,
+            similar: var_similar,
         };
     }
 }
@@ -2288,6 +2296,20 @@ impl SseDecode for crate::api::library::ShelfItem {
     }
 }
 
+impl SseDecode for crate::api::sources::SourceFailure {
+    // Codec=Sse (Serialization based), see doc to use other codecs
+    fn sse_decode(deserializer: &mut flutter_rust_bridge::for_generated::SseDeserializer) -> Self {
+        let mut var_problem = <crate::api::sources::SourceProblem>::sse_decode(deserializer);
+        let mut var_url = <Option<String>>::sse_decode(deserializer);
+        let mut var_message = <String>::sse_decode(deserializer);
+        return crate::api::sources::SourceFailure {
+            problem: var_problem,
+            url: var_url,
+            message: var_message,
+        };
+    }
+}
+
 impl SseDecode for crate::api::sources::SourceInfo {
     // Codec=Sse (Serialization based), see doc to use other codecs
     fn sse_decode(deserializer: &mut flutter_rust_bridge::for_generated::SseDeserializer) -> Self {
@@ -2298,6 +2320,20 @@ impl SseDecode for crate::api::sources::SourceInfo {
             id: var_id,
             name: var_name,
             base_url: var_baseUrl,
+        };
+    }
+}
+
+impl SseDecode for crate::api::sources::SourceProblem {
+    // Codec=Sse (Serialization based), see doc to use other codecs
+    fn sse_decode(deserializer: &mut flutter_rust_bridge::for_generated::SseDeserializer) -> Self {
+        let mut inner = <i32>::sse_decode(deserializer);
+        return match inner {
+            0 => crate::api::sources::SourceProblem::Check,
+            1 => crate::api::sources::SourceProblem::Offline,
+            2 => crate::api::sources::SourceProblem::NotResponding,
+            3 => crate::api::sources::SourceProblem::Broken,
+            _ => unreachable!("Invalid variant for SourceProblem: {}", inner),
         };
     }
 }
@@ -2632,6 +2668,8 @@ impl flutter_rust_bridge::IntoDart for crate::api::sources::NovelCard {
             self.url.into_into_dart().into_dart(),
             self.cover.into_into_dart().into_dart(),
             self.in_library.into_into_dart().into_dart(),
+            self.chapters.into_into_dart().into_dart(),
+            self.genre.into_into_dart().into_dart(),
         ]
         .into_dart()
     }
@@ -2683,6 +2721,8 @@ impl flutter_rust_bridge::IntoDart for crate::api::sources::NovelInfo {
             self.source_name.into_into_dart().into_dart(),
             self.more_chapters.into_into_dart().into_dart(),
             self.first_page.into_into_dart().into_dart(),
+            self.chapter_count.into_into_dart().into_dart(),
+            self.similar.into_into_dart().into_dart(),
         ]
         .into_dart()
     }
@@ -2796,6 +2836,28 @@ impl flutter_rust_bridge::IntoIntoDart<crate::api::library::ShelfItem>
     }
 }
 // Codec=Dco (DartCObject based), see doc to use other codecs
+impl flutter_rust_bridge::IntoDart for crate::api::sources::SourceFailure {
+    fn into_dart(self) -> flutter_rust_bridge::for_generated::DartAbi {
+        [
+            self.problem.into_into_dart().into_dart(),
+            self.url.into_into_dart().into_dart(),
+            self.message.into_into_dart().into_dart(),
+        ]
+        .into_dart()
+    }
+}
+impl flutter_rust_bridge::for_generated::IntoDartExceptPrimitive
+    for crate::api::sources::SourceFailure
+{
+}
+impl flutter_rust_bridge::IntoIntoDart<crate::api::sources::SourceFailure>
+    for crate::api::sources::SourceFailure
+{
+    fn into_into_dart(self) -> crate::api::sources::SourceFailure {
+        self
+    }
+}
+// Codec=Dco (DartCObject based), see doc to use other codecs
 impl flutter_rust_bridge::IntoDart for crate::api::sources::SourceInfo {
     fn into_dart(self) -> flutter_rust_bridge::for_generated::DartAbi {
         [
@@ -2814,6 +2876,29 @@ impl flutter_rust_bridge::IntoIntoDart<crate::api::sources::SourceInfo>
     for crate::api::sources::SourceInfo
 {
     fn into_into_dart(self) -> crate::api::sources::SourceInfo {
+        self
+    }
+}
+// Codec=Dco (DartCObject based), see doc to use other codecs
+impl flutter_rust_bridge::IntoDart for crate::api::sources::SourceProblem {
+    fn into_dart(self) -> flutter_rust_bridge::for_generated::DartAbi {
+        match self {
+            Self::Check => 0.into_dart(),
+            Self::Offline => 1.into_dart(),
+            Self::NotResponding => 2.into_dart(),
+            Self::Broken => 3.into_dart(),
+            _ => unreachable!(),
+        }
+    }
+}
+impl flutter_rust_bridge::for_generated::IntoDartExceptPrimitive
+    for crate::api::sources::SourceProblem
+{
+}
+impl flutter_rust_bridge::IntoIntoDart<crate::api::sources::SourceProblem>
+    for crate::api::sources::SourceProblem
+{
+    fn into_into_dart(self) -> crate::api::sources::SourceProblem {
         self
     }
 }
@@ -3134,6 +3219,8 @@ impl SseEncode for crate::api::sources::NovelCard {
         <String>::sse_encode(self.url, serializer);
         <Option<String>>::sse_encode(self.cover, serializer);
         <bool>::sse_encode(self.in_library, serializer);
+        <Option<u32>>::sse_encode(self.chapters, serializer);
+        <Option<String>>::sse_encode(self.genre, serializer);
     }
 }
 
@@ -3159,6 +3246,8 @@ impl SseEncode for crate::api::sources::NovelInfo {
         <String>::sse_encode(self.source_name, serializer);
         <bool>::sse_encode(self.more_chapters, serializer);
         <u32>::sse_encode(self.first_page, serializer);
+        <Option<u32>>::sse_encode(self.chapter_count, serializer);
+        <Vec<crate::api::sources::NovelCard>>::sse_encode(self.similar, serializer);
     }
 }
 
@@ -3257,12 +3346,39 @@ impl SseEncode for crate::api::library::ShelfItem {
     }
 }
 
+impl SseEncode for crate::api::sources::SourceFailure {
+    // Codec=Sse (Serialization based), see doc to use other codecs
+    fn sse_encode(self, serializer: &mut flutter_rust_bridge::for_generated::SseSerializer) {
+        <crate::api::sources::SourceProblem>::sse_encode(self.problem, serializer);
+        <Option<String>>::sse_encode(self.url, serializer);
+        <String>::sse_encode(self.message, serializer);
+    }
+}
+
 impl SseEncode for crate::api::sources::SourceInfo {
     // Codec=Sse (Serialization based), see doc to use other codecs
     fn sse_encode(self, serializer: &mut flutter_rust_bridge::for_generated::SseSerializer) {
         <String>::sse_encode(self.id, serializer);
         <String>::sse_encode(self.name, serializer);
         <String>::sse_encode(self.base_url, serializer);
+    }
+}
+
+impl SseEncode for crate::api::sources::SourceProblem {
+    // Codec=Sse (Serialization based), see doc to use other codecs
+    fn sse_encode(self, serializer: &mut flutter_rust_bridge::for_generated::SseSerializer) {
+        <i32>::sse_encode(
+            match self {
+                crate::api::sources::SourceProblem::Check => 0,
+                crate::api::sources::SourceProblem::Offline => 1,
+                crate::api::sources::SourceProblem::NotResponding => 2,
+                crate::api::sources::SourceProblem::Broken => 3,
+                _ => {
+                    unimplemented!("");
+                }
+            },
+            serializer,
+        );
     }
 }
 

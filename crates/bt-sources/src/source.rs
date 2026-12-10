@@ -2,6 +2,8 @@
 //! `defineHtmlSource`. Each call runs in a fresh sandbox, so plugins keep no state between calls.
 
 use std::cell::RefCell;
+use std::collections::HashMap;
+use std::hash::{DefaultHasher, Hash, Hasher};
 use std::fmt;
 use std::rc::Rc;
 use std::time::{Duration, Instant};
@@ -23,6 +25,11 @@ pub struct NovelItem {
     pub title: String,
     pub url: String,
     pub cover: Option<String>,
+    /// Chapter count and first genre, when the list shows them (Figma 5.40 list view).
+    #[serde(default)]
+    pub chapters: Option<u32>,
+    #[serde(default)]
+    pub genre: Option<String>,
 }
 
 #[derive(Debug, Clone, PartialEq, Deserialize)]
@@ -46,8 +53,15 @@ pub struct NovelDetails {
     pub author: Option<String>,
     pub cover: Option<String>,
     pub summary: Option<String>,
+    /// Normalised by the host: Ongoing, Completed, Hiatus, or the site's own word.
     pub status: Option<String>,
     pub genres: Vec<String>,
+    /// Total chapters, when the page says so (before the whole list has loaded).
+    #[serde(default)]
+    pub chapter_count: Option<u32>,
+    /// The site's related novels (Similar tab).
+    #[serde(default)]
+    pub similar: Vec<NovelItem>,
     /// First page of the chapter list when `more_chapters`; load the rest with [`Source::chapter_page`].
     pub chapters: Vec<ChapterLink>,
     #[serde(default)]
@@ -66,7 +80,7 @@ pub enum SourceError {
     /// A browser check is needed (challenge ladder step 2): open `url` in a WebView, then retry.
     ChallengeRequired { url: String },
     /// Network or HTTP failure.
-    Fetch(String),
+    Fetch(FetchError),
     /// The plugin asked for a host it did not declare.
     Forbidden { url: String },
     /// The plugin threw, timed out, ran out of memory, or returned the wrong shape.
@@ -88,6 +102,8 @@ impl std::error::Error for SourceError {}
 
 pub struct Source {
     code: String,
+    /// Saved pages by URL, served instead of the network (fixture tests).
+    offline: HashMap<String, String>,
     pub id: String,
     pub name: String,
     pub base_url: String,
@@ -103,7 +119,7 @@ impl Source {
             name: String,
             base_url: String,
         }
-        let mut s = Self { code: code.to_owned(), id: String::new(), name: String::new(), base_url: String::new() };
+        let mut s = Self { code: code.to_owned(), offline: HashMap::new(), id: String::new(), name: String::new(), base_url: String::new() };
         let m: Meta = s.call("({ id: __source.id, name: __source.name, baseUrl: __source.baseUrl })")?;
         (s.id, s.name, s.base_url) = (m.id, m.name, m.base_url);
         Ok(s)
@@ -118,7 +134,10 @@ impl Source {
     }
 
     pub fn novel(&self, url: &str) -> Result<NovelDetails, SourceError> {
-        self.call(&format!("__source.novel({})", js_str(url)))
+        let mut d: NovelDetails = self.call(&format!("__source.novel({})", js_str(url)))?;
+        d.status = d.status.as_deref().and_then(status);
+        d.similar.retain(|n| n.url != d.url);
+        Ok(d)
     }
 
     /// Page `page` (2, 3, …) of a novel's chapter list.
@@ -144,7 +163,7 @@ impl Source {
         let allowed: Rc<RefCell<Vec<String>>> = Rc::default();
 
         let json = ctx.with(|ctx| -> Result<String, SourceError> {
-            install(&ctx, failed.clone(), allowed.clone()).map_err(plugin)?;
+            install(&ctx, failed.clone(), allowed.clone(), self.offline.clone()).map_err(plugin)?;
             let run = |code: &str| ctx.eval::<rquickjs::Value, _>(code).catch(&ctx).map_err(|e| e.to_string());
             run(BOOTSTRAP).map_err(SourceError::Plugin)?;
             run(&self.code).map_err(SourceError::Plugin)?;
@@ -178,6 +197,7 @@ fn install<'js>(
     ctx: &Ctx<'js>,
     failed: Rc<RefCell<Option<SourceError>>>,
     allowed: Rc<RefCell<Vec<String>>>,
+    offline: HashMap<String, String>,
 ) -> rquickjs::Result<()> {
     let g = ctx.globals();
     g.set(
@@ -185,10 +205,15 @@ fn install<'js>(
         Function::new(ctx.clone(), move |ctx: Ctx<'js>, url: String| -> rquickjs::Result<String> {
             let err = match Url::parse(&url) {
                 Ok(u) if host_allowed(u.host_str().unwrap_or(""), &allowed.borrow()) => {
+                    if !offline.is_empty() {
+                        return offline.get(&url).cloned().ok_or_else(|| {
+                            Exception::throw_message(&ctx, &format!("no fixture for {url}"))
+                        });
+                    }
                     match net::get(u.as_str(), None, net::DEFAULT_USER_AGENT) {
                         Ok(page) => return Ok(page.body),
                         Err(FetchError::ChallengeRequired { url }) => SourceError::ChallengeRequired { url },
-                        Err(e) => SourceError::Fetch(e.to_string()),
+                        Err(e) => SourceError::Fetch(e),
                     }
                 }
                 _ => SourceError::Forbidden { url },
@@ -198,11 +223,22 @@ fn install<'js>(
             Err(Exception::throw_message(&ctx, &msg))
         })?,
     )?;
+    // Plugins select from the same page many times (title, author, cover, …): parse each page once per call.
+    let docs: RefCell<HashMap<u64, Rc<Html>>> = RefCell::default();
     g.set(
         "__select",
-        Function::new(ctx.clone(), |ctx: Ctx<'js>, html: String, css: String, first: bool| -> rquickjs::Result<String> {
+        Function::new(ctx.clone(), move |ctx: Ctx<'js>, html: String, css: String, first: bool| -> rquickjs::Result<String> {
             let sel = Selector::parse(&css).map_err(|e| Exception::throw_message(&ctx, &format!("bad selector {css}: {e}")))?;
-            let doc = Html::parse_fragment(&html);
+            let doc = if html.len() < 4096 {
+                Rc::new(Html::parse_fragment(&html)) // list rows: cheaper to parse than to keep
+            } else {
+                let key = {
+                    let mut h = DefaultHasher::new();
+                    html.hash(&mut h);
+                    h.finish()
+                };
+                docs.borrow_mut().entry(key).or_insert_with(|| Rc::new(Html::parse_fragment(&html))).clone()
+            };
             let out: Vec<_> = doc
                 .select(&sel)
                 .take(if first { 1 } else { usize::MAX })
@@ -225,6 +261,24 @@ fn install<'js>(
         })?,
     )?;
     Ok(())
+}
+
+/// One word for a novel's status, whatever the site calls it ("OnGoing", "Completed Novels", "on hiatus").
+fn status(raw: &str) -> Option<String> {
+    let t = raw.trim().to_lowercase();
+    let word = if t.contains("ongoing") || t.contains("on going") || t.contains("serial") || t.contains("updating") {
+        "Ongoing"
+    } else if t.contains("complete") || t.contains("finished") || t.contains("ended") {
+        "Completed"
+    } else if t.contains("hiatus") || t.contains("pause") {
+        "Hiatus"
+    } else if t.is_empty() {
+        return None;
+    } else {
+        let mut c = raw.trim().chars();
+        return c.next().map(|f| f.to_uppercase().chain(c.flat_map(char::to_lowercase)).collect());
+    };
+    Some(word.to_owned())
 }
 
 /// `host` is one of `allowed` or a subdomain of one.
@@ -265,6 +319,53 @@ mod tests {
         assert_eq!(s.search("x", 1).unwrap_err(), SourceError::Forbidden { url: "https://evil.example/?q=x".into() });
         assert!(host_allowed("www.fake.example", &["fake.example".into()]));
         assert!(!host_allowed("notfake.example", &["fake.example".into()]));
+    }
+
+    /// FreeWebNovel against pages saved on 2026-12-11: the plugin contract, offline.
+    #[test]
+    fn freewebnovel_fixtures() {
+        let page = |f: &str| std::fs::read_to_string(format!("{}/tests/fixtures/freewebnovel/{f}", env!("CARGO_MANIFEST_DIR"))).unwrap();
+        let novel = "https://freewebnovel.com/novel/shadow-slave";
+        let mut s = Source::load(include_str!("../../../plugins/freewebnovel.js")).unwrap();
+        s.offline = HashMap::from([
+            ("https://freewebnovel.com/sort/most-popular".into(), page("list.html")),
+            ("https://freewebnovel.com/search?keyword=shadow".into(), page("search.html")),
+            (novel.into(), page("novel.html")),
+            (format!("{novel}?ajax=chapters&page=1&pageSize=200"), page("page2.json")),
+            (format!("{novel}?ajax=chapters&page=2&pageSize=200"), page("page2.json")),
+            (format!("{novel}/chapter-1"), page("chapter.html")),
+        ]);
+
+        let list = s.popular(1).unwrap();
+        assert_eq!(list.novels.len(), 20);
+        let first = &list.novels[0];
+        assert_eq!((first.title.as_str(), first.url.as_str()), ("Shadow Slave", novel));
+        assert_eq!((first.chapters, first.genre.as_deref()), (Some(3266), Some("Action")));
+        assert!(first.cover.as_deref().unwrap().ends_with("/1991s.jpg"));
+        assert!(list.has_next);
+        let found = s.search("shadow", 1).unwrap();
+        assert!(found.novels.len() == 20 && found.has_next);
+
+        let t = Instant::now();
+        let d = s.novel(novel).unwrap();
+        eprintln!("novel() parsed in {:?}", t.elapsed());
+        assert_eq!((d.title.as_str(), d.author.as_deref(), d.status.as_deref()), ("Shadow Slave", Some("Guiltythree"), Some("Ongoing")));
+        assert!(d.summary.unwrap().starts_with("Growing up in poverty"));
+        assert!(d.genres.contains(&"Fantasy".to_owned()));
+        assert_eq!((d.chapter_count, d.chapters.len(), d.more_chapters), (Some(3266), 200, true));
+        assert!(d.similar.len() >= 5, "related novels");
+        assert!(d.similar.iter().all(|n| n.url != novel && n.cover.as_deref().is_some_and(|c| !c.ends_with("ss.jpg"))));
+
+        assert_eq!(s.chapter_page(novel, 2).unwrap().chapters.len(), 200);
+        assert!(s.chapter(&format!("{novel}/chapter-1")).unwrap().len() > 20);
+    }
+
+    #[test]
+    fn normalises_status() {
+        for (raw, want) in [("OnGoing", "Ongoing"), ("Completed Novels", "Completed"), ("on hiatus", "Hiatus"), ("DROPPED", "Dropped")] {
+            assert_eq!(status(raw).as_deref(), Some(want), "{raw}");
+        }
+        assert_eq!(status("  "), None);
     }
 
     #[test]

@@ -191,7 +191,7 @@ class _SourcePageState extends State<SourcePage> {
         _hasNext = page.hasNext && page.novels.isNotEmpty;
       });
     } catch (e) {
-      if (mounted && gen == _gen) setState(() => _error = '$e');
+      if (mounted && gen == _gen) setState(() => _error = failureText(e, widget.source.name));
     } finally {
       if (mounted && gen == _gen) setState(() => _loading = false);
     }
@@ -388,6 +388,17 @@ class _SearchField extends StatelessWidget {
 }
 
 /// Cover grid cell (Figma 5.37, 2.17): cover with In Library badge, title, optional source name.
+/// What to tell the reader when `source` fails (Figma 5.53, 5.54, 5.20 copy).
+// ponytail: text only; the full state screens (icon, Verify in Browser) come with slice 2 of docs/sources.md.
+String failureText(Object e, String source) => switch (e) {
+  SourceFailure(problem: SourceProblem.check) =>
+    '$source wants to make sure you’re a person. Verify once in your browser, then come back.',
+  SourceFailure(problem: SourceProblem.offline) => 'You’re offline. Your library and downloads still work.',
+  SourceFailure(problem: SourceProblem.notResponding) => 'The site may be down. Your library and downloads still work.',
+  SourceFailure(:final message) => 'Booktale couldn’t read $source’s page. The source may need an update. ($message)',
+  _ => '$e',
+};
+
 class NovelCell extends StatelessWidget {
   const NovelCell({super.key, required this.novel, required this.onTap, this.source});
 

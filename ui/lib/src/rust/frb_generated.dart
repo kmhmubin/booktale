@@ -1109,7 +1109,7 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
           sse_encode_u_32(from, serializer);
           pdeCallFfi(generalizedFrbRustBinding, serializer, funcId: 42, port: port_);
         },
-        codec: SseCodec(decodeSuccessData: sse_decode_chapter_page_result, decodeErrorData: sse_decode_String),
+        codec: SseCodec(decodeSuccessData: sse_decode_chapter_page_result, decodeErrorData: sse_decode_source_failure),
         constMeta: kCrateApiSourcesSourceChapterPageConstMeta,
         argValues: [sourceId, bookId, url, page, from],
         apiImpl: this,
@@ -1130,7 +1130,7 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
           sse_encode_String(url, serializer);
           pdeCallFfi(generalizedFrbRustBinding, serializer, funcId: 43, port: port_);
         },
-        codec: SseCodec(decodeSuccessData: sse_decode_novel_info, decodeErrorData: sse_decode_String),
+        codec: SseCodec(decodeSuccessData: sse_decode_novel_info, decodeErrorData: sse_decode_source_failure),
         constMeta: kCrateApiSourcesSourceNovelConstMeta,
         argValues: [sourceId, url],
         apiImpl: this,
@@ -1152,7 +1152,7 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
           sse_encode_u_32(page, serializer);
           pdeCallFfi(generalizedFrbRustBinding, serializer, funcId: 44, port: port_);
         },
-        codec: SseCodec(decodeSuccessData: sse_decode_novel_cards, decodeErrorData: sse_decode_String),
+        codec: SseCodec(decodeSuccessData: sse_decode_novel_cards, decodeErrorData: sse_decode_source_failure),
         constMeta: kCrateApiSourcesSourceNovelsConstMeta,
         argValues: [sourceId, query, page],
         apiImpl: this,
@@ -1526,12 +1526,14 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
   NovelCard dco_decode_novel_card(dynamic raw) {
     // Codec=Dco (DartCObject based), see doc to use other codecs
     final arr = raw as List<dynamic>;
-    if (arr.length != 4) throw Exception('unexpected arr length: expect 4 but see ${arr.length}');
+    if (arr.length != 6) throw Exception('unexpected arr length: expect 6 but see ${arr.length}');
     return NovelCard(
       title: dco_decode_String(arr[0]),
       url: dco_decode_String(arr[1]),
       cover: dco_decode_opt_String(arr[2]),
       inLibrary: dco_decode_bool(arr[3]),
+      chapters: dco_decode_opt_box_autoadd_u_32(arr[4]),
+      genre: dco_decode_opt_String(arr[5]),
     );
   }
 
@@ -1547,7 +1549,7 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
   NovelInfo dco_decode_novel_info(dynamic raw) {
     // Codec=Dco (DartCObject based), see doc to use other codecs
     final arr = raw as List<dynamic>;
-    if (arr.length != 11) throw Exception('unexpected arr length: expect 11 but see ${arr.length}');
+    if (arr.length != 13) throw Exception('unexpected arr length: expect 13 but see ${arr.length}');
     return NovelInfo(
       bookId: dco_decode_i_64(arr[0]),
       inLibrary: dco_decode_bool(arr[1]),
@@ -1560,6 +1562,8 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
       sourceName: dco_decode_String(arr[8]),
       moreChapters: dco_decode_bool(arr[9]),
       firstPage: dco_decode_u_32(arr[10]),
+      chapterCount: dco_decode_opt_box_autoadd_u_32(arr[11]),
+      similar: dco_decode_list_novel_card(arr[12]),
     );
   }
 
@@ -1647,6 +1651,18 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
   }
 
   @protected
+  SourceFailure dco_decode_source_failure(dynamic raw) {
+    // Codec=Dco (DartCObject based), see doc to use other codecs
+    final arr = raw as List<dynamic>;
+    if (arr.length != 3) throw Exception('unexpected arr length: expect 3 but see ${arr.length}');
+    return SourceFailure(
+      problem: dco_decode_source_problem(arr[0]),
+      url: dco_decode_opt_String(arr[1]),
+      message: dco_decode_String(arr[2]),
+    );
+  }
+
+  @protected
   SourceInfo dco_decode_source_info(dynamic raw) {
     // Codec=Dco (DartCObject based), see doc to use other codecs
     final arr = raw as List<dynamic>;
@@ -1656,6 +1672,12 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
       name: dco_decode_String(arr[1]),
       baseUrl: dco_decode_String(arr[2]),
     );
+  }
+
+  @protected
+  SourceProblem dco_decode_source_problem(dynamic raw) {
+    // Codec=Dco (DartCObject based), see doc to use other codecs
+    return SourceProblem.values[raw as int];
   }
 
   @protected
@@ -2044,7 +2066,16 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
     var var_url = sse_decode_String(deserializer);
     var var_cover = sse_decode_opt_String(deserializer);
     var var_inLibrary = sse_decode_bool(deserializer);
-    return NovelCard(title: var_title, url: var_url, cover: var_cover, inLibrary: var_inLibrary);
+    var var_chapters = sse_decode_opt_box_autoadd_u_32(deserializer);
+    var var_genre = sse_decode_opt_String(deserializer);
+    return NovelCard(
+      title: var_title,
+      url: var_url,
+      cover: var_cover,
+      inLibrary: var_inLibrary,
+      chapters: var_chapters,
+      genre: var_genre,
+    );
   }
 
   @protected
@@ -2069,6 +2100,8 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
     var var_sourceName = sse_decode_String(deserializer);
     var var_moreChapters = sse_decode_bool(deserializer);
     var var_firstPage = sse_decode_u_32(deserializer);
+    var var_chapterCount = sse_decode_opt_box_autoadd_u_32(deserializer);
+    var var_similar = sse_decode_list_novel_card(deserializer);
     return NovelInfo(
       bookId: var_bookId,
       inLibrary: var_inLibrary,
@@ -2081,6 +2114,8 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
       sourceName: var_sourceName,
       moreChapters: var_moreChapters,
       firstPage: var_firstPage,
+      chapterCount: var_chapterCount,
+      similar: var_similar,
     );
   }
 
@@ -2202,12 +2237,28 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
   }
 
   @protected
+  SourceFailure sse_decode_source_failure(SseDeserializer deserializer) {
+    // Codec=Sse (Serialization based), see doc to use other codecs
+    var var_problem = sse_decode_source_problem(deserializer);
+    var var_url = sse_decode_opt_String(deserializer);
+    var var_message = sse_decode_String(deserializer);
+    return SourceFailure(problem: var_problem, url: var_url, message: var_message);
+  }
+
+  @protected
   SourceInfo sse_decode_source_info(SseDeserializer deserializer) {
     // Codec=Sse (Serialization based), see doc to use other codecs
     var var_id = sse_decode_String(deserializer);
     var var_name = sse_decode_String(deserializer);
     var var_baseUrl = sse_decode_String(deserializer);
     return SourceInfo(id: var_id, name: var_name, baseUrl: var_baseUrl);
+  }
+
+  @protected
+  SourceProblem sse_decode_source_problem(SseDeserializer deserializer) {
+    // Codec=Sse (Serialization based), see doc to use other codecs
+    var inner = sse_decode_i_32(deserializer);
+    return SourceProblem.values[inner];
   }
 
   @protected
@@ -2519,6 +2570,8 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
     sse_encode_String(self.url, serializer);
     sse_encode_opt_String(self.cover, serializer);
     sse_encode_bool(self.inLibrary, serializer);
+    sse_encode_opt_box_autoadd_u_32(self.chapters, serializer);
+    sse_encode_opt_String(self.genre, serializer);
   }
 
   @protected
@@ -2542,6 +2595,8 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
     sse_encode_String(self.sourceName, serializer);
     sse_encode_bool(self.moreChapters, serializer);
     sse_encode_u_32(self.firstPage, serializer);
+    sse_encode_opt_box_autoadd_u_32(self.chapterCount, serializer);
+    sse_encode_list_novel_card(self.similar, serializer);
   }
 
   @protected
@@ -2636,11 +2691,25 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
   }
 
   @protected
+  void sse_encode_source_failure(SourceFailure self, SseSerializer serializer) {
+    // Codec=Sse (Serialization based), see doc to use other codecs
+    sse_encode_source_problem(self.problem, serializer);
+    sse_encode_opt_String(self.url, serializer);
+    sse_encode_String(self.message, serializer);
+  }
+
+  @protected
   void sse_encode_source_info(SourceInfo self, SseSerializer serializer) {
     // Codec=Sse (Serialization based), see doc to use other codecs
     sse_encode_String(self.id, serializer);
     sse_encode_String(self.name, serializer);
     sse_encode_String(self.baseUrl, serializer);
+  }
+
+  @protected
+  void sse_encode_source_problem(SourceProblem self, SseSerializer serializer) {
+    // Codec=Sse (Serialization based), see doc to use other codecs
+    sse_encode_i_32(self.index, serializer);
   }
 
   @protected

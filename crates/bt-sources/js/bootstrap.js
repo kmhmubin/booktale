@@ -23,24 +23,45 @@ const bt = {
 function defineHtmlSource(c) {
   const abs = (href) => (href ? bt.url.resolve(c.baseUrl, href) : null);
   const one = (html, css) => (css ? bt.html.selectFirst(html, css) : null);
-  const text = (html, css) => one(html, css)?.text || null;
+  /** `spec` is a selector, or `selector@attr` for an attribute: the first match's text or attribute. */
+  const text = (html, spec) => {
+    if (!spec) return null;
+    const [css, attr] = spec.split('@');
+    const el = one(html, css);
+    return (attr ? el?.attrs[attr] : el?.text) || null;
+  };
+  /** First number in `s` ("3,266 Chapters" → 3266). */
+  const num = (s) => {
+    const m = s && /\d[\d,]*/.exec(s);
+    return m ? parseInt(m[0].replace(/,/g, ''), 10) : null;
+  };
   const img = (el) => {
     const src = el && (el.attrs['data-src'] || el.attrs.src);
-    return src && !src.startsWith('data:') ? abs(src) : null;
+    if (!src || src.startsWith('data:')) return null;
+    return c.fixCover ? c.fixCover(abs(src)) : abs(src);
   };
+  /** One novel per `cfg.item` in `html`: `{ title, url, cover, chapters?, genre? }`. */
+  const novels = (html, cfg) =>
+    bt.html
+      .select(html, cfg.item)
+      .map((row) => {
+        const a = one(row.outer, cfg.link);
+        if (!a || !a.attrs.href) return null;
+        return {
+          title: a.attrs.title || a.text,
+          url: abs(a.attrs.href),
+          cover: img(one(row.outer, cfg.cover)),
+          chapters: num(text(row.outer, cfg.chapters)),
+          genre: text(row.outer, cfg.genre),
+        };
+      })
+      .filter((n) => n && n.title);
 
   const list = (url) => {
     const html = bt.http.get(url);
-    const novels = bt.html
-      .select(html, c.list.item)
-      .map((row) => {
-        const a = one(row.outer, c.list.link);
-        if (!a || !a.attrs.href) return null;
-        return { title: a.attrs.title || a.text, url: abs(a.attrs.href), cover: img(one(row.outer, c.list.cover)) };
-      })
-      .filter((n) => n && n.title);
-    const hasNext = c.list.next ? one(html, c.list.next) != null : novels.length > 0;
-    return { novels, hasNext };
+    const found = novels(html, c.list);
+    const hasNext = c.list.next ? one(html, c.list.next) != null : found.length > 0;
+    return { novels: found, hasNext };
   };
 
   const chapterLinks = (html) =>
@@ -66,6 +87,8 @@ function defineHtmlSource(c) {
         summary: text(html, p.summary),
         status: text(html, p.status),
         genres: p.genres ? bt.html.select(html, p.genres).map((g) => g.text).filter(Boolean) : [],
+        chapterCount: num(text(html, p.chapterCount)),
+        similar: c.similar ? novels(html, c.similar) : [],
         ...(c.chapterPage
           ? (({ chapters, hasNext }) => ({ chapters, moreChapters: hasNext }))(c.chapterPage(url, 1))
           : { chapters: chapterLinks(html), moreChapters: false }),

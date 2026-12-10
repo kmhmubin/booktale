@@ -7,7 +7,8 @@ import '../frb_generated.dart';
 
 import 'package:flutter_rust_bridge/flutter_rust_bridge_for_generated.dart';
 
-// These functions are ignored because they are not marked as `pub`: `source`
+// These functions are ignored because they are not marked as `pub`: `cards`, `source`
+// These function are ignored because they are on traits that is not defined in current crate (put an empty `#[frb]` on it to unignore): `clone`, `eq`, `fmt`, `fmt`, `from`, `from`
 
 Future<List<SourceInfo>> sourcesList() => RustLib.instance.api.crateApiSourcesSourcesList();
 
@@ -57,11 +58,21 @@ class NovelCard {
   final String url;
   final String? cover;
   final bool inLibrary;
+  final int? chapters;
+  final String? genre;
 
-  const NovelCard({required this.title, required this.url, this.cover, required this.inLibrary});
+  const NovelCard({
+    required this.title,
+    required this.url,
+    this.cover,
+    required this.inLibrary,
+    this.chapters,
+    this.genre,
+  });
 
   @override
-  int get hashCode => title.hashCode ^ url.hashCode ^ cover.hashCode ^ inLibrary.hashCode;
+  int get hashCode =>
+      title.hashCode ^ url.hashCode ^ cover.hashCode ^ inLibrary.hashCode ^ chapters.hashCode ^ genre.hashCode;
 
   @override
   bool operator ==(Object other) =>
@@ -71,7 +82,9 @@ class NovelCard {
           title == other.title &&
           url == other.url &&
           cover == other.cover &&
-          inLibrary == other.inLibrary;
+          inLibrary == other.inLibrary &&
+          chapters == other.chapters &&
+          genre == other.genre;
 }
 
 class NovelCards {
@@ -107,6 +120,12 @@ class NovelInfo {
   /// Chapters on the first page of the list.
   final int firstPage;
 
+  /// Total chapters when the site says, before the whole list has loaded.
+  final int? chapterCount;
+
+  /// The site's related novels.
+  final List<NovelCard> similar;
+
   const NovelInfo({
     required this.bookId,
     required this.inLibrary,
@@ -119,6 +138,8 @@ class NovelInfo {
     required this.sourceName,
     required this.moreChapters,
     required this.firstPage,
+    this.chapterCount,
+    required this.similar,
   });
 
   @override
@@ -133,7 +154,9 @@ class NovelInfo {
       genres.hashCode ^
       sourceName.hashCode ^
       moreChapters.hashCode ^
-      firstPage.hashCode;
+      firstPage.hashCode ^
+      chapterCount.hashCode ^
+      similar.hashCode;
 
   @override
   bool operator ==(Object other) =>
@@ -150,7 +173,29 @@ class NovelInfo {
           genres == other.genres &&
           sourceName == other.sourceName &&
           moreChapters == other.moreChapters &&
-          firstPage == other.firstPage;
+          firstPage == other.firstPage &&
+          chapterCount == other.chapterCount &&
+          similar == other.similar;
+}
+
+class SourceFailure implements FrbException {
+  final SourceProblem problem;
+  final String? url;
+  final String message;
+
+  const SourceFailure({required this.problem, this.url, required this.message});
+
+  @override
+  int get hashCode => problem.hashCode ^ url.hashCode ^ message.hashCode;
+
+  @override
+  bool operator ==(Object other) =>
+      identical(this, other) ||
+      other is SourceFailure &&
+          runtimeType == other.runtimeType &&
+          problem == other.problem &&
+          url == other.url &&
+          message == other.message;
 }
 
 class SourceInfo {
@@ -171,4 +216,19 @@ class SourceInfo {
           id == other.id &&
           name == other.name &&
           baseUrl == other.baseUrl;
+}
+
+/// What went wrong with a source, so the UI can pick its screen (Figma 5.53, 5.54, 5.20, 5.46).
+enum SourceProblem {
+  /// The site wants a browser check (Cloudflare): Verify in Browser, then retry. `url` is the page to open.
+  check,
+
+  /// No connection.
+  offline,
+
+  /// The site is down, slow or refusing us.
+  notResponding,
+
+  /// The source no longer understands the site (or another internal error).
+  broken,
 }

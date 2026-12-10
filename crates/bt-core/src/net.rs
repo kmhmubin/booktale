@@ -33,6 +33,9 @@ pub enum FetchError {
     ChallengeRequired { url: String },
     /// Any other non-success status.
     Http { url: String, status: u16 },
+    /// The site took longer than the client timeout: up but not answering.
+    Timeout { url: String },
+    /// No connection (DNS, refused, offline).
     Network(String),
 }
 
@@ -41,6 +44,7 @@ impl fmt::Display for FetchError {
         match self {
             Self::ChallengeRequired { url } => write!(f, "browser check required for {url}"),
             Self::Http { url, status } => write!(f, "HTTP {status} for {url}"),
+            Self::Timeout { url } => write!(f, "timed out: {url}"),
             Self::Network(e) => write!(f, "network error: {e}"),
         }
     }
@@ -111,7 +115,10 @@ fn get_once(url: &str, cookie: Option<&str>, user_agent: &str) -> Result<Page, F
     if let Some(c) = cookie {
         req = req.header("Cookie", c);
     }
-    let res = req.send().map_err(|e| FetchError::Network(e.to_string()))?;
+    let res = req.send().map_err(|e| match e.is_timeout() {
+        true => FetchError::Timeout { url: url.to_owned() },
+        false => FetchError::Network(e.to_string()),
+    })?;
     let status = res.status().as_u16();
     let final_url = res.url().to_string();
     if status == 429 {

@@ -1,7 +1,8 @@
 //! Browse: sources and online novels (Figma 5.22, 5.37, 2.2).
 
+use bt_core::net::FetchError;
 use bt_core::remote::RemoteNovel;
-use bt_sources::Source;
+use bt_sources::{NovelItem, Source, SourceError};
 
 use super::library::with;
 
@@ -17,6 +18,50 @@ pub(crate) fn source(id: &str) -> Result<Source, String> {
         }
     }
     Err(format!("source {id} is not installed"))
+}
+
+/// What went wrong with a source, so the UI can pick its screen (Figma 5.53, 5.54, 5.20, 5.46).
+#[derive(Debug, Clone, Copy, PartialEq)]
+pub enum SourceProblem {
+    /// The site wants a browser check (Cloudflare): Verify in Browser, then retry. `url` is the page to open.
+    Check,
+    /// No connection.
+    Offline,
+    /// The site is down, slow or refusing us.
+    NotResponding,
+    /// The source no longer understands the site (or another internal error).
+    Broken,
+}
+
+#[derive(Debug)]
+pub struct SourceFailure {
+    pub problem: SourceProblem,
+    pub url: Option<String>,
+    pub message: String,
+}
+
+impl From<SourceError> for SourceFailure {
+    fn from(e: SourceError) -> Self {
+        let message = e.to_string();
+        let (problem, url) = match e {
+            SourceError::ChallengeRequired { url } | SourceError::Fetch(FetchError::ChallengeRequired { url }) => {
+                (SourceProblem::Check, Some(url))
+            }
+            SourceError::Fetch(FetchError::Network(_)) => (SourceProblem::Offline, None),
+            SourceError::Fetch(FetchError::Http { url, .. } | FetchError::Timeout { url }) => {
+                (SourceProblem::NotResponding, Some(url))
+            }
+            SourceError::Forbidden { .. } | SourceError::Plugin(_) => (SourceProblem::Broken, None),
+        };
+        Self { problem, url, message }
+    }
+}
+
+/// Storage and lookup errors.
+impl From<String> for SourceFailure {
+    fn from(message: String) -> Self {
+        Self { problem: SourceProblem::Broken, url: None, message }
+    }
 }
 
 pub struct SourceInfo {
@@ -40,6 +85,25 @@ pub struct NovelCard {
     pub url: String,
     pub cover: Option<String>,
     pub in_library: bool,
+    pub chapters: Option<u32>,
+    pub genre: Option<String>,
+}
+
+/// Cards for `novels`, marking the ones in the library.
+fn cards(source_id: &str, novels: Vec<NovelItem>) -> Result<Vec<NovelCard>, String> {
+    let urls: Vec<String> = novels.iter().map(|n| n.url.clone()).collect();
+    let saved = with(|s| s.remote_books(source_id, &urls))?;
+    Ok(novels
+        .into_iter()
+        .map(|n| NovelCard {
+            in_library: saved.get(&n.url).is_some_and(|v| v.1),
+            title: n.title,
+            url: n.url,
+            cover: n.cover,
+            chapters: n.chapters,
+            genre: n.genre,
+        })
+        .collect())
 }
 
 pub struct NovelCards {
@@ -48,23 +112,13 @@ pub struct NovelCards {
 }
 
 /// A page of the source's popular novels, or of search results when `query` is set.
-pub fn source_novels(source_id: String, query: Option<String>, page: u32) -> Result<NovelCards, String> {
+pub fn source_novels(source_id: String, query: Option<String>, page: u32) -> Result<NovelCards, SourceFailure> {
     let src = source(&source_id)?;
     let list = match query.as_deref().map(str::trim).filter(|q| !q.is_empty()) {
         Some(q) => src.search(q, page),
         None => src.popular(page),
-    }
-    .map_err(|e| e.to_string())?;
-    let urls: Vec<String> = list.novels.iter().map(|n| n.url.clone()).collect();
-    let saved = with(|s| s.remote_books(&source_id, &urls))?;
-    Ok(NovelCards {
-        novels: list
-            .novels
-            .into_iter()
-            .map(|n| NovelCard { in_library: saved.get(&n.url).is_some_and(|v| v.1), title: n.title, url: n.url, cover: n.cover })
-            .collect(),
-        has_next: list.has_next,
-    })
+    }?;
+    Ok(NovelCards { novels: cards(&source_id, list.novels)?, has_next: list.has_next })
 }
 
 pub struct NovelInfo {
@@ -82,12 +136,16 @@ pub struct NovelInfo {
     pub more_chapters: bool,
     /// Chapters on the first page of the list.
     pub first_page: u32,
+    /// Total chapters when the site says, before the whole list has loaded.
+    pub chapter_count: Option<u32>,
+    /// The site's related novels.
+    pub similar: Vec<NovelCard>,
 }
 
 /// Load a novel page from its source and save it (outside the library), so its chapters can be read.
-pub fn source_novel(source_id: String, url: String) -> Result<NovelInfo, String> {
+pub fn source_novel(source_id: String, url: String) -> Result<NovelInfo, SourceFailure> {
     let src = source(&source_id)?;
-    let d = src.novel(&url).map_err(|e| e.to_string())?;
+    let d = src.novel(&url)?;
     let n = RemoteNovel {
         source_id: source_id.clone(),
         url: url.clone(),
@@ -112,6 +170,8 @@ pub fn source_novel(source_id: String, url: String) -> Result<NovelInfo, String>
         source_name: src.name,
         more_chapters: d.more_chapters,
         first_page,
+        chapter_count: d.chapter_count,
+        similar: cards(&source_id, d.similar)?,
     })
 }
 
@@ -121,8 +181,14 @@ pub struct ChapterPageResult {
 }
 
 /// Load page `page` of the chapter list and save it from chapter `from` on (the chapters on earlier pages).
-pub fn source_chapter_page(source_id: String, book_id: i64, url: String, page: u32, from: u32) -> Result<ChapterPageResult, String> {
-    let p = source(&source_id)?.chapter_page(&url, page).map_err(|e| e.to_string())?;
+pub fn source_chapter_page(
+    source_id: String,
+    book_id: i64,
+    url: String,
+    page: u32,
+    from: u32,
+) -> Result<ChapterPageResult, SourceFailure> {
+    let p = source(&source_id)?.chapter_page(&url, page)?;
     let chapters: Vec<(String, String)> = p.chapters.into_iter().map(|c| (c.title, c.url)).collect();
     with(|s| s.add_remote_chapters(book_id, from, &chapters))?;
     Ok(ChapterPageResult { added: chapters.len() as u32, has_next: p.has_next && !chapters.is_empty() })

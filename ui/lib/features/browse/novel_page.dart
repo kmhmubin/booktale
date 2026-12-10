@@ -1,3 +1,4 @@
+import 'dart:math' as math;
 import 'dart:ui' show ImageFilter;
 
 import 'package:flutter_rust_bridge/flutter_rust_bridge_for_generated.dart' show Int64List;
@@ -12,7 +13,7 @@ import '../library/library_page.dart' show BookCover, libraryChanged;
 import '../library/shelves.dart' show showNewShelfDialog;
 import '../reader/marks.dart' show markInk;
 import '../reader/reader_page.dart';
-import 'browse.dart' show NovelCell;
+import 'browse.dart' show NovelCell, failureText;
 
 /// Novel page for an online novel (Figma 2.1, 2.2 Not in Library, 2.3 Loading). Pops with whether the novel
 /// is in the library, so the source grid can update its badge.
@@ -81,7 +82,7 @@ class _NovelPageState extends State<NovelPage> {
       await _refreshBook();
       if (info.moreChapters) _loadRest(info.bookId, info.firstPage);
     } catch (e) {
-      if (mounted) setState(() => _error = '$e');
+      if (mounted) setState(() => _error = failureText(e, widget.source.name));
     }
   }
 
@@ -451,15 +452,16 @@ class _NovelPageState extends State<NovelPage> {
     if (mounted) setState(() => _marks = marks);
   }
 
-  /// Similar (Figma 2.17 "From your sources"). ponytail: the source's popular list without this novel; real
-  /// similarity (shared genres, same author) comes with more sources to search.
-  Future<void> _loadSimilar() async {
+  /// Similar (Figma 2.17 "From your sources"): the site's own related novels, from the novel page. `fresh` loads
+  /// the page again (In Library badges change after opening one). ponytail: one source's suggestions; matching
+  /// across sources comes with more sources.
+  Future<void> _loadSimilar({bool fresh = false}) async {
     setState(() => _similarError = null);
     try {
-      final page = await sourceNovels(sourceId: widget.source.id, page: 1);
-      if (mounted) setState(() => _similar = page.novels.where((n) => n.url != widget.url).take(12).toList());
+      final info = fresh || _info == null ? await sourceNovel(sourceId: widget.source.id, url: widget.url) : _info!;
+      if (mounted) setState(() => _similar = info.similar.take(12).toList());
     } catch (e) {
-      if (mounted) setState(() => _similarError = '$e');
+      if (mounted) setState(() => _similarError = failureText(e, widget.source.name));
     }
   }
 
@@ -470,7 +472,7 @@ class _NovelPageState extends State<NovelPage> {
         builder: (_) => NovelPage(source: widget.source, url: n.url, title: n.title, cover: n.cover),
       ),
     );
-    if (mounted) _loadSimilar(); // In Library badges may have changed
+    if (mounted) _loadSimilar(fresh: true); // In Library badges may have changed
   }
 
   /// The library button's label: the novel's shelf, "Reading +1" for several, In Library for none (Figma 2.1).
@@ -783,7 +785,11 @@ class _NovelPageState extends State<NovelPage> {
                                 : Row(
                                     children: [
                                       Text(
-                                        _chapters.length == 1 ? '1 Chapter' : '${_chapters.length} Chapters',
+                                        // The site's total shows at once; the list fills in behind it.
+                                        switch (math.max(_chapters.length, _info?.chapterCount ?? 0)) {
+                                          1 => '1 Chapter',
+                                          final n => '$n Chapters',
+                                        },
                                         key: const Key('novel-chapter-count'),
                                         style: Txt.headline,
                                       ),
@@ -1364,7 +1370,7 @@ class _Failed extends StatelessWidget {
         const SizedBox(height: 6),
         Text(error, textAlign: TextAlign.center, style: Txt.footnote, maxLines: 4, overflow: TextOverflow.ellipsis),
         const SizedBox(height: 14),
-        PillButton(key: const Key('novel-retry'), label: 'Try Again', height: 44, onTap: onRetry),
+        PillButton(key: const Key('novel-retry'), label: 'Try Again', onTap: onRetry),
       ],
     ),
   );

@@ -162,7 +162,13 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
   ShelfItem dco_decode_shelf_item(dynamic raw);
 
   @protected
+  SourceFailure dco_decode_source_failure(dynamic raw);
+
+  @protected
   SourceInfo dco_decode_source_info(dynamic raw);
+
+  @protected
+  SourceProblem dco_decode_source_problem(dynamic raw);
 
   @protected
   Spacing dco_decode_spacing(dynamic raw);
@@ -315,7 +321,13 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
   ShelfItem sse_decode_shelf_item(SseDeserializer deserializer);
 
   @protected
+  SourceFailure sse_decode_source_failure(SseDeserializer deserializer);
+
+  @protected
   SourceInfo sse_decode_source_info(SseDeserializer deserializer);
+
+  @protected
+  SourceProblem sse_decode_source_problem(SseDeserializer deserializer);
 
   @protected
   Spacing sse_decode_spacing(SseDeserializer deserializer);
@@ -468,7 +480,13 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
   void sse_encode_shelf_item(ShelfItem self, SseSerializer serializer);
 
   @protected
+  void sse_encode_source_failure(SourceFailure self, SseSerializer serializer);
+
+  @protected
   void sse_encode_source_info(SourceInfo self, SseSerializer serializer);
+
+  @protected
+  void sse_encode_source_problem(SourceProblem self, SseSerializer serializer);
 
   @protected
   void sse_encode_spacing(Spacing self, SseSerializer serializer);

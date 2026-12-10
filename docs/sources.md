@@ -15,6 +15,9 @@ bt-ffi api/sources.rs    Rust → Dart: one function per screen need, typed erro
 ui/features/browse       Flutter: Browse > Sources, Source page, Novel page; every state in Figma
 ```
 
+Selector specs are CSS, or `css@attr` for an attribute (`div#indexListPage@data-total-chapters`). Numbers are
+read from text by the host ("3,266 Chapters" → 3266).
+
 Rule: a site-specific fact lives only in its plugin. Rust and Flutter never mention a site.
 
 ## 2. Plugin contract (v1)
@@ -25,23 +28,25 @@ A plugin calls `defineHtmlSource({...})`. Fields marked * are required.
 |---|---|---|
 | `id`* `name`* `baseUrl`* `lang` `version` | strings | Sources list, storage keys |
 | `allowedDomains` | hosts the plugin may fetch | sandbox |
-| `rate` | ms between requests to one host (default 350) | net pacing |
+| `rate` | ms between requests to one host (default 350) | net pacing (not built) |
+| `fixCover(url)` | rewrite a cover URL (thumbnail → full size) | every cover |
 | `popularUrl(page, filters)`* `searchUrl(q, page, filters)` `latestUrl(page)` | URL builders | Source page |
 | `filters` | `[{ id, label, type: 'sort'│'one'│'many', options: [{ id, label }] }]` | Sort & Filter (5.41) |
 | `list` | `{ item, link, cover, next, chapters?, genre?, status? }` selectors | grid + list view (5.40) |
-| `novelPage` | `{ title, author, cover, summary, status, genres, rating?, altTitle?, chapterCount?, updated? }` | Novel page (2.1) |
+| `novelPage` | `{ title, author, cover, summary, status, genres, chapterCount? }` | Novel page (2.1) |
 | `chapters(url, html)` | full chapter list in as few requests as the site allows | Novel page |
 | `chapterPage(url, page)` | `{ chapters, hasNext }`, when the site only pages | progressive TOC |
-| `similar` | selector for the site's "you may also like" | Similar tab (2.20) |
+| `similar` | `{ item, link, cover }` for the site's related novels | Similar tab (2.20) |
 | `content`* | chapter text selector; `strip` selectors removed first (ads, notes) | Reader |
 
 What the host guarantees back to the app (`bt-sources` types):
 
-- `NovelItem { title, url, cover?, chapters?, genre?, status? }`
-- `NovelDetails { title, url, author?, cover?, summary?, status: Ongoing│Completed│Hiatus│Unknown, genres, rating?, altTitle?, chapters: [ChapterLink], moreChapters }`
-- `ChapterLink { title, url, number? }` with `number` parsed by the host from the title when the plugin gives none.
-- Status, whitespace, relative URLs, `data:` covers and duplicate chapters are normalised by the host, once, for
-  every source. Plugins return raw text.
+- `NovelItem { title, url, cover?, chapters?, genre? }`
+- `NovelDetails { title, url, author?, cover?, summary?, status, genres, chapterCount?, similar: [NovelItem], chapters: [ChapterLink], moreChapters }`
+- `ChapterLink { title, url }`
+- Status (Ongoing, Completed, Hiatus, else the site's word), whitespace, relative URLs, `data:` covers and the
+  novel itself in `similar` are normalised by the host, once, for every source. Plugins return raw text.
+- Rating, alternative title, update date and chapter numbers wait for a screen that shows them.
 
 ## 3. Speed
 
@@ -50,8 +55,8 @@ Where time goes today on FWN (one novel open, 3,266 chapters):
 | Step | Now | Target |
 |---|---|---|
 | Novel page | 1 request + 1 for TOC page 1 | same, run back to back with no pacing wait inside one call |
-| Full TOC | 17 paged requests × (≥350 ms pace + ~0.2 s) ≈ 6–9 s | 1 POST to `/api/chapterlist.php` (Kothagolp proved it), paged endpoint as fallback |
-| HTML parsing | each `bt.html.select` re-parses the whole page (~8 parses of 80 KB per novel) | parse once per document: the host caches the parsed DOM for the call |
+| Full TOC | 17 paged requests ≈ 6–9 s | stays paged: the site caps `pageSize` at 200 and `/api/chapterlist.php` now answers "Invalid chapter request" (checked 2026-12-11). The total (`data-total-chapters`) shows at once instead. |
+| HTML parsing | each `bt.html.select` re-parsed the whole page | **done:** parsed once per call (novel page 17 → 8 ms on a laptop) |
 | Reopen a novel | full network load | show the saved copy at once, refresh in the background |
 | Back to the grid | page 1 fetched again | in-memory response cache (5 min) for list pages |
 
@@ -93,16 +98,18 @@ per host, replay from Rust; hosts where replay fails go through `WebFetcher`.
 ## 6. Adding a source (target checklist)
 
 1. `plugins/<id>.js` with `defineHtmlSource`.
-2. Save one list page, one novel page, one chapter page under `crates/bt-sources/tests/fixtures/<id>/`.
-3. `cargo test -p bt-sources` parses the fixtures offline and checks the contract (titles, covers, ≥1 chapter,
-   status normalised, text non-empty).
-4. `booktale-cli test-source <id>` runs the same checks live.
+2. Save a list, search, novel, chapter-list and chapter page under `crates/bt-sources/tests/fixtures/<id>/`.
+3. Copy `freewebnovel_fixtures` in `bt-sources/src/source.rs`: it serves the saved pages by URL
+   (`Source::offline`) and checks the contract (titles, covers, paging, status, count, similar, text).
+4. Live check (not built): `booktale-cli test-source <id>`.
 5. No Rust or Flutter change. If one is needed, the contract is missing a field: add it here first.
 
 ## 7. Build order (one slice ≈ one sitting)
 
-1. **Engine:** parse-once DOM, `bt.http.post`, FWN full TOC in one request, normalised status/numbers, list
-   `chapters`/`genre`, typed `SourceError` over FFI, FWN fixture tests.
+1. **Engine (done 2026-12-11):** parse-once DOM, normalised status, list `chapters`/`genre`, total chapter count,
+   real Similar, typed `SourceFailure { problem: Check│Offline│NotResponding│Broken }` over FFI, FWN fixture
+   test (`cargo test -p bt-sources`). Fixed on the way: FWN infinite scroll stopped after page 1 (no
+   `rel=next`), search ignored pages, page 1 cost a redirect. `bt.http.post` waits for a source that needs it.
 2. **States:** loading skeleton, Couldn't load more, Not responding, Offline, No results, results count.
 3. **Verify Site:** wire the challenge ladder into source calls (5.53, 5.24, 5.25).
 4. **Sort & Filter:** plugin `filters`, 5.41–5.44.
