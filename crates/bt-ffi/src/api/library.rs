@@ -2,6 +2,7 @@
 
 use std::sync::{Mutex, MutexGuard};
 
+use bt_core::library::Visibility;
 use bt_core::model::ReaderBlock;
 use bt_core::storage::Store;
 
@@ -44,8 +45,10 @@ pub struct BookItem {
     pub cover_path: Option<String>,
 }
 
-pub fn library_books() -> Result<Vec<BookItem>, String> {
-    with(|s| Ok((s.books()?, s.path("")))).map(|(books, root)| {
+/// Books on the library page. `hidden` = the Hidden Shelf; `shelf_id` narrows to a shelf (None = All).
+pub fn library_books(hidden: bool, shelf_id: Option<i64>) -> Result<Vec<BookItem>, String> {
+    let vis = if hidden { Visibility::OnlyHidden } else { Visibility::ExcludeHidden };
+    with(|s| Ok((s.books(vis, shelf_id)?, s.path("")))).map(|(books, root)| {
         books
             .into_iter()
             .map(|b| BookItem {
@@ -58,6 +61,50 @@ pub fn library_books() -> Result<Vec<BookItem>, String> {
             })
             .collect()
     })
+}
+
+pub struct ShelfItem {
+    pub id: i64,
+    pub name: String,
+    pub book_count: u32,
+}
+
+pub fn library_shelves() -> Result<Vec<ShelfItem>, String> {
+    with(|s| s.shelves()).map(|v| v.into_iter().map(|x| ShelfItem { id: x.id, name: x.name, book_count: x.book_count }).collect())
+}
+
+pub fn hidden_count() -> Result<u32, String> {
+    with(|s| s.hidden_count())
+}
+
+/// Move books onto or off the Hidden Shelf (also Undo).
+pub fn set_hidden(book_ids: Vec<i64>, hidden: bool) -> Result<(), String> {
+    with(|s| s.set_hidden(&book_ids, hidden))
+}
+
+/// Returns the new shelf's id. Errors are user-facing ("You already have a shelf named …").
+pub fn create_shelf(name: String) -> Result<i64, String> {
+    with(|s| s.create_shelf(&name))
+}
+
+pub fn rename_shelf(id: i64, name: String) -> Result<(), String> {
+    with(|s| s.rename_shelf(id, &name))
+}
+
+pub fn delete_shelf(id: i64) -> Result<(), String> {
+    with(|s| s.delete_shelf(id))
+}
+
+pub fn reorder_shelves(ids: Vec<i64>) -> Result<(), String> {
+    with(|s| s.reorder_shelves(&ids))
+}
+
+pub fn book_shelf_ids(book_id: i64) -> Result<Vec<i64>, String> {
+    with(|s| s.book_shelf_ids(book_id))
+}
+
+pub fn set_book_shelves(book_id: i64, shelf_ids: Vec<i64>) -> Result<(), String> {
+    with(|s| s.set_book_shelves(book_id, &shelf_ids))
 }
 
 pub struct ChapterItem {

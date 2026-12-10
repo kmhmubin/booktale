@@ -1,0 +1,244 @@
+//! Library views: shelves and the Hidden Shelf (spec §9.5).
+//!
+//! Every query that lists books takes a [`Visibility`]. Only the Hidden Shelf screen asks for
+//! `OnlyHidden`; the UI never filters, so a new screen cannot leak hidden books by mistake.
+
+use rusqlite::{OptionalExtension, params};
+
+use crate::model::Book;
+use crate::storage::{Error, Result, Store, now};
+
+#[derive(Debug, Default, Clone, Copy, PartialEq, Eq)]
+pub enum Visibility {
+    #[default]
+    ExcludeHidden,
+    OnlyHidden,
+}
+
+#[derive(Debug, Clone, PartialEq)]
+pub struct Shelf {
+    pub id: i64,
+    pub name: String,
+    /// Visible (not hidden) books on the shelf.
+    pub book_count: u32,
+}
+
+impl Store {
+    /// Library books, most recently read first. `shelf` narrows to one shelf ("All" = `None`).
+    pub fn books(&self, visibility: Visibility, shelf: Option<i64>) -> Result<Vec<Book>> {
+        let hidden = match visibility {
+            Visibility::ExcludeHidden => "b.hidden_at IS NULL",
+            Visibility::OnlyHidden => "b.hidden_at IS NOT NULL",
+        };
+        let sql = format!(
+            "SELECT b.id, b.book_key, b.title, b.author, b.total_chapters, b.last_read_at, c.chapter_index, b.cover_rel_path
+             FROM books b
+             LEFT JOIN reading_progress p ON p.book_id = b.id LEFT JOIN chapters c ON c.id = p.chapter_id
+             WHERE b.in_library = 1 AND b.deleted_at IS NULL AND {hidden}
+               AND (?1 IS NULL OR EXISTS (SELECT 1 FROM book_shelves s WHERE s.book_id = b.id AND s.shelf_id = ?1))
+             ORDER BY b.last_read_at IS NULL, b.last_read_at DESC, b.added_at DESC"
+        );
+        let mut st = self.conn.prepare(&sql)?;
+        let rows = st.query_map([shelf], |r| {
+            Ok(Book {
+                id: r.get(0)?,
+                book_key: r.get(1)?,
+                title: r.get(2)?,
+                author: r.get(3)?,
+                total_chapters: r.get(4)?,
+                last_read_at: r.get(5)?,
+                current_chapter_index: r.get(6)?,
+                cover_rel_path: r.get(7)?,
+            })
+        })?;
+        Ok(rows.collect::<rusqlite::Result<_>>()?)
+    }
+
+    /// Move books onto (`true`) or off (`false`) the Hidden Shelf. Also used for Undo.
+    pub fn set_hidden(&self, book_ids: &[i64], hidden: bool) -> Result<()> {
+        let tx = self.conn.unchecked_transaction()?;
+        let t = now();
+        for id in book_ids {
+            tx.execute(
+                "UPDATE books SET hidden_at = CASE WHEN ?2 THEN coalesce(hidden_at, ?3) END, updated_at = ?3 WHERE id = ?1",
+                params![id, hidden, t],
+            )?;
+        }
+        tx.commit()?;
+        Ok(())
+    }
+
+    pub fn hidden_count(&self) -> Result<u32> {
+        Ok(self.conn.query_row(
+            "SELECT count(*) FROM books WHERE hidden_at IS NOT NULL AND in_library = 1 AND deleted_at IS NULL",
+            [],
+            |r| r.get(0),
+        )?)
+    }
+
+    /// Shelves in the user's order.
+    pub fn shelves(&self) -> Result<Vec<Shelf>> {
+        let mut st = self.conn.prepare(
+            "SELECT s.id, s.name,
+                (SELECT count(*) FROM book_shelves bs JOIN books b ON b.id = bs.book_id
+                 WHERE bs.shelf_id = s.id AND b.hidden_at IS NULL AND b.in_library = 1 AND b.deleted_at IS NULL)
+             FROM shelves s WHERE s.deleted_at IS NULL ORDER BY s.sort_order, s.id",
+        )?;
+        let rows = st.query_map([], |r| Ok(Shelf { id: r.get(0)?, name: r.get(1)?, book_count: r.get(2)? }))?;
+        Ok(rows.collect::<rusqlite::Result<_>>()?)
+    }
+
+    /// A trimmed, non-empty name no other shelf uses (case-insensitive).
+    fn shelf_name(&self, name: &str, except: Option<i64>) -> Result<String> {
+        let name = name.split_whitespace().collect::<Vec<_>>().join(" ");
+        if name.is_empty() {
+            return Err(Error::Invalid("Shelf name can’t be empty.".into()));
+        }
+        let taken: Option<i64> = self
+            .conn
+            .query_row(
+                "SELECT id FROM shelves WHERE deleted_at IS NULL AND lower(name) = lower(?1) AND id IS NOT ?2",
+                params![name, except],
+                |r| r.get(0),
+            )
+            .optional()?;
+        if taken.is_some() {
+            return Err(Error::Invalid(format!("You already have a shelf named “{name}”.")));
+        }
+        Ok(name)
+    }
+
+    /// New shelf at the end of the list.
+    pub fn create_shelf(&self, name: &str) -> Result<i64> {
+        let name = self.shelf_name(name, None)?;
+        let t = now();
+        self.conn.execute(
+            "INSERT INTO shelves(name, sort_order, created_at, updated_at)
+             VALUES (?1, (SELECT coalesce(max(sort_order), -1) + 1 FROM shelves WHERE deleted_at IS NULL), ?2, ?2)",
+            params![name, t],
+        )?;
+        Ok(self.conn.last_insert_rowid())
+    }
+
+    pub fn rename_shelf(&self, id: i64, name: &str) -> Result<()> {
+        let name = self.shelf_name(name, Some(id))?;
+        self.conn.execute("UPDATE shelves SET name = ?1, updated_at = ?2 WHERE id = ?3", params![name, now(), id])?;
+        Ok(())
+    }
+
+    /// Delete a shelf. Its books stay in the library. The row stays as a tombstone for sync.
+    pub fn delete_shelf(&self, id: i64) -> Result<()> {
+        let tx = self.conn.unchecked_transaction()?;
+        tx.execute("DELETE FROM book_shelves WHERE shelf_id = ?1", [id])?;
+        tx.execute("UPDATE shelves SET deleted_at = ?1, updated_at = ?1 WHERE id = ?2", params![now(), id])?;
+        tx.commit()?;
+        Ok(())
+    }
+
+    /// Set the shelf order to `ids` (first = leftmost chip).
+    pub fn reorder_shelves(&self, ids: &[i64]) -> Result<()> {
+        let tx = self.conn.unchecked_transaction()?;
+        let t = now();
+        for (i, id) in ids.iter().enumerate() {
+            tx.execute("UPDATE shelves SET sort_order = ?1, updated_at = ?2 WHERE id = ?3", params![i as i64, t, id])?;
+        }
+        tx.commit()?;
+        Ok(())
+    }
+
+    /// Shelves the book is on.
+    pub fn book_shelf_ids(&self, book_id: i64) -> Result<Vec<i64>> {
+        let mut st = self.conn.prepare("SELECT shelf_id FROM book_shelves WHERE book_id = ?1")?;
+        let rows = st.query_map([book_id], |r| r.get(0))?;
+        Ok(rows.collect::<rusqlite::Result<_>>()?)
+    }
+
+    /// Put the book on exactly these shelves (the Move to Shelf sheet's checkmarks).
+    pub fn set_book_shelves(&self, book_id: i64, shelf_ids: &[i64]) -> Result<()> {
+        let tx = self.conn.unchecked_transaction()?;
+        let keep = serde_json::to_string(shelf_ids).map_err(Error::Doc)?;
+        tx.execute(
+            "DELETE FROM book_shelves WHERE book_id = ?1 AND shelf_id NOT IN (SELECT value FROM json_each(?2))",
+            params![book_id, keep],
+        )?;
+        let t = now();
+        for id in shelf_ids {
+            tx.execute(
+                "INSERT OR IGNORE INTO book_shelves(book_id, shelf_id, added_at)
+                 SELECT ?1, id, ?3 FROM shelves WHERE id = ?2 AND deleted_at IS NULL",
+                params![book_id, id, t],
+            )?;
+        }
+        tx.commit()?;
+        Ok(())
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    fn store_with_books(n: usize) -> (tempfile::TempDir, Store, Vec<i64>) {
+        let dir = tempfile::tempdir().unwrap();
+        let mut store = Store::open(dir.path()).unwrap();
+        let ids = (0..n)
+            .map(|i| store.import_bytes(&format!("book{i}.txt"), format!("Chapter 1\n\nText {i}.").as_bytes()).unwrap())
+            .collect();
+        (dir, store, ids)
+    }
+
+    fn ids(books: Vec<Book>) -> Vec<i64> {
+        let mut v: Vec<i64> = books.into_iter().map(|b| b.id).collect();
+        v.sort();
+        v
+    }
+
+    #[test]
+    fn hidden_books_only_on_hidden_shelf() {
+        let (_d, store, b) = store_with_books(3);
+        let shelf = store.create_shelf("Favourites").unwrap();
+        store.set_book_shelves(b[1], &[shelf]).unwrap();
+        store.set_hidden(&[b[1]], true).unwrap();
+
+        assert_eq!(ids(store.books(Visibility::ExcludeHidden, None).unwrap()), [b[0], b[2]]);
+        assert!(store.books(Visibility::ExcludeHidden, Some(shelf)).unwrap().is_empty(), "hidden leaks into shelves");
+        assert_eq!(store.shelves().unwrap()[0].book_count, 0, "shelf count leaks hidden book");
+        assert_eq!(ids(store.books(Visibility::OnlyHidden, None).unwrap()), [b[1]]);
+        assert_eq!(store.hidden_count().unwrap(), 1);
+
+        store.set_hidden(&[b[1]], false).unwrap(); // Undo
+        assert_eq!(store.books(Visibility::ExcludeHidden, Some(shelf)).unwrap().len(), 1);
+        assert!(store.books(Visibility::OnlyHidden, None).unwrap().is_empty());
+    }
+
+    #[test]
+    fn shelves_create_rename_reorder_delete() {
+        let (_d, store, b) = store_with_books(2);
+        let a = store.create_shelf("  Reading   now ").unwrap();
+        let c = store.create_shelf("Done").unwrap();
+        assert!(matches!(store.create_shelf("reading NOW"), Err(Error::Invalid(_))));
+        assert!(matches!(store.create_shelf("   "), Err(Error::Invalid(_))));
+        assert!(matches!(store.rename_shelf(c, "Reading now"), Err(Error::Invalid(_))));
+        store.rename_shelf(c, "Finished").unwrap();
+        store.rename_shelf(c, "finished").unwrap(); // own name, other case: fine
+
+        let names = |s: &Store| s.shelves().unwrap().into_iter().map(|x| x.name).collect::<Vec<_>>();
+        assert_eq!(names(&store), ["Reading now", "finished"]);
+        store.reorder_shelves(&[c, a]).unwrap();
+        assert_eq!(names(&store), ["finished", "Reading now"]);
+
+        store.set_book_shelves(b[0], &[a, c]).unwrap();
+        store.set_book_shelves(b[1], &[a]).unwrap();
+        assert_eq!(store.shelves().unwrap().iter().map(|s| s.book_count).collect::<Vec<_>>(), [1, 2]);
+        store.set_book_shelves(b[0], &[c]).unwrap(); // unticks a
+        assert_eq!(ids(store.books(Visibility::ExcludeHidden, Some(a)).unwrap()), [b[1]]);
+
+        store.delete_shelf(c).unwrap();
+        assert_eq!(names(&store), ["Reading now"]);
+        assert_eq!(store.book_shelf_ids(b[0]).unwrap(), Vec::<i64>::new());
+        assert_eq!(store.books(Visibility::ExcludeHidden, None).unwrap().len(), 2, "books stay in library");
+        store.create_shelf("finished").unwrap(); // name free again after delete
+        store.set_book_shelves(b[0], &[c]).unwrap(); // deleted shelf ignored
+        assert!(store.book_shelf_ids(b[0]).unwrap().is_empty());
+    }
+}

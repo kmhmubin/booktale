@@ -12,7 +12,7 @@ use rusqlite::{Connection, OptionalExtension, params};
 use sha2::{Digest, Sha256};
 
 use crate::formats;
-use crate::model::{Book, Chapter, ChapterDoc, Progress, ReaderBlock};
+use crate::model::{Chapter, ChapterDoc, Progress, ReaderBlock};
 
 #[derive(Debug)]
 pub enum Error {
@@ -24,6 +24,8 @@ pub enum Error {
     Empty,
     /// The file is a book format we read but this one is unusable (DRM, damaged EPUB).
     Format(String),
+    /// A user value was rejected (empty or duplicate shelf name); the text is shown as is.
+    Invalid(String),
 }
 
 impl fmt::Display for Error {
@@ -34,7 +36,7 @@ impl fmt::Display for Error {
             Error::Doc(e) => write!(f, "chapter file: {e}"),
             Error::NotFound => f.write_str("not found"),
             Error::Empty => f.write_str("no text found in file"),
-            Error::Format(why) => f.write_str(why),
+            Error::Format(why) | Error::Invalid(why) => f.write_str(why),
         }
     }
 }
@@ -107,16 +109,32 @@ CREATE TABLE reading_progress(
     fraction REAL NOT NULL DEFAULT 0,
     updated_at INTEGER NOT NULL
 );
+", r"
+CREATE TABLE shelves(
+    id INTEGER PRIMARY KEY,
+    name TEXT NOT NULL,
+    sort_order INTEGER NOT NULL,
+    created_at INTEGER NOT NULL,
+    updated_at INTEGER NOT NULL,
+    deleted_at INTEGER
+);
+CREATE TABLE book_shelves(
+    book_id INTEGER NOT NULL REFERENCES books(id) ON DELETE CASCADE,
+    shelf_id INTEGER NOT NULL REFERENCES shelves(id) ON DELETE CASCADE,
+    added_at INTEGER NOT NULL,
+    PRIMARY KEY(book_id, shelf_id)
+);
+CREATE INDEX book_shelves_shelf ON book_shelves(shelf_id);
 "];
 
 pub struct Store {
-    conn: Connection,
+    pub(crate) conn: Connection,
     root: PathBuf,
     /// Set when a corrupt database was moved aside on open; the UI tells the user.
     pub quarantined: Option<PathBuf>,
 }
 
-fn now() -> i64 {
+pub(crate) fn now() -> i64 {
     SystemTime::now().duration_since(UNIX_EPOCH).map_or(0, |d| d.as_secs() as i64)
 }
 
@@ -249,29 +267,6 @@ impl Store {
         Ok(book_id)
     }
 
-    /// Library books, most recently read first. Hidden and deleted books are left out.
-    pub fn books(&self) -> Result<Vec<Book>> {
-        let mut st = self.conn.prepare(
-            "SELECT b.id, b.book_key, b.title, b.author, b.total_chapters, b.last_read_at, c.chapter_index, b.cover_rel_path FROM books b
-             LEFT JOIN reading_progress p ON p.book_id = b.id LEFT JOIN chapters c ON c.id = p.chapter_id
-             WHERE in_library = 1 AND hidden_at IS NULL AND deleted_at IS NULL
-             ORDER BY last_read_at IS NULL, last_read_at DESC, added_at DESC",
-        )?;
-        let rows = st.query_map([], |r| {
-            Ok(Book {
-                id: r.get(0)?,
-                book_key: r.get(1)?,
-                title: r.get(2)?,
-                author: r.get(3)?,
-                total_chapters: r.get(4)?,
-                last_read_at: r.get(5)?,
-                current_chapter_index: r.get(6)?,
-                cover_rel_path: r.get(7)?,
-            })
-        })?;
-        Ok(rows.collect::<rusqlite::Result<_>>()?)
-    }
-
     pub fn chapters(&self, book_id: i64) -> Result<Vec<Chapter>> {
         let mut st = self.conn.prepare(
             "SELECT id, book_id, chapter_index, title, word_count, is_read FROM chapters WHERE book_id = ?1 ORDER BY chapter_index",
@@ -352,6 +347,7 @@ impl Store {
 #[cfg(test)]
 mod tests {
     use super::*;
+    use crate::library::Visibility;
 
     const NOVEL: &str = "Chapter 1\n\nThe quick brown fox jumps.\n\nChapter 2\n\nআমি বাংলায় গান গাই।\n\nChapter 3\n\nThe end.";
 
@@ -369,7 +365,7 @@ mod tests {
         let id = store.import_path(&file).unwrap();
         assert_eq!(store.import_path(&file).unwrap(), id, "same bytes, same book");
 
-        let books = store.books().unwrap();
+        let books = store.books(Visibility::ExcludeHidden, None).unwrap();
         assert_eq!(books.len(), 1);
         assert_eq!(books[0].title, "my novel");
         assert_eq!(books[0].total_chapters, 3);
@@ -397,8 +393,8 @@ mod tests {
         store.save_progress(id, ch[0].id, 1, 5, 0.1).unwrap(); // re-reading chapter 1
         let p = store.progress(id).unwrap().unwrap();
         assert_eq!((p.chapter_id, p.furthest_chapter_index, p.char_offset), (ch[0].id, 2, 5));
-        assert!(store.books().unwrap()[0].last_read_at.is_some());
-        assert_eq!(store.books().unwrap()[0].current_chapter_index, Some(0));
+        assert!(store.books(Visibility::ExcludeHidden, None).unwrap()[0].last_read_at.is_some());
+        assert_eq!(store.books(Visibility::ExcludeHidden, None).unwrap()[0].current_chapter_index, Some(0));
 
         assert!(matches!(store.save_progress(id, 9999, 0, 0, 0.0), Err(Error::NotFound)));
     }
@@ -409,7 +405,7 @@ mod tests {
         store.import_path(&file).unwrap();
         drop(store);
         let store = Store::open(dir.path().join("data")).unwrap();
-        assert_eq!(store.books().unwrap().len(), 1);
+        assert_eq!(store.books(Visibility::ExcludeHidden, None).unwrap().len(), 1);
         assert!(store.quarantined.is_none());
         drop(store);
 
@@ -420,7 +416,7 @@ mod tests {
         fs::write(&db, b"this is not a database, just garbage bytes that fill a page...".repeat(100)).unwrap();
         let store = Store::open(dir.path().join("data")).unwrap();
         assert!(store.quarantined.as_ref().unwrap().exists());
-        assert!(store.books().unwrap().is_empty());
+        assert!(store.books(Visibility::ExcludeHidden, None).unwrap().is_empty());
     }
 
     #[test]
@@ -428,14 +424,14 @@ mod tests {
         let (_dir, mut store, _) = setup();
         let id = store.import_bytes("../../evil/Some_Book.txt", NOVEL.as_bytes()).unwrap();
         assert!(store.root.join(format!("books/{id}/Some_Book.txt")).exists());
-        assert_eq!(store.books().unwrap()[0].title, "Some Book");
+        assert_eq!(store.books(Visibility::ExcludeHidden, None).unwrap()[0].title, "Some Book");
     }
 
     #[test]
     fn import_epub_with_cover_and_author() {
         let (_dir, mut store, _) = setup();
         let id = store.import_bytes("whatever.epub", &crate::formats::epub_tests::sample_epub3()).unwrap();
-        let b = &store.books().unwrap()[0];
+        let b = &store.books(Visibility::ExcludeHidden, None).unwrap()[0];
         assert_eq!((b.title.as_str(), b.author.as_deref(), b.total_chapters), ("The Test Novel", Some("Ann Writer"), 2));
         let cover = b.cover_rel_path.as_deref().unwrap();
         assert_eq!(fs::read(store.path(cover)).unwrap(), b"\xff\xd8fakejpeg");

@@ -68,7 +68,7 @@ fn library(cmd: &str, arg: Option<String>) -> Result<(), Box<dyn std::error::Err
             println!("book {book_id}: {} chapters in {:?}", chapters.len(), t.elapsed());
         }
         "books" => {
-            for b in store.books()? {
+            for b in store.books(bt_core::library::Visibility::ExcludeHidden, None)? {
                 println!("{:>4}  {}  ({} chapters)", b.id, b.title, b.total_chapters);
             }
         }

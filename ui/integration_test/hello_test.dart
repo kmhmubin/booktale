@@ -74,4 +74,81 @@ void main() {
     expect(find.textContaining('CHAPTER I. Down the Rabbit-Hole · 1 of 12'), findsOneWidget);
     expect(find.textContaining('Alice was beginning to get very tired'), findsOneWidget);
   });
+
+  testWidgets('shelves and the Hidden Shelf', (tester) async {
+    const txt = 'Alice in Wonderland', epub = 'Alice’s Adventures in Wonderland';
+    Future<void> pump() => tester.pumpAndSettle();
+    // Real-time hold: on a device, pump(duration) doesn't wait, so tester.longPress can lift
+    // the finger before the 500 ms long-press timer fires.
+    Future<void> hold(Finder f) async {
+      final g = await tester.startGesture(tester.getCenter(f));
+      await Future<void>.delayed(const Duration(milliseconds: 700));
+      await tester.pump();
+      await g.up();
+      await pump();
+    }
+
+    Future<void> holdBook(String title) => hold(find.text(title).last);
+
+    await tester.pumpWidget(const BooktaleApp(key: Key('shelves')));
+    await pump();
+
+    // New Shelf, then a duplicate name is refused with Rust's message.
+    for (final name in ['Favourites', 'favourites']) {
+      await tester.tap(find.byKey(const Key('library-more')));
+      await pump();
+      await tester.tap(find.text('New Shelf'));
+      await pump();
+      await tester.enterText(find.byKey(const Key('shelf-name')), name);
+      await tester.tap(find.byKey(const Key('shelf-name-save')));
+      await pump();
+    }
+    expect(find.text('You already have a shelf named “favourites”.'), findsOneWidget);
+    await tester.tap(find.text('Cancel'));
+    await pump();
+    expect(find.widgetWithText(ChoiceChip, 'Favourites'), findsOneWidget);
+
+    // Move the TXT book to the shelf; the chip narrows the grid.
+    await holdBook(txt);
+    await tester.tap(find.text('Move to Shelf'));
+    await pump();
+    await tester.tap(find.widgetWithText(CheckboxListTile, 'Favourites'));
+    await tester.tap(find.byKey(const Key('move-to-shelf-done')));
+    await pump();
+    await tester.tap(find.widgetWithText(ChoiceChip, 'Favourites'));
+    await pump();
+    expect(find.text(txt), findsWidgets);
+    expect(find.text(epub), findsNothing);
+    await tester.tap(find.widgetWithText(ChoiceChip, 'All'));
+    await pump();
+
+    // Hide the EPUB with Undo, then hide it for real: gone from All, only on the Hidden Shelf.
+    Future<void> hideEpub() async {
+      await holdBook(epub);
+      await tester.tap(find.text('Move to Hidden Shelf'));
+      await pump();
+      expect(find.text('Moved to Hidden Shelf'), findsOneWidget);
+      expect(find.text(epub), findsNothing);
+    }
+
+    await hideEpub();
+    await tester.tap(find.text('Undo'));
+    await pump();
+    expect(find.text(epub), findsOneWidget);
+    // Test-runner quirk: after an Undo toast, synthetic holds stop registering (checked with real
+    // touches on the phone via adb: they work). A fresh app widget resets the runner's gesture state.
+    await tester.pumpWidget(const BooktaleApp(key: Key('shelves-2')));
+    await pump();
+    await hideEpub();
+
+    await hold(find.byKey(const Key('library-title')).hitTestable().first);
+    await tester.tap(find.text('Show Hidden Shelf'));
+    await pump();
+    expect(find.text(epub), findsOneWidget);
+    expect(find.text(txt), findsNothing);
+    await tester.tap(find.byKey(const Key('hide-again')));
+    await pump();
+    expect(find.text(epub), findsNothing);
+    expect(find.text(txt), findsWidgets);
+  });
 }

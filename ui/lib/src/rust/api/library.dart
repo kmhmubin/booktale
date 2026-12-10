@@ -23,8 +23,50 @@ Future<PlatformInt64> importBook({
   bytes: bytes,
 );
 
-Future<List<BookItem>> libraryBooks() =>
-    RustLib.instance.api.crateApiLibraryLibraryBooks();
+/// Books on the library page. `hidden` = the Hidden Shelf; `shelf_id` narrows to a shelf (None = All).
+Future<List<BookItem>> libraryBooks({
+  required bool hidden,
+  PlatformInt64? shelfId,
+}) => RustLib.instance.api.crateApiLibraryLibraryBooks(
+  hidden: hidden,
+  shelfId: shelfId,
+);
+
+Future<List<ShelfItem>> libraryShelves() =>
+    RustLib.instance.api.crateApiLibraryLibraryShelves();
+
+Future<int> hiddenCount() => RustLib.instance.api.crateApiLibraryHiddenCount();
+
+/// Move books onto or off the Hidden Shelf (also Undo).
+Future<void> setHidden({required Int64List bookIds, required bool hidden}) =>
+    RustLib.instance.api.crateApiLibrarySetHidden(
+      bookIds: bookIds,
+      hidden: hidden,
+    );
+
+/// Returns the new shelf's id. Errors are user-facing ("You already have a shelf named …").
+Future<PlatformInt64> createShelf({required String name}) =>
+    RustLib.instance.api.crateApiLibraryCreateShelf(name: name);
+
+Future<void> renameShelf({required PlatformInt64 id, required String name}) =>
+    RustLib.instance.api.crateApiLibraryRenameShelf(id: id, name: name);
+
+Future<void> deleteShelf({required PlatformInt64 id}) =>
+    RustLib.instance.api.crateApiLibraryDeleteShelf(id: id);
+
+Future<void> reorderShelves({required Int64List ids}) =>
+    RustLib.instance.api.crateApiLibraryReorderShelves(ids: ids);
+
+Future<Int64List> bookShelfIds({required PlatformInt64 bookId}) =>
+    RustLib.instance.api.crateApiLibraryBookShelfIds(bookId: bookId);
+
+Future<void> setBookShelves({
+  required PlatformInt64 bookId,
+  required Int64List shelfIds,
+}) => RustLib.instance.api.crateApiLibrarySetBookShelves(
+  bookId: bookId,
+  shelfIds: shelfIds,
+);
 
 Future<List<ChapterItem>> bookChapters({required PlatformInt64 bookId}) =>
     RustLib.instance.api.crateApiLibraryBookChapters(bookId: bookId);
@@ -166,4 +208,28 @@ class ReadingPosition {
           runtimeType == other.runtimeType &&
           chapterId == other.chapterId &&
           paragraphIndex == other.paragraphIndex;
+}
+
+class ShelfItem {
+  final PlatformInt64 id;
+  final String name;
+  final int bookCount;
+
+  const ShelfItem({
+    required this.id,
+    required this.name,
+    required this.bookCount,
+  });
+
+  @override
+  int get hashCode => id.hashCode ^ name.hashCode ^ bookCount.hashCode;
+
+  @override
+  bool operator ==(Object other) =>
+      identical(this, other) ||
+      other is ShelfItem &&
+          runtimeType == other.runtimeType &&
+          id == other.id &&
+          name == other.name &&
+          bookCount == other.bookCount;
 }
