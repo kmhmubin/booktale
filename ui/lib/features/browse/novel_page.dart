@@ -2,7 +2,6 @@ import 'dart:math' as math;
 import 'dart:ui' show ImageFilter;
 
 import 'package:flutter_rust_bridge/flutter_rust_bridge_for_generated.dart' show Int64List;
-import 'package:flutter/services.dart' show MethodChannel;
 import 'package:material_ui/material_ui.dart';
 
 import '../../src/rust/api/library.dart';
@@ -13,7 +12,7 @@ import '../library/library_page.dart' show BookCover, libraryChanged;
 import '../library/shelves.dart' show showNewShelfDialog;
 import '../reader/marks.dart' show markInk;
 import '../reader/reader_page.dart';
-import 'browse.dart' show NovelCell, failureText;
+import 'browse.dart' show FailureView, NovelCell, failureText, openInBrowser;
 
 /// Novel page for an online novel (Figma 2.1, 2.2 Not in Library, 2.3 Loading). Pops with whether the novel
 /// is in the library, so the source grid can update its badge.
@@ -39,7 +38,7 @@ class _NovelPageState extends State<NovelPage> {
   NovelInfo? _info;
   BookItem? _book;
   List<ChapterItem> _chapters = const [];
-  String? _error;
+  Object? _error; // a SourceFailure
   late int? _bookId = widget.book?.id;
   late var _inLibrary = widget.book != null;
   var _more = false; // synopsis expanded (2.9)
@@ -82,7 +81,7 @@ class _NovelPageState extends State<NovelPage> {
       await _refreshBook();
       if (info.moreChapters) _loadRest(info.bookId, info.firstPage);
     } catch (e) {
-      if (mounted) setState(() => _error = failureText(e, widget.source.name));
+      if (mounted) setState(() => _error = e);
     }
   }
 
@@ -555,7 +554,7 @@ class _NovelPageState extends State<NovelPage> {
       ],
     );
     if (v == 'open') {
-      await const MethodChannel('booktale/screen').invokeMethod<void>('openUrl', widget.url).catchError((_) {});
+      await openInBrowser(widget.url);
     }
   }
 
@@ -664,7 +663,15 @@ class _NovelPageState extends State<NovelPage> {
                       ),
                       const SizedBox(height: 20),
                       if (_error != null && _book == null)
-                        _Failed(error: _error!, onRetry: _load)
+                        Padding(
+                          padding: const EdgeInsets.only(top: 48),
+                          child: FailureView(
+                            error: _error!,
+                            source: widget.source.name,
+                            url: widget.url,
+                            onRetry: _load,
+                          ),
+                        )
                       else if (info == null && _book == null)
                         const Padding(
                           padding: EdgeInsets.only(top: 40),
@@ -1351,27 +1358,6 @@ class _IconTap extends StatelessWidget {
         dimension: 36,
         child: Center(child: BtIcon(icon, size: 20, color: on ? Paper.accent : Paper.fg)),
       ),
-    ),
-  );
-}
-
-class _Failed extends StatelessWidget {
-  const _Failed({required this.error, required this.onRetry});
-
-  final String error;
-  final VoidCallback onRetry;
-
-  @override
-  Widget build(BuildContext context) => Padding(
-    padding: const EdgeInsets.only(top: 24),
-    child: Column(
-      children: [
-        Text('Couldn’t Load This Novel', style: Txt.headline),
-        const SizedBox(height: 6),
-        Text(error, textAlign: TextAlign.center, style: Txt.footnote, maxLines: 4, overflow: TextOverflow.ellipsis),
-        const SizedBox(height: 14),
-        PillButton(key: const Key('novel-retry'), label: 'Try Again', onTap: onRetry),
-      ],
     ),
   );
 }

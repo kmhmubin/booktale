@@ -484,6 +484,19 @@ void main() {
     await tester.tap(find.text('Browse'));
     await until(find.byKey(const Key('source-freewebnovel')));
     await tester.tap(find.byKey(const Key('source-freewebnovel')));
+    // Loading (Figma 5.38): grey covers until the first page arrives.
+    await tester.pump(const Duration(milliseconds: 400));
+    expect(find.byKey(const Key('source-skeleton')), findsOneWidget);
+    await until(find.byKey(const Key('novel-0')));
+
+    // No Results (Figma 5.49), then back to Popular.
+    await tester.tap(find.byKey(const Key('source-search')));
+    await tester.pumpAndSettle();
+    await tester.enterText(find.byKey(const Key('source-search-field')), 'zzqxwvk');
+    await tester.testTextInput.receiveAction(TextInputAction.search);
+    await until(find.byKey(const Key('source-empty')));
+    expect(find.text('No Results for “zzqxwvk”'), findsOneWidget);
+    await tester.tap(find.text('Cancel'));
     await until(find.byKey(const Key('novel-0')));
     final title = tester
         .widget<Text>(find.descendant(of: find.byKey(const Key('novel-0')), matching: find.byType(Text)).last)

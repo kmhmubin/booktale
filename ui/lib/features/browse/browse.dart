@@ -1,4 +1,7 @@
+import 'package:flutter/services.dart' show MethodChannel;
 import 'package:material_ui/material_ui.dart';
+
+import 'package:flutter_svg/flutter_svg.dart';
 
 import '../../src/rust/api/sources.dart';
 import '../../theme/components.dart';
@@ -154,7 +157,7 @@ class _SourcePageState extends State<SourcePage> {
   var _hasNext = true;
   var _loading = false;
   var _searching = false; // field shown (5.47)
-  String? _error;
+  Object? _error; // a SourceFailure
   int _gen = 0;
 
   @override
@@ -191,7 +194,7 @@ class _SourcePageState extends State<SourcePage> {
         _hasNext = page.hasNext && page.novels.isNotEmpty;
       });
     } catch (e) {
-      if (mounted && gen == _gen) setState(() => _error = failureText(e, widget.source.name));
+      if (mounted && gen == _gen) setState(() => _error = e);
     } finally {
       if (mounted && gen == _gen) setState(() => _loading = false);
     }
@@ -218,7 +221,16 @@ class _SourcePageState extends State<SourcePage> {
     );
     final i = _novels.indexWhere((x) => x.url == n.url);
     if (!mounted || inLibrary == null || i < 0 || inLibrary == n.inLibrary) return;
-    setState(() => _novels[i] = NovelCard(title: n.title, url: n.url, cover: n.cover, inLibrary: inLibrary));
+    setState(
+      () => _novels[i] = NovelCard(
+        title: n.title,
+        url: n.url,
+        cover: n.cover,
+        inLibrary: inLibrary,
+        chapters: n.chapters,
+        genre: n.genre,
+      ),
+    );
   }
 
   @override
@@ -226,6 +238,14 @@ class _SourcePageState extends State<SourcePage> {
     final pad = MediaQuery.paddingOf(context);
     final width = MediaQuery.sizeOf(context).width;
     final cell = (width - 32 - 2 * 16) / 3;
+    // Nothing to show yet, or ever: the header loses its subtitle and a state fills the page (5.49, 5.53, 5.54).
+    final blank = _novels.isEmpty && (_error != null || !_loading && !_hasNext);
+    final grid = SliverGridDelegateWithFixedCrossAxisCount(
+      crossAxisCount: 3,
+      crossAxisSpacing: 16,
+      mainAxisSpacing: 20,
+      mainAxisExtent: cell * 1.5 + 50,
+    );
     return Scaffold(
       backgroundColor: Paper.bg,
       body: Stack(
@@ -251,61 +271,80 @@ class _SourcePageState extends State<SourcePage> {
                           children: [
                             Text(widget.source.name, style: Txt.largeTitle),
                             const SizedBox(height: 4),
-                            Text(
-                              _query == null ? 'Sorted by Popular' : 'Results for “$_query”',
-                              style: Txt.subhead.copyWith(color: Paper.fg2),
-                            ),
+                            if (!blank)
+                              Text(
+                                _query == null
+                                    ? 'Sorted by Popular'
+                                    : '${_novels.length}${_hasNext ? '+' : ''} results for “$_query”',
+                                key: const Key('source-subtitle'),
+                                style: Txt.subhead.copyWith(color: Paper.fg2),
+                              ),
                           ],
                         ),
                 ),
               ),
               SliverPadding(
                 padding: const EdgeInsets.symmetric(horizontal: 16),
-                sliver: SliverGrid.builder(
-                  gridDelegate: SliverGridDelegateWithFixedCrossAxisCount(
-                    crossAxisCount: 3,
-                    crossAxisSpacing: 16,
-                    mainAxisSpacing: 20,
-                    mainAxisExtent: cell * 1.5 + 50,
+                sliver: _novels.isEmpty && _loading
+                    ? SliverGrid.builder(
+                        // Loading (5.38): grey covers where the novels will be.
+                        gridDelegate: grid,
+                        itemCount: 9,
+                        itemBuilder: (_, i) => _SkeletonCell(key: i == 0 ? const Key('source-skeleton') : null),
+                      )
+                    : SliverGrid.builder(
+                        gridDelegate: grid,
+                        itemCount: _novels.length,
+                        itemBuilder: (context, i) =>
+                            NovelCell(key: Key('novel-$i'), novel: _novels[i], onTap: () => _openNovel(_novels[i])),
+                      ),
+              ),
+              if (blank)
+                SliverFillRemaining(
+                  hasScrollBody: false,
+                  child: Padding(
+                    padding: EdgeInsets.only(bottom: pad.bottom + 140),
+                    child: Center(
+                      child: _error != null
+                          ? FailureView(
+                              error: _error!,
+                              source: widget.source.name,
+                              url: widget.source.baseUrl,
+                              onRetry: _more,
+                            )
+                          : StateView(
+                              key: const Key('source-empty'),
+                              art: SvgPicture.asset('assets/golpo/search.svg', width: 150, height: 150),
+                              title: _query == null ? 'Nothing Here Yet' : 'No Results for “$_query”',
+                              // ponytail: Search All Sources (5.49) arrives with a second source.
+                              text: _query == null
+                                  ? '${widget.source.name} has no novels to show.'
+                                  : 'Check the spelling, or try fewer words.',
+                            ),
+                    ),
                   ),
-                  itemCount: _novels.length,
-                  itemBuilder: (context, i) =>
-                      NovelCell(key: Key('novel-$i'), novel: _novels[i], onTap: () => _openNovel(_novels[i])),
+                )
+              else
+                SliverToBoxAdapter(
+                  child: Padding(
+                    padding: EdgeInsets.fromLTRB(24, 24, 24, pad.bottom + 120),
+                    child: Center(
+                      child: _error != null
+                          // Couldn't load more (5.46): the grid stays.
+                          ? Row(
+                              key: const Key('source-more-failed'),
+                              mainAxisSize: MainAxisSize.min,
+                              children: [
+                                Text('Couldn’t load more.', style: Txt.footnote),
+                                LinkButton(label: 'Try Again', onTap: _more),
+                              ],
+                            )
+                          : _loading && _novels.isNotEmpty
+                          ? const LoadingDot()
+                          : const SizedBox.shrink(),
+                    ),
+                  ),
                 ),
-              ),
-              SliverToBoxAdapter(
-                child: Padding(
-                  padding: EdgeInsets.fromLTRB(24, 24, 24, pad.bottom + 120),
-                  child: _error != null
-                      ? Column(
-                          children: [
-                            Text(
-                              _novels.isEmpty ? '${widget.source.name} Isn’t Responding' : 'Couldn’t Load More',
-                              style: Txt.headline,
-                            ),
-                            const SizedBox(height: 6),
-                            Text(
-                              _error!,
-                              textAlign: TextAlign.center,
-                              style: Txt.footnote,
-                              maxLines: 3,
-                              overflow: TextOverflow.ellipsis,
-                            ),
-                            const SizedBox(height: 14),
-                            PillButton(label: 'Try Again', onTap: _more),
-                          ],
-                        )
-                      : _loading
-                      ? const Center(child: CircularProgressIndicator(color: Paper.accent))
-                      : _novels.isEmpty
-                      ? Text(
-                          _query == null ? 'Nothing here yet.' : 'No Results for “$_query”',
-                          textAlign: TextAlign.center,
-                          style: Txt.headline,
-                        )
-                      : const SizedBox.shrink(),
-                ),
-              ),
             ],
           ),
           Positioned(left: 0, right: 0, bottom: 0, height: 150 + pad.bottom, child: const BottomFade()),
@@ -388,16 +427,89 @@ class _SearchField extends StatelessWidget {
 }
 
 /// Cover grid cell (Figma 5.37, 2.17): cover with In Library badge, title, optional source name.
-/// What to tell the reader when `source` fails (Figma 5.53, 5.54, 5.20 copy).
-// ponytail: text only; the full state screens (icon, Verify in Browser) come with slice 2 of docs/sources.md.
-String failureText(Object e, String source) => switch (e) {
-  SourceFailure(problem: SourceProblem.check) =>
-    '$source wants to make sure you’re a person. Verify once in your browser, then come back.',
-  SourceFailure(problem: SourceProblem.offline) => 'You’re offline. Your library and downloads still work.',
-  SourceFailure(problem: SourceProblem.notResponding) => 'The site may be down. Your library and downloads still work.',
-  SourceFailure(:final message) => 'Booktale couldn’t read $source’s page. The source may need an update. ($message)',
-  _ => '$e',
+/// What to show when `source` fails: icon, title and one line (Figma 5.53, 5.54, 5.20 copy).
+(String, String, String) failureCopy(Object e, String source) => switch (e) {
+  // ponytail: Verify in Browser (5.24) comes with the challenge ladder, slice 3 of docs/sources.md.
+  SourceFailure(problem: SourceProblem.check) => (
+    'alert',
+    '$source Needs a Quick Check',
+    'The site wants to make sure you’re a person. Verify once, then come back.',
+  ),
+  SourceFailure(problem: SourceProblem.offline) => (
+    'wifi-off',
+    'You’re Offline',
+    'Connect to the internet to browse $source. Your library and downloads still work.',
+  ),
+  SourceFailure(problem: SourceProblem.notResponding) => (
+    'wifi-off',
+    '$source Isn’t Responding',
+    'The site may be down. Your library and downloads still work.',
+  ),
+  _ => ('alert', 'Couldn’t Read $source', 'The site may have changed. The source may need an update.'),
 };
+
+/// One line for small spaces (the Similar tab).
+String failureText(Object e, String source) => failureCopy(e, source).$3;
+
+/// Full-screen failure with Try Again and Open in Browser.
+class FailureView extends StatelessWidget {
+  const FailureView({super.key, required this.error, required this.source, required this.url, required this.onRetry});
+
+  final Object error;
+  final String source, url;
+  final VoidCallback onRetry;
+
+  @override
+  Widget build(BuildContext context) {
+    final (icon, title, text) = failureCopy(error, source);
+    final offline = error is SourceFailure && (error as SourceFailure).problem == SourceProblem.offline;
+    return StateView(
+      key: const Key('source-failure'),
+      art: StateIcon(icon),
+      title: title,
+      text: text,
+      action: 'Try Again',
+      onAction: onRetry,
+      link: offline ? null : 'Open in Browser',
+      onLink: () => openInBrowser(url),
+    );
+  }
+}
+
+/// Open `url` in the phone's browser.
+Future<void> openInBrowser(String url) =>
+    const MethodChannel('booktale/screen').invokeMethod<void>('openUrl', url).catchError((_) {});
+
+class _SkeletonCell extends StatelessWidget {
+  const _SkeletonCell({super.key});
+
+  @override
+  Widget build(BuildContext context) {
+    Widget bar(double w) => FractionallySizedBox(
+      widthFactor: w,
+      alignment: Alignment.centerLeft,
+      child: Container(
+        height: 10,
+        decoration: BoxDecoration(color: Paper.selected, borderRadius: BorderRadius.circular(5)),
+      ),
+    );
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.start,
+      children: [
+        Expanded(
+          child: Container(
+            decoration: BoxDecoration(color: Paper.selected, borderRadius: BorderRadius.circular(8)),
+          ),
+        ),
+        const SizedBox(height: 10),
+        bar(0.85),
+        const SizedBox(height: 8),
+        bar(0.55),
+        const SizedBox(height: 12),
+      ],
+    );
+  }
+}
 
 class NovelCell extends StatelessWidget {
   const NovelCell({super.key, required this.novel, required this.onTap, this.source});

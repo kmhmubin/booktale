@@ -157,13 +157,14 @@ class SoftButton extends StatelessWidget {
   const SoftButton({
     super.key,
     required this.label,
-    required this.icon,
+    this.icon,
     required this.onTap,
     this.on = false,
     this.menu = false,
   });
 
-  final String label, icon;
+  final String label;
+  final String? icon;
   final bool on;
 
   /// Opens a menu: a ▾ after the label (Figma 2.1 "Reading ▾").
@@ -187,8 +188,7 @@ class SoftButton extends StatelessWidget {
           child: Row(
             mainAxisSize: MainAxisSize.min,
             children: [
-              BtIcon(icon, size: 18, color: color),
-              const SizedBox(width: 6),
+              if (icon != null) ...[BtIcon(icon!, size: 18, color: color), const SizedBox(width: 6)],
               Flexible(
                 child: Text(
                   label,
@@ -204,6 +204,105 @@ class SoftButton extends StatelessWidget {
       ),
     );
   }
+}
+
+/// A whole-screen state: an icon or illustration, a title, one line of help, a soft button and a link
+/// (Figma 5.49 No Results, 5.53 Needs a Quick Check, 5.54 Isn't Responding, 2.x search).
+class StateView extends StatelessWidget {
+  const StateView({
+    super.key,
+    required this.art,
+    required this.title,
+    required this.text,
+    this.action,
+    this.onAction,
+    this.link,
+    this.onLink,
+  });
+
+  /// [StateIcon] or a Golpo illustration (150 px).
+  final Widget art;
+  final String title, text;
+  final String? action, link;
+  final VoidCallback? onAction, onLink;
+
+  @override
+  Widget build(BuildContext context) {
+    final p = Palette.of(context);
+    return Padding(
+      padding: const EdgeInsets.symmetric(horizontal: 32),
+      child: Column(
+        mainAxisSize: MainAxisSize.min,
+        children: [
+          art,
+          const SizedBox(height: 14),
+          Text(
+            title,
+            textAlign: TextAlign.center,
+            style: Txt.section.copyWith(color: p.fg),
+          ),
+          const SizedBox(height: 10),
+          Text(
+            text,
+            textAlign: TextAlign.center,
+            style: Txt.subhead.copyWith(color: p.fg2),
+          ),
+          if (action != null) ...[
+            const SizedBox(height: 18),
+            SoftButton(key: const Key('state-action'), label: action!, onTap: onAction),
+          ],
+          if (link != null) ...[
+            const SizedBox(height: 6),
+            LinkButton(key: const Key('state-link'), label: link!, onTap: onLink),
+          ],
+        ],
+      ),
+    );
+  }
+}
+
+/// 72 px accent-tint disc with a 32 px icon, for [StateView].
+class StateIcon extends StatelessWidget {
+  const StateIcon(this.name, {super.key});
+
+  final String name;
+
+  @override
+  Widget build(BuildContext context) => Container(
+    width: 72,
+    height: 72,
+    alignment: Alignment.center,
+    decoration: const BoxDecoration(color: Paper.accentTint, shape: BoxShape.circle),
+    child: BtIcon(name, size: 32, color: Paper.accent),
+  );
+}
+
+/// The small pulsing dot under a list while the next page loads (Figma 5.45).
+class LoadingDot extends StatefulWidget {
+  const LoadingDot({super.key});
+
+  @override
+  State<LoadingDot> createState() => _LoadingDotState();
+}
+
+class _LoadingDotState extends State<LoadingDot> with SingleTickerProviderStateMixin {
+  late final _c = AnimationController(vsync: this, duration: const Duration(milliseconds: 700))..repeat(reverse: true);
+
+  @override
+  void dispose() {
+    _c.dispose();
+    super.dispose();
+  }
+
+  @override
+  Widget build(BuildContext context) => FadeTransition(
+    opacity: Tween(begin: 0.35, end: 1.0).animate(_c),
+    child: Container(
+      width: 16,
+      height: 16,
+      decoration: const BoxDecoration(color: Paper.accent, shape: BoxShape.circle),
+    ),
+  );
 }
 
 /// Small grey heading inside a menu ("Shelves", "Sort", "Reading from …").

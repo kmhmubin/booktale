@@ -110,7 +110,10 @@ per host, replay from Rust; hosts where replay fails go through `WebFetcher`.
    real Similar, typed `SourceFailure { problem: Check│Offline│NotResponding│Broken }` over FFI, FWN fixture
    test (`cargo test -p bt-sources`). Fixed on the way: FWN infinite scroll stopped after page 1 (no
    `rel=next`), search ignored pages, page 1 cost a redirect. `bt.http.post` waits for a source that needs it.
-2. **States:** loading skeleton, Couldn't load more, Not responding, Offline, No results, results count.
+2. **States (done 2026-12-11):** loading skeleton, loading-more dot, Couldn't load more, Needs a Quick Check,
+   Not responding, Offline, Couldn't read (broken source), No results, results count. Shared `StateView`,
+   `StateIcon`, `LoadingDot`, `FailureView`. Verify in Browser and Search All Sources wait for slices 3 and a
+   second source.
 3. **Verify Site:** wire the challenge ladder into source calls (5.53, 5.24, 5.25).
 4. **Sort & Filter:** plugin `filters`, 5.41–5.44.
 5. **Source page chrome:** More menu, List view, cover hold menu (5.39, 5.40, 5.50–5.52).
