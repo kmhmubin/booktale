@@ -185,6 +185,9 @@ CREATE TABLE update_problems(
     url TEXT,
     since INTEGER NOT NULL
 );
+", r"
+-- Hide from Recent (Figma 4.11): chapters found up to this time stay off Recent > New; later ones show again.
+ALTER TABLE books ADD COLUMN recent_hidden_at INTEGER;
 "];
 
 pub struct Store {

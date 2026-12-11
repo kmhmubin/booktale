@@ -38,6 +38,14 @@ Future<List<UpdateProblemItem>> updateProblems() => RustLib.instance.api.crateAp
 /// When the library was last checked (unix s).
 Future<PlatformInt64?> updatesChecked() => RustLib.instance.api.crateApiUpdatesUpdatesChecked();
 
+/// Hide from Recent (Figma 4.11): hides the novel's new chapters so far; returns the old mark for Undo.
+Future<PlatformInt64?> hideFromRecent({required PlatformInt64 bookId}) =>
+    RustLib.instance.api.crateApiUpdatesHideFromRecent(bookId: bookId);
+
+/// Undo of [hide_from_recent].
+Future<void> setRecentHidden({required PlatformInt64 bookId, PlatformInt64? at}) =>
+    RustLib.instance.api.crateApiUpdatesSetRecentHidden(bookId: bookId, at: at);
+
 /// Note that a check of the whole library just finished.
 Future<void> updatesFinished() => RustLib.instance.api.crateApiUpdatesUpdatesFinished();
 
@@ -77,6 +85,7 @@ class NewChapterItem {
   final String title;
   final PlatformInt64 firstSeenAt;
   final bool isRead;
+  final bool downloaded;
 
   const NewChapterItem({
     required this.chapterId,
@@ -84,11 +93,17 @@ class NewChapterItem {
     required this.title,
     required this.firstSeenAt,
     required this.isRead,
+    required this.downloaded,
   });
 
   @override
   int get hashCode =>
-      chapterId.hashCode ^ chapterIndex.hashCode ^ title.hashCode ^ firstSeenAt.hashCode ^ isRead.hashCode;
+      chapterId.hashCode ^
+      chapterIndex.hashCode ^
+      title.hashCode ^
+      firstSeenAt.hashCode ^
+      isRead.hashCode ^
+      downloaded.hashCode;
 
   @override
   bool operator ==(Object other) =>
@@ -99,7 +114,8 @@ class NewChapterItem {
           chapterIndex == other.chapterIndex &&
           title == other.title &&
           firstSeenAt == other.firstSeenAt &&
-          isRead == other.isRead;
+          isRead == other.isRead &&
+          downloaded == other.downloaded;
 }
 
 /// One novel's new chapters (Figma 4.1 card); the app groups cards by day of `latest`.

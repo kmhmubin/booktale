@@ -8,7 +8,7 @@ import '../../src/rust/api/updates.dart';
 import '../../theme/components.dart';
 import '../../theme/paper.dart';
 import '../../src/rust/api/sources.dart' show SourceFailure, SourceProblem;
-import '../library/library_page.dart' show BookCover, libraryChanged;
+import '../library/library_page.dart' show BookCover, libraryChanged, openBook;
 import '../reader/reader_page.dart';
 import 'problems_page.dart';
 import 'update_settings.dart';
@@ -17,8 +17,7 @@ import 'update_settings.dart';
 final recentBadge = ValueNotifier(0);
 
 /// Recent (Figma 4.1–4.8, 4.19, 4.27): New chapters found by update checks, and reading History.
-// ponytail: checks run while the app is open (on open of the tab, pull, menu); the background WorkManager job,
-// notifications (4.35), Update Problems (4.31) and swipe/hold actions (4.11–4.18) are later slices.
+// ponytail: Select Chapters (4.17), per-row download progress (4.18), Bookmark and Share (4.15) come later.
 class RecentPage extends StatefulWidget {
   const RecentPage({super.key, required this.visible, required this.onBrowse});
 
@@ -189,6 +188,190 @@ class RecentPageState extends State<RecentPage> {
     );
   }
 
+  /// Touch and hold a novel card (Figma 4.11).
+  Future<void> _novelMenu(NewGroup g, Rect anchor, Widget preview) async {
+    final unread = g.chapters.where((c) => !c.isRead).toList();
+    final first = unread.firstOrNull ?? g.chapters.first;
+    final missing = g.chapters.where((c) => !c.downloaded).length;
+    final v = await showPopover<String>(
+      context,
+      anchor: anchor,
+      dim: true,
+      lifted: preview,
+      items: (context) => [
+        MenuRow(
+          key: const Key('recent-menu-open'),
+          label: 'Open Novel',
+          icon: 'book',
+          onTap: () => Navigator.of(context).pop('open'),
+        ),
+        MenuRow(
+          key: const Key('recent-menu-read-chapter'),
+          label: 'Read Chapter ${first.chapterIndex + 1}',
+          icon: 'book-open',
+          onTap: () => Navigator.of(context).pop('read'),
+        ),
+        const MenuGap(),
+        if (missing > 0)
+          MenuRow(
+            key: const Key('recent-menu-download'),
+            label: 'Download $missing Chapter${missing == 1 ? '' : 's'}',
+            icon: 'download',
+            onTap: () => Navigator.of(context).pop('download'),
+          ),
+        MenuRow(
+          key: const Key('recent-menu-mark'),
+          label: unread.isEmpty ? 'Mark ${g.chapters.length} as Unread' : 'Mark ${unread.length} as Read',
+          icon: unread.isEmpty ? 'eye' : 'tick-double',
+          onTap: () => Navigator.of(context).pop('mark'),
+        ),
+        const MenuGap(),
+        MenuRow(
+          key: const Key('recent-menu-hide'),
+          label: 'Hide from Recent',
+          icon: 'eye-off',
+          onTap: () => Navigator.of(context).pop('hide'),
+        ),
+      ],
+    );
+    if (!mounted) return;
+    switch (v) {
+      case 'open':
+        await openBook(context, g.book);
+        libraryChanged.value++;
+      case 'read':
+        await _read(g.book, first.chapterIndex);
+      case 'download':
+        await _download(g.chapters);
+      case 'mark':
+        await _mark(g.chapters, unread.isNotEmpty);
+      case 'hide':
+        await _hide(g.book);
+    }
+  }
+
+  /// Touch and hold a new chapter (Figma 4.15).
+  Future<void> _chapterMenu(NewGroup g, NewChapterItem c, Rect anchor, Widget preview) async {
+    final v = await showPopover<String>(
+      context,
+      anchor: anchor,
+      dim: true,
+      lifted: preview,
+      items: (context) => [
+        if (!c.downloaded)
+          MenuRow(
+            key: const Key('recent-chapter-download'),
+            label: 'Download',
+            icon: 'download',
+            onTap: () => Navigator.of(context).pop('download'),
+          ),
+        MenuRow(
+          key: const Key('recent-chapter-read'),
+          label: c.isRead ? 'Mark as Unread' : 'Mark as Read',
+          icon: c.isRead ? 'eye' : 'tick',
+          onTap: () => Navigator.of(context).pop('read'),
+        ),
+        if (c.chapterIndex > 0)
+          MenuRow(
+            key: const Key('recent-chapter-previous'),
+            label: 'Mark Previous as Read',
+            icon: 'tick-double',
+            onTap: () => Navigator.of(context).pop('previous'),
+          ),
+      ],
+    );
+    if (!mounted) return;
+    switch (v) {
+      case 'download':
+        await _download([c]);
+      case 'read':
+        await _mark([c], !c.isRead);
+      case 'previous':
+        await _markPrevious(g.book, c);
+    }
+  }
+
+  Future<void> _setRead(Int64List ids, bool read) async {
+    await setChaptersRead(chapterIds: ids, read: read);
+    libraryChanged.value++;
+  }
+
+  /// Mark chapters read or unread, with Undo (4.11, 4.13–4.15).
+  Future<void> _mark(List<NewChapterItem> chapters, bool read) async {
+    final ids = Int64List.fromList([
+      for (final c in chapters)
+        if (c.isRead != read) c.chapterId,
+    ]);
+    if (ids.isEmpty) return;
+    await _setRead(ids, read);
+    if (!mounted) return;
+    final n = ids.length;
+    Toast.show(
+      context,
+      n == 1 ? 'Marked as ${read ? 'read' : 'unread'}' : '$n chapters marked as ${read ? 'read' : 'unread'}',
+      icon: read ? 'tick-double' : 'eye',
+      undo: () => _setRead(ids, !read),
+    );
+  }
+
+  /// Mark Previous as Read (4.16): every unread chapter of the novel before this one.
+  Future<void> _markPrevious(BookItem book, NewChapterItem c) async {
+    final ids = Int64List.fromList([
+      for (final ch in await bookChapters(bookId: book.id))
+        if (ch.index < c.chapterIndex && !ch.isRead) ch.id,
+    ]);
+    if (ids.isNotEmpty) await _setRead(ids, true);
+    if (!mounted) return;
+    Toast.show(
+      context,
+      'Read up to Chapter ${c.chapterIndex}',
+      icon: 'tick-double',
+      undo: ids.isEmpty ? null : () => _setRead(ids, false),
+    );
+  }
+
+  /// Hide from Recent (4.12): later new chapters of the novel show again.
+  Future<void> _hide(BookItem book) async {
+    final old = await hideFromRecent(bookId: book.id);
+    libraryChanged.value++;
+    if (!mounted) return;
+    Toast.show(
+      context,
+      'Hidden from Recent',
+      icon: 'eye-off',
+      undo: () async {
+        await setRecentHidden(bookId: book.id, at: old);
+        libraryChanged.value++;
+      },
+    );
+  }
+
+  /// Download chapters one at a time; stops at the first failure (likely offline or blocked).
+  Future<void> _download(List<NewChapterItem> chapters) async {
+    final todo = chapters.where((c) => !c.downloaded).toList();
+    if (todo.isEmpty) return;
+    final n = todo.length;
+    Toast.show(context, 'Downloading $n Chapter${n == 1 ? '' : 's'}', icon: 'download');
+    var done = 0;
+    var failed = false;
+    for (final c in todo) {
+      try {
+        await downloadChapter(chapterId: c.chapterId);
+        done++;
+      } catch (_) {
+        failed = true;
+        break;
+      }
+    }
+    libraryChanged.value++;
+    if (!mounted) return;
+    Toast.show(
+      context,
+      failed ? 'Download stopped: couldn’t reach the site' : 'Downloaded $done Chapter${done == 1 ? '' : 's'}',
+      icon: failed ? 'close' : 'tick',
+    );
+  }
+
   Future<void> _read(BookItem book, [int? chapter]) async {
     Toast.hide();
     await Navigator.of(context).push(
@@ -331,6 +514,10 @@ class RecentPageState extends State<RecentPage> {
               onToggle: () =>
                   setState(() => _open.contains(g.book.id) ? _open.remove(g.book.id) : _open.add(g.book.id)),
               onChapter: (c) => _read(g.book, c.chapterIndex),
+              onHold: (anchor, preview) => _novelMenu(g, anchor, preview),
+              onChapterHold: (c, anchor, preview) => _chapterMenu(g, c, anchor, preview),
+              onDownload: _download,
+              onMark: _mark,
             ),
           ),
       ],
@@ -430,104 +617,155 @@ class _Card extends StatelessWidget {
   final List<Widget> children;
 
   @override
-  Widget build(BuildContext context) => DecoratedBox(
-    decoration: BoxDecoration(color: Paper.panel, borderRadius: BorderRadius.circular(20)),
-    child: Column(
-      children: [
-        for (var i = 0; i < children.length; i++) ...[
-          if (i > 0) Container(height: 1, margin: const EdgeInsets.only(left: 14), color: Paper.sep),
-          children[i],
+  Widget build(BuildContext context) => ClipRRect(
+    // clips swipe panels to the card
+    borderRadius: BorderRadius.circular(20),
+    child: ColoredBox(
+      color: Paper.panel,
+      child: Column(
+        children: [
+          for (var i = 0; i < children.length; i++) ...[
+            if (i > 0) Container(height: 1, margin: const EdgeInsets.only(left: 14), color: Paper.sep),
+            children[i],
+          ],
         ],
-      ],
+      ),
     ),
   );
 }
 
 /// One novel's new chapters (Figma 4.1): cover, title, "3 new chapters", chevron; open shows the chapters.
+/// Swipes (4.13, 4.14) and touch and hold (4.11, 4.15) act on the novel or one chapter.
 class _NewCard extends StatelessWidget {
-  const _NewCard({super.key, required this.group, required this.open, required this.onToggle, required this.onChapter});
+  const _NewCard({
+    super.key,
+    required this.group,
+    required this.open,
+    required this.onToggle,
+    required this.onChapter,
+    required this.onHold,
+    required this.onChapterHold,
+    required this.onDownload,
+    required this.onMark,
+  });
 
   final NewGroup group;
   final bool open;
   final VoidCallback onToggle;
   final ValueChanged<NewChapterItem> onChapter;
+  final void Function(Rect anchor, Widget preview) onHold;
+  final void Function(NewChapterItem c, Rect anchor, Widget preview) onChapterHold;
+  final ValueChanged<List<NewChapterItem>> onDownload;
+  final void Function(List<NewChapterItem> chapters, bool read) onMark;
+
+  /// The lifted row shown above the dimmed screen while its menu is open.
+  static Widget _lifted(Widget row, double radius) => Container(
+    decoration: BoxDecoration(
+      color: Paper.panel,
+      borderRadius: BorderRadius.circular(radius),
+      boxShadow: Paper.glassShadow,
+    ),
+    child: Material(type: MaterialType.transparency, child: row),
+  );
 
   @override
   Widget build(BuildContext context) {
     final n = group.chapters.length;
     final read = group.chapters.every((c) => c.isRead);
     final unread = group.chapters.where((c) => !c.isRead).length;
+    final missing = group.chapters.any((c) => !c.downloaded);
     final b = group.book;
-    return _Card(
-      children: [
-        GestureDetector(
-          behavior: HitTestBehavior.opaque,
-          onTap: onToggle,
-          child: Padding(
-            padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 12),
-            child: Row(
+    final header = Padding(
+      padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 12),
+      child: Row(
+        children: [
+          Opacity(
+            opacity: read ? 0.6 : 1,
+            child: SizedBox(
+              width: 40,
+              height: 60,
+              child: BookCover(title: b.title, path: b.coverPath, url: b.coverUrl),
+            ),
+          ),
+          const SizedBox(width: 12),
+          Expanded(
+            child: Column(
+              mainAxisSize: MainAxisSize.min, // centred when lifted (4.11)
+              crossAxisAlignment: CrossAxisAlignment.start,
               children: [
-                Opacity(
-                  opacity: read ? 0.6 : 1,
-                  child: SizedBox(
-                    width: 40,
-                    height: 60,
-                    child: BookCover(title: b.title, path: b.coverPath, url: b.coverUrl),
-                  ),
+                Text(
+                  b.title,
+                  style: Txt.novelTitleM.copyWith(color: read ? Paper.fg2 : Paper.fg),
+                  maxLines: 2,
+                  overflow: TextOverflow.ellipsis,
                 ),
-                const SizedBox(width: 12),
-                Expanded(
-                  child: Column(
-                    crossAxisAlignment: CrossAxisAlignment.start,
-                    children: [
-                      Text(
-                        b.title,
-                        style: Txt.novelTitleM.copyWith(color: read ? Paper.fg2 : Paper.fg),
-                        maxLines: 2,
-                        overflow: TextOverflow.ellipsis,
-                      ),
-                      const SizedBox(height: 2),
-                      Text(
-                        read ? '$n chapter${n == 1 ? '' : 's'} · Read' : '$unread new chapter${unread == 1 ? '' : 's'}',
-                        style: Txt.footnote.copyWith(color: read ? Paper.fg2 : Paper.accent),
-                      ),
-                    ],
-                  ),
-                ),
-                Container(
-                  width: 30,
-                  height: 30,
-                  decoration: const BoxDecoration(color: Paper.selected, shape: BoxShape.circle),
-                  child: Center(child: BtIcon(open ? 'chev-up' : 'chev-down', size: 16)),
+                const SizedBox(height: 2),
+                Text(
+                  read ? '$n chapter${n == 1 ? '' : 's'} · Read' : '$unread new chapter${unread == 1 ? '' : 's'}',
+                  style: Txt.footnote.copyWith(color: read ? Paper.fg2 : Paper.accent),
                 ),
               ],
+            ),
+          ),
+          Container(
+            width: 30,
+            height: 30,
+            decoration: const BoxDecoration(color: Paper.selected, shape: BoxShape.circle),
+            child: Center(child: BtIcon(open ? 'chev-up' : 'chev-down', size: 16)),
+          ),
+        ],
+      ),
+    );
+    Widget chapterRow(NewChapterItem c) => SizedBox(
+      height: 52,
+      child: Padding(
+        padding: const EdgeInsets.symmetric(horizontal: 16),
+        child: Row(
+          children: [
+            Expanded(
+              child: Text(
+                c.title,
+                style: Txt.body.copyWith(color: c.isRead ? Paper.fg2 : Paper.fg),
+                maxLines: 1,
+                overflow: TextOverflow.ellipsis,
+              ),
+            ),
+            const SizedBox(width: 8),
+            Text(_ago(c.firstSeenAt), style: Txt.footnote),
+          ],
+        ),
+      ),
+    );
+    return _Card(
+      children: [
+        Swipe(
+          id: 'novel-${b.id}',
+          start: missing ? SwipeAction('Download All', 'download', () => onDownload(group.chapters), dark: true) : null,
+          end: read
+              ? SwipeAction('Unread', 'eye', () => onMark(group.chapters, false))
+              : SwipeAction('Read All', 'tick-double', () => onMark(group.chapters, true)),
+          child: Builder(
+            builder: (cx) => GestureDetector(
+              behavior: HitTestBehavior.opaque,
+              onTap: onToggle,
+              onLongPress: () => onHold(rectOf(cx), _lifted(header, 20)),
+              child: ColoredBox(color: Paper.panel, child: header),
             ),
           ),
         ),
         if (open)
           for (final c in group.chapters)
-            GestureDetector(
-              key: Key('recent-chapter-${c.chapterId}'),
-              behavior: HitTestBehavior.opaque,
-              onTap: () => onChapter(c),
-              child: SizedBox(
-                height: 52,
-                child: Padding(
-                  padding: const EdgeInsets.symmetric(horizontal: 16),
-                  child: Row(
-                    children: [
-                      Expanded(
-                        child: Text(
-                          c.title,
-                          style: Txt.body.copyWith(color: c.isRead ? Paper.fg2 : Paper.fg),
-                          maxLines: 1,
-                          overflow: TextOverflow.ellipsis,
-                        ),
-                      ),
-                      const SizedBox(width: 8),
-                      Text(_ago(c.firstSeenAt), style: Txt.footnote),
-                    ],
-                  ),
+            Swipe(
+              id: 'chapter-${c.chapterId}',
+              start: c.downloaded ? null : SwipeAction('Download', 'download', () => onDownload([c]), dark: true),
+              end: SwipeAction(c.isRead ? 'Unread' : 'Read', c.isRead ? 'eye' : 'tick', () => onMark([c], !c.isRead)),
+              child: Builder(
+                builder: (cx) => GestureDetector(
+                  key: Key('recent-chapter-${c.chapterId}'),
+                  behavior: HitTestBehavior.opaque,
+                  onTap: () => onChapter(c),
+                  onLongPress: () => onChapterHold(c, rectOf(cx), _lifted(chapterRow(c), 16)),
+                  child: ColoredBox(color: Paper.panel, child: chapterRow(c)),
                 ),
               ),
             ),

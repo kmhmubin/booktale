@@ -5,8 +5,7 @@ import '../../src/rust/api/updates.dart';
 import '../../theme/components.dart';
 import '../../theme/paper.dart';
 import '../browse/browse.dart' show verifySite;
-import '../browse/novel_page.dart';
-import '../library/library_page.dart' show BookCover;
+import '../library/library_page.dart' show BookCover, openBook;
 
 /// Update Problems (Figma 4.31–4.33): novels whose last check failed, grouped by why. Problems clear themselves when
 /// a check works again.
@@ -82,14 +81,7 @@ class _ProblemsPageState extends State<ProblemsPage> {
   }
 
   Future<void> _openNovel(UpdateProblemItem p) async {
-    final source = (await sourcesList()).where((s) => s.id == p.book.sourceId).firstOrNull;
-    final url = p.book.remoteUrl;
-    if (!mounted || source == null || url == null) return;
-    await Navigator.of(context).push(
-      MaterialPageRoute<void>(
-        builder: (_) => NovelPage(source: source, url: url, title: p.book.title, cover: p.book.coverUrl, book: p.book),
-      ),
-    );
+    await openBook(context, p.book);
     _reload();
   }
 

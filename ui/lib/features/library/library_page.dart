@@ -190,18 +190,7 @@ class _LibraryPageState extends State<LibraryPage> {
   /// Own books open in the reader; online novels open their novel page (Figma 2.1).
   /// [reader]: straight to the reader (cover menu Continue Reading).
   Future<void> _open(BookItem book, {bool reader = false}) async {
-    Toast.hide();
-    final (sourceId, url) = (book.sourceId, book.remoteUrl);
-    final source = sourceId == null || reader ? null : (await sourcesList()).where((s) => s.id == sourceId).firstOrNull;
-    if (!mounted) return;
-    await Navigator.of(context).push(
-      MaterialPageRoute<void>(
-        builder: (_) => source != null && url != null
-            ? NovelPage(source: source, url: url, title: book.title, cover: book.coverUrl, book: book)
-            // ponytail: a novel whose source was uninstalled still opens in the reader with its saved chapters.
-            : ReaderPage(book: book),
-      ),
-    );
+    await openBook(context, book, reader: reader);
     await _refresh();
   }
 
@@ -1007,4 +996,20 @@ class _DashedCircle extends CustomPainter {
 
   @override
   bool shouldRepaint(covariant CustomPainter oldDelegate) => false;
+}
+
+/// Open a book: online novels get their novel page (Figma 2.1), own books (or [reader]) the reader.
+Future<void> openBook(BuildContext context, BookItem book, {bool reader = false}) async {
+  Toast.hide();
+  final (sourceId, url) = (book.sourceId, book.remoteUrl);
+  final source = sourceId == null || reader ? null : (await sourcesList()).where((s) => s.id == sourceId).firstOrNull;
+  if (!context.mounted) return;
+  await Navigator.of(context).push(
+    MaterialPageRoute<void>(
+      builder: (_) => source != null && url != null
+          ? NovelPage(source: source, url: url, title: book.title, cover: book.coverUrl, book: book)
+          // ponytail: a novel whose source was uninstalled still opens in the reader with its saved chapters.
+          : ReaderPage(book: book),
+    ),
+  );
 }

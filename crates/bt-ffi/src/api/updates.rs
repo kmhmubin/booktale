@@ -227,6 +227,16 @@ pub fn updates_checked() -> Result<Option<i64>, String> {
     with(|s| s.updates_checked())
 }
 
+/// Hide from Recent (Figma 4.11): hides the novel's new chapters so far; returns the old mark for Undo.
+pub fn hide_from_recent(book_id: i64) -> Result<Option<i64>, String> {
+    with(|s| s.set_recent_hidden(book_id, Some(bt_core::storage::now())))
+}
+
+/// Undo of [hide_from_recent].
+pub fn set_recent_hidden(book_id: i64, at: Option<i64>) -> Result<(), String> {
+    with(|s| s.set_recent_hidden(book_id, at).map(|_| ()))
+}
+
 /// Note that a check of the whole library just finished.
 pub fn updates_finished() -> Result<(), String> {
     with(|s| s.set_updates_checked(bt_core::storage::now()))
@@ -238,6 +248,7 @@ pub struct NewChapterItem {
     pub title: String,
     pub first_seen_at: i64,
     pub is_read: bool,
+    pub downloaded: bool,
 }
 
 /// One novel's new chapters (Figma 4.1 card); the app groups cards by day of `latest`.
@@ -271,6 +282,7 @@ pub fn recent_new(since: i64) -> Result<Vec<NewGroup>, String> {
             title: c.title,
             first_seen_at: c.first_seen_at,
             is_read: c.is_read,
+            downloaded: c.downloaded,
         };
         match groups.iter_mut().find(|g| g.book.id == c.book_id) {
             Some(g) => g.chapters.push(ch),

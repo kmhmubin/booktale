@@ -616,6 +616,7 @@ class MenuGap extends StatelessWidget {
 /// Popover menu (Figma "Menu"): raised glass card, 24 radius, anchored to [anchor].
 /// Rows pop the route with their value via [MenuRow.onTap] → `Navigator.pop(context, value)`.
 /// [preview] (the cover menu's lifted cover) is drawn above the card; [dim] darkens the screen.
+/// [lifted] is drawn over [anchor] in place (a held row, Figma 4.11/4.15), the menu placed as without a preview.
 Future<T?> showPopover<T>(
   BuildContext context, {
   required Rect anchor,
@@ -625,6 +626,7 @@ Future<T?> showPopover<T>(
   Widget? preview,
   Size previewSize = Size.zero,
   bool above = false,
+  Widget? lifted,
 }) {
   Toast.hide(); // a toast would float over the menu
   final palette = Palette.of(context);
@@ -669,6 +671,7 @@ Future<T?> showPopover<T>(
               );
               return Stack(
                 children: [
+                  if (lifted != null) Positioned.fromRect(rect: anchor, child: lifted),
                   if (preview != null)
                     Positioned(
                       left: (box.maxWidth - previewSize.width) / 2,
@@ -1121,6 +1124,68 @@ class SelectBar extends StatelessWidget {
           ),
         ),
       ),
+    );
+  }
+}
+
+/// One side of a [Swipe] row: a coloured panel with an icon over a label (Figma 2.22, 4.13, 4.14).
+class SwipeAction {
+  const SwipeAction(this.label, this.icon, this.onSwipe, {this.dark = false});
+
+  final String label, icon;
+  final VoidCallback onSwipe;
+
+  /// Ink panel (Download); otherwise accent (Read).
+  final bool dark;
+}
+
+/// Swipe a row to act (Figma 2.22, 4.13, 4.14): [start] shows on the left when swiping right, [end] on the right
+/// when swiping left. A full swipe runs the action and the row springs back.
+// ponytail: full swipe only, no half-open row with a tappable button; add if the swipe feels too eager.
+class Swipe extends StatelessWidget {
+  const Swipe({super.key, required this.id, this.start, this.end, required this.child});
+
+  final Object id;
+  final SwipeAction? start, end;
+  final Widget child;
+
+  Widget _panel(SwipeAction a, bool left) => ColoredBox(
+    color: a.dark ? Paper.inverse : Paper.accent,
+    child: Align(
+      alignment: left ? Alignment.centerLeft : Alignment.centerRight,
+      child: SizedBox(
+        width: 100,
+        child: Column(
+          mainAxisSize: MainAxisSize.min,
+          children: [
+            BtIcon(a.icon, size: 18, color: Paper.onInverse),
+            const SizedBox(height: 4),
+            Text(a.label, style: Txt.caption.copyWith(color: Paper.onInverse)),
+          ],
+        ),
+      ),
+    ),
+  );
+
+  @override
+  Widget build(BuildContext context) {
+    final (s, e) = (start, end);
+    if (s == null && e == null) return child;
+    return Dismissible(
+      key: ValueKey(id),
+      direction: s != null && e != null
+          ? DismissDirection.horizontal
+          : s != null
+          ? DismissDirection.startToEnd
+          : DismissDirection.endToStart,
+      dismissThresholds: const {DismissDirection.startToEnd: 0.3, DismissDirection.endToStart: 0.3},
+      background: s != null ? _panel(s, true) : _panel(e!, false),
+      secondaryBackground: e != null && s != null ? _panel(e, false) : null,
+      confirmDismiss: (d) async {
+        (d == DismissDirection.startToEnd ? s : e)?.onSwipe();
+        return false;
+      },
+      child: child,
     );
   }
 }

@@ -26,6 +26,7 @@ pub struct NewChapter {
     pub title: String,
     pub first_seen_at: i64,
     pub is_read: bool,
+    pub downloaded: bool,
 }
 
 /// A novel whose last update check failed (Update Problems, Figma 4.31).
@@ -99,9 +100,10 @@ impl Store {
     /// Chapters found by checks since `since` (unix s), newest first, for library novels that are not hidden.
     pub fn new_chapters(&self, since: i64) -> Result<Vec<NewChapter>> {
         let mut st = self.conn.prepare(&format!(
-            "SELECT c.id, c.book_id, c.chapter_index, c.title, c.first_seen_at, c.is_read
+            "SELECT c.id, c.book_id, c.chapter_index, c.title, c.first_seen_at, c.is_read,
+                    c.content_rel_path IS NOT NULL
              FROM chapters c JOIN books b ON b.id = c.book_id
-             WHERE c.first_seen_at >= ?1 AND {SHOWN}
+             WHERE c.first_seen_at >= ?1 AND c.first_seen_at > COALESCE(b.recent_hidden_at, 0) AND {SHOWN}
              ORDER BY c.first_seen_at DESC, c.book_id, c.chapter_index"
         ))?;
         let rows = st.query_map([since], |r| {
@@ -112,6 +114,7 @@ impl Store {
                 title: r.get(3)?,
                 first_seen_at: r.get(4)?,
                 is_read: r.get(5)?,
+                downloaded: r.get(6)?,
             })
         })?;
         Ok(rows.collect::<rusqlite::Result<_>>()?)
@@ -127,6 +130,14 @@ impl Store {
             params![book_id, problem, url, now()],
         )?;
         Ok(())
+    }
+
+    /// Hide a novel's current new chapters from Recent (4.11); `at` None shows them again (Undo).
+    /// Returns the previous value, for Undo.
+    pub fn set_recent_hidden(&self, book_id: i64, at: Option<i64>) -> Result<Option<i64>> {
+        let old = self.conn.query_row("SELECT recent_hidden_at FROM books WHERE id = ?1", [book_id], |r| r.get(0))?;
+        self.conn.execute("UPDATE books SET recent_hidden_at = ?2 WHERE id = ?1", params![book_id, at])?;
+        Ok(old)
     }
 
     pub fn clear_update_problem(&self, book_id: i64) -> Result<()> {
@@ -199,6 +210,10 @@ mod tests {
         assert_eq!(store.mark_new_chapters(id).unwrap(), 0, "stamped once");
         let new = store.new_chapters(0).unwrap();
         assert_eq!(new.iter().map(|c| c.chapter_index).collect::<Vec<_>>(), [3, 4]);
+        assert_eq!(store.set_recent_hidden(id, Some(crate::storage::now())).unwrap(), None);
+        assert!(store.new_chapters(0).unwrap().is_empty(), "hidden from Recent");
+        store.set_recent_hidden(id, None).unwrap();
+        assert_eq!(store.new_chapters(0).unwrap().len(), 2, "Undo");
 
         store.set_update_problem(id, "notResponding", None).unwrap();
         let since = store.update_problems().unwrap()[0].since;
