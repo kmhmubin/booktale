@@ -7,7 +7,7 @@ import '../frb_generated.dart';
 
 import 'package:flutter_rust_bridge/flutter_rust_bridge_for_generated.dart';
 
-// These functions are ignored because they are not marked as `pub`: `item`, `store`, `with`
+// These functions are ignored because they are not marked as `pub`: `ensure_open`, `item`, `store`, `with`
 
 /// Open the library in the app data directory. Returns the path of a damaged database
 /// that was moved aside, so the UI can tell the user.

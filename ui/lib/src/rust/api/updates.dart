@@ -10,6 +10,9 @@ import 'package:flutter_rust_bridge/flutter_rust_bridge_for_generated.dart';
 
 import 'sources.dart';
 
+// These functions are ignored because they are not marked as `pub`: `check_all`
+// These types are ignored because they are neither used by any `pub` functions nor (for structs and enums) marked `#[frb(unignore)]`: `CheckSummary`, `NovelNews`
+
 Future<List<UpdateTarget>> updateTargets() => RustLib.instance.api.crateApiUpdatesUpdateTargets();
 
 /// Check one novel: load its page and the chapter-list pages past what the device has, then stamp the new

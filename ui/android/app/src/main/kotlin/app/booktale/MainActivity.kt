@@ -15,9 +15,11 @@ import io.flutter.plugin.common.MethodChannel
 
 class MainActivity : FlutterActivity() {
     private var pendingChallenge: MethodChannel.Result? = null
+    private var screen: MethodChannel? = null
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
+        UpdateWorker.schedule(this)
         // Edge to edge: Flutter draws under the clear status and navigation bars.
         window.statusBarColor = Color.TRANSPARENT
         window.navigationBarColor = Color.TRANSPARENT
@@ -63,9 +65,22 @@ class MainActivity : FlutterActivity() {
                 }
             }
         // Reader brightness (Figma 3.22): a window override, so leaving the reader (-1) restores the system level.
-        MethodChannel(flutterEngine.dartExecutor.binaryMessenger, "booktale/screen")
-            .setMethodCallHandler { call, result ->
+        screen = MethodChannel(flutterEngine.dartExecutor.binaryMessenger, "booktale/screen")
+        screen!!.setMethodCallHandler { call, result ->
                 when (call.method) {
+                    // Notification tap (Figma 4.35 Open Recent): the tab to open, once.
+                    "launchTab" -> {
+                        if (intent.hasExtra(EXTRA_TAB)) cancelNews()
+                        result.success(intent.getStringExtra(EXTRA_TAB))
+                        intent.removeExtra(EXTRA_TAB)
+                    }
+                    // Android 13+: ask once there is something to notify about (library novels from sources).
+                    "askNotifications" -> {
+                        if (Build.VERSION.SDK_INT >= 33 &&
+                            checkSelfPermission(android.Manifest.permission.POST_NOTIFICATIONS) != android.content.pm.PackageManager.PERMISSION_GRANTED
+                        ) requestPermissions(arrayOf(android.Manifest.permission.POST_NOTIFICATIONS), 8)
+                        result.success(null)
+                    }
                     "brightness" -> {
                         val own = window.attributes.screenBrightness
                         result.success(
@@ -131,6 +146,17 @@ class MainActivity : FlutterActivity() {
             }
     }
 
+    override fun onNewIntent(intent: Intent) {
+        super.onNewIntent(intent)
+        intent.getStringExtra(EXTRA_TAB)?.let {
+            cancelNews()
+            screen?.invokeMethod("openTab", it)
+        }
+    }
+
+    /** The Open Recent action doesn't auto-cancel like a tap on the notification does. */
+    private fun cancelNews() = androidx.core.app.NotificationManagerCompat.from(this).cancel(UpdateWorker.ID)
+
     @Deprecated("Deprecated in Java")
     override fun onActivityResult(requestCode: Int, resultCode: Int, data: Intent?) {
         super.onActivityResult(requestCode, resultCode, data)
@@ -148,5 +174,6 @@ class MainActivity : FlutterActivity() {
 
     companion object {
         private const val REQUEST_CHALLENGE = 7
+        const val EXTRA_TAB = "tab"
     }
 }

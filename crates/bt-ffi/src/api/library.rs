@@ -21,6 +21,15 @@ pub(crate) fn with<T>(f: impl FnOnce(&mut Store) -> bt_core::storage::Result<T>)
     f(store()?.as_mut().unwrap()).map_err(|e| e.to_string())
 }
 
+/// Open the library unless this process already has it (background worker next to a running app).
+#[cfg_attr(not(target_os = "android"), allow(dead_code))] // jni_updates only
+pub(crate) fn ensure_open(data_dir: String) -> Result<(), String> {
+    if STORE.lock().unwrap_or_else(|p| p.into_inner()).is_some() {
+        return Ok(());
+    }
+    library_open(data_dir).map(|_| ())
+}
+
 /// Open the library in the app data directory. Returns the path of a damaged database
 /// that was moved aside, so the UI can tell the user.
 pub fn library_open(data_dir: String) -> Result<Option<String>, String> {

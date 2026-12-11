@@ -41,6 +41,49 @@ pub fn update_book(book_id: i64) -> Result<u32, SourceFailure> {
     Ok(with(|s| s.mark_new_chapters(book_id))?)
 }
 
+/// What a background check found, for the New Chapters notification (Figma 4.35).
+#[flutter_rust_bridge::frb(ignore)]
+#[derive(serde::Serialize)]
+pub struct CheckSummary {
+    pub novels: Vec<NovelNews>,
+    pub failed: u32,
+}
+
+#[flutter_rust_bridge::frb(ignore)]
+#[derive(serde::Serialize)]
+pub struct NovelNews {
+    pub title: String,
+    pub count: u32,
+    /// 1-based chapter numbers, first and last new one.
+    pub first: u32,
+    pub last: u32,
+}
+
+/// Check every library novel (background worker). Hidden novels are checked but left out of the summary.
+// ponytail: one novel at a time; per-source concurrency (spec §9.8) when libraries get big.
+#[cfg_attr(not(target_os = "android"), allow(dead_code))] // jni_updates only
+pub(crate) fn check_all() -> Result<CheckSummary, String> {
+    let started = bt_core::storage::now();
+    let mut failed = 0;
+    for t in with(|s| s.update_targets())? {
+        if update_book(t.book_id).is_err() {
+            failed += 1;
+        }
+    }
+    with(|s| s.set_updates_checked(bt_core::storage::now()))?;
+    let mut novels: Vec<NovelNews> = Vec::new();
+    for g in recent_new(started)? {
+        let idx: Vec<u32> = g.chapters.iter().map(|c| c.chapter_index + 1).collect();
+        novels.push(NovelNews {
+            title: g.book.title,
+            count: idx.len() as u32,
+            first: idx.iter().copied().min().unwrap_or(0),
+            last: idx.iter().copied().max().unwrap_or(0),
+        });
+    }
+    Ok(CheckSummary { novels, failed })
+}
+
 /// When the library was last checked (unix s).
 pub fn updates_checked() -> Result<Option<i64>, String> {
     with(|s| s.updates_checked())

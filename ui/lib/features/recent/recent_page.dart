@@ -1,4 +1,5 @@
 import 'package:flutter_rust_bridge/flutter_rust_bridge_for_generated.dart' show Int64List;
+import 'package:flutter/services.dart' show MethodChannel;
 import 'package:flutter_svg/flutter_svg.dart';
 import 'package:material_ui/material_ui.dart';
 
@@ -84,6 +85,8 @@ class _RecentPageState extends State<RecentPage> {
 
   /// Check when the tab opens if the last check is over an hour old.
   void _autoCheck() {
+    // Background checks notify about new chapters (Figma 4.35); Android 13+ asks permission once there are novels to check.
+    if (_targets > 0) const MethodChannel('booktale/screen').invokeMethod<void>('askNotifications').catchError((_) {});
     final last = _checked;
     final now = DateTime.now().millisecondsSinceEpoch ~/ 1000;
     if (widget.visible && _targets > 0 && (last == null || now - last > 3600)) _check();

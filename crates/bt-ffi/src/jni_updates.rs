@@ -1,0 +1,23 @@
+//! JNI surface for the Kotlin update worker (`app.booktale.RustUpdates`): runs without the Flutter engine.
+
+use jni::EnvUnowned;
+use jni::objects::{JClass, JString};
+
+/// Open the library at `data_dir` if needed, check every library novel, and return the summary as JSON
+/// (`{"novels":[{"title","count","first","last"}],"failed":n}`), or `{"error":"…"}`.
+#[unsafe(no_mangle)]
+pub extern "system" fn Java_app_booktale_RustUpdates_check<'caller>(
+    mut env: EnvUnowned<'caller>,
+    _class: JClass<'caller>,
+    data_dir: JString<'caller>,
+) -> JString<'caller> {
+    env.with_env(|env| {
+        let dir = data_dir.try_to_string(env)?;
+        let out = crate::api::library::ensure_open(dir)
+            .and_then(|_| crate::api::updates::check_all())
+            .map(|s| serde_json::to_string(&s).unwrap_or_default())
+            .unwrap_or_else(|e| serde_json::json!({ "error": e }).to_string());
+        JString::from_str(env, out)
+    })
+    .resolve::<jni::errors::ThrowRuntimeExAndDefault>()
+}

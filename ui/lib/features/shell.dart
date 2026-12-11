@@ -1,3 +1,4 @@
+import 'package:flutter/services.dart' show MethodChannel;
 import 'package:material_ui/material_ui.dart';
 
 import '../theme/components.dart';
@@ -24,6 +25,25 @@ class _HomeShellState extends State<HomeShell> {
   final _selecting = ValueNotifier(false);
 
   static const _tabs = [('Library', 'library'), ('Recent', 'clock'), ('Browse', 'browse'), ('More', 'more-tab')];
+  static const _screen = MethodChannel('booktale/screen');
+
+  @override
+  void initState() {
+    super.initState();
+    // A New Chapters notification (Figma 4.35) opens Recent, from a cold start or while running.
+    _screen.setMethodCallHandler((call) async {
+      if (call.method == 'openTab') _openTab(call.arguments as String?);
+    });
+    _screen.invokeMethod<String>('launchTab').then(_openTab).catchError((_) {});
+  }
+
+  void _openTab(String? name) {
+    final i = _tabs.indexWhere((t) => t.$1.toLowerCase() == name);
+    if (i >= 0 && mounted) {
+      Navigator.of(context).popUntil((r) => r.isFirst);
+      setState(() => _tab = i);
+    }
+  }
 
   @override
   void dispose() {
