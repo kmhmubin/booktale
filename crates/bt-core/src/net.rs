@@ -73,6 +73,23 @@ pub fn is_challenge(status: u16, cf_mitigated: Option<&str>, body: &str) -> bool
     MARKERS.iter().any(|m| lower.contains(m))
 }
 
+/// Cookie and User-Agent per host from a passed browser check, replayed on every request to that host (or its
+/// subdomains) that brings no cookie of its own. Cloudflare ties clearance to the UA, so both travel together.
+static CLEARANCE: LazyLock<Mutex<HashMap<String, (String, String)>>> = LazyLock::new(Mutex::default);
+
+pub fn set_clearance(host: &str, cookie: &str, user_agent: &str) {
+    CLEARANCE
+        .lock()
+        .unwrap_or_else(|e| e.into_inner())
+        .insert(host.trim_start_matches("www.").to_owned(), (cookie.to_owned(), user_agent.to_owned()));
+}
+
+fn clearance(url: &str) -> Option<(String, String)> {
+    let host = Url::parse(url).ok()?.host_str()?.to_owned();
+    let all = CLEARANCE.lock().unwrap_or_else(|e| e.into_inner());
+    all.iter().find(|(h, _)| host == **h || host.ends_with(&format!(".{h}"))).map(|(_, v)| v.clone())
+}
+
 /// Minimum gap between requests to one host.
 const HOST_GAP: Duration = Duration::from_millis(350);
 static LAST: LazyLock<Mutex<HashMap<String, Instant>>> = LazyLock::new(Mutex::default);
@@ -94,6 +111,11 @@ fn pace(url: &str) {
 /// GET `url`. `cookie` is a ready `Cookie:` header value (e.g. saved `cf_clearance=...`).
 /// Paced per host; a 429 is retried once after the site's `Retry-After` (at most 10 s).
 pub fn get(url: &str, cookie: Option<&str>, user_agent: &str) -> Result<Page, FetchError> {
+    let saved = if cookie.is_none() { clearance(url) } else { None };
+    let (cookie, user_agent) = match &saved {
+        Some((c, ua)) => (Some(c.as_str()), ua.as_str()),
+        None => (cookie, user_agent),
+    };
     match get_once(url, cookie, user_agent) {
         Err(FetchError::Http { status: 429, .. }) => {
             std::thread::sleep(*RETRY_AFTER.lock().unwrap_or_else(|e| e.into_inner()));
@@ -138,7 +160,16 @@ fn get_once(url: &str, cookie: Option<&str>, user_agent: &str) -> Result<Page, F
 
 #[cfg(test)]
 mod tests {
-    use super::is_challenge;
+    use super::{clearance, is_challenge, set_clearance};
+
+    #[test]
+    fn replays_clearance_for_host_and_subdomains() {
+        set_clearance("www.cf.example", "cf_clearance=x", "UA/1");
+        let want = Some(("cf_clearance=x".to_owned(), "UA/1".to_owned()));
+        assert_eq!(clearance("https://cf.example/novel/1"), want);
+        assert_eq!(clearance("https://m.cf.example/"), want);
+        assert_eq!(clearance("https://notcf.example/"), None);
+    }
 
     #[test]
     fn detects_cloudflare_challenges_only() {

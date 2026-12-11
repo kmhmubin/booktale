@@ -31,7 +31,8 @@
         <activity
             android:name=".ChallengeActivity"
             android:exported="false"
-            android:theme="@android:style/Theme.Material.Light.NoActionBar" />
+            android:process=":web"
+            android:theme="@style/ChallengeTheme" />
         <service
             android:name=".TtsService"
             android:exported="true"

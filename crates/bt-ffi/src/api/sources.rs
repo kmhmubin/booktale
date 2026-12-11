@@ -64,6 +64,15 @@ impl From<String> for SourceFailure {
     }
 }
 
+/// Keep the cookie and User-Agent from a passed browser check (Verify Site, Figma 5.24) for `url`'s host;
+/// every later request to that host replays them.
+pub fn save_clearance(url: String, cookie: String, user_agent: String) -> Result<(), String> {
+    let u = bt_core::net::Url::parse(&url).map_err(|e| e.to_string())?;
+    let host = u.host_str().ok_or("no host")?.trim_start_matches("www.").to_owned();
+    bt_core::net::set_clearance(&host, &cookie, &user_agent);
+    with(|s| s.set_clearance(&host, &cookie, &user_agent))
+}
+
 pub struct SourceInfo {
     pub id: String,
     pub name: String,

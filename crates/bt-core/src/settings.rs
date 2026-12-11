@@ -144,6 +144,19 @@ impl Store {
         Ok(())
     }
 
+    /// Saved site clearances by host: `(cookie, user_agent)` from a passed browser check (spec §9.1 step 3).
+    // ponytail: plain settings row, fine for Cloudflare clearance; sign-in session cookies (Figma 5.62) go to
+    // vault.enc when sign-in sources arrive.
+    pub fn clearances(&self) -> Result<std::collections::HashMap<String, (String, String)>, Error> {
+        self.group("clearances")
+    }
+
+    pub fn set_clearance(&self, host: &str, cookie: &str, user_agent: &str) -> Result<(), Error> {
+        let mut all = self.clearances()?;
+        all.insert(host.to_owned(), (cookie.to_owned(), user_agent.to_owned()));
+        self.set_group("clearances", &all)
+    }
+
     /// Saved reader settings; defaults if none or unreadable.
     pub fn reader_settings(&self) -> Result<ReaderSettings, Error> {
         Ok(self.group::<ReaderSettings>(READER)?.sanitized())

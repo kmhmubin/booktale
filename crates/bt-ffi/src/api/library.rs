@@ -26,6 +26,9 @@ pub(crate) fn with<T>(f: impl FnOnce(&mut Store) -> bt_core::storage::Result<T>)
 pub fn library_open(data_dir: String) -> Result<Option<String>, String> {
     let store = Store::open(data_dir).map_err(|e| e.to_string())?;
     store.purge_removed().map_err(|e| e.to_string())?;
+    for (host, (cookie, ua)) in store.clearances().map_err(|e| e.to_string())? {
+        bt_core::net::set_clearance(&host, &cookie, &ua);
+    }
     let quarantined = store.quarantined.as_ref().map(|p| p.display().to_string());
     *STORE.lock().unwrap_or_else(|p| p.into_inner()) = Some(store);
     Ok(quarantined)

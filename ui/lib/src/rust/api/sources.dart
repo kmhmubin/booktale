@@ -10,6 +10,11 @@ import 'package:flutter_rust_bridge/flutter_rust_bridge_for_generated.dart';
 // These functions are ignored because they are not marked as `pub`: `cards`, `source`
 // These function are ignored because they are on traits that is not defined in current crate (put an empty `#[frb]` on it to unignore): `clone`, `eq`, `fmt`, `fmt`, `from`, `from`
 
+/// Keep the cookie and User-Agent from a passed browser check (Verify Site, Figma 5.24) for `url`'s host;
+/// every later request to that host replays them.
+Future<void> saveClearance({required String url, required String cookie, required String userAgent}) =>
+    RustLib.instance.api.crateApiSourcesSaveClearance(url: url, cookie: cookie, userAgent: userAgent);
+
 Future<List<SourceInfo>> sourcesList() => RustLib.instance.api.crateApiSourcesSourcesList();
 
 /// A page of the source's popular novels, or of search results when `query` is set.

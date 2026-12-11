@@ -2,66 +2,138 @@ package app.booktale
 
 import android.annotation.SuppressLint
 import android.app.Activity
+import android.content.Context
 import android.content.Intent
+import android.graphics.Canvas
+import android.graphics.Color
+import android.graphics.Outline
+import android.graphics.Paint
+import android.graphics.Path
+import android.graphics.Typeface
+import android.graphics.drawable.GradientDrawable
+import android.net.Uri
+import android.os.Build
 import android.os.Bundle
 import android.os.Handler
 import android.os.Looper
+import android.os.Process
 import android.os.SystemClock
+import android.util.TypedValue
+import android.view.Gravity
+import android.view.View
 import android.view.ViewGroup.LayoutParams.MATCH_PARENT
+import android.view.ViewGroup.LayoutParams.WRAP_CONTENT
+import android.view.ViewOutlineProvider
 import android.webkit.CookieManager
 import android.webkit.WebView
 import android.webkit.WebViewClient
+import android.widget.FrameLayout
 import android.widget.LinearLayout
 import android.widget.TextView
 
 /**
- * Challenge ladder step 2 (spec §9.1): the site is opened in the platform WebView, which passes
- * Cloudflare's check on its own or lets the user tap the checkbox. When `cf_clearance` is set and
- * the challenge page is gone, returns the cookies and the WebView's own User-Agent (replays must match it).
+ * Verify Site (Figma 5.24), challenge ladder step 2 (spec §9.1). The site opens in the platform WebView, which
+ * passes Cloudflare's check on its own or lets the user complete it. When `cf_clearance` is set and the check
+ * page is gone (or the user taps Done), returns the cookies and the WebView's own User-Agent: Rust replays both.
+ *
+ * Runs in the `:web` process (see the manifest), which ends when the sheet closes, so the WebView renderer's
+ * memory goes with it (Phase 0.5 found it otherwise stays for the life of the app).
  */
-// ponytail: Phase 0.5 spike UI; the real sheet follows the Figma design in Phase 2.
 class ChallengeActivity : Activity() {
     private lateinit var web: WebView
     private val main = Handler(Looper.getMainLooper())
     private val started = SystemClock.elapsedRealtime()
     private lateinit var url: String
+    private lateinit var placeholder: TextView
 
     @SuppressLint("SetJavaScriptEnabled")
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
         url = intent.getStringExtra(EXTRA_URL) ?: return finish()
-        val cookies = CookieManager.getInstance()
-        if (intent.getBooleanExtra(EXTRA_FRESH, false)) {
-            cookies.removeAllCookies(null) // spike: prove a solve from scratch
+        val name = intent.getStringExtra(EXTRA_NAME) ?: Uri.parse(url).host.orEmpty()
+        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.P && !suffixSet) {
+            WebView.setDataDirectorySuffix("web") // required: a second process may not share the main one's
+            suffixSet = true
         }
+        val cookies = CookieManager.getInstance()
+        if (intent.getBooleanExtra(EXTRA_FRESH, false)) cookies.removeAllCookies(null)
         web = WebView(this).apply {
             settings.javaScriptEnabled = true // Cloudflare's check is JavaScript
             settings.domStorageEnabled = true
+            setBackgroundColor(Color.TRANSPARENT)
             webViewClient = object : WebViewClient() {
+                override fun onPageCommitVisible(view: WebView, pageUrl: String) {
+                    placeholder.visibility = View.GONE // the page draws now; the hint must not show through
+                }
+
                 override fun onPageFinished(view: WebView, pageUrl: String) = check()
             }
         }
         cookies.setAcceptCookie(true)
         cookies.setAcceptThirdPartyCookies(web, true)
-        setContentView(LinearLayout(this).apply {
-            orientation = LinearLayout.VERTICAL
-            addView(TextView(context).apply {
-                text = "Checking the site… If you see a box, tap it."
-                setPadding(32, 48, 32, 16)
-            })
-            addView(web, LinearLayout.LayoutParams(MATCH_PARENT, 0, 1f))
-        })
+        setContentView(sheet(Uri.parse(url).host.orEmpty().removePrefix("www."), name))
         web.loadUrl(url)
         poll()
     }
 
+    // Figma 5.24: a 36 px-corner sheet over the dimmed app; close | host | accent Done; the page; one line of help.
+    private fun sheet(host: String, name: String): View {
+        val root = FrameLayout(this)
+        val sheet = LinearLayout(this).apply {
+            orientation = LinearLayout.VERTICAL
+            setPadding(dp(20), dp(18), dp(20), dp(24))
+            background = GradientDrawable().apply { setColor(RAISED); cornerRadius = dp(36).toFloat() }
+            elevation = dp(8).toFloat()
+        }
+        root.addView(
+            sheet,
+            FrameLayout.LayoutParams(MATCH_PARENT, MATCH_PARENT).apply {
+                setMargins(dp(8), (resources.displayMetrics.heightPixels * 0.16).toInt(), dp(8), dp(8))
+            },
+        )
+
+        val header = LinearLayout(this).apply { gravity = Gravity.CENTER_VERTICAL }
+        header.addView(Circle(this, GLASS, Icon.CLOSE, FG, border = true).apply {
+            contentDescription = "Close"
+            setOnClickListener { cancel() }
+        }, LinearLayout.LayoutParams(dp(40), dp(40)).apply { marginEnd = dp(48) })
+        header.addView(text(host, 17f, 600, FG).apply {
+            gravity = Gravity.CENTER
+            maxLines = 1
+            ellipsize = android.text.TextUtils.TruncateAt.END
+        }, LinearLayout.LayoutParams(0, WRAP_CONTENT, 1f))
+        header.addView(Circle(this, ACCENT, Icon.TICK, ON_ACCENT).apply {
+            contentDescription = "Done"
+            setOnClickListener { done(manual = true) }
+        }, LinearLayout.LayoutParams(dp(40), dp(40)).apply { marginStart = dp(48) })
+        sheet.addView(header, LinearLayout.LayoutParams(MATCH_PARENT, dp(44)))
+
+        val page = FrameLayout(this).apply {
+            background = GradientDrawable().apply { setColor(BASE); cornerRadius = dp(16).toFloat() }
+            outlineProvider = object : ViewOutlineProvider() {
+                override fun getOutline(view: View, outline: Outline) =
+                    outline.setRoundRect(0, 0, view.width, view.height, dp(16).toFloat())
+            }
+            clipToOutline = true
+        }
+        placeholder = text("The site’s check appears here", 14f, 400, FG2).apply { gravity = Gravity.CENTER }
+        page.addView(placeholder, FrameLayout.LayoutParams(MATCH_PARENT, MATCH_PARENT))
+        page.addView(web, FrameLayout.LayoutParams(MATCH_PARENT, MATCH_PARENT))
+        sheet.addView(page, LinearLayout.LayoutParams(MATCH_PARENT, 0, 1f).apply { topMargin = dp(14) })
+
+        sheet.addView(
+            text("$name asks visitors to pass a quick check. Complete it, then tap Done.", 13f, 400, FG2)
+                .apply { setLineSpacing(0f, 1.2f) },
+            LinearLayout.LayoutParams(MATCH_PARENT, WRAP_CONTENT).apply { topMargin = dp(14) },
+        )
+        root.setOnClickListener { cancel() } // tap the dim to close
+        sheet.isClickable = true
+        return root
+    }
+
     private fun poll() {
         if (isFinishing) return
-        if (SystemClock.elapsedRealtime() - started > TIMEOUT_MS) {
-            setResult(RESULT_CANCELED)
-            finish()
-            return
-        }
+        if (SystemClock.elapsedRealtime() - started > TIMEOUT_MS) return cancel()
         check()
         main.postDelayed(::poll, 500)
     }
@@ -70,7 +142,14 @@ class ChallengeActivity : Activity() {
         if (isFinishing) return
         val cookie = CookieManager.getInstance().getCookie(url) ?: return
         val stillChallenge = web.title.orEmpty().contains("Just a moment", ignoreCase = true)
-        if ("cf_clearance=" !in cookie || stillChallenge) return
+        if ("cf_clearance=" in cookie && !stillChallenge) done(manual = false)
+    }
+
+    /** Return the site's cookies. Done also returns them without `cf_clearance`: some checks set other cookies. */
+    private fun done(manual: Boolean) {
+        if (isFinishing) return
+        val cookie = CookieManager.getInstance().getCookie(url)
+        if (cookie == null) return if (manual) cancel() else Unit
         CookieManager.getInstance().flush()
         setResult(
             RESULT_OK,
@@ -82,15 +161,104 @@ class ChallengeActivity : Activity() {
         finish()
     }
 
+    private fun cancel() {
+        if (isFinishing) return
+        setResult(RESULT_CANCELED)
+        finish()
+    }
+
     override fun onDestroy() {
         main.removeCallbacksAndMessages(null)
         web.destroy()
         super.onDestroy()
+        // The result is already with the app; ending :web frees the WebView renderer.
+        if (isFinishing) main.post { Process.killProcess(Process.myPid()) }
+    }
+
+    private fun dp(v: Int) =
+        TypedValue.applyDimension(TypedValue.COMPLEX_UNIT_DIP, v.toFloat(), resources.displayMetrics).toInt()
+
+    private fun text(s: String, size: Float, weight: Int, color: Int) = TextView(this).apply {
+        text = s
+        textSize = size
+        setTextColor(color)
+        typeface = inter(weight)
+    }
+
+    private fun inter(weight: Int): Typeface =
+        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) {
+            Typeface.Builder(assets, "flutter_assets/assets/fonts/Inter.ttf")
+                .setFontVariationSettings("'wght' $weight")
+                .build() ?: Typeface.DEFAULT
+        } else {
+            Typeface.DEFAULT
+        }
+
+    private enum class Icon { CLOSE, TICK }
+
+    /** 40 px round button with an 18 px stroke icon (Hugeicons close / tick, drawn: no SVG on this side). */
+    private class Circle(
+        context: Context,
+        private val fill: Int,
+        private val icon: Icon,
+        private val ink: Int,
+        private val border: Boolean = false,
+    ) : View(context) {
+        private val d = context.resources.displayMetrics.density
+        private val edge = Paint(Paint.ANTI_ALIAS_FLAG).apply {
+            style = Paint.Style.STROKE
+            strokeWidth = d
+            color = GLASS_BORDER
+        }
+        private val pen = Paint(Paint.ANTI_ALIAS_FLAG).apply {
+            style = Paint.Style.STROKE
+            strokeWidth = 1.5f * d
+            strokeCap = Paint.Cap.ROUND
+            strokeJoin = Paint.Join.ROUND
+            color = ink
+        }
+
+        init {
+            isClickable = true
+            elevation = 4 * d
+            outlineProvider = ViewOutlineProvider.BACKGROUND
+            background = GradientDrawable().apply { shape = GradientDrawable.OVAL; setColor(fill) }
+        }
+
+        override fun onDraw(canvas: Canvas) {
+            val r = width / 2f
+            if (border) canvas.drawCircle(r, r, r - d / 2, edge)
+            val s = 18 * d / 24 // icon units are a 24 grid drawn at 18 px
+            val o = r - 9 * d
+            val p = Path()
+            when (icon) {
+                Icon.CLOSE -> {
+                    p.moveTo(o + 6 * s, o + 6 * s); p.lineTo(o + 18 * s, o + 18 * s)
+                    p.moveTo(o + 18 * s, o + 6 * s); p.lineTo(o + 6 * s, o + 18 * s)
+                }
+                Icon.TICK -> {
+                    p.moveTo(o + 5 * s, o + 14 * s); p.lineTo(o + 8.5f * s, o + 17.5f * s); p.lineTo(o + 19 * s, o + 6.5f * s)
+                }
+            }
+            canvas.drawPath(p, pen)
+        }
     }
 
     companion object {
         const val EXTRA_URL = "url"
+        const val EXTRA_NAME = "name"
         const val EXTRA_FRESH = "fresh"
-        private const val TIMEOUT_MS = 120_000L
+        private const val TIMEOUT_MS = 180_000L
+        private var suffixSet = false
+
+        // Paper tokens (ui/lib/theme/paper.dart).
+        private const val BASE = 0xFFF6F1E7.toInt()
+        private const val RAISED = 0xFFFFFDF8.toInt()
+        private const val GLASS = 0xB8FFFDF8.toInt()
+        private const val GLASS_BORDER = 0xF2FFFFFF.toInt()
+        private const val FG = 0xFF1E1A15.toInt()
+        private const val FG2 = 0xFF655B4C.toInt()
+        private const val ACCENT = 0xFF9C4128.toInt()
+        private const val ON_ACCENT = 0xFFF6F1E7.toInt()
     }
 }

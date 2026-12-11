@@ -124,6 +124,7 @@ class MainActivity : FlutterActivity() {
                 startActivityForResult(
                     Intent(this, ChallengeActivity::class.java)
                         .putExtra(ChallengeActivity.EXTRA_URL, call.argument<String>("url"))
+                        .putExtra(ChallengeActivity.EXTRA_NAME, call.argument<String>("name"))
                         .putExtra(ChallengeActivity.EXTRA_FRESH, call.argument<Boolean>("fresh") ?: false),
                     REQUEST_CHALLENGE,
                 )

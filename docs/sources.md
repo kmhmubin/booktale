@@ -75,7 +75,7 @@ the message.
 | `Plugin` | selectors broke, site changed | 5.54 with "the source may need an update" |
 | any error on page ≥ 2 | | 5.46 Couldn't load more · Try Again, grid stays |
 
-Challenge ladder (spec §9.1, spiked 2026-12-05, not wired yet): solve in the visible WebView, store cookies + UA
+Challenge ladder (spec §9.1; steps 2–3 wired in slice 3): solve in the visible WebView, store cookies + UA
 per host, replay from Rust; hosts where replay fails go through `WebFetcher`.
 
 ## 5. Screens (Figma 5.22–5.65) and status
@@ -114,7 +114,11 @@ per host, replay from Rust; hosts where replay fails go through `WebFetcher`.
    Not responding, Offline, Couldn't read (broken source), No results, results count. Shared `StateView`,
    `StateIcon`, `LoadingDot`, `FailureView`. Verify in Browser and Search All Sources wait for slices 3 and a
    second source.
-3. **Verify Site:** wire the challenge ladder into source calls (5.53, 5.24, 5.25).
+3. **Verify Site (done 2026-12-11):** Needs a Quick Check → Verify in Browser opens the 5.24 sheet
+   (`ChallengeActivity`, own `:web` process that ends with the sheet) → cookies + WebView UA saved per host
+   (settings `clearances`, loaded at start) → every request to that host replays them → "<source> is ready"
+   (5.25) and retry. Proven live on wuxiabox.com (`integration_test/challenge_test.dart`). Step 4 (WebView
+   request proxy for fingerprint-bound hosts such as ScribbleHub) waits for such a source.
 4. **Sort & Filter:** plugin `filters`, 5.41–5.44.
 5. **Source page chrome:** More menu, List view, cover hold menu (5.39, 5.40, 5.50–5.52).
 6. **Instant reopen:** saved copy first, response cache, per-source `rate`.

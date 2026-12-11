@@ -429,7 +429,6 @@ class _SearchField extends StatelessWidget {
 /// Cover grid cell (Figma 5.37, 2.17): cover with In Library badge, title, optional source name.
 /// What to show when `source` fails: icon, title and one line (Figma 5.53, 5.54, 5.20 copy).
 (String, String, String) failureCopy(Object e, String source) => switch (e) {
-  // ponytail: Verify in Browser (5.24) comes with the challenge ladder, slice 3 of docs/sources.md.
   SourceFailure(problem: SourceProblem.check) => (
     'alert',
     '$source Needs a Quick Check',
@@ -462,7 +461,22 @@ class FailureView extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final (icon, title, text) = failureCopy(error, source);
-    final offline = error is SourceFailure && (error as SourceFailure).problem == SourceProblem.offline;
+    final problem = error is SourceFailure ? (error as SourceFailure).problem : null;
+    // Needs a Quick Check (5.53): Verify in Browser, then Try Again; the rest: Try Again, then Open in Browser.
+    if (problem == SourceProblem.check) {
+      return StateView(
+        key: const Key('source-failure'),
+        art: StateIcon(icon),
+        title: title,
+        text: text,
+        action: 'Verify in Browser',
+        onAction: () async {
+          if (await verifySite(context, (error as SourceFailure).url ?? url, source)) onRetry();
+        },
+        link: 'Try Again',
+        onLink: onRetry,
+      );
+    }
     return StateView(
       key: const Key('source-failure'),
       art: StateIcon(icon),
@@ -470,10 +484,25 @@ class FailureView extends StatelessWidget {
       text: text,
       action: 'Try Again',
       onAction: onRetry,
-      link: offline ? null : 'Open in Browser',
+      link: problem == SourceProblem.offline ? null : 'Open in Browser',
       onLink: () => openInBrowser(url),
     );
   }
+}
+
+/// Verify Site (Figma 5.24): the site's check in a sheet; on success its cookies are kept for every later request
+/// and "<source> is ready" shows (5.25). False when closed unsolved.
+// ponytail: steps 2–3 of the ladder (solve, replay). A host that stays challenged after a solve (fingerprint-bound,
+// ScribbleHub) needs step 4, the WebView request proxy, when such a source is added (spec §9.1).
+Future<bool> verifySite(BuildContext context, String url, String source) async {
+  final solved = await const MethodChannel('booktale/challenge')
+      .invokeMapMethod<String, Object?>('solve', {'url': url, 'name': source})
+      .catchError((_) => null);
+  final cookie = solved?['cookie'] as String?;
+  if (cookie == null) return false;
+  await saveClearance(url: url, cookie: cookie, userAgent: solved!['userAgent'] as String);
+  if (context.mounted) Toast.show(context, '$source is ready', icon: 'check-circle');
+  return true;
 }
 
 /// Open `url` in the phone's browser.
