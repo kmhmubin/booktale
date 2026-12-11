@@ -196,6 +196,11 @@ pub struct NovelInfo {
     pub similar: Vec<NovelCard>,
 }
 
+/// The saved book of a source novel, if it was ever opened or added.
+pub fn source_book_id(source_id: String, url: String) -> Result<Option<i64>, String> {
+    Ok(with(|s| s.remote_books(&source_id, &[url]))?.into_values().next().map(|v| v.0))
+}
+
 /// Load a novel page from its source and save it (outside the library), so its chapters can be read.
 pub fn source_novel(source_id: String, url: String) -> Result<NovelInfo, SourceFailure> {
     let src = source(&source_id)?;

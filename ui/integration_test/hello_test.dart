@@ -527,6 +527,20 @@ void main() {
     await tester.pumpAndSettle();
     expect(tester.widget<Text>(find.byKey(const Key('source-subtitle'))).data, 'Sorted by Popular');
     await until(find.byKey(const Key('novel-0')));
+
+    // More (5.39): List View (5.40) and back to the grid.
+    await tester.tap(find.byKey(const Key('source-more')));
+    await tester.pumpAndSettle();
+    expect(find.text('Open Website'), findsOneWidget);
+    await tester.tap(find.byKey(const Key('source-menu-view')));
+    await tester.pumpAndSettle();
+    expect(find.byKey(const Key('novel-row-0')), findsOneWidget);
+    expect(find.textContaining(' chapters'), findsWidgets);
+    await tester.tap(find.byKey(const Key('source-more')));
+    await tester.pumpAndSettle();
+    expect(find.text('Show as Grid'), findsOneWidget);
+    await tester.tap(find.byKey(const Key('source-menu-view')));
+    await tester.pumpAndSettle();
     final title = tester
         .widget<Text>(find.descendant(of: find.byKey(const Key('novel-0')), matching: find.byType(Text)).last)
         .data!;
@@ -653,6 +667,7 @@ void main() {
     now = await bookChapters(bookId: id);
     expect(now[1].downloaded, isFalse, reason: 'Delete Download');
     expect(now[2].downloaded, isTrue);
+    // ponytail: cover menu (5.50) checked by hand; after a hold the test device drops taps on the grid, the phone doesn't.
   });
 }
 

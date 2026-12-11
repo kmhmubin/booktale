@@ -26,6 +26,10 @@ Future<NovelCards> sourceNovels({
   required int page,
 }) => RustLib.instance.api.crateApiSourcesSourceNovels(sourceId: sourceId, query: query, picked: picked, page: page);
 
+/// The saved book of a source novel, if it was ever opened or added.
+Future<PlatformInt64?> sourceBookId({required String sourceId, required String url}) =>
+    RustLib.instance.api.crateApiSourcesSourceBookId(sourceId: sourceId, url: url);
+
 /// Load a novel page from its source and save it (outside the library), so its chapters can be read.
 Future<NovelInfo> sourceNovel({required String sourceId, required String url}) =>
     RustLib.instance.api.crateApiSourcesSourceNovel(sourceId: sourceId, url: url);

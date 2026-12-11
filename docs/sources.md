@@ -123,7 +123,11 @@ per host, replay from Rust; hosts where replay fails go through `WebFetcher`.
 4. **Sort & Filter (done 2026-12-11):** plugin `filters` + `browseUrl`, sheet (5.41) applying live behind it
    (5.42), filtered header and badge (5.43), No Novels Match (5.44). `disabledBy` dims groups a site can't
    combine (FWN: no sort inside a genre or Completed). Search ignores filters.
-5. **Source page chrome:** More menu, List view, cover hold menu (5.39, 5.40, 5.50–5.52).
+5. **Source page chrome (done 2026-12-11):** More menu (5.39: Show as List/Grid, Open Website), List view
+   (5.40: genre · chapters, In Library), cover hold menu (5.50: Add/Remove, Share, Open in Browser; adding a
+   never-opened novel loads its page first via `source_book_id` → `source_novel`), toast with Undo (5.51).
+   Later: Pin Source (slice 7), Extension Details (5.27), Already in Library from another source (5.52, needs a
+   second source). Grid/list choice lasts the app run.
 6. **Instant reopen:** saved copy first, response cache, per-source `rate`.
 7. **Sources list:** pinned, last used, hold menu (5.22, 5.23).
 

@@ -9,8 +9,15 @@ import 'package:flutter_svg/flutter_svg.dart';
 import '../../src/rust/api/sources.dart';
 import '../../theme/components.dart';
 import '../../theme/paper.dart';
-import '../library/library_page.dart' show BookCover;
+
+import 'package:flutter_rust_bridge/flutter_rust_bridge_for_generated.dart' show Int64List;
+
+import '../../src/rust/api/library.dart' show removeBooks, restoreBooks;
+import '../library/library_page.dart' show BookCover, libraryChanged;
 import 'novel_page.dart';
+
+// ponytail: grid or list (5.40) lasts for the app run; save it in settings when asked.
+var _listView = false;
 
 /// Browse tab (Figma 5.22): For You | Sources.
 // ponytail: For You (5.1–5.21) needs reading history and recommendations; Extensions (5.27) installs sources.
@@ -342,8 +349,13 @@ class _SourcePageState extends State<SourcePage> {
         builder: (_) => NovelPage(source: widget.source, url: n.url, title: n.title, cover: n.cover),
       ),
     );
+    if (mounted && inLibrary != null) _mark(n, inLibrary);
+  }
+
+  /// Show [n] in or out of the library (badge, list row) without reloading the page.
+  void _mark(NovelCard n, bool inLibrary) {
     final i = _novels.indexWhere((x) => x.url == n.url);
-    if (!mounted || inLibrary == null || i < 0 || inLibrary == n.inLibrary) return;
+    if (i < 0 || _novels[i].inLibrary == inLibrary) return;
     setState(
       () => _novels[i] = NovelCard(
         title: n.title,
@@ -353,6 +365,80 @@ class _SourcePageState extends State<SourcePage> {
         chapters: n.chapters,
         genre: n.genre,
       ),
+    );
+  }
+
+  /// More (Figma 5.39).
+  // ponytail: Pin Source joins with the Sources list (slice 7); Extension Details with Extensions (5.27).
+  Future<void> _moreMenu(Rect anchor) async {
+    final v = await showPopover<String>(
+      context,
+      anchor: anchor,
+      width: 240,
+      items: (context) => [
+        MenuRow(
+          key: const Key('source-menu-view'),
+          label: _listView ? 'Show as Grid' : 'Show as List',
+          icon: _listView ? 'grid' : 'list',
+          onTap: () => Navigator.of(context).pop('view'),
+        ),
+        MenuRow(label: 'Open Website', icon: 'globe', onTap: () => Navigator.of(context).pop('web')),
+      ],
+    );
+    if (v == 'view') setState(() => _listView = !_listView);
+    if (v == 'web') openInBrowser(widget.source.baseUrl);
+  }
+
+  /// Touch and hold a cover (Figma 5.50): add without opening, share, open on the site.
+  // ponytail: "Already in Your Library" from another source (5.52) needs a second source to match against.
+  Future<void> _coverMenu(NovelCard n, Rect anchor) async {
+    final v = await showPopover<String>(
+      context,
+      anchor: anchor,
+      width: 240,
+      dim: true,
+      items: (context) => [
+        MenuRow(
+          key: const Key('cover-library'),
+          label: n.inLibrary ? 'Remove from Library' : 'Add to Library',
+          icon: n.inLibrary ? 'delete' : 'bookmark',
+          onTap: () => Navigator.of(context).pop('library'),
+        ),
+        MenuRow(label: 'Share', icon: 'share', onTap: () => Navigator.of(context).pop('share')),
+        MenuRow(label: 'Open in Browser', icon: 'globe', onTap: () => Navigator.of(context).pop('web')),
+      ],
+    );
+    if (!mounted) return;
+    switch (v) {
+      case 'library':
+        await _setInLibrary(n, !n.inLibrary);
+      case 'share':
+        const MethodChannel('booktale/screen').invokeMethod<void>('share', '${n.title}\n${n.url}').catchError((_) {});
+      case 'web':
+        openInBrowser(n.url);
+    }
+  }
+
+  Future<void> _setInLibrary(NovelCard n, bool on) async {
+    try {
+      // A novel never opened has no book yet: loading its page saves it.
+      final id =
+          await sourceBookId(sourceId: widget.source.id, url: n.url) ??
+          (await sourceNovel(sourceId: widget.source.id, url: n.url)).bookId;
+      final ids = Int64List.fromList([id]);
+      on ? await restoreBooks(bookIds: ids) : await removeBooks(bookIds: ids);
+    } catch (e) {
+      if (mounted) Toast.show(context, failureText(e, widget.source.name), icon: 'alert');
+      return;
+    }
+    libraryChanged.value++;
+    if (!mounted) return;
+    _mark(n, on);
+    Toast.show(
+      context,
+      on ? 'Added to your library' : 'Removed from your library',
+      icon: on ? 'bookmark' : 'delete',
+      undo: () => _setInLibrary(n, !on),
     );
   }
 
@@ -425,11 +511,28 @@ class _SourcePageState extends State<SourcePage> {
                         itemCount: 9,
                         itemBuilder: (_, i) => _SkeletonCell(key: i == 0 ? const Key('source-skeleton') : null),
                       )
+                    : _listView
+                    // List View (5.40).
+                    ? SliverList.separated(
+                        itemCount: _novels.length,
+                        separatorBuilder: (_, _) =>
+                            Container(height: 1, margin: const EdgeInsets.only(left: 60), color: Paper.sep),
+                        itemBuilder: (context, i) => _NovelRow(
+                          key: Key('novel-row-$i'),
+                          novel: _novels[i],
+                          onTap: () => _openNovel(_novels[i]),
+                          onHold: (r) => _coverMenu(_novels[i], r),
+                        ),
+                      )
                     : SliverGrid.builder(
                         gridDelegate: grid,
                         itemCount: _novels.length,
-                        itemBuilder: (context, i) =>
-                            NovelCell(key: Key('novel-$i'), novel: _novels[i], onTap: () => _openNovel(_novels[i])),
+                        itemBuilder: (context, i) => NovelCell(
+                          key: Key('novel-$i'),
+                          novel: _novels[i],
+                          onTap: () => _openNovel(_novels[i]),
+                          onHold: (r) => _coverMenu(_novels[i], r),
+                        ),
                       ),
               ),
               if (blank)
@@ -499,6 +602,19 @@ class _SourcePageState extends State<SourcePage> {
             left: 16,
             child: GlassButton(icon: 'back', label: 'Back', onTap: () => Navigator.of(context).pop()),
           ),
+          if (!_searching)
+            Positioned(
+              top: pad.top + 6,
+              right: 16,
+              child: Builder(
+                builder: (b) => GlassButton(
+                  key: const Key('source-more'),
+                  icon: 'more',
+                  label: 'More',
+                  onTap: () => _moreMenu(rectOf(b)),
+                ),
+              ),
+            ),
           if (!_searching)
             Positioned(
               left: 0,
@@ -720,6 +836,64 @@ class _ToolPill extends StatelessWidget {
   }
 }
 
+/// List View row (Figma 5.40): small cover, title, genre · chapters, In Library.
+class _NovelRow extends StatelessWidget {
+  const _NovelRow({super.key, required this.novel, required this.onTap, required this.onHold});
+
+  final NovelCard novel;
+  final VoidCallback onTap;
+  final ValueChanged<Rect> onHold;
+
+  @override
+  Widget build(BuildContext context) {
+    final n = novel.chapters;
+    final detail = [
+      ?novel.genre,
+      if (n != null) '${n.toString().replaceAllMapped(RegExp(r'\B(?=(\d{3})+$)'), (_) => ',')} chapters',
+    ].join(' · ');
+    return GestureDetector(
+      behavior: HitTestBehavior.opaque,
+      onTap: onTap,
+      onLongPress: () => onHold(rectOf(context)),
+      child: Padding(
+        padding: const EdgeInsets.symmetric(vertical: 10),
+        child: Row(
+          children: [
+            SizedBox(
+              width: 46,
+              height: 69,
+              child: BookCover(title: novel.title, url: novel.cover, radius: 5),
+            ),
+            const SizedBox(width: 14),
+            Expanded(
+              child: Column(
+                crossAxisAlignment: CrossAxisAlignment.start,
+                children: [
+                  Text(novel.title, style: Txt.novelTitleS, maxLines: 1, overflow: TextOverflow.ellipsis),
+                  if (detail.isNotEmpty) ...[
+                    const SizedBox(height: 4),
+                    Text(detail, style: Txt.footnote.copyWith(color: Paper.fg2), maxLines: 1),
+                  ],
+                  if (novel.inLibrary) ...[
+                    const SizedBox(height: 4),
+                    Row(
+                      children: [
+                        const BtIcon('tick', size: 12, color: Paper.accent),
+                        const SizedBox(width: 4),
+                        Text('In Library', style: Txt.footnote.copyWith(color: Paper.accent)),
+                      ],
+                    ),
+                  ],
+                ],
+              ),
+            ),
+          ],
+        ),
+      ),
+    );
+  }
+}
+
 class _SkeletonCell extends StatelessWidget {
   const _SkeletonCell({super.key});
 
@@ -752,16 +926,20 @@ class _SkeletonCell extends StatelessWidget {
 }
 
 class NovelCell extends StatelessWidget {
-  const NovelCell({super.key, required this.novel, required this.onTap, this.source});
+  const NovelCell({super.key, required this.novel, required this.onTap, this.source, this.onHold});
 
   final NovelCard novel;
   final VoidCallback onTap;
   final String? source;
 
+  /// Touch and hold, with the cell's place on screen for the menu.
+  final ValueChanged<Rect>? onHold;
+
   @override
   Widget build(BuildContext context) => GestureDetector(
     behavior: HitTestBehavior.opaque,
     onTap: onTap,
+    onLongPress: onHold == null ? null : () => onHold!(rectOf(context)),
     child: Column(
       crossAxisAlignment: CrossAxisAlignment.start,
       children: [
