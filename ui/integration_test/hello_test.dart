@@ -709,6 +709,22 @@ void main() {
     await tester.pumpAndSettle();
     expect(find.descendant(of: find.byType(ListView).first, matching: find.text(title)), findsOneWidget);
     expect(find.text('Today'), findsOneWidget);
+
+    // Update Settings (Figma 4.10): counts follow the draft; ✓ saves.
+    await tester.tap(find.byKey(const Key('recent-more')));
+    await tester.pumpAndSettle();
+    await tester.tap(find.byKey(const Key('recent-settings')));
+    await until(find.byKey(const Key('update-counts')));
+    await tester.pumpAndSettle();
+    expect(find.textContaining('1 of 1 novel is checked'), findsOneWidget);
+    await tester.ensureVisible(find.byKey(const Key('update-notify')));
+    await tester.pumpAndSettle();
+    await tester.tap(find.byKey(const Key('update-notify')));
+    await tester.pumpAndSettle();
+    await tester.tap(find.byKey(const Key('update-settings-save')));
+    await tester.pumpAndSettle();
+    expect((await updateSettings()).notify, false);
+    expect((await updateSettings()).intervalHours, 12);
   });
 }
 

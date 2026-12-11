@@ -2,6 +2,8 @@
 
 use std::collections::HashMap;
 
+use bt_core::settings::UpdatePrefs;
+
 use super::library::{BookItem, item, with};
 use super::sources::{SourceFailure, source_chapter_page, source_novel};
 
@@ -11,17 +13,75 @@ pub struct UpdateTarget {
     pub title: String,
 }
 
+/// The novels Update Settings lets through.
 pub fn update_targets() -> Result<Vec<UpdateTarget>, String> {
-    Ok(with(|s| s.update_targets())?.into_iter().map(|t| UpdateTarget { book_id: t.book_id, title: t.title }).collect())
+    let (targets, _) = with(|s| s.update_targets(&s.update_prefs()?))?;
+    Ok(targets.into_iter().map(|t| UpdateTarget { book_id: t.book_id, title: t.title }).collect())
+}
+
+/// Update Settings (Figma 4.10). `interval_hours` 0 = never.
+pub struct UpdateSettings {
+    pub interval_hours: u32,
+    pub wifi_only: bool,
+    pub charging_only: bool,
+    /// Only novels on this shelf; `None` = all.
+    pub shelf: Option<i64>,
+    pub skip_completed: bool,
+    pub skip_unstarted: bool,
+    pub notify: bool,
+}
+
+impl From<UpdatePrefs> for UpdateSettings {
+    fn from(p: UpdatePrefs) -> Self {
+        UpdateSettings {
+            interval_hours: p.interval_hours,
+            wifi_only: p.wifi_only,
+            charging_only: p.charging_only,
+            shelf: p.shelf,
+            skip_completed: p.skip_completed,
+            skip_unstarted: p.skip_unstarted,
+            notify: p.notify,
+        }
+    }
+}
+
+impl From<&UpdateSettings> for UpdatePrefs {
+    fn from(s: &UpdateSettings) -> Self {
+        UpdatePrefs {
+            checked: None,
+            interval_hours: s.interval_hours,
+            wifi_only: s.wifi_only,
+            charging_only: s.charging_only,
+            shelf: s.shelf,
+            skip_completed: s.skip_completed,
+            skip_unstarted: s.skip_unstarted,
+            notify: s.notify,
+        }
+    }
+}
+
+pub fn update_settings() -> Result<UpdateSettings, String> {
+    Ok(with(|s| s.update_prefs())?.into())
+}
+
+pub fn set_update_settings(settings: UpdateSettings) -> Result<(), String> {
+    with(|s| s.set_update_prefs(&(&settings).into()))
+}
+
+/// "86 of 92 novels are checked" with these (unsaved) settings: (checked, all library novels from sources).
+pub fn update_counts(settings: UpdateSettings) -> Result<(u32, u32), String> {
+    let (targets, total) = with(|s| s.update_targets(&(&settings).into()))?;
+    Ok((targets.len() as u32, total))
 }
 
 /// Check one novel: load its page and the chapter-list pages past what the device has, then stamp the new
 /// chapters. Returns how many are new (0 the first time: that check only sets the baseline).
 pub fn update_book(book_id: i64) -> Result<u32, SourceFailure> {
-    let t = with(|s| s.update_targets())?
-        .into_iter()
-        .find(|t| t.book_id == book_id)
-        .ok_or_else(|| SourceFailure::from(format!("book {book_id} is not a library novel from a source")))?;
+    let b = with(|s| s.book(book_id))?;
+    let Some((b, source_id, url)) = b.and_then(|b| Some((b.clone(), b.source_id?, b.remote_url?))) else {
+        return Err(SourceFailure::from(format!("book {book_id} is not a novel from a source")));
+    };
+    let t = bt_core::updates::UpdateTarget { book_id, source_id, url, title: b.title, total_chapters: b.total_chapters };
     let info = source_novel(t.source_id.clone(), t.url.clone())?;
     // Nothing new when the site's count matches the device's; else page on from where the device's list ends.
     let unchanged = info.chapter_count.is_some_and(|n| n <= t.total_chapters);
@@ -45,6 +105,8 @@ pub fn update_book(book_id: i64) -> Result<u32, SourceFailure> {
 #[flutter_rust_bridge::frb(ignore)]
 #[derive(serde::Serialize)]
 pub struct CheckSummary {
+    /// Notify About New Chapters is on.
+    pub notify: bool,
     pub novels: Vec<NovelNews>,
     pub failed: u32,
 }
@@ -65,7 +127,8 @@ pub struct NovelNews {
 pub(crate) fn check_all() -> Result<CheckSummary, String> {
     let started = bt_core::storage::now();
     let mut failed = 0;
-    for t in with(|s| s.update_targets())? {
+    let prefs = with(|s| s.update_prefs())?;
+    for t in with(|s| s.update_targets(&prefs))?.0 {
         if update_book(t.book_id).is_err() {
             failed += 1;
         }
@@ -81,7 +144,7 @@ pub(crate) fn check_all() -> Result<CheckSummary, String> {
             last: idx.iter().copied().max().unwrap_or(0),
         });
     }
-    Ok(CheckSummary { novels, failed })
+    Ok(CheckSummary { notify: prefs.notify, novels, failed })
 }
 
 /// When the library was last checked (unix s).

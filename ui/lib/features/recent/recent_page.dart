@@ -10,6 +10,7 @@ import '../../theme/paper.dart';
 import '../../src/rust/api/sources.dart' show SourceFailure, SourceProblem;
 import '../library/library_page.dart' show BookCover, libraryChanged;
 import '../reader/reader_page.dart';
+import 'update_settings.dart';
 
 /// Unread new chapters, for the Recent tab badge (Figma 1.1).
 final recentBadge = ValueNotifier(0);
@@ -130,10 +131,21 @@ class _RecentPageState extends State<RecentPage> {
         ),
         if (_new?.any((g) => g.chapters.any((c) => !c.isRead)) ?? false)
           MenuRow(label: 'Mark All as Read', icon: 'tick-double', onTap: () => Navigator.of(context).pop('read')),
+        const MenuGap(),
+        MenuRow(
+          key: const Key('recent-settings'),
+          label: 'Update Settings',
+          icon: 'settings',
+          onTap: () => Navigator.of(context).pop('settings'),
+        ),
       ],
     );
     if (v == 'check') _check();
     if (v == 'read') _markAll();
+    if (v == 'settings' && mounted) {
+      await showUpdateSettings(context, checkedAt: _checked);
+      _reload();
+    }
   }
 
   Future<void> _markAll() async {

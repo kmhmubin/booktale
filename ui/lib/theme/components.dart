@@ -530,6 +530,81 @@ class MenuRow extends StatelessWidget {
 }
 
 /// Thick gap between menu groups.
+/// Settings row (Figma "Option row"): 52 tall, label left, [trailing] (switch, value ›) right.
+class OptionRow extends StatelessWidget {
+  const OptionRow({super.key, required this.label, required this.trailing, this.onTap});
+
+  final String label;
+  final Widget trailing;
+  final VoidCallback? onTap;
+
+  @override
+  Widget build(BuildContext context) => Semantics(
+    button: onTap != null,
+    child: GestureDetector(
+      behavior: HitTestBehavior.opaque,
+      onTap: onTap,
+      child: Container(
+        height: 52,
+        padding: const EdgeInsets.symmetric(horizontal: 16),
+        child: Row(
+          children: [
+            Expanded(
+              child: Text(
+                label,
+                maxLines: 1,
+                overflow: TextOverflow.ellipsis,
+                style: Txt.body.copyWith(color: Palette.of(context).fg),
+              ),
+            ),
+            const SizedBox(width: 12),
+            trailing,
+          ],
+        ),
+      ),
+    ),
+  );
+}
+
+/// Figma "Switch": 51×31, accent when on. The row it sits in handles the tap.
+class BtSwitch extends StatelessWidget {
+  const BtSwitch({super.key, required this.on});
+
+  final bool on;
+
+  @override
+  Widget build(BuildContext context) {
+    final p = Palette.of(context);
+    return Semantics(
+      toggled: on,
+      child: AnimatedContainer(
+        duration: const Duration(milliseconds: 180),
+        width: 51,
+        height: 31,
+        padding: const EdgeInsets.all(2),
+        decoration: BoxDecoration(
+          color: on ? p.accent : p.sep.withValues(alpha: 0.7),
+          borderRadius: BorderRadius.circular(16),
+        ),
+        child: AnimatedAlign(
+          duration: const Duration(milliseconds: 180),
+          curve: Curves.easeOutCubic,
+          alignment: on ? Alignment.centerRight : Alignment.centerLeft,
+          child: Container(
+            width: 27,
+            height: 27,
+            decoration: const BoxDecoration(
+              color: Color(0xFFFFFFFF),
+              shape: BoxShape.circle,
+              boxShadow: [BoxShadow(color: Color(0x26000000), offset: Offset(0, 3), blurRadius: 8)],
+            ),
+          ),
+        ),
+      ),
+    );
+  }
+}
+
 class MenuGap extends StatelessWidget {
   const MenuGap({super.key});
 
@@ -646,6 +721,8 @@ Future<T?> showBtSheet<T>(
 }) {
   Toast.hide();
   final palette = Palette.of(context);
+  // Sides match so the title stays centred; room for Reset + Done only when there is a Reset.
+  final side = onReset != null ? 88.0 : 48.0;
   return showModalBottomSheet<T>(
     context: context,
     isScrollControlled: true,
@@ -676,7 +753,7 @@ Future<T?> showBtSheet<T>(
                         child: Row(
                           children: [
                             SizedBox(
-                              width: 88,
+                              width: side,
                               child: Align(
                                 alignment: Alignment.centerLeft,
                                 child: GlassButton(
@@ -697,7 +774,7 @@ Future<T?> showBtSheet<T>(
                               ),
                             ),
                             SizedBox(
-                              width: 88,
+                              width: side,
                               child: onConfirm == null
                                   ? null
                                   : Row(

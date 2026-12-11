@@ -3,6 +3,7 @@
 
 use rusqlite::params;
 
+use crate::settings::UpdatePrefs;
 use crate::storage::{Result, Store, now};
 
 /// A library novel from a source, to check for new chapters.
@@ -40,14 +41,21 @@ pub struct HistoryEntry {
 const SHOWN: &str = "b.in_library = 1 AND b.hidden_at IS NULL AND b.deleted_at IS NULL";
 
 impl Store {
-    /// Library novels from sources (hidden ones too: their chapters are found, never shown).
-    pub fn update_targets(&self) -> Result<Vec<UpdateTarget>> {
-        let mut st = self.conn.prepare(
-            "SELECT id, source_id, remote_id, title, total_chapters FROM books
-             WHERE in_library = 1 AND deleted_at IS NULL AND source_id IS NOT NULL AND remote_id IS NOT NULL
-             ORDER BY title COLLATE NOCASE",
-        )?;
-        let rows = st.query_map([], |r| {
+    /// Library novels from sources that Update Settings lets through (hidden ones too: their chapters are
+    /// found, never shown), and how many library novels from sources there are in all.
+    pub fn update_targets(&self, prefs: &UpdatePrefs) -> Result<(Vec<UpdateTarget>, u32)> {
+        const ONLINE: &str =
+            "in_library = 1 AND deleted_at IS NULL AND source_id IS NOT NULL AND remote_id IS NOT NULL";
+        let total: u32 = self.conn.query_row(&format!("SELECT count(*) FROM books WHERE {ONLINE}"), [], |r| r.get(0))?;
+        let mut st = self.conn.prepare(&format!(
+            "SELECT id, source_id, remote_id, title, total_chapters FROM books b
+             WHERE {ONLINE}
+               AND (?1 IS NULL OR EXISTS(SELECT 1 FROM book_shelves s WHERE s.book_id = b.id AND s.shelf_id = ?1))
+               AND NOT (?2 AND EXISTS(SELECT 1 FROM novel_meta m WHERE m.book_id = b.id AND lower(m.status) LIKE 'complete%'))
+               AND NOT (?3 AND NOT EXISTS(SELECT 1 FROM reading_progress p WHERE p.book_id = b.id))
+             ORDER BY title COLLATE NOCASE"
+        ))?;
+        let rows = st.query_map(params![prefs.shelf, prefs.skip_completed, prefs.skip_unstarted], |r| {
             Ok(UpdateTarget {
                 book_id: r.get(0)?,
                 source_id: r.get(1)?,
@@ -56,7 +64,7 @@ impl Store {
                 total_chapters: r.get(4)?,
             })
         })?;
-        Ok(rows.collect::<rusqlite::Result<_>>()?)
+        Ok((rows.collect::<rusqlite::Result<_>>()?, total))
     }
 
     /// After a check saved the whole chapter list: chapters past the last check's count are new (stamped now).
@@ -115,6 +123,7 @@ impl Store {
 #[cfg(test)]
 mod tests {
     use crate::remote::RemoteNovel;
+    use crate::settings::UpdatePrefs;
     use crate::storage::Store;
 
     fn novel(chapters: usize) -> RemoteNovel {
@@ -134,9 +143,14 @@ mod tests {
         let dir = tempfile::tempdir().unwrap();
         let store = Store::open(dir.path()).unwrap();
         let id = store.save_remote(&novel(3)).unwrap();
-        assert!(store.update_targets().unwrap().is_empty(), "only library novels are checked");
+        let all = UpdatePrefs::default();
+        assert!(store.update_targets(&all).unwrap().0.is_empty(), "only library novels are checked");
         store.restore_books(&[id]).unwrap();
-        assert_eq!(store.update_targets().unwrap()[0].book_id, id);
+        assert_eq!(store.update_targets(&all).unwrap().0[0].book_id, id);
+        let unstarted = UpdatePrefs { skip_unstarted: true, ..all.clone() };
+        assert_eq!(store.update_targets(&unstarted).unwrap(), (vec![], 1), "never opened: skipped, still counted");
+        let shelf = UpdatePrefs { shelf: Some(99), ..all };
+        assert!(store.update_targets(&shelf).unwrap().0.is_empty());
 
         assert_eq!(store.mark_new_chapters(id).unwrap(), 0, "a novel's backlog is not new");
         store.save_remote(&novel(5)).unwrap();

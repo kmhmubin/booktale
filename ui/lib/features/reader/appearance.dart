@@ -344,12 +344,12 @@ class _AppearanceSheetState extends State<_AppearanceSheet> {
         const SizedBox(height: 14),
         _Options(
           children: [
-            _OptionRow(
+            OptionRow(
               label: 'Night Theme in Dark Mode',
               onTap: () => _set(_with(nightInDarkMode: !_s.nightInDarkMode)),
-              trailing: _Switch(on: _s.nightInDarkMode),
+              trailing: BtSwitch(on: _s.nightInDarkMode),
             ),
-            _OptionRow(
+            OptionRow(
               key: const Key('customize'),
               label: 'Customize',
               onTap: () => setState(() => _customize = true),
@@ -422,7 +422,7 @@ class _AppearanceSheetState extends State<_AppearanceSheet> {
       const SizedBox(height: 14),
       _Options(
         children: [
-          _OptionRow(
+          OptionRow(
             label: 'Line Spacing',
             trailing: _Segmented(
               key: const Key('line-spacing'),
@@ -431,7 +431,7 @@ class _AppearanceSheetState extends State<_AppearanceSheet> {
               onChanged: (i) => _set(_with(lineSpacing: Spacing.values[i])),
             ),
           ),
-          _OptionRow(
+          OptionRow(
             label: 'Margins',
             trailing: _Segmented(
               labels: const ['Narrow', 'Normal', 'Wide'],
@@ -439,7 +439,7 @@ class _AppearanceSheetState extends State<_AppearanceSheet> {
               onChanged: (i) => _set(_with(margins: Margins.values[i])),
             ),
           ),
-          _OptionRow(
+          OptionRow(
             label: 'Alignment',
             trailing: _Segmented(
               labels: const ['Left', 'Justified'],
@@ -447,10 +447,10 @@ class _AppearanceSheetState extends State<_AppearanceSheet> {
               onChanged: (i) => _set(_with(justify: i == 1)),
             ),
           ),
-          _OptionRow(
+          OptionRow(
             label: 'Bold Text',
             onTap: () => _set(_with(bold: !_s.bold)),
-            trailing: _Switch(on: _s.bold),
+            trailing: BtSwitch(on: _s.bold),
           ),
         ],
       ),
@@ -555,80 +555,6 @@ class _Options extends StatelessWidget {
             children[i],
           ],
         ],
-      ),
-    );
-  }
-}
-
-class _OptionRow extends StatelessWidget {
-  const _OptionRow({super.key, required this.label, required this.trailing, this.onTap});
-
-  final String label;
-  final Widget trailing;
-  final VoidCallback? onTap;
-
-  @override
-  Widget build(BuildContext context) => Semantics(
-    button: onTap != null,
-    child: GestureDetector(
-      behavior: HitTestBehavior.opaque,
-      onTap: onTap,
-      child: Container(
-        height: 52,
-        padding: const EdgeInsets.symmetric(horizontal: 16),
-        child: Row(
-          children: [
-            Expanded(
-              child: Text(
-                label,
-                maxLines: 1,
-                overflow: TextOverflow.ellipsis,
-                style: Txt.body.copyWith(color: Palette.of(context).fg),
-              ),
-            ),
-            const SizedBox(width: 12),
-            trailing,
-          ],
-        ),
-      ),
-    ),
-  );
-}
-
-/// Figma "Switch": 51×31, accent when on. The row it sits in handles the tap.
-class _Switch extends StatelessWidget {
-  const _Switch({required this.on});
-
-  final bool on;
-
-  @override
-  Widget build(BuildContext context) {
-    final p = Palette.of(context);
-    return Semantics(
-      toggled: on,
-      child: AnimatedContainer(
-        duration: const Duration(milliseconds: 180),
-        width: 51,
-        height: 31,
-        padding: const EdgeInsets.all(2),
-        decoration: BoxDecoration(
-          color: on ? p.accent : p.sep.withValues(alpha: 0.7),
-          borderRadius: BorderRadius.circular(16),
-        ),
-        child: AnimatedAlign(
-          duration: const Duration(milliseconds: 180),
-          curve: Curves.easeOutCubic,
-          alignment: on ? Alignment.centerRight : Alignment.centerLeft,
-          child: Container(
-            width: 27,
-            height: 27,
-            decoration: const BoxDecoration(
-              color: Color(0xFFFFFFFF),
-              shape: BoxShape.circle,
-              boxShadow: [BoxShadow(color: Color(0x26000000), offset: Offset(0, 3), blurRadius: 8)],
-            ),
-          ),
-        ),
       ),
     );
   }

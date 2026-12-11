@@ -74,6 +74,25 @@ class MainActivity : FlutterActivity() {
                         result.success(intent.getStringExtra(EXTRA_TAB))
                         intent.removeExtra(EXTRA_TAB)
                     }
+                    // Update Settings (Figma 4.10) saved: reschedule the background check.
+                    "scheduleUpdates" -> {
+                        UpdateWorker.setSchedule(
+                            this, call.argument<Int>("hours")!!, call.argument<Boolean>("wifi")!!,
+                            call.argument<Boolean>("charging")!!,
+                        )
+                        result.success(null)
+                    }
+                    // Figma 4.30 Notifications Off.
+                    "notificationsOn" -> result.success(
+                        androidx.core.app.NotificationManagerCompat.from(this).areNotificationsEnabled()
+                    )
+                    "notificationSettings" -> {
+                        startActivity(
+                            Intent(Settings.ACTION_APP_NOTIFICATION_SETTINGS)
+                                .putExtra(Settings.EXTRA_APP_PACKAGE, packageName)
+                        )
+                        result.success(null)
+                    }
                     // Android 13+: ask once there is something to notify about (library novels from sources).
                     "askNotifications" -> {
                         if (Build.VERSION.SDK_INT >= 33 &&

@@ -21,16 +21,15 @@ import org.json.JSONObject
 import java.util.concurrent.TimeUnit
 
 /**
- * Background update check (spec §9.8): every 12 hours on Wi-Fi (Figma 4.10 defaults), then one
+ * Background update check (spec §9.8) on the Update Settings schedule (Figma 4.10), then one
  * "New Chapters" notification (Figma 4.35). Runs Rust over JNI, no Flutter engine.
  */
-// ponytail: fixed 12 h / Wi-Fi; Update Settings (4.10), Mark Read/Download actions and the
-// "didn't update" notification come with their slices.
+// ponytail: Mark Read/Download actions and the "didn't update" notification come with their slices.
 class UpdateWorker(context: Context, params: WorkerParameters) : Worker(context, params) {
     override fun doWork(): Result {
         val json = JSONObject(RustUpdates.check(applicationContext.filesDir.path))
         if (json.has("error")) return Result.retry()
-        notify(applicationContext, json)
+        if (json.optBoolean("notify", true)) notify(applicationContext, json)
         return Result.success()
     }
 
@@ -39,11 +38,32 @@ class UpdateWorker(context: Context, params: WorkerParameters) : Worker(context,
         private const val WORK = "update-check"
         const val ID = 4035
 
+        /**
+         * Schedule from the last settings the app sent (Rust keeps the real ones; these mirror
+         * the schedule so it survives without the Flutter engine). Defaults: Figma 4.10.
+         */
         fun schedule(context: Context) {
-            val request = PeriodicWorkRequestBuilder<UpdateWorker>(12, TimeUnit.HOURS)
-                .setConstraints(Constraints.Builder().setRequiredNetworkType(NetworkType.UNMETERED).build())
+            val prefs = context.getSharedPreferences("updates", Context.MODE_PRIVATE)
+            val hours = prefs.getInt("hours", 12)
+            val wm = WorkManager.getInstance(context)
+            if (hours <= 0) {
+                wm.cancelUniqueWork(WORK)
+                return
+            }
+            val constraints = Constraints.Builder()
+                .setRequiredNetworkType(if (prefs.getBoolean("wifi", true)) NetworkType.UNMETERED else NetworkType.CONNECTED)
+                .setRequiresCharging(prefs.getBoolean("charging", false))
                 .build()
-            WorkManager.getInstance(context).enqueueUniquePeriodicWork(WORK, ExistingPeriodicWorkPolicy.UPDATE, request)
+            val request = PeriodicWorkRequestBuilder<UpdateWorker>(hours.toLong(), TimeUnit.HOURS)
+                .setConstraints(constraints)
+                .build()
+            wm.enqueueUniquePeriodicWork(WORK, ExistingPeriodicWorkPolicy.UPDATE, request)
+        }
+
+        fun setSchedule(context: Context, hours: Int, wifi: Boolean, charging: Boolean) {
+            context.getSharedPreferences("updates", Context.MODE_PRIVATE).edit()
+                .putInt("hours", hours).putBoolean("wifi", wifi).putBoolean("charging", charging).apply()
+            schedule(context)
         }
 
         /** "20 new chapters in 3 novels", one line per novel. */

@@ -187,11 +187,24 @@ impl Store {
 
     /// When the library was last checked for new chapters (unix s), for "Updated 5 min ago".
     pub fn updates_checked(&self) -> Result<Option<i64>, Error> {
-        Ok(self.group::<std::collections::HashMap<String, i64>>("updates")?.get("checked").copied())
+        Ok(self.update_prefs()?.checked)
     }
 
     pub fn set_updates_checked(&self, at: i64) -> Result<(), Error> {
-        self.set_group("updates", &std::collections::HashMap::from([("checked", at)]))
+        let mut p = self.update_prefs()?;
+        p.checked = Some(at);
+        self.set_group(UPDATES, &p)
+    }
+
+    /// Update Settings (Figma 4.10); defaults match the design.
+    pub fn update_prefs(&self) -> Result<UpdatePrefs, Error> {
+        self.group(UPDATES)
+    }
+
+    /// Save the sheet's choices; keeps when the library was last checked.
+    pub fn set_update_prefs(&self, prefs: &UpdatePrefs) -> Result<(), Error> {
+        let checked = self.update_prefs()?.checked;
+        self.set_group(UPDATES, &UpdatePrefs { checked, ..prefs.clone() })
     }
 
     /// Saved reader settings; defaults if none or unreadable.
@@ -215,6 +228,39 @@ impl Store {
         let s = s.sanitized();
         self.set_group(LIBRARY, &s)?;
         Ok(s)
+    }
+}
+
+const UPDATES: &str = "updates";
+
+/// Update Settings (Figma 4.10). `interval_hours` 0 = never check automatically.
+#[derive(Debug, Clone, PartialEq, Serialize, serde::Deserialize)]
+#[serde(default)]
+pub struct UpdatePrefs {
+    /// When the library was last checked (unix s).
+    pub checked: Option<i64>,
+    pub interval_hours: u32,
+    pub wifi_only: bool,
+    pub charging_only: bool,
+    /// Only novels on this shelf; `None` = all.
+    pub shelf: Option<i64>,
+    pub skip_completed: bool,
+    pub skip_unstarted: bool,
+    pub notify: bool,
+}
+
+impl Default for UpdatePrefs {
+    fn default() -> Self {
+        UpdatePrefs {
+            checked: None,
+            interval_hours: 12,
+            wifi_only: true,
+            charging_only: false,
+            shelf: None,
+            skip_completed: true,
+            skip_unstarted: false,
+            notify: true,
+        }
     }
 }
 

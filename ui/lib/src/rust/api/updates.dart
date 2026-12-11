@@ -12,8 +12,19 @@ import 'sources.dart';
 
 // These functions are ignored because they are not marked as `pub`: `check_all`
 // These types are ignored because they are neither used by any `pub` functions nor (for structs and enums) marked `#[frb(unignore)]`: `CheckSummary`, `NovelNews`
+// These function are ignored because they are on traits that is not defined in current crate (put an empty `#[frb]` on it to unignore): `from`, `from`
 
+/// The novels Update Settings lets through.
 Future<List<UpdateTarget>> updateTargets() => RustLib.instance.api.crateApiUpdatesUpdateTargets();
+
+Future<UpdateSettings> updateSettings() => RustLib.instance.api.crateApiUpdatesUpdateSettings();
+
+Future<void> setUpdateSettings({required UpdateSettings settings}) =>
+    RustLib.instance.api.crateApiUpdatesSetUpdateSettings(settings: settings);
+
+/// "86 of 92 novels are checked" with these (unsaved) settings: (checked, all library novels from sources).
+Future<(int, int)> updateCounts({required UpdateSettings settings}) =>
+    RustLib.instance.api.crateApiUpdatesUpdateCounts(settings: settings);
 
 /// Check one novel: load its page and the chapter-list pages past what the device has, then stamp the new
 /// chapters. Returns how many are new (0 the first time: that check only sets the baseline).
@@ -108,6 +119,52 @@ class NewGroup {
           book == other.book &&
           chapters == other.chapters &&
           latest == other.latest;
+}
+
+/// Update Settings (Figma 4.10). `interval_hours` 0 = never.
+class UpdateSettings {
+  final int intervalHours;
+  final bool wifiOnly;
+  final bool chargingOnly;
+
+  /// Only novels on this shelf; `None` = all.
+  final PlatformInt64? shelf;
+  final bool skipCompleted;
+  final bool skipUnstarted;
+  final bool notify;
+
+  const UpdateSettings({
+    required this.intervalHours,
+    required this.wifiOnly,
+    required this.chargingOnly,
+    this.shelf,
+    required this.skipCompleted,
+    required this.skipUnstarted,
+    required this.notify,
+  });
+
+  @override
+  int get hashCode =>
+      intervalHours.hashCode ^
+      wifiOnly.hashCode ^
+      chargingOnly.hashCode ^
+      shelf.hashCode ^
+      skipCompleted.hashCode ^
+      skipUnstarted.hashCode ^
+      notify.hashCode;
+
+  @override
+  bool operator ==(Object other) =>
+      identical(this, other) ||
+      other is UpdateSettings &&
+          runtimeType == other.runtimeType &&
+          intervalHours == other.intervalHours &&
+          wifiOnly == other.wifiOnly &&
+          chargingOnly == other.chargingOnly &&
+          shelf == other.shelf &&
+          skipCompleted == other.skipCompleted &&
+          skipUnstarted == other.skipUnstarted &&
+          notify == other.notify;
 }
 
 /// A library novel to check, so the app can say "Checking 12 of 86…".
