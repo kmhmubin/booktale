@@ -174,7 +174,10 @@ class MainActivity : FlutterActivity() {
     }
 
     /** The Open Recent action doesn't auto-cancel like a tap on the notification does. */
-    private fun cancelNews() = androidx.core.app.NotificationManagerCompat.from(this).cancel(UpdateWorker.ID)
+    private fun cancelNews() = androidx.core.app.NotificationManagerCompat.from(this).run {
+        cancel(UpdateWorker.ID)
+        cancel(UpdateWorker.PROBLEMS_ID)
+    }
 
     @Deprecated("Deprecated in Java")
     override fun onActivityResult(requestCode: Int, resultCode: Int, data: Intent?) {

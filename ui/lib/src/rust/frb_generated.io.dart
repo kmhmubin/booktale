@@ -157,6 +157,9 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
   List<SourceInfo> dco_decode_list_source_info(dynamic raw);
 
   @protected
+  List<UpdateProblemItem> dco_decode_list_update_problem_item(dynamic raw);
+
+  @protected
   List<UpdateTarget> dco_decode_list_update_target(dynamic raw);
 
   @protected
@@ -236,6 +239,9 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
 
   @protected
   void dco_decode_unit(dynamic raw);
+
+  @protected
+  UpdateProblemItem dco_decode_update_problem_item(dynamic raw);
 
   @protected
   UpdateSettings dco_decode_update_settings(dynamic raw);
@@ -373,6 +379,9 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
   List<SourceInfo> sse_decode_list_source_info(SseDeserializer deserializer);
 
   @protected
+  List<UpdateProblemItem> sse_decode_list_update_problem_item(SseDeserializer deserializer);
+
+  @protected
   List<UpdateTarget> sse_decode_list_update_target(SseDeserializer deserializer);
 
   @protected
@@ -452,6 +461,9 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
 
   @protected
   void sse_decode_unit(SseDeserializer deserializer);
+
+  @protected
+  UpdateProblemItem sse_decode_update_problem_item(SseDeserializer deserializer);
 
   @protected
   UpdateSettings sse_decode_update_settings(SseDeserializer deserializer);
@@ -589,6 +601,9 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
   void sse_encode_list_source_info(List<SourceInfo> self, SseSerializer serializer);
 
   @protected
+  void sse_encode_list_update_problem_item(List<UpdateProblemItem> self, SseSerializer serializer);
+
+  @protected
   void sse_encode_list_update_target(List<UpdateTarget> self, SseSerializer serializer);
 
   @protected
@@ -668,6 +683,9 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
 
   @protected
   void sse_encode_unit(void self, SseSerializer serializer);
+
+  @protected
+  void sse_encode_update_problem_item(UpdateProblemItem self, SseSerializer serializer);
 
   @protected
   void sse_encode_update_settings(UpdateSettings self, SseSerializer serializer);

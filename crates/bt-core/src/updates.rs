@@ -28,6 +28,18 @@ pub struct NewChapter {
     pub is_read: bool,
 }
 
+/// A novel whose last update check failed (Update Problems, Figma 4.31).
+#[derive(Debug, Clone, PartialEq)]
+pub struct UpdateProblem {
+    pub book_id: i64,
+    /// The failure kind, as the app names it (e.g. "notResponding").
+    pub problem: String,
+    /// Page to verify in a browser, for site checks.
+    pub url: Option<String>,
+    /// When it started failing this way (unix s).
+    pub since: i64,
+}
+
 /// The last place read in a book (Recent > History).
 #[derive(Debug, Clone, PartialEq)]
 pub struct HistoryEntry {
@@ -105,6 +117,35 @@ impl Store {
         Ok(rows.collect::<rusqlite::Result<_>>()?)
     }
 
+    /// Record a failed check. `since` stays put while the novel keeps failing the same way.
+    pub fn set_update_problem(&self, book_id: i64, problem: &str, url: Option<&str>) -> Result<()> {
+        self.conn.execute(
+            "INSERT INTO update_problems(book_id, problem, url, since) VALUES(?1, ?2, ?3, ?4)
+             ON CONFLICT(book_id) DO UPDATE SET url = excluded.url,
+                 since = CASE WHEN problem = excluded.problem THEN since ELSE excluded.since END,
+                 problem = excluded.problem",
+            params![book_id, problem, url, now()],
+        )?;
+        Ok(())
+    }
+
+    pub fn clear_update_problem(&self, book_id: i64) -> Result<()> {
+        self.conn.execute("DELETE FROM update_problems WHERE book_id = ?1", [book_id])?;
+        Ok(())
+    }
+
+    /// Failing library novels that are not hidden, oldest problem first.
+    pub fn update_problems(&self) -> Result<Vec<UpdateProblem>> {
+        let mut st = self.conn.prepare(&format!(
+            "SELECT p.book_id, p.problem, p.url, p.since FROM update_problems p JOIN books b ON b.id = p.book_id
+             WHERE {SHOWN} ORDER BY p.since, b.title COLLATE NOCASE"
+        ))?;
+        let rows = st.query_map([], |r| {
+            Ok(UpdateProblem { book_id: r.get(0)?, problem: r.get(1)?, url: r.get(2)?, since: r.get(3)? })
+        })?;
+        Ok(rows.collect::<rusqlite::Result<_>>()?)
+    }
+
     /// Books read, newest first, with where reading stopped. Hidden books never appear (spec §5).
     pub fn history(&self, limit: u32) -> Result<Vec<HistoryEntry>> {
         let mut st = self.conn.prepare(
@@ -159,7 +200,16 @@ mod tests {
         let new = store.new_chapters(0).unwrap();
         assert_eq!(new.iter().map(|c| c.chapter_index).collect::<Vec<_>>(), [3, 4]);
 
+        store.set_update_problem(id, "notResponding", None).unwrap();
+        let since = store.update_problems().unwrap()[0].since;
+        store.set_update_problem(id, "notResponding", None).unwrap();
+        assert_eq!(store.update_problems().unwrap()[0].since, since, "same problem keeps its start");
+        store.clear_update_problem(id).unwrap();
+        assert!(store.update_problems().unwrap().is_empty());
+        store.set_update_problem(id, "broken", None).unwrap();
+
         store.set_hidden(&[id], true).unwrap();
         assert!(store.new_chapters(0).unwrap().is_empty(), "hidden books never show");
+        assert!(store.update_problems().unwrap().is_empty(), "hidden books never show");
     }
 }

@@ -177,6 +177,14 @@ CREATE TABLE novel_meta(
 ALTER TABLE chapters ADD COLUMN first_seen_at INTEGER;
 ALTER TABLE books ADD COLUMN chapters_synced INTEGER;
 CREATE INDEX chapters_new ON chapters(first_seen_at) WHERE first_seen_at IS NOT NULL;
+", r"
+-- Update Problems (Figma 4.31): the last check of a novel failed. Cleared when a check works again.
+CREATE TABLE update_problems(
+    book_id INTEGER PRIMARY KEY REFERENCES books(id) ON DELETE CASCADE,
+    problem TEXT NOT NULL,
+    url TEXT,
+    since INTEGER NOT NULL
+);
 "];
 
 pub struct Store {

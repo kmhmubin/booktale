@@ -178,6 +178,7 @@ class PillButton extends StatelessWidget {
         decoration: BoxDecoration(color: Paper.inverse, borderRadius: BorderRadius.circular(height / 2)),
         child: Row(
           mainAxisSize: MainAxisSize.min,
+          mainAxisAlignment: MainAxisAlignment.center, // centred when stretched full width (Figma 4.31)
           children: [Text(label, style: Txt.button.copyWith(color: Paper.onInverse))],
         ),
       ),

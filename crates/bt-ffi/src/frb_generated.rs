@@ -39,7 +39,7 @@ flutter_rust_bridge::frb_generated_boilerplate!(
     default_rust_auto_opaque = RustAutoOpaqueMoi,
 );
 pub(crate) const FLUTTER_RUST_BRIDGE_CODEGEN_VERSION: &str = "2.13.0";
-pub(crate) const FLUTTER_RUST_BRIDGE_CODEGEN_CONTENT_HASH: i32 = 1390367375;
+pub(crate) const FLUTTER_RUST_BRIDGE_CODEGEN_CONTENT_HASH: i32 = 1162022535;
 
 // Section: executor
 
@@ -2092,6 +2092,38 @@ fn wire__crate__api__library__update_mark_impl(
         },
     )
 }
+fn wire__crate__api__updates__update_problems_impl(
+    port_: flutter_rust_bridge::for_generated::MessagePort,
+    ptr_: flutter_rust_bridge::for_generated::PlatformGeneralizedUint8ListPtr,
+    rust_vec_len_: i32,
+    data_len_: i32,
+) {
+    FLUTTER_RUST_BRIDGE_HANDLER.wrap_normal::<flutter_rust_bridge::for_generated::SseCodec, _, _>(
+        flutter_rust_bridge::for_generated::TaskInfo {
+            debug_name: "update_problems",
+            port: Some(port_),
+            mode: flutter_rust_bridge::for_generated::FfiCallMode::Normal,
+        },
+        move || {
+            let message = unsafe {
+                flutter_rust_bridge::for_generated::Dart2RustMessageSse::from_wire(
+                    ptr_,
+                    rust_vec_len_,
+                    data_len_,
+                )
+            };
+            let mut deserializer =
+                flutter_rust_bridge::for_generated::SseDeserializer::new(message);
+            deserializer.end();
+            move |context| {
+                transform_result_sse::<_, String>((move || {
+                    let output_ok = crate::api::updates::update_problems()?;
+                    std::result::Result::Ok(output_ok)
+                })())
+            }
+        },
+    )
+}
 fn wire__crate__api__updates__update_settings_impl(
     port_: flutter_rust_bridge::for_generated::MessagePort,
     ptr_: flutter_rust_bridge::for_generated::PlatformGeneralizedUint8ListPtr,
@@ -2699,6 +2731,20 @@ impl SseDecode for Vec<crate::api::sources::SourceInfo> {
     }
 }
 
+impl SseDecode for Vec<crate::api::updates::UpdateProblemItem> {
+    // Codec=Sse (Serialization based), see doc to use other codecs
+    fn sse_decode(deserializer: &mut flutter_rust_bridge::for_generated::SseDeserializer) -> Self {
+        let mut len_ = <i32>::sse_decode(deserializer);
+        let mut ans_ = Vec::with_capacity(len_ as usize);
+        for idx_ in 0..len_ {
+            ans_.push(<crate::api::updates::UpdateProblemItem>::sse_decode(
+                deserializer,
+            ));
+        }
+        return ans_;
+    }
+}
+
 impl SseDecode for Vec<crate::api::updates::UpdateTarget> {
     // Codec=Sse (Serialization based), see doc to use other codecs
     fn sse_decode(deserializer: &mut flutter_rust_bridge::for_generated::SseDeserializer) -> Self {
@@ -3097,6 +3143,24 @@ impl SseDecode for () {
     fn sse_decode(deserializer: &mut flutter_rust_bridge::for_generated::SseDeserializer) -> Self {}
 }
 
+impl SseDecode for crate::api::updates::UpdateProblemItem {
+    // Codec=Sse (Serialization based), see doc to use other codecs
+    fn sse_decode(deserializer: &mut flutter_rust_bridge::for_generated::SseDeserializer) -> Self {
+        let mut var_book = <crate::api::library::BookItem>::sse_decode(deserializer);
+        let mut var_problem = <crate::api::sources::SourceProblem>::sse_decode(deserializer);
+        let mut var_sourceName = <String>::sse_decode(deserializer);
+        let mut var_url = <Option<String>>::sse_decode(deserializer);
+        let mut var_since = <i64>::sse_decode(deserializer);
+        return crate::api::updates::UpdateProblemItem {
+            book: var_book,
+            problem: var_problem,
+            source_name: var_sourceName,
+            url: var_url,
+            since: var_since,
+        };
+    }
+}
+
 impl SseDecode for crate::api::updates::UpdateSettings {
     // Codec=Sse (Serialization based), see doc to use other codecs
     fn sse_decode(deserializer: &mut flutter_rust_bridge::for_generated::SseDeserializer) -> Self {
@@ -3211,10 +3275,11 @@ fn pde_ffi_dispatcher_primary_impl(
         58 => wire__crate__api__updates__update_book_impl(port, ptr, rust_vec_len, data_len),
         59 => wire__crate__api__updates__update_counts_impl(port, ptr, rust_vec_len, data_len),
         60 => wire__crate__api__library__update_mark_impl(port, ptr, rust_vec_len, data_len),
-        61 => wire__crate__api__updates__update_settings_impl(port, ptr, rust_vec_len, data_len),
-        62 => wire__crate__api__updates__update_targets_impl(port, ptr, rust_vec_len, data_len),
-        63 => wire__crate__api__updates__updates_checked_impl(port, ptr, rust_vec_len, data_len),
-        64 => wire__crate__api__updates__updates_finished_impl(port, ptr, rust_vec_len, data_len),
+        61 => wire__crate__api__updates__update_problems_impl(port, ptr, rust_vec_len, data_len),
+        62 => wire__crate__api__updates__update_settings_impl(port, ptr, rust_vec_len, data_len),
+        63 => wire__crate__api__updates__update_targets_impl(port, ptr, rust_vec_len, data_len),
+        64 => wire__crate__api__updates__updates_checked_impl(port, ptr, rust_vec_len, data_len),
+        65 => wire__crate__api__updates__updates_finished_impl(port, ptr, rust_vec_len, data_len),
         _ => unreachable!(),
     }
 }
@@ -3847,6 +3912,30 @@ impl flutter_rust_bridge::IntoIntoDart<crate::api::tts::TtsProgress>
     }
 }
 // Codec=Dco (DartCObject based), see doc to use other codecs
+impl flutter_rust_bridge::IntoDart for crate::api::updates::UpdateProblemItem {
+    fn into_dart(self) -> flutter_rust_bridge::for_generated::DartAbi {
+        [
+            self.book.into_into_dart().into_dart(),
+            self.problem.into_into_dart().into_dart(),
+            self.source_name.into_into_dart().into_dart(),
+            self.url.into_into_dart().into_dart(),
+            self.since.into_into_dart().into_dart(),
+        ]
+        .into_dart()
+    }
+}
+impl flutter_rust_bridge::for_generated::IntoDartExceptPrimitive
+    for crate::api::updates::UpdateProblemItem
+{
+}
+impl flutter_rust_bridge::IntoIntoDart<crate::api::updates::UpdateProblemItem>
+    for crate::api::updates::UpdateProblemItem
+{
+    fn into_into_dart(self) -> crate::api::updates::UpdateProblemItem {
+        self
+    }
+}
+// Codec=Dco (DartCObject based), see doc to use other codecs
 impl flutter_rust_bridge::IntoDart for crate::api::updates::UpdateSettings {
     fn into_dart(self) -> flutter_rust_bridge::for_generated::DartAbi {
         [
@@ -4229,6 +4318,16 @@ impl SseEncode for Vec<crate::api::sources::SourceInfo> {
     }
 }
 
+impl SseEncode for Vec<crate::api::updates::UpdateProblemItem> {
+    // Codec=Sse (Serialization based), see doc to use other codecs
+    fn sse_encode(self, serializer: &mut flutter_rust_bridge::for_generated::SseSerializer) {
+        <i32>::sse_encode(self.len() as _, serializer);
+        for item in self {
+            <crate::api::updates::UpdateProblemItem>::sse_encode(item, serializer);
+        }
+    }
+}
+
 impl SseEncode for Vec<crate::api::updates::UpdateTarget> {
     // Codec=Sse (Serialization based), see doc to use other codecs
     fn sse_encode(self, serializer: &mut flutter_rust_bridge::for_generated::SseSerializer) {
@@ -4526,6 +4625,17 @@ impl SseEncode for u8 {
 impl SseEncode for () {
     // Codec=Sse (Serialization based), see doc to use other codecs
     fn sse_encode(self, serializer: &mut flutter_rust_bridge::for_generated::SseSerializer) {}
+}
+
+impl SseEncode for crate::api::updates::UpdateProblemItem {
+    // Codec=Sse (Serialization based), see doc to use other codecs
+    fn sse_encode(self, serializer: &mut flutter_rust_bridge::for_generated::SseSerializer) {
+        <crate::api::library::BookItem>::sse_encode(self.book, serializer);
+        <crate::api::sources::SourceProblem>::sse_encode(self.problem, serializer);
+        <String>::sse_encode(self.source_name, serializer);
+        <Option<String>>::sse_encode(self.url, serializer);
+        <i64>::sse_encode(self.since, serializer);
+    }
 }
 
 impl SseEncode for crate::api::updates::UpdateSettings {

@@ -10,7 +10,7 @@ import 'package:flutter_rust_bridge/flutter_rust_bridge_for_generated.dart';
 
 import 'sources.dart';
 
-// These functions are ignored because they are not marked as `pub`: `check_all`
+// These functions are ignored because they are not marked as `pub`: `check_all`, `fetch_updates`, `problem_kind`, `problem_name`
 // These types are ignored because they are neither used by any `pub` functions nor (for structs and enums) marked `#[frb(unignore)]`: `CheckSummary`, `NovelNews`
 // These function are ignored because they are on traits that is not defined in current crate (put an empty `#[frb]` on it to unignore): `from`, `from`
 
@@ -27,9 +27,13 @@ Future<(int, int)> updateCounts({required UpdateSettings settings}) =>
     RustLib.instance.api.crateApiUpdatesUpdateCounts(settings: settings);
 
 /// Check one novel: load its page and the chapter-list pages past what the device has, then stamp the new
-/// chapters. Returns how many are new (0 the first time: that check only sets the baseline).
+/// chapters. Returns how many are new (0 the first time: that check only sets the baseline). A failure is kept
+/// for Update Problems until a check works again; being offline is not the site's problem and is not kept.
 Future<int> updateBook({required PlatformInt64 bookId}) =>
     RustLib.instance.api.crateApiUpdatesUpdateBook(bookId: bookId);
+
+/// Update Problems (Figma 4.31), oldest first; the app groups them by problem (and source).
+Future<List<UpdateProblemItem>> updateProblems() => RustLib.instance.api.crateApiUpdatesUpdateProblems();
 
 /// When the library was last checked (unix s).
 Future<PlatformInt64?> updatesChecked() => RustLib.instance.api.crateApiUpdatesUpdatesChecked();
@@ -119,6 +123,39 @@ class NewGroup {
           book == other.book &&
           chapters == other.chapters &&
           latest == other.latest;
+}
+
+/// A novel whose last check failed (Figma 4.31 row): "Novel Bin · since Monday".
+class UpdateProblemItem {
+  final BookItem book;
+  final SourceProblem problem;
+  final String sourceName;
+
+  /// Page to verify in a browser (site checks).
+  final String? url;
+  final PlatformInt64 since;
+
+  const UpdateProblemItem({
+    required this.book,
+    required this.problem,
+    required this.sourceName,
+    this.url,
+    required this.since,
+  });
+
+  @override
+  int get hashCode => book.hashCode ^ problem.hashCode ^ sourceName.hashCode ^ url.hashCode ^ since.hashCode;
+
+  @override
+  bool operator ==(Object other) =>
+      identical(this, other) ||
+      other is UpdateProblemItem &&
+          runtimeType == other.runtimeType &&
+          book == other.book &&
+          problem == other.problem &&
+          sourceName == other.sourceName &&
+          url == other.url &&
+          since == other.since;
 }
 
 /// Update Settings (Figma 4.10). `interval_hours` 0 = never.

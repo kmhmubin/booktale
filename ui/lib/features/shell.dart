@@ -37,7 +37,15 @@ class _HomeShellState extends State<HomeShell> {
     _screen.invokeMethod<String>('launchTab').then(_openTab).catchError((_) {});
   }
 
+  final _recent = GlobalKey<RecentPageState>();
+
   void _openTab(String? name) {
+    if (name == 'problems') {
+      // "didn't update" notification > Review (Figma 4.35 → 4.31).
+      _openTab('recent');
+      WidgetsBinding.instance.addPostFrameCallback((_) => _recent.currentState?.openProblems());
+      return;
+    }
     final i = _tabs.indexWhere((t) => t.$1.toLowerCase() == name);
     if (i >= 0 && mounted) {
       Navigator.of(context).popUntil((r) => r.isFirst);
@@ -82,7 +90,7 @@ class _HomeShellState extends State<HomeShell> {
             index: _tab,
             children: [
               LibraryPage(hiddenShelf: _hiddenShelf, selecting: _selecting),
-              RecentPage(visible: _tab == 1, onBrowse: () => setState(() => _tab = 2)),
+              RecentPage(key: _recent, visible: _tab == 1, onBrowse: () => setState(() => _tab = 2)),
               const BrowsePage(),
               const _Placeholder(title: 'More'),
               const _Placeholder(title: 'Search'),

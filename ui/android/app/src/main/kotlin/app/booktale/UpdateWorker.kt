@@ -24,12 +24,15 @@ import java.util.concurrent.TimeUnit
  * Background update check (spec §9.8) on the Update Settings schedule (Figma 4.10), then one
  * "New Chapters" notification (Figma 4.35). Runs Rust over JNI, no Flutter engine.
  */
-// ponytail: Mark Read/Download actions and the "didn't update" notification come with their slices.
+// ponytail: Mark Read/Download and "Turn Off for <source>" actions come with their slices.
 class UpdateWorker(context: Context, params: WorkerParameters) : Worker(context, params) {
     override fun doWork(): Result {
         val json = JSONObject(RustUpdates.check(applicationContext.filesDir.path))
         if (json.has("error")) return Result.retry()
-        if (json.optBoolean("notify", true)) notify(applicationContext, json)
+        if (json.optBoolean("notify", true)) {
+            notify(applicationContext, json)
+            notifyProblems(applicationContext, json)
+        }
         return Result.success()
     }
 
@@ -37,6 +40,7 @@ class UpdateWorker(context: Context, params: WorkerParameters) : Worker(context,
         const val CHANNEL = "new_chapters"
         private const val WORK = "update-check"
         const val ID = 4035
+        const val PROBLEMS_ID = 4036
 
         /**
          * Schedule from the last settings the app sent (Rust keeps the real ones; these mirror
@@ -66,17 +70,45 @@ class UpdateWorker(context: Context, params: WorkerParameters) : Worker(context,
             schedule(context)
         }
 
+        private fun allowed(context: Context) = Build.VERSION.SDK_INT < 33 ||
+            context.checkSelfPermission(Manifest.permission.POST_NOTIFICATIONS) == PackageManager.PERMISSION_GRANTED
+
+        private fun channel(context: Context) = context.getSystemService(NotificationManager::class.java)
+            .createNotificationChannel(NotificationChannel(CHANNEL, "New Chapters", NotificationManager.IMPORTANCE_DEFAULT))
+
+        private fun open(context: Context, tab: String, code: Int) = PendingIntent.getActivity(
+            context, code,
+            Intent(context, MainActivity::class.java).putExtra(MainActivity.EXTRA_TAB, tab)
+                .addFlags(Intent.FLAG_ACTIVITY_SINGLE_TOP),
+            PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE,
+        )
+
+        /** "2 novels didn't update" (Figma 4.35), only for novels that started failing in this check. */
+        fun notifyProblems(context: Context, summary: JSONObject) {
+            val n = summary.optInt("new_problems")
+            if (n == 0 || !allowed(context)) return
+            channel(context)
+            val review = open(context, "problems", 1)
+            val text = "${summary.optString("problem_text")}. Your downloads still open."
+            NotificationCompat.Builder(context, CHANNEL)
+                .setSmallIcon(R.drawable.ic_notify)
+                .setColor(0xFF9C4128.toInt())
+                .setContentTitle("$n novel${if (n == 1) "" else "s"} didn’t update")
+                .setContentText(text)
+                .setStyle(NotificationCompat.BigTextStyle().bigText(text))
+                .setContentIntent(review)
+                .addAction(0, "Review", review)
+                .setAutoCancel(true)
+                .build()
+                .let { NotificationManagerCompat.from(context).notify(PROBLEMS_ID, it) }
+        }
+
         /** "20 new chapters in 3 novels", one line per novel. */
         fun notify(context: Context, summary: JSONObject) {
             val novels = summary.getJSONArray("novels")
             if (novels.length() == 0) return
-            if (Build.VERSION.SDK_INT >= 33 &&
-                context.checkSelfPermission(Manifest.permission.POST_NOTIFICATIONS) != PackageManager.PERMISSION_GRANTED
-            ) return
-            val nm = context.getSystemService(NotificationManager::class.java)
-            nm.createNotificationChannel(
-                NotificationChannel(CHANNEL, "New Chapters", NotificationManager.IMPORTANCE_DEFAULT)
-            )
+            if (!allowed(context)) return
+            channel(context)
             var total = 0
             val inbox = NotificationCompat.InboxStyle()
             for (i in 0 until novels.length()) {
@@ -89,12 +121,7 @@ class UpdateWorker(context: Context, params: WorkerParameters) : Worker(context,
                 inbox.addLine("${n.getString("title")} · $count new · $range")
             }
             val title = "$total new chapter${if (total == 1) "" else "s"} in ${novels.length()} novel${if (novels.length() == 1) "" else "s"}"
-            val open = PendingIntent.getActivity(
-                context, 0,
-                Intent(context, MainActivity::class.java).putExtra(MainActivity.EXTRA_TAB, "recent")
-                    .addFlags(Intent.FLAG_ACTIVITY_SINGLE_TOP),
-                PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE,
-            )
+            val open = open(context, "recent", 0)
             val n = NotificationCompat.Builder(context, CHANNEL)
                 .setSmallIcon(R.drawable.ic_notify)
                 .setColor(0xFF9C4128.toInt())

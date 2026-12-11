@@ -5,7 +5,7 @@ use std::collections::HashMap;
 use bt_core::settings::UpdatePrefs;
 
 use super::library::{BookItem, item, with};
-use super::sources::{SourceFailure, source_chapter_page, source_novel};
+use super::sources::{SourceFailure, SourceProblem, source_chapter_page, source_novel};
 
 /// A library novel to check, so the app can say "Checking 12 of 86…".
 pub struct UpdateTarget {
@@ -75,8 +75,74 @@ pub fn update_counts(settings: UpdateSettings) -> Result<(u32, u32), String> {
 }
 
 /// Check one novel: load its page and the chapter-list pages past what the device has, then stamp the new
-/// chapters. Returns how many are new (0 the first time: that check only sets the baseline).
+/// chapters. Returns how many are new (0 the first time: that check only sets the baseline). A failure is kept
+/// for Update Problems until a check works again; being offline is not the site's problem and is not kept.
 pub fn update_book(book_id: i64) -> Result<u32, SourceFailure> {
+    let result = fetch_updates(book_id);
+    match &result {
+        Ok(_) => with(|s| s.clear_update_problem(book_id))?,
+        Err(f) if f.problem != SourceProblem::Offline => {
+            with(|s| s.set_update_problem(book_id, problem_name(f.problem), f.url.as_deref()))?
+        }
+        Err(_) => {}
+    }
+    result
+}
+
+fn problem_name(p: SourceProblem) -> &'static str {
+    match p {
+        SourceProblem::Check => "check",
+        SourceProblem::Offline => "offline",
+        SourceProblem::NotResponding => "notResponding",
+        SourceProblem::Broken => "broken",
+    }
+}
+
+fn problem_kind(name: &str) -> SourceProblem {
+    match name {
+        "check" => SourceProblem::Check,
+        "offline" => SourceProblem::Offline,
+        "notResponding" => SourceProblem::NotResponding,
+        _ => SourceProblem::Broken,
+    }
+}
+
+/// A novel whose last check failed (Figma 4.31 row): "Novel Bin · since Monday".
+pub struct UpdateProblemItem {
+    pub book: BookItem,
+    pub problem: SourceProblem,
+    pub source_name: String,
+    /// Page to verify in a browser (site checks).
+    pub url: Option<String>,
+    pub since: i64,
+}
+
+/// Update Problems (Figma 4.31), oldest first; the app groups them by problem (and source).
+pub fn update_problems() -> Result<Vec<UpdateProblemItem>, String> {
+    let (problems, root) = with(|s| {
+        let mut out = Vec::new();
+        for p in s.update_problems()? {
+            if let Some(b) = s.book(p.book_id)? {
+                out.push((p, b));
+            }
+        }
+        Ok((out, s.path("")))
+    })?;
+    let mut names: HashMap<String, String> = HashMap::new();
+    Ok(problems
+        .into_iter()
+        .map(|(p, b)| {
+            let id = b.source_id.clone().unwrap_or_default();
+            let source_name = names
+                .entry(id.clone())
+                .or_insert_with(|| super::sources::source(&id).map(|s| s.name).unwrap_or(id.clone()))
+                .clone();
+            UpdateProblemItem { book: item(b, &root), problem: problem_kind(&p.problem), source_name, url: p.url, since: p.since }
+        })
+        .collect())
+}
+
+fn fetch_updates(book_id: i64) -> Result<u32, SourceFailure> {
     let b = with(|s| s.book(book_id))?;
     let Some((b, source_id, url)) = b.and_then(|b| Some((b.clone(), b.source_id?, b.remote_url?))) else {
         return Err(SourceFailure::from(format!("book {book_id} is not a novel from a source")));
@@ -107,6 +173,9 @@ pub fn update_book(book_id: i64) -> Result<u32, SourceFailure> {
 pub struct CheckSummary {
     /// Notify About New Chapters is on.
     pub notify: bool,
+    /// Novels that started failing in this check, and why the first one did ("Novel Bin isn't answering").
+    pub new_problems: u32,
+    pub problem_text: Option<String>,
     pub novels: Vec<NovelNews>,
     pub failed: u32,
 }
@@ -144,7 +213,13 @@ pub(crate) fn check_all() -> Result<CheckSummary, String> {
             last: idx.iter().copied().max().unwrap_or(0),
         });
     }
-    Ok(CheckSummary { notify: prefs.notify, novels, failed })
+    let fresh: Vec<UpdateProblemItem> = update_problems()?.into_iter().filter(|p| p.since >= started).collect();
+    let problem_text = fresh.first().map(|p| match p.problem {
+        SourceProblem::Check => format!("{} asks for a quick check", p.source_name),
+        SourceProblem::NotResponding => format!("{} isn’t answering", p.source_name),
+        _ => format!("{} couldn’t be read", p.source_name),
+    });
+    Ok(CheckSummary { notify: prefs.notify, new_problems: fresh.len() as u32, problem_text, novels, failed })
 }
 
 /// When the library was last checked (unix s).

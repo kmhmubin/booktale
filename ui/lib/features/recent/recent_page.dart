@@ -10,6 +10,7 @@ import '../../theme/paper.dart';
 import '../../src/rust/api/sources.dart' show SourceFailure, SourceProblem;
 import '../library/library_page.dart' show BookCover, libraryChanged;
 import '../reader/reader_page.dart';
+import 'problems_page.dart';
 import 'update_settings.dart';
 
 /// Unread new chapters, for the Recent tab badge (Figma 1.1).
@@ -26,17 +27,17 @@ class RecentPage extends StatefulWidget {
   final VoidCallback onBrowse;
 
   @override
-  State<RecentPage> createState() => _RecentPageState();
+  State<RecentPage> createState() => RecentPageState();
 }
 
-class _RecentPageState extends State<RecentPage> {
+class RecentPageState extends State<RecentPage> {
   var _tab = 0;
   List<NewGroup>? _new;
   List<HistoryItem>? _history;
   int? _checked;
   int _targets = 0;
   (int, int)? _progress; // checking i of n
-  final _failed = <(String, Object)>[]; // title, SourceFailure
+  List<UpdateProblemItem> _problems = const [];
   final _open = <int>{}; // expanded cards by book id
 
   static const _window = Duration(days: 30);
@@ -54,9 +55,9 @@ class _RecentPageState extends State<RecentPage> {
   }
 
   @override
-  void didUpdateWidget(RecentPage old) {
-    super.didUpdateWidget(old);
-    if (widget.visible && !old.visible) _reload().then((_) => _autoCheck());
+  void didUpdateWidget(RecentPage oldWidget) {
+    super.didUpdateWidget(oldWidget);
+    if (widget.visible && !oldWidget.visible) _reload().then((_) => _autoCheck());
   }
 
   @override
@@ -72,6 +73,7 @@ class _RecentPageState extends State<RecentPage> {
       recentHistory(limit: 200),
       updatesChecked(),
       updateTargets(),
+      updateProblems(),
     ]);
     if (!mounted) return;
     setState(() {
@@ -79,6 +81,7 @@ class _RecentPageState extends State<RecentPage> {
       _history = results[1] as List<HistoryItem>;
       _checked = (results[2] as int?);
       _targets = (results[3] as List<UpdateTarget>).length;
+      _problems = results[4] as List<UpdateProblemItem>;
       if (_open.isEmpty && _new!.isNotEmpty) _open.add(_new!.first.book.id); // newest card starts open (4.1)
     });
     recentBadge.value = [for (final g in _new!) ...g.chapters].where((c) => !c.isRead).length;
@@ -98,18 +101,19 @@ class _RecentPageState extends State<RecentPage> {
     if (_progress != null) return;
     final targets = await updateTargets();
     if (!mounted || targets.isEmpty) return;
-    setState(() {
-      _failed.clear();
-      _progress = (0, targets.length);
-    });
+    setState(() => _progress = (0, targets.length));
     for (final (i, t) in targets.indexed) {
       if (!mounted) return;
       setState(() => _progress = (i + 1, targets.length));
       try {
         await updateBook(bookId: t.bookId);
-      } catch (e) {
-        _failed.add((t.title, e));
-      }
+      } on SourceFailure catch (e) {
+        // Offline (4.6): every other novel would fail the same way; what's on the device still shows.
+        if (e.problem == SourceProblem.offline) {
+          if (mounted) Toast.show(context, 'You’re offline. Check again when you’re connected.', icon: 'wifi-off');
+          break;
+        }
+      } catch (_) {}
     }
     await updatesFinished();
     if (!mounted) return;
@@ -123,6 +127,15 @@ class _RecentPageState extends State<RecentPage> {
       anchor: anchor,
       width: 240,
       items: (context) => [
+        if (_problems.isNotEmpty) ...[
+          MenuRow(
+            key: const Key('recent-problems-menu'),
+            label: 'Update Problems · ${_problems.length}',
+            icon: 'alert',
+            onTap: () => Navigator.of(context).pop('problems'),
+          ),
+          const MenuGap(),
+        ],
         MenuRow(
           key: const Key('recent-check'),
           label: 'Check for Updates',
@@ -141,11 +154,19 @@ class _RecentPageState extends State<RecentPage> {
       ],
     );
     if (v == 'check') _check();
+    if (v == 'problems') openProblems();
     if (v == 'read') _markAll();
     if (v == 'settings' && mounted) {
       await showUpdateSettings(context, checkedAt: _checked);
       _reload();
     }
+  }
+
+  /// Update Problems (Figma 4.31), from the banner, the menu or the notification's Review.
+  Future<void> openProblems() async {
+    Toast.hide();
+    await Navigator.of(context).push(MaterialPageRoute<void>(builder: (_) => const ProblemsPage()));
+    _reload();
   }
 
   Future<void> _markAll() async {
@@ -190,7 +211,12 @@ class _RecentPageState extends State<RecentPage> {
   Widget build(BuildContext context) {
     final pad = MediaQuery.paddingOf(context);
     final news = _new, history = _history;
-    final list = _tab == 0 ? _newList(news) : _historyList(history);
+    final list = _tab == 0
+        ? [
+            if (_problems.isNotEmpty && _progress == null) _ProblemsBanner(problems: _problems, onReview: openProblems),
+            ..._newList(news),
+          ]
+        : _historyList(history);
     return ColoredBox(
       color: Paper.bg,
       child: Stack(
@@ -279,7 +305,6 @@ class _RecentPageState extends State<RecentPage> {
     }
     final unread = news.any((g) => g.chapters.any((c) => !c.isRead));
     return [
-      if (_failed.isNotEmpty) _ProblemsBanner(failed: _failed),
       if (!unread && _progress == null)
         // 4.7
         Padding(
@@ -552,41 +577,45 @@ class _HistoryRow extends StatelessWidget {
   }
 }
 
-/// Some novels didn't update (Figma 4.5).
-// ponytail: Review (Update Problems, 4.31) is a later slice; the banner names the first problem.
+/// Some novels didn't update (Figma 4.5): count, the first reason, Review opens Update Problems.
 class _ProblemsBanner extends StatelessWidget {
-  const _ProblemsBanner({required this.failed});
+  const _ProblemsBanner({required this.problems, required this.onReview});
 
-  final List<(String, Object)> failed;
+  final List<UpdateProblemItem> problems;
+  final VoidCallback onReview;
 
   @override
   Widget build(BuildContext context) {
-    final n = failed.length;
-    final why = switch (failed.first.$2) {
-      SourceFailure(problem: SourceProblem.offline) => 'You’re offline',
-      SourceFailure(problem: SourceProblem.check) => 'A source needs a quick check',
-      SourceFailure(problem: SourceProblem.notResponding) => 'A source isn’t answering',
-      _ => 'A source may need an update',
+    final n = problems.length;
+    final first = problems.first;
+    final why = switch (first.problem) {
+      SourceProblem.check => '${first.sourceName} asks for a quick check',
+      SourceProblem.notResponding => '${first.sourceName} isn’t answering',
+      _ => '${first.sourceName} changed its page',
     };
-    return Container(
+    return GestureDetector(
       key: const Key('recent-problems'),
-      margin: const EdgeInsets.only(bottom: 14),
-      padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 10),
-      decoration: BoxDecoration(color: Paper.accentTint, borderRadius: BorderRadius.circular(16)),
-      child: Row(
-        children: [
-          const BtIcon('alert', size: 20, color: Paper.accent),
-          const SizedBox(width: 12),
-          Expanded(
-            child: Column(
-              crossAxisAlignment: CrossAxisAlignment.start,
-              children: [
-                Text('$n novel${n == 1 ? '' : 's'} didn’t update', style: Txt.subhead),
-                Text(why, style: Txt.footnote),
-              ],
+      onTap: onReview,
+      child: Container(
+        margin: const EdgeInsets.only(bottom: 14),
+        padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 10),
+        decoration: BoxDecoration(color: Paper.accentTint, borderRadius: BorderRadius.circular(16)),
+        child: Row(
+          children: [
+            const BtIcon('alert', size: 20, color: Paper.accent),
+            const SizedBox(width: 12),
+            Expanded(
+              child: Column(
+                crossAxisAlignment: CrossAxisAlignment.start,
+                children: [
+                  Text('$n novel${n == 1 ? '' : 's'} didn’t update', style: Txt.subhead),
+                  Text('$why · Review', style: Txt.caption, maxLines: 1, overflow: TextOverflow.ellipsis),
+                ],
+              ),
             ),
-          ),
-        ],
+            const BtIcon('chev-right', size: 15, color: Paper.fg2),
+          ],
+        ),
       ),
     );
   }
