@@ -4,10 +4,11 @@ import '../theme/components.dart';
 import '../theme/paper.dart';
 import 'browse/browse.dart';
 import 'library/library_page.dart';
+import 'recent/recent_page.dart';
 
 /// App shell (Figma 1.1 "Tab bar"): floating glass tab pill (Library · Recent · Browse · More)
 /// plus a separate Search circle. Touch and hold Library to show the Hidden Shelf (Figma 1.37).
-// ponytail: Recent, More and Search are placeholders until their phases land.
+// ponytail: More and Search are placeholders until their phases land.
 class HomeShell extends StatefulWidget {
   const HomeShell({super.key});
 
@@ -61,7 +62,7 @@ class _HomeShellState extends State<HomeShell> {
             index: _tab,
             children: [
               LibraryPage(hiddenShelf: _hiddenShelf, selecting: _selecting),
-              const _Placeholder(title: 'Recent'),
+              RecentPage(visible: _tab == 1, onBrowse: () => setState(() => _tab = 2)),
               const BrowsePage(),
               const _Placeholder(title: 'More'),
               const _Placeholder(title: 'Search'),
@@ -99,13 +100,17 @@ class _HomeShellState extends State<HomeShell> {
                               for (var i = 0; i < _tabs.length; i++)
                                 Expanded(
                                   child: Builder(
-                                    builder: (tabContext) => _TabCell(
-                                      key: Key('tab-${_tabs[i].$1.toLowerCase()}'),
-                                      label: _tabs[i].$1,
-                                      icon: _tabs[i].$2,
-                                      selected: _tab == i,
-                                      onTap: () => setState(() => _tab = i),
-                                      onLongPress: i == 0 ? () => _libraryHold(tabContext) : null,
+                                    builder: (tabContext) => ValueListenableBuilder(
+                                      valueListenable: recentBadge,
+                                      builder: (_, badge, _) => _TabCell(
+                                        key: Key('tab-${_tabs[i].$1.toLowerCase()}'),
+                                        label: _tabs[i].$1,
+                                        icon: _tabs[i].$2,
+                                        selected: _tab == i,
+                                        badge: i == 1 ? badge : 0,
+                                        onTap: () => setState(() => _tab = i),
+                                        onLongPress: i == 0 ? () => _libraryHold(tabContext) : null,
+                                      ),
                                     ),
                                   ),
                                 ),
@@ -141,10 +146,14 @@ class _TabCell extends StatelessWidget {
     required this.selected,
     required this.onTap,
     this.onLongPress,
+    this.badge = 0,
   });
 
   final String label, icon;
   final bool selected;
+
+  /// Count on the icon (Recent: unread new chapters, Figma 1.1).
+  final int badge;
   final VoidCallback onTap;
   final VoidCallback? onLongPress;
 
@@ -161,12 +170,38 @@ class _TabCell extends StatelessWidget {
         child: Container(
           height: 56,
           decoration: BoxDecoration(color: selected ? Paper.selected : null, borderRadius: BorderRadius.circular(28)),
-          child: Column(
-            mainAxisAlignment: MainAxisAlignment.center,
+          child: Stack(
+            clipBehavior: Clip.none,
+            alignment: Alignment.center,
             children: [
-              BtIcon(icon, size: 22, color: color),
-              const SizedBox(height: 2),
-              Text(label, style: Txt.label.copyWith(color: color), maxLines: 1),
+              Column(
+                mainAxisAlignment: MainAxisAlignment.center,
+                children: [
+                  BtIcon(icon, size: 22, color: color),
+                  const SizedBox(height: 2),
+                  Text(label, style: Txt.label.copyWith(color: color), maxLines: 1),
+                ],
+              ),
+              if (badge > 0)
+                Positioned(
+                  top: 4,
+                  left: 0,
+                  right: 0,
+                  child: Align(
+                    alignment: const Alignment(0.55, 0),
+                    child: Container(
+                      key: Key('tab-badge-$label'),
+                      height: 18,
+                      constraints: const BoxConstraints(minWidth: 18),
+                      padding: const EdgeInsets.symmetric(horizontal: 5),
+                      decoration: BoxDecoration(color: Paper.accent, borderRadius: BorderRadius.circular(9)),
+                      child: Center(
+                        widthFactor: 1,
+                        child: Text(badge > 99 ? '99+' : '$badge', style: Txt.label.copyWith(color: Paper.onInverse)),
+                      ),
+                    ),
+                  ),
+                ),
             ],
           ),
         ),

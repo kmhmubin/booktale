@@ -70,7 +70,7 @@ pub fn book_item(book_id: i64) -> Result<Option<BookItem>, String> {
     with(|s| Ok((s.book(book_id)?, s.path("")))).map(|(b, root)| b.map(|b| item(b, &root)))
 }
 
-fn item(b: bt_core::model::Book, root: &std::path::Path) -> BookItem {
+pub(crate) fn item(b: bt_core::model::Book, root: &std::path::Path) -> BookItem {
     BookItem {
         id: b.id,
         title: b.title,

@@ -75,6 +75,7 @@ abstract final class Txt {
   static final caption = _s(12, 16, FontWeight.w500, c: Paper.fg2);
   static final label = _s(11, 13, FontWeight.w600, ls: 0.1);
   static final novelTitleS = _s(14, 18, FontWeight.w600, family: book);
+  static final novelTitleM = _s(17, 22, FontWeight.w600, family: book);
   static final novelTitleL = _s(26, 30, FontWeight.w600, family: book, ls: -0.2);
   static final reading = _s(19, 31, FontWeight.w400, family: book); // reader body (Figma 3.1)
 }

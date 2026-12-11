@@ -185,6 +185,15 @@ impl Store {
         self.set_group("sources", &p)
     }
 
+    /// When the library was last checked for new chapters (unix s), for "Updated 5 min ago".
+    pub fn updates_checked(&self) -> Result<Option<i64>, Error> {
+        Ok(self.group::<std::collections::HashMap<String, i64>>("updates")?.get("checked").copied())
+    }
+
+    pub fn set_updates_checked(&self, at: i64) -> Result<(), Error> {
+        self.set_group("updates", &std::collections::HashMap::from([("checked", at)]))
+    }
+
     /// Saved reader settings; defaults if none or unreadable.
     pub fn reader_settings(&self) -> Result<ReaderSettings, Error> {
         Ok(self.group::<ReaderSettings>(READER)?.sanitized())

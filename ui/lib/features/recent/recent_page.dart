@@ -1,0 +1,578 @@
+import 'package:flutter_rust_bridge/flutter_rust_bridge_for_generated.dart' show Int64List;
+import 'package:flutter_svg/flutter_svg.dart';
+import 'package:material_ui/material_ui.dart';
+
+import '../../src/rust/api/library.dart';
+import '../../src/rust/api/updates.dart';
+import '../../theme/components.dart';
+import '../../theme/paper.dart';
+import '../../src/rust/api/sources.dart' show SourceFailure, SourceProblem;
+import '../library/library_page.dart' show BookCover, libraryChanged;
+import '../reader/reader_page.dart';
+
+/// Unread new chapters, for the Recent tab badge (Figma 1.1).
+final recentBadge = ValueNotifier(0);
+
+/// Recent (Figma 4.1–4.8, 4.19, 4.27): New chapters found by update checks, and reading History.
+// ponytail: checks run while the app is open (on open of the tab, pull, menu); the background WorkManager job,
+// notifications (4.35), Update Problems (4.31) and swipe/hold actions (4.11–4.18) are later slices.
+class RecentPage extends StatefulWidget {
+  const RecentPage({super.key, required this.visible, required this.onBrowse});
+
+  /// The tab is on screen: lists reload when it comes back.
+  final bool visible;
+  final VoidCallback onBrowse;
+
+  @override
+  State<RecentPage> createState() => _RecentPageState();
+}
+
+class _RecentPageState extends State<RecentPage> {
+  var _tab = 0;
+  List<NewGroup>? _new;
+  List<HistoryItem>? _history;
+  int? _checked;
+  int _targets = 0;
+  (int, int)? _progress; // checking i of n
+  final _failed = <(String, Object)>[]; // title, SourceFailure
+  final _open = <int>{}; // expanded cards by book id
+
+  static const _window = Duration(days: 30);
+
+  @override
+  void initState() {
+    super.initState();
+    libraryChanged.addListener(_changed);
+    if (widget.visible) _reload().then((_) => _autoCheck());
+  }
+
+  // ponytail: loads on first visit, not at app start; the badge shows after that until a background check lands.
+  void _changed() {
+    if (widget.visible) _reload();
+  }
+
+  @override
+  void didUpdateWidget(RecentPage old) {
+    super.didUpdateWidget(old);
+    if (widget.visible && !old.visible) _reload().then((_) => _autoCheck());
+  }
+
+  @override
+  void dispose() {
+    libraryChanged.removeListener(_changed);
+    super.dispose();
+  }
+
+  Future<void> _reload() async {
+    final since = DateTime.now().subtract(_window).millisecondsSinceEpoch ~/ 1000;
+    final results = await Future.wait([
+      recentNew(since: since),
+      recentHistory(limit: 200),
+      updatesChecked(),
+      updateTargets(),
+    ]);
+    if (!mounted) return;
+    setState(() {
+      _new = results[0] as List<NewGroup>;
+      _history = results[1] as List<HistoryItem>;
+      _checked = (results[2] as int?);
+      _targets = (results[3] as List<UpdateTarget>).length;
+      if (_open.isEmpty && _new!.isNotEmpty) _open.add(_new!.first.book.id); // newest card starts open (4.1)
+    });
+    recentBadge.value = [for (final g in _new!) ...g.chapters].where((c) => !c.isRead).length;
+  }
+
+  /// Check when the tab opens if the last check is over an hour old.
+  void _autoCheck() {
+    final last = _checked;
+    final now = DateTime.now().millisecondsSinceEpoch ~/ 1000;
+    if (widget.visible && _targets > 0 && (last == null || now - last > 3600)) _check();
+  }
+
+  /// Check every library novel from a source (4.3 Checking 12 of 86…, 4.4 Updated just now).
+  Future<void> _check() async {
+    if (_progress != null) return;
+    final targets = await updateTargets();
+    if (!mounted || targets.isEmpty) return;
+    setState(() {
+      _failed.clear();
+      _progress = (0, targets.length);
+    });
+    for (final (i, t) in targets.indexed) {
+      if (!mounted) return;
+      setState(() => _progress = (i + 1, targets.length));
+      try {
+        await updateBook(bookId: t.bookId);
+      } catch (e) {
+        _failed.add((t.title, e));
+      }
+    }
+    await updatesFinished();
+    if (!mounted) return;
+    setState(() => _progress = null);
+    await _reload();
+  }
+
+  Future<void> _menu(Rect anchor) async {
+    final v = await showPopover<String>(
+      context,
+      anchor: anchor,
+      width: 240,
+      items: (context) => [
+        MenuRow(
+          key: const Key('recent-check'),
+          label: 'Check for Updates',
+          icon: 'refresh',
+          onTap: () => Navigator.of(context).pop('check'),
+        ),
+        if (_new?.any((g) => g.chapters.any((c) => !c.isRead)) ?? false)
+          MenuRow(label: 'Mark All as Read', icon: 'tick-double', onTap: () => Navigator.of(context).pop('read')),
+      ],
+    );
+    if (v == 'check') _check();
+    if (v == 'read') _markAll();
+  }
+
+  Future<void> _markAll() async {
+    final ids = Int64List.fromList([
+      for (final g in _new!)
+        for (final c in g.chapters)
+          if (!c.isRead) c.chapterId,
+    ]);
+    await setChaptersRead(chapterIds: ids, read: true);
+    libraryChanged.value++;
+    if (!mounted) return;
+    Toast.show(
+      context,
+      '${ids.length} chapter${ids.length == 1 ? '' : 's'} marked as read',
+      icon: 'tick-double',
+      undo: () async {
+        await setChaptersRead(chapterIds: ids, read: false);
+        libraryChanged.value++;
+      },
+    );
+  }
+
+  Future<void> _read(BookItem book, [int? chapter]) async {
+    Toast.hide();
+    await Navigator.of(context).push(
+      MaterialPageRoute<void>(
+        builder: (_) => ReaderPage(book: book, startChapter: chapter),
+      ),
+    );
+    libraryChanged.value++;
+  }
+
+  String get _subtitle {
+    if (_progress case (final i, final n)) return 'Checking $i of $n…';
+    if (_targets == 0 && (_new?.isEmpty ?? true)) return 'Your library is empty';
+    final c = _checked;
+    if (c == null) return 'Not checked yet';
+    return 'Updated ${_ago(c, long: true)}';
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final pad = MediaQuery.paddingOf(context);
+    final news = _new, history = _history;
+    final list = _tab == 0 ? _newList(news) : _historyList(history);
+    return ColoredBox(
+      color: Paper.bg,
+      child: Stack(
+        children: [
+          RefreshIndicator(
+            // Pull to check (4.2); History has nothing to check.
+            notificationPredicate: (n) => _tab == 0 && _targets > 0 && n.depth == 0,
+            color: Paper.accent,
+            backgroundColor: Paper.panel,
+            edgeOffset: pad.top,
+            onRefresh: _check,
+            child: ListView(
+              physics: const AlwaysScrollableScrollPhysics(),
+              padding: EdgeInsets.fromLTRB(16, pad.top + 10, 16, pad.bottom + 140),
+              children: [
+                Padding(
+                  padding: const EdgeInsets.only(left: 4, right: 56),
+                  child: Text('Recent', style: Txt.largeTitle),
+                ),
+                const SizedBox(height: 2),
+                Padding(
+                  padding: const EdgeInsets.only(left: 4),
+                  child: Row(
+                    children: [
+                      if (_progress != null) ...[
+                        Container(
+                          width: 7,
+                          height: 7,
+                          decoration: const BoxDecoration(color: Paper.accent, shape: BoxShape.circle),
+                        ),
+                        const SizedBox(width: 8),
+                      ],
+                      Text(
+                        _subtitle,
+                        key: const Key('recent-subtitle'),
+                        style: Txt.subhead.copyWith(color: Paper.fg2),
+                      ),
+                    ],
+                  ),
+                ),
+                const SizedBox(height: 11),
+                Segments(labels: const ['New', 'History'], index: _tab, onChanged: (i) => setState(() => _tab = i)),
+                const SizedBox(height: 14),
+                ...list,
+              ],
+            ),
+          ),
+          Positioned(
+            top: pad.top + 5,
+            right: 16,
+            child: Builder(
+              builder: (b) => GlassButton(
+                key: const Key('recent-more'),
+                icon: 'more',
+                label: 'More',
+                onTap: () => _menu(rectOf(b)),
+              ),
+            ),
+          ),
+        ],
+      ),
+    );
+  }
+
+  List<Widget> _newList(List<NewGroup>? news) {
+    if (news == null) return const [];
+    if (news.isEmpty) {
+      // 4.8: nothing to check yet; else the library has novels but no new chapters so far.
+      final empty = _targets == 0;
+      return [
+        Padding(
+          padding: const EdgeInsets.only(top: 60),
+          child: StateView(
+            key: const Key('recent-empty'),
+            art: SvgPicture.asset('assets/golpo/rest.svg', width: 150, height: 150),
+            title: 'Nothing New Yet',
+            text: empty
+                ? 'Add novels to your library and their new chapters will show up here.'
+                : 'New chapters of your library novels will show up here.',
+            action: empty ? 'Browse Novels' : null,
+            onAction: empty ? widget.onBrowse : null,
+            primary: true,
+          ),
+        ),
+      ];
+    }
+    final unread = news.any((g) => g.chapters.any((c) => !c.isRead));
+    return [
+      if (_failed.isNotEmpty) _ProblemsBanner(failed: _failed),
+      if (!unread && _progress == null)
+        // 4.7
+        Padding(
+          key: const Key('recent-caught-up'),
+          padding: const EdgeInsets.only(bottom: 14),
+          child: Row(
+            mainAxisAlignment: MainAxisAlignment.center,
+            children: [
+              const BtIcon('check-circle', size: 16, color: Paper.fg2),
+              const SizedBox(width: 6),
+              Text('You’re all caught up', style: Txt.footnote),
+            ],
+          ),
+        ),
+      for (final (day, groups) in _byDay(news, (g) => g.latest)) ...[
+        _DayLabel(day),
+        for (final g in groups)
+          Padding(
+            padding: const EdgeInsets.only(bottom: 12),
+            child: _NewCard(
+              key: Key('recent-novel-${g.book.id}'),
+              group: g,
+              open: _open.contains(g.book.id),
+              onToggle: () =>
+                  setState(() => _open.contains(g.book.id) ? _open.remove(g.book.id) : _open.add(g.book.id)),
+              onChapter: (c) => _read(g.book, c.chapterIndex),
+            ),
+          ),
+      ],
+    ];
+  }
+
+  List<Widget> _historyList(List<HistoryItem>? history) {
+    if (history == null) return const [];
+    if (history.isEmpty) {
+      return [
+        Padding(
+          padding: const EdgeInsets.only(top: 60),
+          child: StateView(
+            key: const Key('history-empty'),
+            art: SvgPicture.asset('assets/golpo/rest.svg', width: 150, height: 150),
+            title: 'No Reading History',
+            text: 'Chapters you open will show up here, newest first.',
+          ),
+        ),
+      ];
+    }
+    return [
+      for (final (day, items) in _byDay(history, (h) => h.readAt)) ...[
+        _DayLabel(day),
+        Padding(
+          padding: const EdgeInsets.only(bottom: 12),
+          child: _Card(
+            children: [
+              for (final h in items) _HistoryRow(key: Key('history-${h.book.id}'), item: h, onTap: () => _read(h.book)),
+            ],
+          ),
+        ),
+      ],
+    ];
+  }
+}
+
+/// Items grouped under "Today", "Yesterday" or a date, keeping their order.
+List<(String, List<T>)> _byDay<T>(List<T> items, int Function(T) at) {
+  final out = <(String, List<T>)>[];
+  for (final it in items) {
+    final label = _day(at(it));
+    if (out.isNotEmpty && out.last.$1 == label) {
+      out.last.$2.add(it);
+    } else {
+      out.add((label, [it]));
+    }
+  }
+  return out;
+}
+
+const _months = ['Jan', 'Feb', 'Mar', 'Apr', 'May', 'Jun', 'Jul', 'Aug', 'Sep', 'Oct', 'Nov', 'Dec'];
+const _weekdays = ['Monday', 'Tuesday', 'Wednesday', 'Thursday', 'Friday', 'Saturday', 'Sunday'];
+
+String _day(int secs) {
+  final at = DateTime.fromMillisecondsSinceEpoch(secs * 1000);
+  final now = DateTime.now();
+  final days = DateTime(now.year, now.month, now.day).difference(DateTime(at.year, at.month, at.day)).inDays;
+  return switch (days) {
+    <= 0 => 'Today',
+    1 => 'Yesterday',
+    < 7 => _weekdays[at.weekday - 1],
+    _ => '${at.day} ${_months[at.month - 1]}',
+  };
+}
+
+/// "9h ago" (rows); long: "5 min ago", "just now" (subtitle).
+String _ago(int secs, {bool long = false}) {
+  final d = DateTime.now().difference(DateTime.fromMillisecondsSinceEpoch(secs * 1000));
+  if (d.inMinutes < 1) return 'just now';
+  if (d.inHours < 1) return '${d.inMinutes} min ago';
+  if (d.inDays < 1) return long ? '${d.inHours} hr ago' : '${d.inHours}h ago';
+  return '${d.inDays}d ago';
+}
+
+String _clock(int secs) {
+  final t = DateTime.fromMillisecondsSinceEpoch(secs * 1000);
+  final h = t.hour % 12 == 0 ? 12 : t.hour % 12;
+  return '$h:${t.minute.toString().padLeft(2, '0')} ${t.hour < 12 ? 'AM' : 'PM'}';
+}
+
+class _DayLabel extends StatelessWidget {
+  const _DayLabel(this.text);
+
+  final String text;
+
+  @override
+  Widget build(BuildContext context) => Padding(
+    padding: const EdgeInsets.only(left: 2, bottom: 12),
+    child: Text(text, style: Txt.footnote),
+  );
+}
+
+class _Card extends StatelessWidget {
+  const _Card({required this.children});
+
+  final List<Widget> children;
+
+  @override
+  Widget build(BuildContext context) => DecoratedBox(
+    decoration: BoxDecoration(color: Paper.panel, borderRadius: BorderRadius.circular(20)),
+    child: Column(
+      children: [
+        for (var i = 0; i < children.length; i++) ...[
+          if (i > 0) Container(height: 1, margin: const EdgeInsets.only(left: 14), color: Paper.sep),
+          children[i],
+        ],
+      ],
+    ),
+  );
+}
+
+/// One novel's new chapters (Figma 4.1): cover, title, "3 new chapters", chevron; open shows the chapters.
+class _NewCard extends StatelessWidget {
+  const _NewCard({super.key, required this.group, required this.open, required this.onToggle, required this.onChapter});
+
+  final NewGroup group;
+  final bool open;
+  final VoidCallback onToggle;
+  final ValueChanged<NewChapterItem> onChapter;
+
+  @override
+  Widget build(BuildContext context) {
+    final n = group.chapters.length;
+    final read = group.chapters.every((c) => c.isRead);
+    final unread = group.chapters.where((c) => !c.isRead).length;
+    final b = group.book;
+    return _Card(
+      children: [
+        GestureDetector(
+          behavior: HitTestBehavior.opaque,
+          onTap: onToggle,
+          child: Padding(
+            padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 12),
+            child: Row(
+              children: [
+                Opacity(
+                  opacity: read ? 0.6 : 1,
+                  child: SizedBox(
+                    width: 40,
+                    height: 60,
+                    child: BookCover(title: b.title, path: b.coverPath, url: b.coverUrl),
+                  ),
+                ),
+                const SizedBox(width: 12),
+                Expanded(
+                  child: Column(
+                    crossAxisAlignment: CrossAxisAlignment.start,
+                    children: [
+                      Text(
+                        b.title,
+                        style: Txt.novelTitleM.copyWith(color: read ? Paper.fg2 : Paper.fg),
+                        maxLines: 2,
+                        overflow: TextOverflow.ellipsis,
+                      ),
+                      const SizedBox(height: 2),
+                      Text(
+                        read ? '$n chapter${n == 1 ? '' : 's'} · Read' : '$unread new chapter${unread == 1 ? '' : 's'}',
+                        style: Txt.footnote.copyWith(color: read ? Paper.fg2 : Paper.accent),
+                      ),
+                    ],
+                  ),
+                ),
+                Container(
+                  width: 30,
+                  height: 30,
+                  decoration: const BoxDecoration(color: Paper.selected, shape: BoxShape.circle),
+                  child: Center(child: BtIcon(open ? 'chev-up' : 'chev-down', size: 16)),
+                ),
+              ],
+            ),
+          ),
+        ),
+        if (open)
+          for (final c in group.chapters)
+            GestureDetector(
+              key: Key('recent-chapter-${c.chapterId}'),
+              behavior: HitTestBehavior.opaque,
+              onTap: () => onChapter(c),
+              child: SizedBox(
+                height: 52,
+                child: Padding(
+                  padding: const EdgeInsets.symmetric(horizontal: 16),
+                  child: Row(
+                    children: [
+                      Expanded(
+                        child: Text(
+                          c.title,
+                          style: Txt.body.copyWith(color: c.isRead ? Paper.fg2 : Paper.fg),
+                          maxLines: 1,
+                          overflow: TextOverflow.ellipsis,
+                        ),
+                      ),
+                      const SizedBox(width: 8),
+                      Text(_ago(c.firstSeenAt), style: Txt.footnote),
+                    ],
+                  ),
+                ),
+              ),
+            ),
+      ],
+    );
+  }
+}
+
+/// History row (Figma 4.19): cover, title, "Chapter 508 · 22%", time read.
+class _HistoryRow extends StatelessWidget {
+  const _HistoryRow({super.key, required this.item, required this.onTap});
+
+  final HistoryItem item;
+  final VoidCallback onTap;
+
+  @override
+  Widget build(BuildContext context) {
+    final pct = (item.fraction * 100).round();
+    return GestureDetector(
+      behavior: HitTestBehavior.opaque,
+      onTap: onTap,
+      child: Padding(
+        padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 10),
+        child: Row(
+          children: [
+            SizedBox(
+              width: 34,
+              height: 51,
+              child: BookCover(title: item.book.title, path: item.book.coverPath, url: item.book.coverUrl, radius: 4),
+            ),
+            const SizedBox(width: 12),
+            Expanded(
+              child: Column(
+                crossAxisAlignment: CrossAxisAlignment.start,
+                children: [
+                  Text(item.book.title, style: Txt.novelTitleS, maxLines: 1, overflow: TextOverflow.ellipsis),
+                  const SizedBox(height: 2),
+                  Text('Chapter ${item.chapterIndex + 1}${pct > 0 ? ' · $pct%' : ''}', style: Txt.footnote),
+                ],
+              ),
+            ),
+            Text(_clock(item.readAt), style: Txt.footnote),
+          ],
+        ),
+      ),
+    );
+  }
+}
+
+/// Some novels didn't update (Figma 4.5).
+// ponytail: Review (Update Problems, 4.31) is a later slice; the banner names the first problem.
+class _ProblemsBanner extends StatelessWidget {
+  const _ProblemsBanner({required this.failed});
+
+  final List<(String, Object)> failed;
+
+  @override
+  Widget build(BuildContext context) {
+    final n = failed.length;
+    final why = switch (failed.first.$2) {
+      SourceFailure(problem: SourceProblem.offline) => 'You’re offline',
+      SourceFailure(problem: SourceProblem.check) => 'A source needs a quick check',
+      SourceFailure(problem: SourceProblem.notResponding) => 'A source isn’t answering',
+      _ => 'A source may need an update',
+    };
+    return Container(
+      key: const Key('recent-problems'),
+      margin: const EdgeInsets.only(bottom: 14),
+      padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 10),
+      decoration: BoxDecoration(color: Paper.accentTint, borderRadius: BorderRadius.circular(16)),
+      child: Row(
+        children: [
+          const BtIcon('alert', size: 20, color: Paper.accent),
+          const SizedBox(width: 12),
+          Expanded(
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                Text('$n novel${n == 1 ? '' : 's'} didn’t update', style: Txt.subhead),
+                Text(why, style: Txt.footnote),
+              ],
+            ),
+          ),
+        ],
+      ),
+    );
+  }
+}

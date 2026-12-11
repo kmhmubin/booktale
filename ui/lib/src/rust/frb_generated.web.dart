@@ -12,6 +12,7 @@ import 'api/net.dart';
 import 'api/reader.dart';
 import 'api/sources.dart';
 import 'api/tts.dart';
+import 'api/updates.dart';
 
 import 'dart:async';
 import 'dart:convert';
@@ -83,6 +84,9 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
   FilterPick dco_decode_filter_pick(dynamic raw);
 
   @protected
+  HistoryItem dco_decode_history_item(dynamic raw);
+
+  @protected
   int dco_decode_i_32(dynamic raw);
 
   @protected
@@ -116,7 +120,16 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
   List<FilterPick> dco_decode_list_filter_pick(dynamic raw);
 
   @protected
+  List<HistoryItem> dco_decode_list_history_item(dynamic raw);
+
+  @protected
   List<MarkItem> dco_decode_list_mark_item(dynamic raw);
+
+  @protected
+  List<NewChapterItem> dco_decode_list_new_chapter_item(dynamic raw);
+
+  @protected
+  List<NewGroup> dco_decode_list_new_group(dynamic raw);
 
   @protected
   List<NovelCard> dco_decode_list_novel_card(dynamic raw);
@@ -143,10 +156,19 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
   List<SourceInfo> dco_decode_list_source_info(dynamic raw);
 
   @protected
+  List<UpdateTarget> dco_decode_list_update_target(dynamic raw);
+
+  @protected
   Margins dco_decode_margins(dynamic raw);
 
   @protected
   MarkItem dco_decode_mark_item(dynamic raw);
+
+  @protected
+  NewChapterItem dco_decode_new_chapter_item(dynamic raw);
+
+  @protected
+  NewGroup dco_decode_new_group(dynamic raw);
 
   @protected
   NovelCard dco_decode_novel_card(dynamic raw);
@@ -212,6 +234,9 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
   void dco_decode_unit(dynamic raw);
 
   @protected
+  UpdateTarget dco_decode_update_target(dynamic raw);
+
+  @protected
   String sse_decode_String(SseDeserializer deserializer);
 
   @protected
@@ -266,6 +291,9 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
   FilterPick sse_decode_filter_pick(SseDeserializer deserializer);
 
   @protected
+  HistoryItem sse_decode_history_item(SseDeserializer deserializer);
+
+  @protected
   int sse_decode_i_32(SseDeserializer deserializer);
 
   @protected
@@ -299,7 +327,16 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
   List<FilterPick> sse_decode_list_filter_pick(SseDeserializer deserializer);
 
   @protected
+  List<HistoryItem> sse_decode_list_history_item(SseDeserializer deserializer);
+
+  @protected
   List<MarkItem> sse_decode_list_mark_item(SseDeserializer deserializer);
+
+  @protected
+  List<NewChapterItem> sse_decode_list_new_chapter_item(SseDeserializer deserializer);
+
+  @protected
+  List<NewGroup> sse_decode_list_new_group(SseDeserializer deserializer);
 
   @protected
   List<NovelCard> sse_decode_list_novel_card(SseDeserializer deserializer);
@@ -326,10 +363,19 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
   List<SourceInfo> sse_decode_list_source_info(SseDeserializer deserializer);
 
   @protected
+  List<UpdateTarget> sse_decode_list_update_target(SseDeserializer deserializer);
+
+  @protected
   Margins sse_decode_margins(SseDeserializer deserializer);
 
   @protected
   MarkItem sse_decode_mark_item(SseDeserializer deserializer);
+
+  @protected
+  NewChapterItem sse_decode_new_chapter_item(SseDeserializer deserializer);
+
+  @protected
+  NewGroup sse_decode_new_group(SseDeserializer deserializer);
 
   @protected
   NovelCard sse_decode_novel_card(SseDeserializer deserializer);
@@ -395,6 +441,9 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
   void sse_decode_unit(SseDeserializer deserializer);
 
   @protected
+  UpdateTarget sse_decode_update_target(SseDeserializer deserializer);
+
+  @protected
   void sse_encode_String(String self, SseSerializer serializer);
 
   @protected
@@ -449,6 +498,9 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
   void sse_encode_filter_pick(FilterPick self, SseSerializer serializer);
 
   @protected
+  void sse_encode_history_item(HistoryItem self, SseSerializer serializer);
+
+  @protected
   void sse_encode_i_32(int self, SseSerializer serializer);
 
   @protected
@@ -482,7 +534,16 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
   void sse_encode_list_filter_pick(List<FilterPick> self, SseSerializer serializer);
 
   @protected
+  void sse_encode_list_history_item(List<HistoryItem> self, SseSerializer serializer);
+
+  @protected
   void sse_encode_list_mark_item(List<MarkItem> self, SseSerializer serializer);
+
+  @protected
+  void sse_encode_list_new_chapter_item(List<NewChapterItem> self, SseSerializer serializer);
+
+  @protected
+  void sse_encode_list_new_group(List<NewGroup> self, SseSerializer serializer);
 
   @protected
   void sse_encode_list_novel_card(List<NovelCard> self, SseSerializer serializer);
@@ -509,10 +570,19 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
   void sse_encode_list_source_info(List<SourceInfo> self, SseSerializer serializer);
 
   @protected
+  void sse_encode_list_update_target(List<UpdateTarget> self, SseSerializer serializer);
+
+  @protected
   void sse_encode_margins(Margins self, SseSerializer serializer);
 
   @protected
   void sse_encode_mark_item(MarkItem self, SseSerializer serializer);
+
+  @protected
+  void sse_encode_new_chapter_item(NewChapterItem self, SseSerializer serializer);
+
+  @protected
+  void sse_encode_new_group(NewGroup self, SseSerializer serializer);
 
   @protected
   void sse_encode_novel_card(NovelCard self, SseSerializer serializer);
@@ -576,6 +646,9 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
 
   @protected
   void sse_encode_unit(void self, SseSerializer serializer);
+
+  @protected
+  void sse_encode_update_target(UpdateTarget self, SseSerializer serializer);
 }
 
 // Section: wire_class

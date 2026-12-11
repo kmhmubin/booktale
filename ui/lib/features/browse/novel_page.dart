@@ -1,3 +1,4 @@
+import 'dart:io' show File;
 import 'dart:math' as math;
 import 'dart:ui' show ImageFilter;
 
@@ -93,10 +94,7 @@ class _NovelPageState extends State<NovelPage> {
       await _refreshBook();
       if (info.moreChapters) _loadRest(info.bookId, info.firstPage);
     } catch (e) {
-      if (!mounted) return;
-      setState(() => _error = e);
-      // The saved copy stays on screen; say it couldn't be refreshed.
-      if (_info?.saved ?? false) Toast.show(context, failureText(e, widget.source.name), icon: 'wifi-off');
+      if (mounted) setState(() => _error = e); // a saved copy stays, under the "Couldn't reach" note
     }
   }
 
@@ -661,7 +659,11 @@ class _NovelPageState extends State<NovelPage> {
             if (cover != null)
               ListenableBuilder(
                 listenable: _scroll,
-                builder: (_, _) => _Backdrop(url: cover, offset: _scroll.hasClients ? _scroll.offset : 0),
+                builder: (_, _) => _Backdrop(
+                  url: cover,
+                  path: info?.coverPath ?? _book?.coverPath,
+                  offset: _scroll.hasClients ? _scroll.offset : 0,
+                ),
               ),
             CustomScrollView(
               controller: _scroll,
@@ -948,9 +950,12 @@ class _NovelPageState extends State<NovelPage> {
 String? _status(String? s) => s == null || s.isEmpty ? null : s[0].toUpperCase() + s.substring(1).toLowerCase();
 
 class _Backdrop extends StatelessWidget {
-  const _Backdrop({required this.url, required this.offset});
+  const _Backdrop({required this.url, this.path, required this.offset});
 
   final String url;
+
+  /// The cover kept on the device, used first so the backdrop shows offline too.
+  final String? path;
   final double offset;
 
   @override
@@ -968,10 +973,9 @@ class _Backdrop extends StatelessWidget {
               opacity: 0.5,
               child: ImageFiltered(
                 imageFilter: ImageFilter.blur(sigmaX: 35, sigmaY: 35, tileMode: TileMode.clamp),
-                child: Image.network(
-                  url,
+                child: Image(
+                  image: ResizeImage(path != null ? FileImage(File(path!)) : NetworkImage(url), width: 120),
                   fit: BoxFit.cover,
-                  cacheWidth: 120,
                   errorBuilder: (_, _, _) => const SizedBox(),
                 ),
               ),

@@ -171,6 +171,12 @@ CREATE TABLE novel_meta(
     similar TEXT NOT NULL DEFAULT '[]',
     fetched_at INTEGER NOT NULL
 );
+", r"
+-- Update checks (spec §9.8, Recent > New): when a chapter was first found by a check, and how many chapters the
+-- last full check knew (NULL until the first check sets the baseline, so a novel's backlog is never 'new').
+ALTER TABLE chapters ADD COLUMN first_seen_at INTEGER;
+ALTER TABLE books ADD COLUMN chapters_synced INTEGER;
+CREATE INDEX chapters_new ON chapters(first_seen_at) WHERE first_seen_at IS NOT NULL;
 "];
 
 pub struct Store {
@@ -180,7 +186,7 @@ pub struct Store {
     pub quarantined: Option<PathBuf>,
 }
 
-pub(crate) fn now() -> i64 {
+pub fn now() -> i64 {
     SystemTime::now().duration_since(UNIX_EPOCH).map_or(0, |d| d.as_secs() as i64)
 }
 

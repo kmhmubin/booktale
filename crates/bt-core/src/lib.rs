@@ -12,6 +12,7 @@ pub mod settings;
 pub mod storage;
 pub mod text;
 pub mod tts;
+pub mod updates;
 
 /// Hello-world probe used by the app and CLI to prove the Rust core is wired in.
 pub fn hello(name: &str) -> String {

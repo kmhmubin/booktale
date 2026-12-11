@@ -7,6 +7,7 @@ import 'package:booktale/main.dart';
 import 'package:booktale/src/rust/api/hello.dart';
 import 'package:booktale/src/rust/api/library.dart';
 import 'package:booktale/src/rust/api/sources.dart';
+import 'package:booktale/src/rust/api/updates.dart';
 import 'package:booktale/src/rust/frb_generated.dart';
 import 'package:booktale/theme/components.dart';
 import 'package:flutter/services.dart';
@@ -692,6 +693,22 @@ void main() {
     expect(now[1].downloaded, isFalse, reason: 'Delete Download');
     expect(now[2].downloaded, isTrue);
     // ponytail: cover menu (5.50) checked by hand; after a hold the test device drops taps on the grid, the phone doesn't.
+
+    // Recent (Figma 4.1–4.8, 4.19): opening the tab checks the library; a first check only sets the baseline, so
+    // nothing is new yet. History lists the novel read above.
+    for (var i = 0; i < 5 && find.byKey(const Key('tab-recent')).hitTestable().evaluate().isEmpty; i++) {
+      await tester.binding.handlePopRoute();
+      await Future<void>.delayed(const Duration(milliseconds: 500));
+      await tester.pumpAndSettle();
+    }
+    await tester.tap(find.byKey(const Key('tab-recent')));
+    await until(find.text('Updated just now'), tries: 120);
+    expect(find.byKey(const Key('recent-empty')), findsOneWidget);
+    expect(await updatesChecked(), isNotNull);
+    await tester.tap(find.text('History'));
+    await tester.pumpAndSettle();
+    expect(find.descendant(of: find.byType(ListView).first, matching: find.text(title)), findsOneWidget);
+    expect(find.text('Today'), findsOneWidget);
   });
 }
 

@@ -250,6 +250,7 @@ class StateView extends StatelessWidget {
     required this.text,
     this.action,
     this.onAction,
+    this.primary = false,
     this.link,
     this.onLink,
   });
@@ -258,6 +259,9 @@ class StateView extends StatelessWidget {
   final Widget art;
   final String title, text;
   final String? action, link;
+
+  /// Dark pill action (Figma 4.8) instead of the soft one.
+  final bool primary;
   final VoidCallback? onAction, onLink;
 
   @override
@@ -283,7 +287,9 @@ class StateView extends StatelessWidget {
           ),
           if (action != null) ...[
             const SizedBox(height: 18),
-            SoftButton(key: const Key('state-action'), label: action!, onTap: onAction),
+            primary
+                ? PillButton(key: const Key('state-action'), label: action!, onTap: onAction)
+                : SoftButton(key: const Key('state-action'), label: action!, onTap: onAction),
           ],
           if (link != null) ...[
             const SizedBox(height: 6),
