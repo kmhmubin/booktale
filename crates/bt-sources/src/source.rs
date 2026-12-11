@@ -411,6 +411,49 @@ mod tests {
         assert!(s.chapter(&format!("{novel}/chapter-1")).unwrap().len() > 20);
     }
 
+    /// NovelBin against pages saved on 2026-12-12 (chapter archive trimmed to 40 chapters).
+    #[test]
+    fn novelbin_fixtures() {
+        let page = |f: &str| std::fs::read_to_string(format!("{}/tests/fixtures/novelbin/{f}", env!("CARGO_MANIFEST_DIR"))).unwrap();
+        let novel = "https://novelbin.me/novel-book/shadow-slave";
+        let chapter = format!("{novel}/chapter-1-nightmare-begins");
+        let mut s = Source::load(include_str!("../../../plugins/novelbin.js")).unwrap();
+        s.offline = HashMap::from([
+            ("https://novelbin.me/sort/novelbin-popular".into(), page("list.html")),
+            ("https://novelbin.me/search?keyword=slave".into(), page("search.html")),
+            ("https://novelbin.me/novelbin-genres/martial-arts?page=2".into(), page("genre.html")),
+            (novel.into(), page("novel.html")),
+            ("https://novelbin.me/ajax/chapter-archive?novelId=shadow-slave".into(), page("chapters.html")),
+            (chapter.clone(), page("chapter.html")),
+        ]);
+
+        let list = s.popular(1).unwrap();
+        assert_eq!(list.novels.len(), 20);
+        let first = &list.novels[0];
+        assert_eq!((first.title.as_str(), first.url.as_str()), ("Shadow Slave", novel));
+        assert_eq!(first.cover.as_deref(), Some("https://images.novelbin.me/novel/shadow-slave.jpg"));
+        assert!(list.has_next);
+        assert_eq!(s.browse(1, &HashMap::new()).unwrap(), list, "no picks = Popular");
+        let picks = HashMap::from([("genre".to_owned(), vec!["martial-arts".to_owned()])]);
+        let genre = s.browse(2, &picks).unwrap();
+        assert!(genre.novels.len() == 20 && genre.has_next);
+        let found = s.search("slave", 1).unwrap();
+        assert!(found.novels.len() >= 10 && found.novels.iter().any(|n| n.title == "Shadow Slave"));
+
+        let t = Instant::now();
+        let d = s.novel(novel).unwrap();
+        eprintln!("NOVELBIN novel() {:?} {}", t.elapsed(), d.chapters.len());
+        assert_eq!((d.title.as_str(), d.author.as_deref(), d.status.as_deref()), ("Shadow Slave", Some("Guiltythree"), Some("Ongoing")));
+        assert!(d.summary.unwrap().starts_with("Growing up in poverty"));
+        assert_eq!(d.genres, ["Action", "Adventure", "Fantasy", "Romance", "Supernatural"]);
+        assert_eq!(d.cover.as_deref(), Some("https://images.novelbin.me/novel/shadow-slave.jpg"));
+        assert_eq!((d.chapters.len(), d.more_chapters), (40, false));
+        assert_eq!((d.chapters[0].title.as_str(), d.chapters[0].url.as_str()), ("Chapter 1 Nightmare Begins", chapter.as_str()));
+        assert!(d.similar.len() >= 5 && d.similar.iter().all(|n| n.url != novel && n.cover.is_some()));
+
+        assert!(s.chapter(&chapter).unwrap().iter().any(|(_, t)| t.contains("A frail-looking young man")));
+    }
+
     #[test]
     fn normalises_status() {
         for (raw, want) in [("OnGoing", "Ongoing"), ("Completed Novels", "Completed"), ("on hiatus", "Hiatus"), ("DROPPED", "Dropped")] {

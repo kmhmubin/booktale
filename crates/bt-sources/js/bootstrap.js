@@ -23,9 +23,10 @@ const bt = {
 function defineHtmlSource(c) {
   const abs = (href) => (href ? bt.url.resolve(c.baseUrl, href) : null);
   const one = (html, css) => (css ? bt.html.selectFirst(html, css) : null);
-  /** `spec` is a selector, or `selector@attr` for an attribute: the first match's text or attribute. */
+  /** `spec` is a selector, `selector@attr` for an attribute (the first match's text or attribute), or `(html) => value`. */
   const text = (html, spec) => {
     if (!spec) return null;
+    if (typeof spec === 'function') return spec(html) || null;
     const [css, attr] = spec.split('@');
     const el = one(html, css);
     return (attr ? el?.attrs[attr] : el?.text) || null;
@@ -95,7 +96,9 @@ function defineHtmlSource(c) {
         genres: p.genres ? bt.html.select(html, p.genres).map((g) => g.text).filter(Boolean) : [],
         chapterCount: num(text(html, p.chapterCount)),
         similar: c.similar ? novels(html, c.similar) : [],
-        ...(c.chapterPage
+        ...(c.chapters
+          ? { chapters: c.chapters(url, html), moreChapters: false }
+          : c.chapterPage
           ? (({ chapters, hasNext }) => ({ chapters, moreChapters: hasNext }))(c.chapterPage(url, 1))
           : { chapters: chapterLinks(html), moreChapters: false }),
       };

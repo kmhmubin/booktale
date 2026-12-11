@@ -549,7 +549,7 @@ void main() {
     await tester.tap(find.byKey(const Key('source-menu-pin')));
     await until(find.text('Pinned to Sources'));
     Toast.hide();
-    final fwn = (await sourcesList()).single;
+    final fwn = (await sourcesList()).singleWhere((s) => s.id == 'freewebnovel');
     expect((fwn.pinned, fwn.lastUsed != null), (true, true));
     final novelUrl = tester.widget<NovelCell>(find.byKey(const Key('novel-0'))).novel.url;
     final title = tester

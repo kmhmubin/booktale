@@ -12,7 +12,10 @@ use super::library::with;
 
 /// Built-in sources until Extensions (Figma 5.27) installs them from the plugin repo.
 // ponytail: plugins compiled in; installable extensions + signed index come with the Extensions screens.
-const BUILT_IN: &[&str] = &[include_str!("../../../../plugins/freewebnovel.js")];
+const BUILT_IN: &[&str] = &[
+    include_str!("../../../../plugins/freewebnovel.js"),
+    include_str!("../../../../plugins/novelbin.js"),
+];
 
 pub(crate) fn source(id: &str) -> Result<Source, String> {
     for code in BUILT_IN {

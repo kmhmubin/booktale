@@ -34,7 +34,7 @@ A plugin calls `defineHtmlSource({...})`. Fields marked * are required.
 | `filters` | `[{ id, label, kind: 'chips'│'segments'│'multi', optional?, disabledBy?, options: [{ id, label }] }]` | Sort & Filter (5.41) |
 | `browseUrl(page, picked)` | URL for `{ filterId: [optionId] }`; only groups set away from their default are passed | Sort & Filter |
 | `list` | `{ item, link, cover, next, chapters?, genre?, status? }` selectors | grid + list view (5.40) |
-| `novelPage` | `{ title, author, cover, summary, status, genres, chapterCount? }` | Novel page (2.1) |
+| `novelPage` | `{ title, author, cover, summary, status, genres, chapterCount? }`; each a selector, `selector@attr` or `(html) => value` | Novel page (2.1) |
 | `chapters(url, html)` | full chapter list in as few requests as the site allows | Novel page |
 | `chapterPage(url, page)` | `{ chapters, hasNext }`, when the site only pages | progressive TOC |
 | `similar` | `{ item, link, cover }` for the site's related novels | Similar tab (2.20) |
@@ -137,4 +137,12 @@ per host, replay from Rust; hosts where replay fails go through `WebFetcher`.
    touch-and-hold Pin/Unpin and Open Website (5.23); Pin Source in the source's More menu. Stored in settings
    group `sources`. Later: Extension Details (5.27), Get More Sources (Extensions), per-language groups.
 
-Then a second source (the plugin repo and Extensions screens come with the third).
+8. **Second source: NovelBin (done 2026-12-12):** `plugins/novelbin.js` on novelbin.me (Kothagolp's
+   novel-bin.com no longer answers; chapter links redirect to novelbin.com, so both are `allowedDomains`).
+   Full chapter list from `/ajax/chapter-archive?novelId=<slug>` in one request (3,267 links parse in ~80 ms,
+   release) through the new `chapters(url, html)` hook. Sort, status and genre all combine. Covers: the site's
+   image host `images.novelbin.me` has no DNS record (dead for everyone, 12 Dec), so the app's title covers show.
+   Fixture test `novelbin_fixtures`. Second-choice candidates checked 12 Dec: RoyalRoad and LightNovelWorld
+   answer with a Cloudflare check (need Verify Site, can't save fixtures from a script); NovelFire 522; LibRead OK.
+
+Next: the plugin repo and Extensions screens (with the third source).
