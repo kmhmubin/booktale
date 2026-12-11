@@ -39,6 +39,29 @@ pub struct NovelPage {
     pub has_next: bool,
 }
 
+/// One Sort & Filter group a plugin offers (Figma 5.41).
+#[derive(Debug, Clone, PartialEq, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct Filter {
+    pub id: String,
+    pub label: String,
+    /// `chips` (pick one), `segments` (pick one, segmented control) or `multi` (pick any).
+    pub kind: String,
+    /// A `chips` filter that may have nothing picked (default: the first option is picked).
+    #[serde(default)]
+    pub optional: bool,
+    /// Ids of filters that, when set, make this one not apply (the sheet dims it).
+    #[serde(default)]
+    pub disabled_by: Vec<String>,
+    pub options: Vec<FilterOption>,
+}
+
+#[derive(Debug, Clone, PartialEq, Deserialize)]
+pub struct FilterOption {
+    pub id: String,
+    pub label: String,
+}
+
 #[derive(Debug, Clone, PartialEq, Deserialize)]
 pub struct ChapterLink {
     pub title: String,
@@ -127,6 +150,16 @@ impl Source {
 
     pub fn popular(&self, page: u32) -> Result<NovelPage, SourceError> {
         self.call(&format!("__source.popular({page})"))
+    }
+
+    pub fn filters(&self) -> Result<Vec<Filter>, SourceError> {
+        self.call("__source.filters")
+    }
+
+    /// A page of novels for `picked` filter options (`filter id → option ids`).
+    pub fn browse(&self, page: u32, picked: &HashMap<String, Vec<String>>) -> Result<NovelPage, SourceError> {
+        let picked = serde_json::to_string(picked).expect("maps serialise");
+        self.call(&format!("__source.browse({page}, {picked})"))
     }
 
     pub fn search(&self, query: &str, page: u32) -> Result<NovelPage, SourceError> {
@@ -330,6 +363,7 @@ mod tests {
         s.offline = HashMap::from([
             ("https://freewebnovel.com/sort/most-popular".into(), page("list.html")),
             ("https://freewebnovel.com/search?keyword=shadow".into(), page("search.html")),
+            ("https://freewebnovel.com/genre/Fantasy".into(), page("genre.html")),
             (novel.into(), page("novel.html")),
             (format!("{novel}?ajax=chapters&page=1&pageSize=200"), page("page2.json")),
             (format!("{novel}?ajax=chapters&page=2&pageSize=200"), page("page2.json")),
@@ -343,6 +377,13 @@ mod tests {
         assert_eq!((first.chapters, first.genre.as_deref()), (Some(3266), Some("Action")));
         assert!(first.cover.as_deref().unwrap().ends_with("/1991s.jpg"));
         assert!(list.has_next);
+        let filters = s.filters().unwrap();
+        assert_eq!(filters.iter().map(|f| f.id.as_str()).collect::<Vec<_>>(), ["sort", "status", "genre"]);
+        assert!(filters[2].optional && filters[2].options.iter().any(|o| o.id == "Martial+Arts" && o.label == "Martial Arts"));
+        let fantasy = HashMap::from([("genre".to_owned(), vec!["Fantasy".to_owned()])]);
+        let genre = s.browse(1, &fantasy).unwrap();
+        assert!(genre.novels.len() == 20 && genre.has_next);
+        assert_eq!(s.browse(1, &HashMap::new()).unwrap(), list, "no picks = Popular");
         let found = s.search("shadow", 1).unwrap();
         assert!(found.novels.len() == 20 && found.has_next);
 

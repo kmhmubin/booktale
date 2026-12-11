@@ -1,5 +1,4 @@
 // FreeWebNovel, ported from Kothagolp's FreeWebNovelProvider.
-// ponytail: popular + search only; genre/sort filters come with Browse filters.
 defineHtmlSource({
   id: 'freewebnovel',
   name: 'FreeWebNovel',
@@ -7,6 +6,83 @@ defineHtmlSource({
   // Page 1 has no number: /sort/most-popular/1 is a 301 to it.
   popularUrl: (page) => `https://freewebnovel.com/sort/most-popular${page > 1 ? '/' + page : ''}`,
   searchUrl: (q, page) => `https://freewebnovel.com/search?keyword=${q}${page > 1 ? '&page=' + page : ''}`,
+  // The site lists one sort, or one genre, or Completed (overall or in a genre). Search takes no filters.
+  filters: [
+    {
+      id: 'sort',
+      label: 'Sort By',
+      kind: 'chips',
+      disabledBy: ['status', 'genre'], // genre and Completed lists have their own order
+      options: [
+        { id: 'most-popular', label: 'Popular' },
+        { id: 'latest-release', label: 'Latest' },
+        { id: 'latest-novel', label: 'New' },
+      ],
+    },
+    {
+      id: 'status',
+      label: 'Status',
+      kind: 'segments',
+      options: [
+        { id: 'any', label: 'Any' },
+        { id: 'completed', label: 'Completed' },
+      ],
+    },
+    {
+      id: 'genre',
+      label: 'Genres',
+      kind: 'chips',
+      optional: true,
+      options: [
+      { id: 'Action', label: 'Action' },
+      { id: 'Adult', label: 'Adult' },
+      { id: 'Adventure', label: 'Adventure' },
+      { id: 'Comedy', label: 'Comedy' },
+      { id: 'Drama', label: 'Drama' },
+      { id: 'Eastern', label: 'Eastern' },
+      { id: 'Ecchi', label: 'Ecchi' },
+      { id: 'Fan-fic', label: 'Fan-fic' },
+      { id: 'Fantasy', label: 'Fantasy' },
+      { id: 'Game', label: 'Game' },
+      { id: 'Gender+Bender', label: 'Gender Bender' },
+      { id: 'Harem', label: 'Harem' },
+      { id: 'Historical', label: 'Historical' },
+      { id: 'Horror', label: 'Horror' },
+      { id: 'Josei', label: 'Josei' },
+      { id: 'Martial+Arts', label: 'Martial Arts' },
+      { id: 'Mature', label: 'Mature' },
+      { id: 'Mecha', label: 'Mecha' },
+      { id: 'Mystery', label: 'Mystery' },
+      { id: 'Psychological', label: 'Psychological' },
+      { id: 'Reincarnation', label: 'Reincarnation' },
+      { id: 'Romance', label: 'Romance' },
+      { id: 'School+Life', label: 'School Life' },
+      { id: 'Sci-fi', label: 'Sci-fi' },
+      { id: 'Seinen', label: 'Seinen' },
+      { id: 'Shoujo', label: 'Shoujo' },
+      { id: 'Shounen', label: 'Shounen' },
+      { id: 'Shounen+Ai', label: 'Shounen Ai' },
+      { id: 'Slice+of+Life', label: 'Slice of Life' },
+      { id: 'Smut', label: 'Smut' },
+      { id: 'Sports', label: 'Sports' },
+      { id: 'Supernatural', label: 'Supernatural' },
+      { id: 'System', label: 'System' },
+      { id: 'Tragedy', label: 'Tragedy' },
+      { id: 'Wuxia', label: 'Wuxia' },
+      { id: 'Xianxia', label: 'Xianxia' },
+      { id: 'Xuanhuan', label: 'Xuanhuan' },
+      { id: 'Yaoi', label: 'Yaoi' },
+      ],
+    },
+  ],
+  browseUrl: (page, picked) => {
+    const n = page > 1 ? '/' + page : '';
+    const genre = picked.genre?.[0];
+    const completed = picked.status?.[0] === 'completed';
+    if (genre) return `https://freewebnovel.com/genre/${genre}${completed ? '/completed' : ''}${n}`;
+    if (completed) return `https://freewebnovel.com/sort/completed-novel${n}`;
+    return `https://freewebnovel.com/sort/${picked.sort?.[0] || 'most-popular'}${n}`;
+  },
   list: {
     item: 'div.li-row',
     link: 'h3.tit > a',

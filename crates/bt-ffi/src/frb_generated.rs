@@ -1585,12 +1585,17 @@ fn wire__crate__api__sources__source_novels_impl(
                 flutter_rust_bridge::for_generated::SseDeserializer::new(message);
             let api_source_id = <String>::sse_decode(&mut deserializer);
             let api_query = <Option<String>>::sse_decode(&mut deserializer);
+            let api_picked = <Vec<crate::api::sources::FilterPick>>::sse_decode(&mut deserializer);
             let api_page = <u32>::sse_decode(&mut deserializer);
             deserializer.end();
             move |context| {
                 transform_result_sse::<_, crate::api::sources::SourceFailure>((move || {
-                    let output_ok =
-                        crate::api::sources::source_novels(api_source_id, api_query, api_page)?;
+                    let output_ok = crate::api::sources::source_novels(
+                        api_source_id,
+                        api_query,
+                        api_picked,
+                        api_page,
+                    )?;
                     std::result::Result::Ok(output_ok)
                 })())
             }
@@ -1904,6 +1909,50 @@ impl SseDecode for f64 {
     }
 }
 
+impl SseDecode for crate::api::sources::FilterChoice {
+    // Codec=Sse (Serialization based), see doc to use other codecs
+    fn sse_decode(deserializer: &mut flutter_rust_bridge::for_generated::SseDeserializer) -> Self {
+        let mut var_id = <String>::sse_decode(deserializer);
+        let mut var_label = <String>::sse_decode(deserializer);
+        return crate::api::sources::FilterChoice {
+            id: var_id,
+            label: var_label,
+        };
+    }
+}
+
+impl SseDecode for crate::api::sources::FilterGroup {
+    // Codec=Sse (Serialization based), see doc to use other codecs
+    fn sse_decode(deserializer: &mut flutter_rust_bridge::for_generated::SseDeserializer) -> Self {
+        let mut var_id = <String>::sse_decode(deserializer);
+        let mut var_label = <String>::sse_decode(deserializer);
+        let mut var_kind = <String>::sse_decode(deserializer);
+        let mut var_optional = <bool>::sse_decode(deserializer);
+        let mut var_disabledBy = <Vec<String>>::sse_decode(deserializer);
+        let mut var_options = <Vec<crate::api::sources::FilterChoice>>::sse_decode(deserializer);
+        return crate::api::sources::FilterGroup {
+            id: var_id,
+            label: var_label,
+            kind: var_kind,
+            optional: var_optional,
+            disabled_by: var_disabledBy,
+            options: var_options,
+        };
+    }
+}
+
+impl SseDecode for crate::api::sources::FilterPick {
+    // Codec=Sse (Serialization based), see doc to use other codecs
+    fn sse_decode(deserializer: &mut flutter_rust_bridge::for_generated::SseDeserializer) -> Self {
+        let mut var_id = <String>::sse_decode(deserializer);
+        let mut var_values = <Vec<String>>::sse_decode(deserializer);
+        return crate::api::sources::FilterPick {
+            id: var_id,
+            values: var_values,
+        };
+    }
+}
+
 impl SseDecode for i32 {
     // Codec=Sse (Serialization based), see doc to use other codecs
     fn sse_decode(deserializer: &mut flutter_rust_bridge::for_generated::SseDeserializer) -> Self {
@@ -1995,6 +2044,44 @@ impl SseDecode for Vec<crate::api::library::ChapterItem> {
         let mut ans_ = Vec::with_capacity(len_ as usize);
         for idx_ in 0..len_ {
             ans_.push(<crate::api::library::ChapterItem>::sse_decode(deserializer));
+        }
+        return ans_;
+    }
+}
+
+impl SseDecode for Vec<crate::api::sources::FilterChoice> {
+    // Codec=Sse (Serialization based), see doc to use other codecs
+    fn sse_decode(deserializer: &mut flutter_rust_bridge::for_generated::SseDeserializer) -> Self {
+        let mut len_ = <i32>::sse_decode(deserializer);
+        let mut ans_ = Vec::with_capacity(len_ as usize);
+        for idx_ in 0..len_ {
+            ans_.push(<crate::api::sources::FilterChoice>::sse_decode(
+                deserializer,
+            ));
+        }
+        return ans_;
+    }
+}
+
+impl SseDecode for Vec<crate::api::sources::FilterGroup> {
+    // Codec=Sse (Serialization based), see doc to use other codecs
+    fn sse_decode(deserializer: &mut flutter_rust_bridge::for_generated::SseDeserializer) -> Self {
+        let mut len_ = <i32>::sse_decode(deserializer);
+        let mut ans_ = Vec::with_capacity(len_ as usize);
+        for idx_ in 0..len_ {
+            ans_.push(<crate::api::sources::FilterGroup>::sse_decode(deserializer));
+        }
+        return ans_;
+    }
+}
+
+impl SseDecode for Vec<crate::api::sources::FilterPick> {
+    // Codec=Sse (Serialization based), see doc to use other codecs
+    fn sse_decode(deserializer: &mut flutter_rust_bridge::for_generated::SseDeserializer) -> Self {
+        let mut len_ = <i32>::sse_decode(deserializer);
+        let mut ans_ = Vec::with_capacity(len_ as usize);
+        for idx_ in 0..len_ {
+            ans_.push(<crate::api::sources::FilterPick>::sse_decode(deserializer));
         }
         return ans_;
     }
@@ -2352,10 +2439,12 @@ impl SseDecode for crate::api::sources::SourceInfo {
         let mut var_id = <String>::sse_decode(deserializer);
         let mut var_name = <String>::sse_decode(deserializer);
         let mut var_baseUrl = <String>::sse_decode(deserializer);
+        let mut var_filters = <Vec<crate::api::sources::FilterGroup>>::sse_decode(deserializer);
         return crate::api::sources::SourceInfo {
             id: var_id,
             name: var_name,
             base_url: var_baseUrl,
+            filters: var_filters,
         };
     }
 }
@@ -2622,6 +2711,73 @@ impl flutter_rust_bridge::IntoIntoDart<crate::api::sources::ChapterPageResult>
     for crate::api::sources::ChapterPageResult
 {
     fn into_into_dart(self) -> crate::api::sources::ChapterPageResult {
+        self
+    }
+}
+// Codec=Dco (DartCObject based), see doc to use other codecs
+impl flutter_rust_bridge::IntoDart for crate::api::sources::FilterChoice {
+    fn into_dart(self) -> flutter_rust_bridge::for_generated::DartAbi {
+        [
+            self.id.into_into_dart().into_dart(),
+            self.label.into_into_dart().into_dart(),
+        ]
+        .into_dart()
+    }
+}
+impl flutter_rust_bridge::for_generated::IntoDartExceptPrimitive
+    for crate::api::sources::FilterChoice
+{
+}
+impl flutter_rust_bridge::IntoIntoDart<crate::api::sources::FilterChoice>
+    for crate::api::sources::FilterChoice
+{
+    fn into_into_dart(self) -> crate::api::sources::FilterChoice {
+        self
+    }
+}
+// Codec=Dco (DartCObject based), see doc to use other codecs
+impl flutter_rust_bridge::IntoDart for crate::api::sources::FilterGroup {
+    fn into_dart(self) -> flutter_rust_bridge::for_generated::DartAbi {
+        [
+            self.id.into_into_dart().into_dart(),
+            self.label.into_into_dart().into_dart(),
+            self.kind.into_into_dart().into_dart(),
+            self.optional.into_into_dart().into_dart(),
+            self.disabled_by.into_into_dart().into_dart(),
+            self.options.into_into_dart().into_dart(),
+        ]
+        .into_dart()
+    }
+}
+impl flutter_rust_bridge::for_generated::IntoDartExceptPrimitive
+    for crate::api::sources::FilterGroup
+{
+}
+impl flutter_rust_bridge::IntoIntoDart<crate::api::sources::FilterGroup>
+    for crate::api::sources::FilterGroup
+{
+    fn into_into_dart(self) -> crate::api::sources::FilterGroup {
+        self
+    }
+}
+// Codec=Dco (DartCObject based), see doc to use other codecs
+impl flutter_rust_bridge::IntoDart for crate::api::sources::FilterPick {
+    fn into_dart(self) -> flutter_rust_bridge::for_generated::DartAbi {
+        [
+            self.id.into_into_dart().into_dart(),
+            self.values.into_into_dart().into_dart(),
+        ]
+        .into_dart()
+    }
+}
+impl flutter_rust_bridge::for_generated::IntoDartExceptPrimitive
+    for crate::api::sources::FilterPick
+{
+}
+impl flutter_rust_bridge::IntoIntoDart<crate::api::sources::FilterPick>
+    for crate::api::sources::FilterPick
+{
+    fn into_into_dart(self) -> crate::api::sources::FilterPick {
         self
     }
 }
@@ -2901,6 +3057,7 @@ impl flutter_rust_bridge::IntoDart for crate::api::sources::SourceInfo {
             self.id.into_into_dart().into_dart(),
             self.name.into_into_dart().into_dart(),
             self.base_url.into_into_dart().into_dart(),
+            self.filters.into_into_dart().into_dart(),
         ]
         .into_dart()
     }
@@ -3061,6 +3218,34 @@ impl SseEncode for f64 {
     }
 }
 
+impl SseEncode for crate::api::sources::FilterChoice {
+    // Codec=Sse (Serialization based), see doc to use other codecs
+    fn sse_encode(self, serializer: &mut flutter_rust_bridge::for_generated::SseSerializer) {
+        <String>::sse_encode(self.id, serializer);
+        <String>::sse_encode(self.label, serializer);
+    }
+}
+
+impl SseEncode for crate::api::sources::FilterGroup {
+    // Codec=Sse (Serialization based), see doc to use other codecs
+    fn sse_encode(self, serializer: &mut flutter_rust_bridge::for_generated::SseSerializer) {
+        <String>::sse_encode(self.id, serializer);
+        <String>::sse_encode(self.label, serializer);
+        <String>::sse_encode(self.kind, serializer);
+        <bool>::sse_encode(self.optional, serializer);
+        <Vec<String>>::sse_encode(self.disabled_by, serializer);
+        <Vec<crate::api::sources::FilterChoice>>::sse_encode(self.options, serializer);
+    }
+}
+
+impl SseEncode for crate::api::sources::FilterPick {
+    // Codec=Sse (Serialization based), see doc to use other codecs
+    fn sse_encode(self, serializer: &mut flutter_rust_bridge::for_generated::SseSerializer) {
+        <String>::sse_encode(self.id, serializer);
+        <Vec<String>>::sse_encode(self.values, serializer);
+    }
+}
+
 impl SseEncode for i32 {
     // Codec=Sse (Serialization based), see doc to use other codecs
     fn sse_encode(self, serializer: &mut flutter_rust_bridge::for_generated::SseSerializer) {
@@ -3133,6 +3318,36 @@ impl SseEncode for Vec<crate::api::library::ChapterItem> {
         <i32>::sse_encode(self.len() as _, serializer);
         for item in self {
             <crate::api::library::ChapterItem>::sse_encode(item, serializer);
+        }
+    }
+}
+
+impl SseEncode for Vec<crate::api::sources::FilterChoice> {
+    // Codec=Sse (Serialization based), see doc to use other codecs
+    fn sse_encode(self, serializer: &mut flutter_rust_bridge::for_generated::SseSerializer) {
+        <i32>::sse_encode(self.len() as _, serializer);
+        for item in self {
+            <crate::api::sources::FilterChoice>::sse_encode(item, serializer);
+        }
+    }
+}
+
+impl SseEncode for Vec<crate::api::sources::FilterGroup> {
+    // Codec=Sse (Serialization based), see doc to use other codecs
+    fn sse_encode(self, serializer: &mut flutter_rust_bridge::for_generated::SseSerializer) {
+        <i32>::sse_encode(self.len() as _, serializer);
+        for item in self {
+            <crate::api::sources::FilterGroup>::sse_encode(item, serializer);
+        }
+    }
+}
+
+impl SseEncode for Vec<crate::api::sources::FilterPick> {
+    // Codec=Sse (Serialization based), see doc to use other codecs
+    fn sse_encode(self, serializer: &mut flutter_rust_bridge::for_generated::SseSerializer) {
+        <i32>::sse_encode(self.len() as _, serializer);
+        for item in self {
+            <crate::api::sources::FilterPick>::sse_encode(item, serializer);
         }
     }
 }
@@ -3398,6 +3613,7 @@ impl SseEncode for crate::api::sources::SourceInfo {
         <String>::sse_encode(self.id, serializer);
         <String>::sse_encode(self.name, serializer);
         <String>::sse_encode(self.base_url, serializer);
+        <Vec<crate::api::sources::FilterGroup>>::sse_encode(self.filters, serializer);
     }
 }
 

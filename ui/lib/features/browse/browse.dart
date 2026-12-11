@@ -1,3 +1,6 @@
+import 'dart:async';
+
+import 'package:flutter/foundation.dart' show listEquals, mapEquals;
 import 'package:flutter/services.dart' show MethodChannel;
 import 'package:material_ui/material_ui.dart';
 
@@ -159,6 +162,25 @@ class _SourcePageState extends State<SourcePage> {
   var _searching = false; // field shown (5.47)
   Object? _error; // a SourceFailure
   int _gen = 0;
+  Map<String, List<String>> _picked = {}; // Sort & Filter picks by group id; absent = the group's default
+  Timer? _live; // picks reload the grid behind the sheet (5.42), a moment after the last tap
+
+  List<FilterGroup> get _groups => widget.source.filters;
+
+  List<String> _default(FilterGroup g) => g.optional || g.kind == 'multi' ? const [] : [g.options.first.id];
+
+  List<String> _value(FilterGroup g) => _picked[g.id] ?? _default(g);
+
+  bool _set(FilterGroup g) => !listEquals(_value(g), _default(g));
+
+  /// A group doesn't apply while one it names in `disabledBy` is set (FreeWebNovel: no sort inside a genre).
+  bool _applies(FilterGroup g) => !g.disabledBy.any((id) => _groups.any((o) => o.id == id && _set(o)));
+
+  /// Set groups that apply: what the grid shows and what the header and badge count (5.43).
+  List<FilterGroup> get _active => [
+    for (final g in _groups)
+      if (_set(g) && _applies(g)) g,
+  ];
 
   @override
   void initState() {
@@ -171,6 +193,7 @@ class _SourcePageState extends State<SourcePage> {
 
   @override
   void dispose() {
+    _live?.cancel();
     _field.dispose();
     _scroll.dispose();
     super.dispose();
@@ -184,7 +207,13 @@ class _SourcePageState extends State<SourcePage> {
       _error = null;
     });
     try {
-      final page = await sourceNovels(sourceId: widget.source.id, query: _query, page: _page + 1);
+      final page = await sourceNovels(
+        sourceId: widget.source.id,
+        query: _query,
+        // Search takes no filters (FreeWebNovel's doesn't); only set groups go, so none = Popular.
+        picked: _query != null ? const [] : [for (final g in _active) FilterPick(id: g.id, values: _value(g))],
+        page: _page + 1,
+      );
       if (!mounted || gen != _gen) return;
       setState(() {
         _page++;
@@ -201,9 +230,14 @@ class _SourcePageState extends State<SourcePage> {
   }
 
   void _search(String? q) {
+    _query = q;
+    _restart();
+  }
+
+  /// Start the list again from page 1 (new search or filters).
+  void _restart() {
     _gen++;
     setState(() {
-      _query = q;
       _novels.clear();
       _page = 0;
       _hasNext = true;
@@ -211,6 +245,95 @@ class _SourcePageState extends State<SourcePage> {
     });
     if (_scroll.hasClients) _scroll.jumpTo(0);
     _more();
+  }
+
+  /// Sort & Filter (Figma 5.41, 5.42): picks apply live behind the sheet; ✓ keeps them, close puts back what was
+  /// there, ↺ goes back to the defaults.
+  Future<void> _filterSheet() async {
+    final before = {..._picked};
+    void changed() {
+      setState(() {});
+      _live?.cancel();
+      _live = Timer(const Duration(milliseconds: 350), _restart);
+    }
+
+    final kept = await showBtSheet<bool>(
+      context,
+      title: 'Sort & Filter',
+      maxHeight: 0.6, // the grid stays in view and changes as you pick (5.42)
+      confirmKey: const Key('filter-done'),
+      onConfirm: (context) async => Navigator.of(context).pop(true),
+      onReset: () {
+        _picked = {};
+        changed();
+      },
+      builder: (context, setSheet) {
+        void pick(FilterGroup g, List<String> v) {
+          setSheet(() => _picked = {..._picked, g.id: v});
+          changed();
+        }
+
+        return SingleChildScrollView(
+          child: Column(
+            crossAxisAlignment: CrossAxisAlignment.start,
+            children: [
+              for (final g in _groups) ...[
+                Padding(
+                  padding: const EdgeInsets.fromLTRB(4, 4, 4, 8),
+                  child: Text(g.label, style: Txt.footnote),
+                ),
+                if (g.kind == 'segments')
+                  Opacity(
+                    opacity: _applies(g) ? 1 : 0.4,
+                    child: Segments(
+                      labels: [for (final o in g.options) o.label],
+                      index: g.options.indexWhere((o) => o.id == _value(g).firstOrNull),
+                      onChanged: (i) => _applies(g) ? pick(g, [g.options[i].id]) : null,
+                    ),
+                  )
+                else
+                  Wrap(
+                    spacing: 8,
+                    runSpacing: 8,
+                    children: [
+                      for (final o in g.options)
+                        OptionChip(
+                          key: Key('filter-${g.id}-${o.id}'),
+                          label: o.label,
+                          on: _value(g).contains(o.id),
+                          enabled: _applies(g),
+                          onTap: () {
+                            final v = _value(g);
+                            if (g.kind == 'multi') {
+                              pick(g, v.contains(o.id) ? [...v.where((x) => x != o.id)] : [...v, o.id]);
+                            } else if (v.contains(o.id)) {
+                              if (g.optional) pick(g, const []); // tap again to clear an optional pick
+                            } else {
+                              pick(g, [o.id]);
+                            }
+                          },
+                        ),
+                    ],
+                  ),
+                const SizedBox(height: 18),
+              ],
+              Padding(
+                padding: const EdgeInsets.symmetric(horizontal: 4),
+                child: Text(
+                  'Filters come from ${widget.source.name}. Other sources offer different ones.',
+                  style: Txt.caption,
+                ),
+              ),
+            ],
+          ),
+        );
+      },
+    );
+    if (kept != true && !mapEquals(before, _picked)) {
+      _picked = before;
+      _live?.cancel();
+      _restart();
+    }
   }
 
   Future<void> _openNovel(NovelCard n) async {
@@ -271,7 +394,17 @@ class _SourcePageState extends State<SourcePage> {
                           children: [
                             Text(widget.source.name, style: Txt.largeTitle),
                             const SizedBox(height: 4),
-                            if (!blank)
+                            if (_query == null && _active.isNotEmpty)
+                              // Filtered (5.43): what is picked, in accent.
+                              Text(
+                                _active
+                                    .expand((g) => g.options.where((o) => _value(g).contains(o.id)))
+                                    .map((o) => o.label)
+                                    .join(' · '),
+                                key: const Key('source-subtitle'),
+                                style: Txt.subhead.copyWith(color: Paper.accent),
+                              )
+                            else if (!blank)
                               Text(
                                 _query == null
                                     ? 'Sorted by Popular'
@@ -311,6 +444,19 @@ class _SourcePageState extends State<SourcePage> {
                               source: widget.source.name,
                               url: widget.source.baseUrl,
                               onRetry: _more,
+                            )
+                          : _query == null && _active.isNotEmpty
+                          // No Matches (5.44).
+                          ? StateView(
+                              key: const Key('source-no-match'),
+                              art: SvgPicture.asset('assets/golpo/search.svg', width: 150, height: 150),
+                              title: 'No Novels Match',
+                              text: '${widget.source.name} has nothing for these filters. Try removing one.',
+                              action: 'Reset Filters',
+                              onAction: () {
+                                _picked = {};
+                                _restart();
+                              },
                             )
                           : StateView(
                               key: const Key('source-empty'),
@@ -353,20 +499,16 @@ class _SourcePageState extends State<SourcePage> {
             left: 16,
             child: GlassButton(icon: 'back', label: 'Back', onTap: () => Navigator.of(context).pop()),
           ),
-          // ponytail: Sort & Filter (5.41) joins this pill when sources declare filters.
           if (!_searching)
             Positioned(
               left: 0,
               right: 0,
               bottom: pad.bottom + 24,
               child: Center(
-                child: GlassButton(
-                  key: const Key('source-search'),
-                  icon: 'search',
-                  label: 'Search',
-                  size: 58,
-                  iconSize: 22,
-                  onTap: () => setState(() => _searching = true),
+                child: _ToolPill(
+                  filters: _groups.isEmpty ? null : _active.length,
+                  onFilter: _filterSheet,
+                  onSearch: () => setState(() => _searching = true),
                 ),
               ),
             ),
@@ -508,6 +650,75 @@ Future<bool> verifySite(BuildContext context, String url, String source) async {
 /// Open `url` in the phone's browser.
 Future<void> openInBrowser(String url) =>
     const MethodChannel('booktale/screen').invokeMethod<void>('openUrl', url).catchError((_) {});
+
+/// The source page's floating pill (Figma 5.37, 5.43): Sort & Filter | Search. When filters are set, the filter
+/// half turns accent with their count. `filters` null: the source has none, so Search stands alone.
+class _ToolPill extends StatelessWidget {
+  const _ToolPill({required this.filters, required this.onFilter, required this.onSearch});
+
+  final int? filters;
+  final VoidCallback onFilter, onSearch;
+
+  @override
+  Widget build(BuildContext context) {
+    Widget tap(Key key, String label, VoidCallback onTap, Widget child) => Semantics(
+      button: true,
+      label: label,
+      child: GestureDetector(
+        key: key,
+        behavior: HitTestBehavior.opaque,
+        onTap: onTap,
+        child: SizedBox(width: 54, height: 58, child: Center(child: child)),
+      ),
+    );
+    final n = filters ?? 0;
+    return Glass(
+      radius: 29,
+      child: Row(
+        mainAxisSize: MainAxisSize.min,
+        children: [
+          if (filters != null) ...[
+            tap(
+              const Key('source-filter'),
+              'Sort & Filter',
+              onFilter,
+              n == 0
+                  ? const BtIcon('sort', size: 22)
+                  : Stack(
+                      clipBehavior: Clip.none,
+                      children: [
+                        Container(
+                          width: 42,
+                          height: 42,
+                          decoration: const BoxDecoration(color: Paper.accent, shape: BoxShape.circle),
+                          child: const Center(child: BtIcon('sort', size: 20, color: Paper.onInverse)),
+                        ),
+                        Positioned(
+                          top: -4,
+                          right: -4,
+                          child: Container(
+                            key: const Key('source-filter-count'),
+                            constraints: const BoxConstraints(minWidth: 18),
+                            height: 18,
+                            padding: const EdgeInsets.symmetric(horizontal: 5),
+                            decoration: BoxDecoration(color: Paper.fg, borderRadius: BorderRadius.circular(9)),
+                            child: Center(
+                              widthFactor: 1,
+                              child: Text('$n', style: Txt.label.copyWith(color: Paper.onInverse)),
+                            ),
+                          ),
+                        ),
+                      ],
+                    ),
+            ),
+            Container(width: 1, height: 22, color: Paper.sep),
+          ],
+          tap(const Key('source-search'), 'Search', onSearch, const BtIcon('search', size: 22)),
+        ],
+      ),
+    );
+  }
+}
 
 class _SkeletonCell extends StatelessWidget {
   const _SkeletonCell({super.key});

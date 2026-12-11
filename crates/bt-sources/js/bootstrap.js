@@ -73,6 +73,10 @@ function defineHtmlSource(c) {
     baseUrl: c.baseUrl,
     allowedDomains: c.allowedDomains || [],
     popular: (page) => list(c.popularUrl(page)),
+    /** Sort & Filter (Figma 5.41): `[{ id, label, kind: 'chips'│'segments'│'multi', optional?, disabledBy?, options }]`. */
+    filters: c.filters || [],
+    /** A page of novels for `picked` (`{ filterId: [optionId, …] }`); `browseUrl` builds the site's URL. */
+    browse: (page, picked) => list(c.browseUrl ? c.browseUrl(page, picked) : c.popularUrl(page)),
     search: (query, page) => list(c.searchUrl(encodeURIComponent(query), page)),
     novel: (url) => {
       const html = bt.http.get(url);

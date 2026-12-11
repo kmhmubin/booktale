@@ -200,7 +200,12 @@ abstract class RustLibApi extends BaseApi {
 
   Future<NovelInfo> crateApiSourcesSourceNovel({required String sourceId, required String url});
 
-  Future<NovelCards> crateApiSourcesSourceNovels({required String sourceId, String? query, required int page});
+  Future<NovelCards> crateApiSourcesSourceNovels({
+    required String sourceId,
+    String? query,
+    required List<FilterPick> picked,
+    required int page,
+  });
 
   Future<List<SourceInfo>> crateApiSourcesSourcesList();
 
@@ -1166,26 +1171,32 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
       const TaskConstMeta(debugName: "source_novel", argNames: ["sourceId", "url"]);
 
   @override
-  Future<NovelCards> crateApiSourcesSourceNovels({required String sourceId, String? query, required int page}) {
+  Future<NovelCards> crateApiSourcesSourceNovels({
+    required String sourceId,
+    String? query,
+    required List<FilterPick> picked,
+    required int page,
+  }) {
     return handler.executeNormal(
       NormalTask(
         callFfi: (port_) {
           final serializer = SseSerializer(generalizedFrbRustBinding);
           sse_encode_String(sourceId, serializer);
           sse_encode_opt_String(query, serializer);
+          sse_encode_list_filter_pick(picked, serializer);
           sse_encode_u_32(page, serializer);
           pdeCallFfi(generalizedFrbRustBinding, serializer, funcId: 45, port: port_);
         },
         codec: SseCodec(decodeSuccessData: sse_decode_novel_cards, decodeErrorData: sse_decode_source_failure),
         constMeta: kCrateApiSourcesSourceNovelsConstMeta,
-        argValues: [sourceId, query, page],
+        argValues: [sourceId, query, picked, page],
         apiImpl: this,
       ),
     );
   }
 
   TaskConstMeta get kCrateApiSourcesSourceNovelsConstMeta =>
-      const TaskConstMeta(debugName: "source_novels", argNames: ["sourceId", "query", "page"]);
+      const TaskConstMeta(debugName: "source_novels", argNames: ["sourceId", "query", "picked", "page"]);
 
   @override
   Future<List<SourceInfo>> crateApiSourcesSourcesList() {
@@ -1412,6 +1423,37 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
   }
 
   @protected
+  FilterChoice dco_decode_filter_choice(dynamic raw) {
+    // Codec=Dco (DartCObject based), see doc to use other codecs
+    final arr = raw as List<dynamic>;
+    if (arr.length != 2) throw Exception('unexpected arr length: expect 2 but see ${arr.length}');
+    return FilterChoice(id: dco_decode_String(arr[0]), label: dco_decode_String(arr[1]));
+  }
+
+  @protected
+  FilterGroup dco_decode_filter_group(dynamic raw) {
+    // Codec=Dco (DartCObject based), see doc to use other codecs
+    final arr = raw as List<dynamic>;
+    if (arr.length != 6) throw Exception('unexpected arr length: expect 6 but see ${arr.length}');
+    return FilterGroup(
+      id: dco_decode_String(arr[0]),
+      label: dco_decode_String(arr[1]),
+      kind: dco_decode_String(arr[2]),
+      optional: dco_decode_bool(arr[3]),
+      disabledBy: dco_decode_list_String(arr[4]),
+      options: dco_decode_list_filter_choice(arr[5]),
+    );
+  }
+
+  @protected
+  FilterPick dco_decode_filter_pick(dynamic raw) {
+    // Codec=Dco (DartCObject based), see doc to use other codecs
+    final arr = raw as List<dynamic>;
+    if (arr.length != 2) throw Exception('unexpected arr length: expect 2 but see ${arr.length}');
+    return FilterPick(id: dco_decode_String(arr[0]), values: dco_decode_list_String(arr[1]));
+  }
+
+  @protected
   int dco_decode_i_32(dynamic raw) {
     // Codec=Dco (DartCObject based), see doc to use other codecs
     return raw as int;
@@ -1466,6 +1508,24 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
   List<ChapterItem> dco_decode_list_chapter_item(dynamic raw) {
     // Codec=Dco (DartCObject based), see doc to use other codecs
     return (raw as List<dynamic>).map(dco_decode_chapter_item).toList();
+  }
+
+  @protected
+  List<FilterChoice> dco_decode_list_filter_choice(dynamic raw) {
+    // Codec=Dco (DartCObject based), see doc to use other codecs
+    return (raw as List<dynamic>).map(dco_decode_filter_choice).toList();
+  }
+
+  @protected
+  List<FilterGroup> dco_decode_list_filter_group(dynamic raw) {
+    // Codec=Dco (DartCObject based), see doc to use other codecs
+    return (raw as List<dynamic>).map(dco_decode_filter_group).toList();
+  }
+
+  @protected
+  List<FilterPick> dco_decode_list_filter_pick(dynamic raw) {
+    // Codec=Dco (DartCObject based), see doc to use other codecs
+    return (raw as List<dynamic>).map(dco_decode_filter_pick).toList();
   }
 
   @protected
@@ -1690,11 +1750,12 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
   SourceInfo dco_decode_source_info(dynamic raw) {
     // Codec=Dco (DartCObject based), see doc to use other codecs
     final arr = raw as List<dynamic>;
-    if (arr.length != 3) throw Exception('unexpected arr length: expect 3 but see ${arr.length}');
+    if (arr.length != 4) throw Exception('unexpected arr length: expect 4 but see ${arr.length}');
     return SourceInfo(
       id: dco_decode_String(arr[0]),
       name: dco_decode_String(arr[1]),
       baseUrl: dco_decode_String(arr[2]),
+      filters: dco_decode_list_filter_group(arr[3]),
     );
   }
 
@@ -1873,6 +1934,41 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
   }
 
   @protected
+  FilterChoice sse_decode_filter_choice(SseDeserializer deserializer) {
+    // Codec=Sse (Serialization based), see doc to use other codecs
+    var var_id = sse_decode_String(deserializer);
+    var var_label = sse_decode_String(deserializer);
+    return FilterChoice(id: var_id, label: var_label);
+  }
+
+  @protected
+  FilterGroup sse_decode_filter_group(SseDeserializer deserializer) {
+    // Codec=Sse (Serialization based), see doc to use other codecs
+    var var_id = sse_decode_String(deserializer);
+    var var_label = sse_decode_String(deserializer);
+    var var_kind = sse_decode_String(deserializer);
+    var var_optional = sse_decode_bool(deserializer);
+    var var_disabledBy = sse_decode_list_String(deserializer);
+    var var_options = sse_decode_list_filter_choice(deserializer);
+    return FilterGroup(
+      id: var_id,
+      label: var_label,
+      kind: var_kind,
+      optional: var_optional,
+      disabledBy: var_disabledBy,
+      options: var_options,
+    );
+  }
+
+  @protected
+  FilterPick sse_decode_filter_pick(SseDeserializer deserializer) {
+    // Codec=Sse (Serialization based), see doc to use other codecs
+    var var_id = sse_decode_String(deserializer);
+    var var_values = sse_decode_list_String(deserializer);
+    return FilterPick(id: var_id, values: var_values);
+  }
+
+  @protected
   int sse_decode_i_32(SseDeserializer deserializer) {
     // Codec=Sse (Serialization based), see doc to use other codecs
     return deserializer.buffer.getInt32();
@@ -1959,6 +2055,42 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
     var ans_ = <ChapterItem>[];
     for (var idx_ = 0; idx_ < len_; ++idx_) {
       ans_.add(sse_decode_chapter_item(deserializer));
+    }
+    return ans_;
+  }
+
+  @protected
+  List<FilterChoice> sse_decode_list_filter_choice(SseDeserializer deserializer) {
+    // Codec=Sse (Serialization based), see doc to use other codecs
+
+    var len_ = sse_decode_i_32(deserializer);
+    var ans_ = <FilterChoice>[];
+    for (var idx_ = 0; idx_ < len_; ++idx_) {
+      ans_.add(sse_decode_filter_choice(deserializer));
+    }
+    return ans_;
+  }
+
+  @protected
+  List<FilterGroup> sse_decode_list_filter_group(SseDeserializer deserializer) {
+    // Codec=Sse (Serialization based), see doc to use other codecs
+
+    var len_ = sse_decode_i_32(deserializer);
+    var ans_ = <FilterGroup>[];
+    for (var idx_ = 0; idx_ < len_; ++idx_) {
+      ans_.add(sse_decode_filter_group(deserializer));
+    }
+    return ans_;
+  }
+
+  @protected
+  List<FilterPick> sse_decode_list_filter_pick(SseDeserializer deserializer) {
+    // Codec=Sse (Serialization based), see doc to use other codecs
+
+    var len_ = sse_decode_i_32(deserializer);
+    var ans_ = <FilterPick>[];
+    for (var idx_ = 0; idx_ < len_; ++idx_) {
+      ans_.add(sse_decode_filter_pick(deserializer));
     }
     return ans_;
   }
@@ -2275,7 +2407,8 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
     var var_id = sse_decode_String(deserializer);
     var var_name = sse_decode_String(deserializer);
     var var_baseUrl = sse_decode_String(deserializer);
-    return SourceInfo(id: var_id, name: var_name, baseUrl: var_baseUrl);
+    var var_filters = sse_decode_list_filter_group(deserializer);
+    return SourceInfo(id: var_id, name: var_name, baseUrl: var_baseUrl, filters: var_filters);
   }
 
   @protected
@@ -2427,6 +2560,31 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
   }
 
   @protected
+  void sse_encode_filter_choice(FilterChoice self, SseSerializer serializer) {
+    // Codec=Sse (Serialization based), see doc to use other codecs
+    sse_encode_String(self.id, serializer);
+    sse_encode_String(self.label, serializer);
+  }
+
+  @protected
+  void sse_encode_filter_group(FilterGroup self, SseSerializer serializer) {
+    // Codec=Sse (Serialization based), see doc to use other codecs
+    sse_encode_String(self.id, serializer);
+    sse_encode_String(self.label, serializer);
+    sse_encode_String(self.kind, serializer);
+    sse_encode_bool(self.optional, serializer);
+    sse_encode_list_String(self.disabledBy, serializer);
+    sse_encode_list_filter_choice(self.options, serializer);
+  }
+
+  @protected
+  void sse_encode_filter_pick(FilterPick self, SseSerializer serializer) {
+    // Codec=Sse (Serialization based), see doc to use other codecs
+    sse_encode_String(self.id, serializer);
+    sse_encode_list_String(self.values, serializer);
+  }
+
+  @protected
   void sse_encode_i_32(int self, SseSerializer serializer) {
     // Codec=Sse (Serialization based), see doc to use other codecs
     serializer.buffer.putInt32(self);
@@ -2491,6 +2649,33 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
     sse_encode_i_32(self.length, serializer);
     for (final item in self) {
       sse_encode_chapter_item(item, serializer);
+    }
+  }
+
+  @protected
+  void sse_encode_list_filter_choice(List<FilterChoice> self, SseSerializer serializer) {
+    // Codec=Sse (Serialization based), see doc to use other codecs
+    sse_encode_i_32(self.length, serializer);
+    for (final item in self) {
+      sse_encode_filter_choice(item, serializer);
+    }
+  }
+
+  @protected
+  void sse_encode_list_filter_group(List<FilterGroup> self, SseSerializer serializer) {
+    // Codec=Sse (Serialization based), see doc to use other codecs
+    sse_encode_i_32(self.length, serializer);
+    for (final item in self) {
+      sse_encode_filter_group(item, serializer);
+    }
+  }
+
+  @protected
+  void sse_encode_list_filter_pick(List<FilterPick> self, SseSerializer serializer) {
+    // Codec=Sse (Serialization based), see doc to use other codecs
+    sse_encode_i_32(self.length, serializer);
+    for (final item in self) {
+      sse_encode_filter_pick(item, serializer);
     }
   }
 
@@ -2728,6 +2913,7 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
     sse_encode_String(self.id, serializer);
     sse_encode_String(self.name, serializer);
     sse_encode_String(self.baseUrl, serializer);
+    sse_encode_list_filter_group(self.filters, serializer);
   }
 
   @protected

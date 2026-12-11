@@ -77,6 +77,31 @@ pub struct SourceInfo {
     pub id: String,
     pub name: String,
     pub base_url: String,
+    /// Sort & Filter groups (Figma 5.41); empty when the source has none.
+    pub filters: Vec<FilterGroup>,
+}
+
+pub struct FilterGroup {
+    pub id: String,
+    pub label: String,
+    /// `chips` (pick one), `segments` (pick one) or `multi` (pick any).
+    pub kind: String,
+    /// Nothing picked is allowed; otherwise the first option is the default.
+    pub optional: bool,
+    /// Filters that, when set away from their default, make this one not apply.
+    pub disabled_by: Vec<String>,
+    pub options: Vec<FilterChoice>,
+}
+
+pub struct FilterChoice {
+    pub id: String,
+    pub label: String,
+}
+
+/// The options picked in one filter group.
+pub struct FilterPick {
+    pub id: String,
+    pub values: Vec<String>,
 }
 
 pub fn sources_list() -> Result<Vec<SourceInfo>, String> {
@@ -84,7 +109,20 @@ pub fn sources_list() -> Result<Vec<SourceInfo>, String> {
         .iter()
         .map(|code| {
             let s = Source::load(code).map_err(|e| e.to_string())?;
-            Ok(SourceInfo { id: s.id, name: s.name, base_url: s.base_url })
+            let filters = s
+                .filters()
+                .map_err(|e| e.to_string())?
+                .into_iter()
+                .map(|f| FilterGroup {
+                    id: f.id,
+                    label: f.label,
+                    kind: f.kind,
+                    optional: f.optional,
+                    disabled_by: f.disabled_by,
+                    options: f.options.into_iter().map(|o| FilterChoice { id: o.id, label: o.label }).collect(),
+                })
+                .collect();
+            Ok(SourceInfo { id: s.id, name: s.name, base_url: s.base_url, filters })
         })
         .collect()
 }
@@ -120,12 +158,19 @@ pub struct NovelCards {
     pub has_next: bool,
 }
 
-/// A page of the source's popular novels, or of search results when `query` is set.
-pub fn source_novels(source_id: String, query: Option<String>, page: u32) -> Result<NovelCards, SourceFailure> {
+/// A page of the source's novels: search results when `query` is set, else the `picked` filters (Popular when
+/// none).
+pub fn source_novels(
+    source_id: String,
+    query: Option<String>,
+    picked: Vec<FilterPick>,
+    page: u32,
+) -> Result<NovelCards, SourceFailure> {
     let src = source(&source_id)?;
     let list = match query.as_deref().map(str::trim).filter(|q| !q.is_empty()) {
         Some(q) => src.search(q, page),
-        None => src.popular(page),
+        None if picked.is_empty() => src.popular(page),
+        None => src.browse(page, &picked.into_iter().map(|p| (p.id, p.values)).collect()),
     }?;
     Ok(NovelCards { novels: cards(&source_id, list.novels)?, has_next: list.has_next })
 }

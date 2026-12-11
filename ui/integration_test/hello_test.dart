@@ -1,5 +1,6 @@
 import 'dart:io';
 
+import 'package:booktale/features/browse/browse.dart' show NovelCell;
 import 'package:booktale/features/browse/novel_page.dart';
 import 'package:booktale/features/library/library_page.dart' show LibraryPage;
 import 'package:booktale/main.dart';
@@ -497,6 +498,34 @@ void main() {
     await until(find.byKey(const Key('source-empty')));
     expect(find.text('No Results for “zzqxwvk”'), findsOneWidget);
     await tester.tap(find.text('Cancel'));
+    await until(find.byKey(const Key('novel-0')));
+
+    // Sort & Filter (Figma 5.41–5.43): a genre applies live, the header names it, the badge counts it; sort no
+    // longer applies (FreeWebNovel has no sort inside a genre). Reset goes back to Popular.
+    final popularFirst = tester.widget<NovelCell>(find.byKey(const Key('novel-0'))).novel.url;
+    await tester.tap(find.byKey(const Key('source-filter')));
+    await tester.pumpAndSettle();
+    await tester.ensureVisible(find.byKey(const Key('filter-genre-Fantasy')));
+    await tester.tap(find.byKey(const Key('filter-genre-Fantasy')));
+    await tester.pump(const Duration(milliseconds: 500));
+    await tester.tap(find.byKey(const Key('filter-done')));
+    await tester.pumpAndSettle();
+    expect(tester.widget<Text>(find.byKey(const Key('source-subtitle'))).data, 'Fantasy');
+    expect(find.descendant(of: find.byKey(const Key('source-filter-count')), matching: find.text('1')), findsOneWidget);
+    for (var i = 0; i < 60; i++) {
+      final first = find.byKey(const Key('novel-0'));
+      if (first.evaluate().isNotEmpty && tester.widget<NovelCell>(first).novel.url != popularFirst) break;
+      await Future<void>.delayed(const Duration(milliseconds: 500));
+      await tester.pump();
+    }
+    expect(tester.widget<NovelCell>(find.byKey(const Key('novel-0'))).novel.url, isNot(popularFirst));
+    await tester.tap(find.byKey(const Key('source-filter')));
+    await tester.pumpAndSettle();
+    await tester.tap(find.byKey(const Key('sheet-reset')));
+    await tester.pump(const Duration(milliseconds: 500));
+    await tester.tap(find.byKey(const Key('filter-done')));
+    await tester.pumpAndSettle();
+    expect(tester.widget<Text>(find.byKey(const Key('source-subtitle'))).data, 'Sorted by Popular');
     await until(find.byKey(const Key('novel-0')));
     final title = tester
         .widget<Text>(find.descendant(of: find.byKey(const Key('novel-0')), matching: find.byType(Text)).last)

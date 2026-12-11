@@ -17,9 +17,14 @@ Future<void> saveClearance({required String url, required String cookie, require
 
 Future<List<SourceInfo>> sourcesList() => RustLib.instance.api.crateApiSourcesSourcesList();
 
-/// A page of the source's popular novels, or of search results when `query` is set.
-Future<NovelCards> sourceNovels({required String sourceId, String? query, required int page}) =>
-    RustLib.instance.api.crateApiSourcesSourceNovels(sourceId: sourceId, query: query, page: page);
+/// A page of the source's novels: search results when `query` is set, else the `picked` filters (Popular when
+/// none).
+Future<NovelCards> sourceNovels({
+  required String sourceId,
+  String? query,
+  required List<FilterPick> picked,
+  required int page,
+}) => RustLib.instance.api.crateApiSourcesSourceNovels(sourceId: sourceId, query: query, picked: picked, page: page);
 
 /// Load a novel page from its source and save it (outside the library), so its chapters can be read.
 Future<NovelInfo> sourceNovel({required String sourceId, required String url}) =>
@@ -56,6 +61,77 @@ class ChapterPageResult {
           runtimeType == other.runtimeType &&
           added == other.added &&
           hasNext == other.hasNext;
+}
+
+class FilterChoice {
+  final String id;
+  final String label;
+
+  const FilterChoice({required this.id, required this.label});
+
+  @override
+  int get hashCode => id.hashCode ^ label.hashCode;
+
+  @override
+  bool operator ==(Object other) =>
+      identical(this, other) ||
+      other is FilterChoice && runtimeType == other.runtimeType && id == other.id && label == other.label;
+}
+
+class FilterGroup {
+  final String id;
+  final String label;
+
+  /// `chips` (pick one), `segments` (pick one) or `multi` (pick any).
+  final String kind;
+
+  /// Nothing picked is allowed; otherwise the first option is the default.
+  final bool optional;
+
+  /// Filters that, when set away from their default, make this one not apply.
+  final List<String> disabledBy;
+  final List<FilterChoice> options;
+
+  const FilterGroup({
+    required this.id,
+    required this.label,
+    required this.kind,
+    required this.optional,
+    required this.disabledBy,
+    required this.options,
+  });
+
+  @override
+  int get hashCode =>
+      id.hashCode ^ label.hashCode ^ kind.hashCode ^ optional.hashCode ^ disabledBy.hashCode ^ options.hashCode;
+
+  @override
+  bool operator ==(Object other) =>
+      identical(this, other) ||
+      other is FilterGroup &&
+          runtimeType == other.runtimeType &&
+          id == other.id &&
+          label == other.label &&
+          kind == other.kind &&
+          optional == other.optional &&
+          disabledBy == other.disabledBy &&
+          options == other.options;
+}
+
+/// The options picked in one filter group.
+class FilterPick {
+  final String id;
+  final List<String> values;
+
+  const FilterPick({required this.id, required this.values});
+
+  @override
+  int get hashCode => id.hashCode ^ values.hashCode;
+
+  @override
+  bool operator ==(Object other) =>
+      identical(this, other) ||
+      other is FilterPick && runtimeType == other.runtimeType && id == other.id && values == other.values;
 }
 
 class NovelCard {
@@ -208,10 +284,13 @@ class SourceInfo {
   final String name;
   final String baseUrl;
 
-  const SourceInfo({required this.id, required this.name, required this.baseUrl});
+  /// Sort & Filter groups (Figma 5.41); empty when the source has none.
+  final List<FilterGroup> filters;
+
+  const SourceInfo({required this.id, required this.name, required this.baseUrl, required this.filters});
 
   @override
-  int get hashCode => id.hashCode ^ name.hashCode ^ baseUrl.hashCode;
+  int get hashCode => id.hashCode ^ name.hashCode ^ baseUrl.hashCode ^ filters.hashCode;
 
   @override
   bool operator ==(Object other) =>
@@ -220,7 +299,8 @@ class SourceInfo {
           runtimeType == other.runtimeType &&
           id == other.id &&
           name == other.name &&
-          baseUrl == other.baseUrl;
+          baseUrl == other.baseUrl &&
+          filters == other.filters;
 }
 
 /// What went wrong with a source, so the UI can pick its screen (Figma 5.53, 5.54, 5.20, 5.46).

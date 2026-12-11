@@ -88,6 +88,40 @@ class GlassButton extends StatelessWidget {
   );
 }
 
+/// Sort & Filter option (Figma 5.41): grey pill, accent tint when picked, faded when the group doesn't apply.
+class OptionChip extends StatelessWidget {
+  const OptionChip({super.key, required this.label, required this.on, required this.onTap, this.enabled = true});
+
+  final String label;
+  final bool on, enabled;
+  final VoidCallback onTap;
+
+  @override
+  Widget build(BuildContext context) => Semantics(
+    selected: on,
+    button: true,
+    enabled: enabled,
+    child: GestureDetector(
+      onTap: enabled ? onTap : null,
+      child: Opacity(
+        opacity: enabled ? 1 : 0.4,
+        child: Container(
+          height: 34,
+          padding: const EdgeInsets.symmetric(horizontal: 14),
+          decoration: BoxDecoration(
+            color: on ? Paper.accentTint : Paper.selected,
+            borderRadius: BorderRadius.circular(17),
+          ),
+          child: Center(
+            widthFactor: 1,
+            child: Text(label, style: Txt.subhead.copyWith(color: on ? Paper.accent : Paper.fg)),
+          ),
+        ),
+      ),
+    ),
+  );
+}
+
 /// Shelf chip: 36 high pill, inverse when selected.
 class ShelfChip extends StatelessWidget {
   const ShelfChip({super.key, required this.label, required this.selected, required this.onTap, this.icon});
@@ -597,6 +631,12 @@ Future<T?> showBtSheet<T>(
   required Widget Function(BuildContext context, StateSetter setState) builder,
   Future<void> Function(BuildContext context)? onConfirm,
   Key? confirmKey,
+
+  /// A ↺ glass button before the confirm button (Figma 5.41 Reset).
+  VoidCallback? onReset,
+
+  /// Tallest the sheet may grow, as a share of the screen (content scrolls inside).
+  double maxHeight = 1,
 }) {
   Toast.hide();
   final palette = Palette.of(context);
@@ -611,76 +651,92 @@ Future<T?> showBtSheet<T>(
       palette: palette,
       child: Padding(
         padding: EdgeInsets.fromLTRB(8, 0, 8, 8 + MediaQuery.viewInsetsOf(context).bottom),
-        child: Glass(
-          radius: 36,
-          color: palette.sheet,
-          child: StatefulBuilder(
-            builder: (context, setState) => Padding(
-              padding: const EdgeInsets.fromLTRB(20, 18, 20, 24),
-              child: Material(
-                type: MaterialType.transparency,
-                child: Column(
-                  mainAxisSize: MainAxisSize.min,
-                  crossAxisAlignment: CrossAxisAlignment.stretch,
-                  children: [
-                    SizedBox(
-                      height: 44,
-                      child: Row(
-                        children: [
-                          SizedBox(
-                            width: 88,
-                            child: Align(
-                              alignment: Alignment.centerLeft,
-                              child: GlassButton(
-                                icon: 'close',
-                                label: 'Close',
-                                size: 40,
-                                iconSize: 18,
-                                onTap: () => Navigator.of(context).pop(),
+        child: ConstrainedBox(
+          constraints: BoxConstraints(maxHeight: MediaQuery.sizeOf(context).height * maxHeight),
+          child: Glass(
+            radius: 36,
+            color: palette.sheet,
+            child: StatefulBuilder(
+              builder: (context, setState) => Padding(
+                padding: const EdgeInsets.fromLTRB(20, 18, 20, 24),
+                child: Material(
+                  type: MaterialType.transparency,
+                  child: Column(
+                    mainAxisSize: MainAxisSize.min,
+                    crossAxisAlignment: CrossAxisAlignment.stretch,
+                    children: [
+                      SizedBox(
+                        height: 44,
+                        child: Row(
+                          children: [
+                            SizedBox(
+                              width: 88,
+                              child: Align(
+                                alignment: Alignment.centerLeft,
+                                child: GlassButton(
+                                  icon: 'close',
+                                  label: 'Close',
+                                  size: 40,
+                                  iconSize: 18,
+                                  onTap: () => Navigator.of(context).pop(),
+                                ),
                               ),
                             ),
-                          ),
-                          Expanded(
-                            child: Text(
-                              title,
-                              textAlign: TextAlign.center,
-                              style: Txt.headline.copyWith(color: palette.fg),
-                              maxLines: 1,
+                            Expanded(
+                              child: Text(
+                                title,
+                                textAlign: TextAlign.center,
+                                style: Txt.headline.copyWith(color: palette.fg),
+                                maxLines: 1,
+                              ),
                             ),
-                          ),
-                          SizedBox(
-                            width: 88,
-                            child: onConfirm == null
-                                ? null
-                                : Align(
-                                    alignment: Alignment.centerRight,
-                                    child: Semantics(
-                                      button: true,
-                                      label: 'Done',
-                                      child: GestureDetector(
-                                        key: confirmKey,
-                                        onTap: () => onConfirm(context),
-                                        child: Container(
-                                          width: 40,
-                                          height: 40,
-                                          decoration: BoxDecoration(
-                                            color: palette.accent,
-                                            shape: BoxShape.circle,
-                                            boxShadow: Paper.glassShadow,
+                            SizedBox(
+                              width: 88,
+                              child: onConfirm == null
+                                  ? null
+                                  : Row(
+                                      mainAxisAlignment: MainAxisAlignment.end,
+                                      children: [
+                                        if (onReset != null) ...[
+                                          GlassButton(
+                                            key: const Key('sheet-reset'),
+                                            icon: 'refresh',
+                                            label: 'Reset',
+                                            size: 40,
+                                            iconSize: 18,
+                                            onTap: () => setState(onReset),
                                           ),
-                                          alignment: Alignment.center,
-                                          child: BtIcon('tick', size: 18, color: palette.onAccent),
+                                          const SizedBox(width: 8),
+                                        ],
+                                        Semantics(
+                                          button: true,
+                                          label: 'Done',
+                                          child: GestureDetector(
+                                            key: confirmKey,
+                                            onTap: () => onConfirm(context),
+                                            child: Container(
+                                              width: 40,
+                                              height: 40,
+                                              decoration: BoxDecoration(
+                                                color: palette.accent,
+                                                shape: BoxShape.circle,
+                                                boxShadow: Paper.glassShadow,
+                                              ),
+                                              alignment: Alignment.center,
+                                              child: BtIcon('tick', size: 18, color: palette.onAccent),
+                                            ),
+                                          ),
                                         ),
-                                      ),
+                                      ],
                                     ),
-                                  ),
-                          ),
-                        ],
+                            ),
+                          ],
+                        ),
                       ),
-                    ),
-                    const SizedBox(height: 14),
-                    Flexible(child: builder(context, setState)),
-                  ],
+                      const SizedBox(height: 14),
+                      Flexible(child: builder(context, setState)),
+                    ],
+                  ),
                 ),
               ),
             ),

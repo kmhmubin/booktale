@@ -31,7 +31,8 @@ A plugin calls `defineHtmlSource({...})`. Fields marked * are required.
 | `rate` | ms between requests to one host (default 350) | net pacing (not built) |
 | `fixCover(url)` | rewrite a cover URL (thumbnail → full size) | every cover |
 | `popularUrl(page, filters)`* `searchUrl(q, page, filters)` `latestUrl(page)` | URL builders | Source page |
-| `filters` | `[{ id, label, type: 'sort'│'one'│'many', options: [{ id, label }] }]` | Sort & Filter (5.41) |
+| `filters` | `[{ id, label, kind: 'chips'│'segments'│'multi', optional?, disabledBy?, options: [{ id, label }] }]` | Sort & Filter (5.41) |
+| `browseUrl(page, picked)` | URL for `{ filterId: [optionId] }`; only groups set away from their default are passed | Sort & Filter |
 | `list` | `{ item, link, cover, next, chapters?, genre?, status? }` selectors | grid + list view (5.40) |
 | `novelPage` | `{ title, author, cover, summary, status, genres, chapterCount? }` | Novel page (2.1) |
 | `chapters(url, html)` | full chapter list in as few requests as the site allows | Novel page |
@@ -119,7 +120,9 @@ per host, replay from Rust; hosts where replay fails go through `WebFetcher`.
    (settings `clearances`, loaded at start) → every request to that host replays them → "<source> is ready"
    (5.25) and retry. Proven live on wuxiabox.com (`integration_test/challenge_test.dart`). Step 4 (WebView
    request proxy for fingerprint-bound hosts such as ScribbleHub) waits for such a source.
-4. **Sort & Filter:** plugin `filters`, 5.41–5.44.
+4. **Sort & Filter (done 2026-12-11):** plugin `filters` + `browseUrl`, sheet (5.41) applying live behind it
+   (5.42), filtered header and badge (5.43), No Novels Match (5.44). `disabledBy` dims groups a site can't
+   combine (FWN: no sort inside a genre or Completed). Search ignores filters.
 5. **Source page chrome:** More menu, List view, cover hold menu (5.39, 5.40, 5.50–5.52).
 6. **Instant reopen:** saved copy first, response cache, per-source `rate`.
 7. **Sources list:** pinned, last used, hold menu (5.22, 5.23).
