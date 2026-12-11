@@ -20,7 +20,7 @@ const BOOTSTRAP: &str = include_str!("../js/bootstrap.js");
 /// Per call (spec §9.1). A novel with thousands of chapters pages its list in one call, hence generous.
 const DEADLINE: Duration = Duration::from_secs(60);
 
-#[derive(Debug, Clone, PartialEq, Deserialize)]
+#[derive(Debug, Clone, PartialEq, Deserialize, serde::Serialize)]
 pub struct NovelItem {
     pub title: String,
     pub url: String,
@@ -130,6 +130,8 @@ pub struct Source {
     pub id: String,
     pub name: String,
     pub base_url: String,
+    /// Least ms between requests to the site, when the plugin sets one (else the host default).
+    pub rate: Option<u64>,
 }
 
 impl Source {
@@ -141,10 +143,18 @@ impl Source {
             id: String,
             name: String,
             base_url: String,
+            rate: Option<u64>,
         }
-        let mut s = Self { code: code.to_owned(), offline: HashMap::new(), id: String::new(), name: String::new(), base_url: String::new() };
-        let m: Meta = s.call("({ id: __source.id, name: __source.name, baseUrl: __source.baseUrl })")?;
-        (s.id, s.name, s.base_url) = (m.id, m.name, m.base_url);
+        let mut s = Self {
+            code: code.to_owned(),
+            offline: HashMap::new(),
+            id: String::new(),
+            name: String::new(),
+            base_url: String::new(),
+            rate: None,
+        };
+        let m: Meta = s.call("({ id: __source.id, name: __source.name, baseUrl: __source.baseUrl, rate: __source.rate })")?;
+        (s.id, s.name, s.base_url, s.rate) = (m.id, m.name, m.base_url, m.rate);
         Ok(s)
     }
 

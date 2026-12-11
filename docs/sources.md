@@ -28,7 +28,7 @@ A plugin calls `defineHtmlSource({...})`. Fields marked * are required.
 |---|---|---|
 | `id`* `name`* `baseUrl`* `lang` `version` | strings | Sources list, storage keys |
 | `allowedDomains` | hosts the plugin may fetch | sandbox |
-| `rate` | ms between requests to one host (default 350) | net pacing (not built) |
+| `rate` | ms between requests to one host (default 350) | net pacing |
 | `fixCover(url)` | rewrite a cover URL (thumbnail → full size) | every cover |
 | `popularUrl(page, filters)`* `searchUrl(q, page, filters)` `latestUrl(page)` | URL builders | Source page |
 | `filters` | `[{ id, label, kind: 'chips'│'segments'│'multi', optional?, disabledBy?, options: [{ id, label }] }]` | Sort & Filter (5.41) |
@@ -128,7 +128,13 @@ per host, replay from Rust; hosts where replay fails go through `WebFetcher`.
    never-opened novel loads its page first via `source_book_id` → `source_novel`), toast with Undo (5.51).
    Later: Pin Source (slice 7), Extension Details (5.27), Already in Library from another source (5.52, needs a
    second source). Grid/list choice lasts the app run.
-6. **Instant reopen:** saved copy first, response cache, per-source `rate`.
-7. **Sources list:** pinned, last used, hold menu (5.22, 5.23).
+6. **Instant reopen (done 2026-12-11):** every novel page load also saves status, genres, chapter count and
+   similar novels in table `novel_meta` (library DB, migration 6); reopening shows that copy at once
+   (`source_novel_saved`) and refreshes behind it, with a toast if the site can't be reached. Library novels
+   keep their cover on the device (`covers/<id>.<ext>`, `source_keep_cover` on add). List pages are cached in
+   memory for 5 minutes (In Library badges still come from the device). Plugin `rate` (ms) sets the host's pace.
+7. **Sources list (done 2026-12-11):** Pinned group in pin order, then the rest; "Last used today";
+   touch-and-hold Pin/Unpin and Open Website (5.23); Pin Source in the source's More menu. Stored in settings
+   group `sources`. Later: Extension Details (5.27), Get More Sources (Extensions), per-language groups.
 
 Then a second source (the plugin repo and Extensions screens come with the third).

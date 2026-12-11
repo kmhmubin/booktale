@@ -23,6 +23,30 @@ pub struct RemoteNovel {
     pub chapters: Vec<(String, String)>,
 }
 
+/// What a source said about a novel beyond the book row (table `novel_meta`). `similar` is the source's JSON
+/// list of related novels, kept as-is (bt-core doesn't know the source types).
+#[derive(Debug, Clone, PartialEq, Default)]
+pub struct NovelMeta {
+    pub status: Option<String>,
+    pub genres: Vec<String>,
+    pub chapter_count: Option<u32>,
+    pub more_chapters: bool,
+    pub similar: String,
+}
+
+/// A saved online novel as the device has it, for showing its page before (or without) the network.
+#[derive(Debug, Clone, PartialEq)]
+pub struct SavedNovel {
+    pub book_id: i64,
+    pub in_library: bool,
+    pub title: String,
+    pub author: Option<String>,
+    pub synopsis: Option<String>,
+    pub cover_url: Option<String>,
+    pub cover_rel_path: Option<String>,
+    pub meta: Option<NovelMeta>,
+}
+
 fn key(source_id: &str, url: &str) -> String {
     format!("src:{source_id}:{url}")
 }
@@ -72,6 +96,74 @@ impl Store {
             params![book_id, from as i64 + chapters.len() as i64],
         )?;
         tx.commit()?;
+        Ok(())
+    }
+
+    pub fn save_meta(&self, book_id: i64, m: &NovelMeta) -> Result<()> {
+        self.conn.execute(
+            "INSERT OR REPLACE INTO novel_meta(book_id, status, genres, chapter_count, more_chapters, similar, fetched_at)
+             VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7)",
+            params![book_id, m.status, serde_json::to_string(&m.genres)?, m.chapter_count, m.more_chapters,
+                    m.similar, now()],
+        )?;
+        Ok(())
+    }
+
+    /// The saved copy of a source novel, if it was ever opened.
+    pub fn saved_novel(&self, source_id: &str, url: &str) -> Result<Option<SavedNovel>> {
+        let row = self
+            .conn
+            .query_row(
+                "SELECT b.id, b.in_library, b.title, b.author, b.synopsis, b.cover_url, b.cover_rel_path,
+                        m.book_id IS NOT NULL, m.status, m.genres, m.chapter_count, m.more_chapters, m.similar
+                 FROM books b LEFT JOIN novel_meta m ON m.book_id = b.id
+                 WHERE b.book_key = ?1 AND b.deleted_at IS NULL",
+                [key(source_id, url)],
+                |r| {
+                    let meta = match r.get::<_, bool>(7)? {
+                        true => Some((r.get(8)?, r.get::<_, String>(9)?, r.get(10)?, r.get(11)?, r.get(12)?)),
+                        false => None,
+                    };
+                    Ok((
+                        SavedNovel {
+                            book_id: r.get(0)?,
+                            in_library: r.get(1)?,
+                            title: r.get(2)?,
+                            author: r.get(3)?,
+                            synopsis: r.get(4)?,
+                            cover_url: r.get(5)?,
+                            cover_rel_path: r.get(6)?,
+                            meta: None,
+                        },
+                        meta,
+                    ))
+                },
+            )
+            .optional()?;
+        let Some((mut n, meta)) = row else { return Ok(None) };
+        if let Some((status, genres, chapter_count, more_chapters, similar)) = meta {
+            n.meta = Some(NovelMeta { status, genres: serde_json::from_str(&genres)?, chapter_count, more_chapters, similar });
+        }
+        Ok(Some(n))
+    }
+
+    /// A novel's cover URL while the device has no copy of the image yet.
+    pub fn cover_to_fetch(&self, book_id: i64) -> Result<Option<String>> {
+        Ok(self
+            .conn
+            .query_row(
+                "SELECT cover_url FROM books WHERE id = ?1 AND cover_rel_path IS NULL AND cover_url IS NOT NULL",
+                [book_id],
+                |r| r.get(0),
+            )
+            .optional()?)
+    }
+
+    /// Keep a downloaded cover with the book (`covers/<id>.<ext>`), so the library shows it offline.
+    pub fn save_cover(&self, book_id: i64, bytes: &[u8], ext: &str) -> Result<()> {
+        let rel = format!("covers/{book_id}.{ext}");
+        self.write_atomic(&rel, bytes)?;
+        self.conn.execute("UPDATE books SET cover_rel_path = ?1 WHERE id = ?2", params![rel, book_id])?;
         Ok(())
     }
 
@@ -156,6 +248,35 @@ mod tests {
             cover_url: Some("https://x.example/a.jpg".into()),
             chapters: (1..=chapters).map(|i| (format!("Chapter {i}"), format!("https://x.example/a/{i}"))).collect(),
         }
+    }
+
+    #[test]
+    fn keeps_metadata_and_cover_on_the_device() {
+        let dir = tempfile::tempdir().unwrap();
+        let store = Store::open(dir.path()).unwrap();
+        let n = novel(2);
+        assert_eq!(store.saved_novel(&n.source_id, &n.url).unwrap(), None);
+        let id = store.save_remote(&n).unwrap();
+        let first = store.saved_novel(&n.source_id, &n.url).unwrap().unwrap();
+        assert_eq!((first.book_id, first.title.as_str(), first.meta.is_none()), (id, "A", true));
+
+        let meta = NovelMeta {
+            status: Some("Ongoing".into()),
+            genres: vec!["Fantasy".into(), "Action".into()],
+            chapter_count: Some(1204),
+            more_chapters: true,
+            similar: r#"[{"title":"B","url":"u"}]"#.into(),
+        };
+        store.save_meta(id, &meta).unwrap();
+        assert_eq!(store.saved_novel(&n.source_id, &n.url).unwrap().unwrap().meta, Some(meta));
+
+        assert_eq!(store.cover_to_fetch(id).unwrap().as_deref(), Some("https://x.example/a.jpg"));
+        store.save_cover(id, b"jpeg", "jpg").unwrap();
+        assert_eq!(store.cover_to_fetch(id).unwrap(), None, "fetched once");
+        let saved = store.saved_novel(&n.source_id, &n.url).unwrap().unwrap();
+        assert_eq!(std::fs::read(dir.path().join(saved.cover_rel_path.unwrap())).unwrap(), b"jpeg");
+        store.save_remote(&n).unwrap();
+        assert!(store.cover_to_fetch(id).unwrap().is_none(), "a refresh keeps the local cover");
     }
 
     #[test]

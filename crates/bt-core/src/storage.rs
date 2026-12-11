@@ -160,6 +160,17 @@ CREATE TABLE marks(
     deleted_at INTEGER
 );
 CREATE INDEX marks_book ON marks(book_id, deleted_at);
+", r"
+-- What a source said about an online novel, kept so its page shows at once and offline (slice 6).
+CREATE TABLE novel_meta(
+    book_id INTEGER PRIMARY KEY REFERENCES books(id) ON DELETE CASCADE,
+    status TEXT,
+    genres TEXT NOT NULL DEFAULT '[]',
+    chapter_count INTEGER,
+    more_chapters INTEGER NOT NULL DEFAULT 0,
+    similar TEXT NOT NULL DEFAULT '[]',
+    fetched_at INTEGER NOT NULL
+);
 "];
 
 pub struct Store {

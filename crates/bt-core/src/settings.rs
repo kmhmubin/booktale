@@ -123,6 +123,14 @@ impl LibrarySettings {
     }
 }
 
+/// Browse > Sources state: pinned ids in pin order, last-opened time (unix s) by id.
+#[derive(Debug, Default, Clone, PartialEq, Serialize, Deserialize)]
+#[serde(default)]
+pub struct SourcePrefs {
+    pub pinned: Vec<String>,
+    pub last_used: std::collections::HashMap<String, i64>,
+}
+
 impl Store {
     /// A settings group; defaults if none or unreadable.
     fn group<T: serde::de::DeserializeOwned + Default>(&self, key: &str) -> Result<T, Error> {
@@ -157,6 +165,26 @@ impl Store {
         self.set_group("clearances", &all)
     }
 
+    /// Pinned sources and when each source was last opened (Figma 5.22).
+    pub fn source_prefs(&self) -> Result<SourcePrefs, Error> {
+        self.group("sources")
+    }
+
+    pub fn set_source_pinned(&self, id: &str, on: bool) -> Result<(), Error> {
+        let mut p = self.source_prefs()?;
+        p.pinned.retain(|x| x != id);
+        if on {
+            p.pinned.push(id.to_owned());
+        }
+        self.set_group("sources", &p)
+    }
+
+    pub fn source_used(&self, id: &str) -> Result<(), Error> {
+        let mut p = self.source_prefs()?;
+        p.last_used.insert(id.to_owned(), now());
+        self.set_group("sources", &p)
+    }
+
     /// Saved reader settings; defaults if none or unreadable.
     pub fn reader_settings(&self) -> Result<ReaderSettings, Error> {
         Ok(self.group::<ReaderSettings>(READER)?.sanitized())
@@ -184,6 +212,21 @@ impl Store {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn source_pins_keep_order_and_last_used() {
+        let dir = tempfile::tempdir().unwrap();
+        let store = Store::open(dir.path()).unwrap();
+        assert_eq!(store.source_prefs().unwrap(), SourcePrefs::default());
+        store.set_source_pinned("b", true).unwrap();
+        store.set_source_pinned("a", true).unwrap();
+        store.set_source_pinned("b", true).unwrap();
+        assert_eq!(store.source_prefs().unwrap().pinned, ["a", "b"], "pin order, no duplicates");
+        store.set_source_pinned("a", false).unwrap();
+        store.source_used("a").unwrap();
+        let p = store.source_prefs().unwrap();
+        assert_eq!((p.pinned, p.last_used.contains_key("a")), (vec!["b".to_owned()], true));
+    }
 
     #[test]
     fn reader_settings_default_save_and_clamp() {

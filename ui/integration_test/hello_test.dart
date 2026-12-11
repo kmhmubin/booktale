@@ -6,6 +6,7 @@ import 'package:booktale/features/library/library_page.dart' show LibraryPage;
 import 'package:booktale/main.dart';
 import 'package:booktale/src/rust/api/hello.dart';
 import 'package:booktale/src/rust/api/library.dart';
+import 'package:booktale/src/rust/api/sources.dart';
 import 'package:booktale/src/rust/frb_generated.dart';
 import 'package:booktale/theme/components.dart';
 import 'package:flutter/services.dart';
@@ -541,6 +542,15 @@ void main() {
     expect(find.text('Show as Grid'), findsOneWidget);
     await tester.tap(find.byKey(const Key('source-menu-view')));
     await tester.pumpAndSettle();
+    // Pin Source (5.39) puts it under Pinned on Sources (5.22), last used today.
+    await tester.tap(find.byKey(const Key('source-more')));
+    await tester.pumpAndSettle();
+    await tester.tap(find.byKey(const Key('source-menu-pin')));
+    await until(find.text('Pinned to Sources'));
+    Toast.hide();
+    final fwn = (await sourcesList()).single;
+    expect((fwn.pinned, fwn.lastUsed != null), (true, true));
+    final novelUrl = tester.widget<NovelCell>(find.byKey(const Key('novel-0'))).novel.url;
     final title = tester
         .widget<Text>(find.descendant(of: find.byKey(const Key('novel-0')), matching: find.byType(Text)).last)
         .data!;
@@ -563,6 +573,16 @@ void main() {
     final books = await libraryBooks(hidden: false, shelfId: null);
     expect(books.map((b) => b.title), contains(title));
     expect(books.firstWhere((b) => b.title == title).coverUrl, isNotNull);
+    // Kept on the device (slice 6): the page's metadata at once, and the cover for the shelf.
+    final saved = (await sourceNovelSaved(sourceId: fwn.id, url: novelUrl))!;
+    expect((saved.saved, saved.inLibrary), (true, true));
+    expect(saved.status, isNotNull);
+    expect(saved.genres, isNotEmpty);
+    for (var i = 0; i < 30 && (await sourceNovelSaved(sourceId: fwn.id, url: novelUrl))!.coverPath == null; i++) {
+      await Future<void>.delayed(const Duration(milliseconds: 300));
+    }
+    final kept = (await sourceNovelSaved(sourceId: fwn.id, url: novelUrl))!.coverPath;
+    expect(File(kept!).lengthSync(), greaterThan(1000), reason: 'cover image on the device');
 
     // Shelf Menu (Figma 2.10): New Shelf… puts the novel on it and the button shows the shelf.
     await tester.pump(const Duration(milliseconds: 300));
@@ -629,7 +649,11 @@ void main() {
     expect(chapters.take(6).where((c) => c.downloaded).length, 6, reason: 'chapter 1 (read) + next 5');
 
     // Notes and Similar tabs (Figma 2.16, 2.17).
-    await tester.ensureVisible(find.byKey(const Key('segment-notes')));
+    await tester.scrollUntilVisible(
+      find.byKey(const Key('segment-notes')),
+      -300,
+      scrollable: find.byType(Scrollable).first,
+    );
     await tester.pumpAndSettle();
     await tester.tap(find.byKey(const Key('segment-notes')));
     await until(find.byKey(const Key('notes-empty')));

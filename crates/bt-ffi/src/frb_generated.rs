@@ -39,7 +39,7 @@ flutter_rust_bridge::frb_generated_boilerplate!(
     default_rust_auto_opaque = RustAutoOpaqueMoi,
 );
 pub(crate) const FLUTTER_RUST_BRIDGE_CODEGEN_VERSION: &str = "2.13.0";
-pub(crate) const FLUTTER_RUST_BRIDGE_CODEGEN_CONTENT_HASH: i32 = 65999417;
+pub(crate) const FLUTTER_RUST_BRIDGE_CODEGEN_CONTENT_HASH: i32 = 1330901657;
 
 // Section: executor
 
@@ -1561,6 +1561,39 @@ fn wire__crate__api__sources__source_chapter_page_impl(
         },
     )
 }
+fn wire__crate__api__sources__source_keep_cover_impl(
+    port_: flutter_rust_bridge::for_generated::MessagePort,
+    ptr_: flutter_rust_bridge::for_generated::PlatformGeneralizedUint8ListPtr,
+    rust_vec_len_: i32,
+    data_len_: i32,
+) {
+    FLUTTER_RUST_BRIDGE_HANDLER.wrap_normal::<flutter_rust_bridge::for_generated::SseCodec, _, _>(
+        flutter_rust_bridge::for_generated::TaskInfo {
+            debug_name: "source_keep_cover",
+            port: Some(port_),
+            mode: flutter_rust_bridge::for_generated::FfiCallMode::Normal,
+        },
+        move || {
+            let message = unsafe {
+                flutter_rust_bridge::for_generated::Dart2RustMessageSse::from_wire(
+                    ptr_,
+                    rust_vec_len_,
+                    data_len_,
+                )
+            };
+            let mut deserializer =
+                flutter_rust_bridge::for_generated::SseDeserializer::new(message);
+            let api_book_id = <i64>::sse_decode(&mut deserializer);
+            deserializer.end();
+            move |context| {
+                transform_result_sse::<_, String>((move || {
+                    let output_ok = crate::api::sources::source_keep_cover(api_book_id)?;
+                    std::result::Result::Ok(output_ok)
+                })())
+            }
+        },
+    )
+}
 fn wire__crate__api__sources__source_novel_impl(
     port_: flutter_rust_bridge::for_generated::MessagePort,
     ptr_: flutter_rust_bridge::for_generated::PlatformGeneralizedUint8ListPtr,
@@ -1589,6 +1622,41 @@ fn wire__crate__api__sources__source_novel_impl(
             move |context| {
                 transform_result_sse::<_, crate::api::sources::SourceFailure>((move || {
                     let output_ok = crate::api::sources::source_novel(api_source_id, api_url)?;
+                    std::result::Result::Ok(output_ok)
+                })())
+            }
+        },
+    )
+}
+fn wire__crate__api__sources__source_novel_saved_impl(
+    port_: flutter_rust_bridge::for_generated::MessagePort,
+    ptr_: flutter_rust_bridge::for_generated::PlatformGeneralizedUint8ListPtr,
+    rust_vec_len_: i32,
+    data_len_: i32,
+) {
+    FLUTTER_RUST_BRIDGE_HANDLER.wrap_normal::<flutter_rust_bridge::for_generated::SseCodec, _, _>(
+        flutter_rust_bridge::for_generated::TaskInfo {
+            debug_name: "source_novel_saved",
+            port: Some(port_),
+            mode: flutter_rust_bridge::for_generated::FfiCallMode::Normal,
+        },
+        move || {
+            let message = unsafe {
+                flutter_rust_bridge::for_generated::Dart2RustMessageSse::from_wire(
+                    ptr_,
+                    rust_vec_len_,
+                    data_len_,
+                )
+            };
+            let mut deserializer =
+                flutter_rust_bridge::for_generated::SseDeserializer::new(message);
+            let api_source_id = <String>::sse_decode(&mut deserializer);
+            let api_url = <String>::sse_decode(&mut deserializer);
+            deserializer.end();
+            move |context| {
+                transform_result_sse::<_, String>((move || {
+                    let output_ok =
+                        crate::api::sources::source_novel_saved(api_source_id, api_url)?;
                     std::result::Result::Ok(output_ok)
                 })())
             }
@@ -1630,6 +1698,73 @@ fn wire__crate__api__sources__source_novels_impl(
                         api_picked,
                         api_page,
                     )?;
+                    std::result::Result::Ok(output_ok)
+                })())
+            }
+        },
+    )
+}
+fn wire__crate__api__sources__source_opened_impl(
+    port_: flutter_rust_bridge::for_generated::MessagePort,
+    ptr_: flutter_rust_bridge::for_generated::PlatformGeneralizedUint8ListPtr,
+    rust_vec_len_: i32,
+    data_len_: i32,
+) {
+    FLUTTER_RUST_BRIDGE_HANDLER.wrap_normal::<flutter_rust_bridge::for_generated::SseCodec, _, _>(
+        flutter_rust_bridge::for_generated::TaskInfo {
+            debug_name: "source_opened",
+            port: Some(port_),
+            mode: flutter_rust_bridge::for_generated::FfiCallMode::Normal,
+        },
+        move || {
+            let message = unsafe {
+                flutter_rust_bridge::for_generated::Dart2RustMessageSse::from_wire(
+                    ptr_,
+                    rust_vec_len_,
+                    data_len_,
+                )
+            };
+            let mut deserializer =
+                flutter_rust_bridge::for_generated::SseDeserializer::new(message);
+            let api_source_id = <String>::sse_decode(&mut deserializer);
+            deserializer.end();
+            move |context| {
+                transform_result_sse::<_, String>((move || {
+                    let output_ok = crate::api::sources::source_opened(api_source_id)?;
+                    std::result::Result::Ok(output_ok)
+                })())
+            }
+        },
+    )
+}
+fn wire__crate__api__sources__source_pin_impl(
+    port_: flutter_rust_bridge::for_generated::MessagePort,
+    ptr_: flutter_rust_bridge::for_generated::PlatformGeneralizedUint8ListPtr,
+    rust_vec_len_: i32,
+    data_len_: i32,
+) {
+    FLUTTER_RUST_BRIDGE_HANDLER.wrap_normal::<flutter_rust_bridge::for_generated::SseCodec, _, _>(
+        flutter_rust_bridge::for_generated::TaskInfo {
+            debug_name: "source_pin",
+            port: Some(port_),
+            mode: flutter_rust_bridge::for_generated::FfiCallMode::Normal,
+        },
+        move || {
+            let message = unsafe {
+                flutter_rust_bridge::for_generated::Dart2RustMessageSse::from_wire(
+                    ptr_,
+                    rust_vec_len_,
+                    data_len_,
+                )
+            };
+            let mut deserializer =
+                flutter_rust_bridge::for_generated::SseDeserializer::new(message);
+            let api_source_id = <String>::sse_decode(&mut deserializer);
+            let api_pinned = <bool>::sse_decode(&mut deserializer);
+            deserializer.end();
+            move |context| {
+                transform_result_sse::<_, String>((move || {
+                    let output_ok = crate::api::sources::source_pin(api_source_id, api_pinned)?;
                     std::result::Result::Ok(output_ok)
                 })())
             }
@@ -2296,6 +2431,7 @@ impl SseDecode for crate::api::sources::NovelInfo {
         let mut var_title = <String>::sse_decode(deserializer);
         let mut var_author = <Option<String>>::sse_decode(deserializer);
         let mut var_cover = <Option<String>>::sse_decode(deserializer);
+        let mut var_coverPath = <Option<String>>::sse_decode(deserializer);
         let mut var_summary = <Option<String>>::sse_decode(deserializer);
         let mut var_status = <Option<String>>::sse_decode(deserializer);
         let mut var_genres = <Vec<String>>::sse_decode(deserializer);
@@ -2304,12 +2440,14 @@ impl SseDecode for crate::api::sources::NovelInfo {
         let mut var_firstPage = <u32>::sse_decode(deserializer);
         let mut var_chapterCount = <Option<u32>>::sse_decode(deserializer);
         let mut var_similar = <Vec<crate::api::sources::NovelCard>>::sse_decode(deserializer);
+        let mut var_saved = <bool>::sse_decode(deserializer);
         return crate::api::sources::NovelInfo {
             book_id: var_bookId,
             in_library: var_inLibrary,
             title: var_title,
             author: var_author,
             cover: var_cover,
+            cover_path: var_coverPath,
             summary: var_summary,
             status: var_status,
             genres: var_genres,
@@ -2318,6 +2456,7 @@ impl SseDecode for crate::api::sources::NovelInfo {
             first_page: var_firstPage,
             chapter_count: var_chapterCount,
             similar: var_similar,
+            saved: var_saved,
         };
     }
 }
@@ -2349,6 +2488,17 @@ impl SseDecode for Option<i64> {
     fn sse_decode(deserializer: &mut flutter_rust_bridge::for_generated::SseDeserializer) -> Self {
         if (<bool>::sse_decode(deserializer)) {
             return Some(<i64>::sse_decode(deserializer));
+        } else {
+            return None;
+        }
+    }
+}
+
+impl SseDecode for Option<crate::api::sources::NovelInfo> {
+    // Codec=Sse (Serialization based), see doc to use other codecs
+    fn sse_decode(deserializer: &mut flutter_rust_bridge::for_generated::SseDeserializer) -> Self {
+        if (<bool>::sse_decode(deserializer)) {
+            return Some(<crate::api::sources::NovelInfo>::sse_decode(deserializer));
         } else {
             return None;
         }
@@ -2474,11 +2624,15 @@ impl SseDecode for crate::api::sources::SourceInfo {
         let mut var_name = <String>::sse_decode(deserializer);
         let mut var_baseUrl = <String>::sse_decode(deserializer);
         let mut var_filters = <Vec<crate::api::sources::FilterGroup>>::sse_decode(deserializer);
+        let mut var_pinned = <bool>::sse_decode(deserializer);
+        let mut var_lastUsed = <Option<i64>>::sse_decode(deserializer);
         return crate::api::sources::SourceInfo {
             id: var_id,
             name: var_name,
             base_url: var_baseUrl,
             filters: var_filters,
+            pinned: var_pinned,
+            last_used: var_lastUsed,
         };
     }
 }
@@ -2606,10 +2760,14 @@ fn pde_ffi_dispatcher_primary_impl(
         44 => {
             wire__crate__api__sources__source_chapter_page_impl(port, ptr, rust_vec_len, data_len)
         }
-        45 => wire__crate__api__sources__source_novel_impl(port, ptr, rust_vec_len, data_len),
-        46 => wire__crate__api__sources__source_novels_impl(port, ptr, rust_vec_len, data_len),
-        47 => wire__crate__api__sources__sources_list_impl(port, ptr, rust_vec_len, data_len),
-        51 => wire__crate__api__library__update_mark_impl(port, ptr, rust_vec_len, data_len),
+        45 => wire__crate__api__sources__source_keep_cover_impl(port, ptr, rust_vec_len, data_len),
+        46 => wire__crate__api__sources__source_novel_impl(port, ptr, rust_vec_len, data_len),
+        47 => wire__crate__api__sources__source_novel_saved_impl(port, ptr, rust_vec_len, data_len),
+        48 => wire__crate__api__sources__source_novels_impl(port, ptr, rust_vec_len, data_len),
+        49 => wire__crate__api__sources__source_opened_impl(port, ptr, rust_vec_len, data_len),
+        50 => wire__crate__api__sources__source_pin_impl(port, ptr, rust_vec_len, data_len),
+        51 => wire__crate__api__sources__sources_list_impl(port, ptr, rust_vec_len, data_len),
+        55 => wire__crate__api__library__update_mark_impl(port, ptr, rust_vec_len, data_len),
         _ => unreachable!(),
     }
 }
@@ -2623,9 +2781,9 @@ fn pde_ffi_dispatcher_sync_impl(
     // Codec=Pde (Serialization + dispatch), see doc to use other codecs
     match func_id {
         16 => wire__crate__api__hello__greet_impl(ptr, rust_vec_len, data_len),
-        48 => wire__crate__api__tts__tts_load_impl(ptr, rust_vec_len, data_len),
-        49 => wire__crate__api__tts__tts_load_blocks_impl(ptr, rust_vec_len, data_len),
-        50 => wire__crate__api__tts__tts_progress_impl(ptr, rust_vec_len, data_len),
+        52 => wire__crate__api__tts__tts_load_impl(ptr, rust_vec_len, data_len),
+        53 => wire__crate__api__tts__tts_load_blocks_impl(ptr, rust_vec_len, data_len),
+        54 => wire__crate__api__tts__tts_progress_impl(ptr, rust_vec_len, data_len),
         _ => unreachable!(),
     }
 }
@@ -2943,6 +3101,7 @@ impl flutter_rust_bridge::IntoDart for crate::api::sources::NovelInfo {
             self.title.into_into_dart().into_dart(),
             self.author.into_into_dart().into_dart(),
             self.cover.into_into_dart().into_dart(),
+            self.cover_path.into_into_dart().into_dart(),
             self.summary.into_into_dart().into_dart(),
             self.status.into_into_dart().into_dart(),
             self.genres.into_into_dart().into_dart(),
@@ -2951,6 +3110,7 @@ impl flutter_rust_bridge::IntoDart for crate::api::sources::NovelInfo {
             self.first_page.into_into_dart().into_dart(),
             self.chapter_count.into_into_dart().into_dart(),
             self.similar.into_into_dart().into_dart(),
+            self.saved.into_into_dart().into_dart(),
         ]
         .into_dart()
     }
@@ -3093,6 +3253,8 @@ impl flutter_rust_bridge::IntoDart for crate::api::sources::SourceInfo {
             self.name.into_into_dart().into_dart(),
             self.base_url.into_into_dart().into_dart(),
             self.filters.into_into_dart().into_dart(),
+            self.pinned.into_into_dart().into_dart(),
+            self.last_used.into_into_dart().into_dart(),
         ]
         .into_dart()
     }
@@ -3527,6 +3689,7 @@ impl SseEncode for crate::api::sources::NovelInfo {
         <String>::sse_encode(self.title, serializer);
         <Option<String>>::sse_encode(self.author, serializer);
         <Option<String>>::sse_encode(self.cover, serializer);
+        <Option<String>>::sse_encode(self.cover_path, serializer);
         <Option<String>>::sse_encode(self.summary, serializer);
         <Option<String>>::sse_encode(self.status, serializer);
         <Vec<String>>::sse_encode(self.genres, serializer);
@@ -3535,6 +3698,7 @@ impl SseEncode for crate::api::sources::NovelInfo {
         <u32>::sse_encode(self.first_page, serializer);
         <Option<u32>>::sse_encode(self.chapter_count, serializer);
         <Vec<crate::api::sources::NovelCard>>::sse_encode(self.similar, serializer);
+        <bool>::sse_encode(self.saved, serializer);
     }
 }
 
@@ -3564,6 +3728,16 @@ impl SseEncode for Option<i64> {
         <bool>::sse_encode(self.is_some(), serializer);
         if let Some(value) = self {
             <i64>::sse_encode(value, serializer);
+        }
+    }
+}
+
+impl SseEncode for Option<crate::api::sources::NovelInfo> {
+    // Codec=Sse (Serialization based), see doc to use other codecs
+    fn sse_encode(self, serializer: &mut flutter_rust_bridge::for_generated::SseSerializer) {
+        <bool>::sse_encode(self.is_some(), serializer);
+        if let Some(value) = self {
+            <crate::api::sources::NovelInfo>::sse_encode(value, serializer);
         }
     }
 }
@@ -3649,6 +3823,8 @@ impl SseEncode for crate::api::sources::SourceInfo {
         <String>::sse_encode(self.name, serializer);
         <String>::sse_encode(self.base_url, serializer);
         <Vec<crate::api::sources::FilterGroup>>::sse_encode(self.filters, serializer);
+        <bool>::sse_encode(self.pinned, serializer);
+        <Option<i64>>::sse_encode(self.last_used, serializer);
     }
 }
 

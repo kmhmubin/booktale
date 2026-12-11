@@ -72,6 +72,18 @@ class _NovelPageState extends State<NovelPage> {
 
   Future<void> _load() async {
     setState(() => _error = null);
+    // Instant reopen (slice 6): the copy on the device first, then the site's fresh one replaces it.
+    if (_info == null) {
+      final saved = await sourceNovelSaved(sourceId: widget.source.id, url: widget.url).catchError((_) => null);
+      if (saved != null && mounted && _info == null) {
+        setState(() {
+          _info = saved;
+          _bookId = saved.bookId;
+          _inLibrary = saved.inLibrary;
+        });
+        await _refreshBook();
+      }
+    }
     try {
       final info = await sourceNovel(sourceId: widget.source.id, url: widget.url);
       if (!mounted) return;
@@ -81,7 +93,10 @@ class _NovelPageState extends State<NovelPage> {
       await _refreshBook();
       if (info.moreChapters) _loadRest(info.bookId, info.firstPage);
     } catch (e) {
-      if (mounted) setState(() => _error = e);
+      if (!mounted) return;
+      setState(() => _error = e);
+      // The saved copy stays on screen; say it couldn't be refreshed.
+      if (_info?.saved ?? false) Toast.show(context, failureText(e, widget.source.name), icon: 'wifi-off');
     }
   }
 
@@ -561,6 +576,8 @@ class _NovelPageState extends State<NovelPage> {
   Future<void> _setInLibrary(bool on) async {
     final ids = Int64List.fromList([_bookId!]);
     on ? await restoreBooks(bookIds: ids) : await removeBooks(bookIds: ids);
+    // The shelf keeps its cover on the device; the shelf updates again once it is saved.
+    if (on) sourceKeepCover(bookId: _bookId!).then((_) => libraryChanged.value++, onError: (_) {});
     libraryChanged.value++;
     if (!mounted) return;
     setState(() => _inLibrary = on);
@@ -656,6 +673,7 @@ class _NovelPageState extends State<NovelPage> {
                       _Header(
                         title: info?.title ?? widget.title,
                         cover: cover,
+                        coverPath: info?.coverPath ?? _book?.coverPath,
                         author: info?.author ?? _book?.author,
                         status: _status(info?.status),
                         source: widget.source.name,
@@ -979,6 +997,7 @@ class _Header extends StatelessWidget {
   const _Header({
     required this.title,
     required this.cover,
+    this.coverPath,
     this.author,
     this.status,
     required this.source,
@@ -986,7 +1005,7 @@ class _Header extends StatelessWidget {
   });
 
   final String title;
-  final String? cover, author, status;
+  final String? cover, coverPath, author, status;
   final String source;
   final void Function(Rect anchor) onSource;
 
@@ -997,7 +1016,7 @@ class _Header extends StatelessWidget {
       SizedBox(
         width: 120,
         height: 180,
-        child: BookCover(title: title, url: cover),
+        child: BookCover(title: title, path: coverPath, url: cover),
       ),
       const SizedBox(width: 16),
       Expanded(

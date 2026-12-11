@@ -15,7 +15,16 @@ import 'package:flutter_rust_bridge/flutter_rust_bridge_for_generated.dart';
 Future<void> saveClearance({required String url, required String cookie, required String userAgent}) =>
     RustLib.instance.api.crateApiSourcesSaveClearance(url: url, cookie: cookie, userAgent: userAgent);
 
+/// Installed sources; pinned ones in pin order first, then the rest by name.
 Future<List<SourceInfo>> sourcesList() => RustLib.instance.api.crateApiSourcesSourcesList();
+
+/// Pin or unpin a source (Figma 5.23).
+Future<void> sourcePin({required String sourceId, required bool pinned}) =>
+    RustLib.instance.api.crateApiSourcesSourcePin(sourceId: sourceId, pinned: pinned);
+
+/// Note that the source was opened now ("Last used today").
+Future<void> sourceOpened({required String sourceId}) =>
+    RustLib.instance.api.crateApiSourcesSourceOpened(sourceId: sourceId);
 
 /// A page of the source's novels: search results when `query` is set, else the `picked` filters (Popular when
 /// none).
@@ -25,6 +34,15 @@ Future<NovelCards> sourceNovels({
   required List<FilterPick> picked,
   required int page,
 }) => RustLib.instance.api.crateApiSourcesSourceNovels(sourceId: sourceId, query: query, picked: picked, page: page);
+
+/// The novel page as the device last saw it, shown at once while `source_novel` refreshes it. None if the novel
+/// was never opened.
+Future<NovelInfo?> sourceNovelSaved({required String sourceId, required String url}) =>
+    RustLib.instance.api.crateApiSourcesSourceNovelSaved(sourceId: sourceId, url: url);
+
+/// Download a library novel's cover once, so the shelf shows it offline. Call after adding to the library.
+Future<void> sourceKeepCover({required PlatformInt64 bookId}) =>
+    RustLib.instance.api.crateApiSourcesSourceKeepCover(bookId: bookId);
 
 /// The saved book of a source novel, if it was ever opened or added.
 Future<PlatformInt64?> sourceBookId({required String sourceId, required String url}) =>
@@ -194,6 +212,9 @@ class NovelInfo {
   final String title;
   final String? author;
   final String? cover;
+
+  /// The cover kept on the device (library novels), shown before `cover`.
+  final String? coverPath;
   final String? summary;
   final String? status;
   final List<String> genres;
@@ -211,12 +232,16 @@ class NovelInfo {
   /// The site's related novels.
   final List<NovelCard> similar;
 
+  /// This is the copy saved on the device, not a fresh load (Figma: instant reopen).
+  final bool saved;
+
   const NovelInfo({
     required this.bookId,
     required this.inLibrary,
     required this.title,
     this.author,
     this.cover,
+    this.coverPath,
     this.summary,
     this.status,
     required this.genres,
@@ -225,6 +250,7 @@ class NovelInfo {
     required this.firstPage,
     this.chapterCount,
     required this.similar,
+    required this.saved,
   });
 
   @override
@@ -234,6 +260,7 @@ class NovelInfo {
       title.hashCode ^
       author.hashCode ^
       cover.hashCode ^
+      coverPath.hashCode ^
       summary.hashCode ^
       status.hashCode ^
       genres.hashCode ^
@@ -241,7 +268,8 @@ class NovelInfo {
       moreChapters.hashCode ^
       firstPage.hashCode ^
       chapterCount.hashCode ^
-      similar.hashCode;
+      similar.hashCode ^
+      saved.hashCode;
 
   @override
   bool operator ==(Object other) =>
@@ -253,6 +281,7 @@ class NovelInfo {
           title == other.title &&
           author == other.author &&
           cover == other.cover &&
+          coverPath == other.coverPath &&
           summary == other.summary &&
           status == other.status &&
           genres == other.genres &&
@@ -260,7 +289,8 @@ class NovelInfo {
           moreChapters == other.moreChapters &&
           firstPage == other.firstPage &&
           chapterCount == other.chapterCount &&
-          similar == other.similar;
+          similar == other.similar &&
+          saved == other.saved;
 }
 
 class SourceFailure implements FrbException {
@@ -291,10 +321,24 @@ class SourceInfo {
   /// Sort & Filter groups (Figma 5.41); empty when the source has none.
   final List<FilterGroup> filters;
 
-  const SourceInfo({required this.id, required this.name, required this.baseUrl, required this.filters});
+  /// Pinned to the top of Browse > Sources (Figma 5.22).
+  final bool pinned;
+
+  /// When the source was last opened (unix seconds).
+  final PlatformInt64? lastUsed;
+
+  const SourceInfo({
+    required this.id,
+    required this.name,
+    required this.baseUrl,
+    required this.filters,
+    required this.pinned,
+    this.lastUsed,
+  });
 
   @override
-  int get hashCode => id.hashCode ^ name.hashCode ^ baseUrl.hashCode ^ filters.hashCode;
+  int get hashCode =>
+      id.hashCode ^ name.hashCode ^ baseUrl.hashCode ^ filters.hashCode ^ pinned.hashCode ^ lastUsed.hashCode;
 
   @override
   bool operator ==(Object other) =>
@@ -304,7 +348,9 @@ class SourceInfo {
           id == other.id &&
           name == other.name &&
           baseUrl == other.baseUrl &&
-          filters == other.filters;
+          filters == other.filters &&
+          pinned == other.pinned &&
+          lastUsed == other.lastUsed;
 }
 
 /// What went wrong with a source, so the UI can pick its screen (Figma 5.53, 5.54, 5.20, 5.46).

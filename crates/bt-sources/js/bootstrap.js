@@ -71,6 +71,8 @@ function defineHtmlSource(c) {
     id: c.id,
     name: c.name,
     baseUrl: c.baseUrl,
+    /** Least ms between requests to the site (default 350, the host's pace). */
+    rate: c.rate ?? null,
     allowedDomains: c.allowedDomains || [],
     popular: (page) => list(c.popularUrl(page)),
     /** Sort & Filter (Figma 5.41): `[{ id, label, kind: 'chips'│'segments'│'multi', optional?, disabledBy?, options }]`. */

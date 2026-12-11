@@ -94,14 +94,21 @@ fn clearance(url: &str) -> Option<(String, String)> {
 const HOST_GAP: Duration = Duration::from_millis(350);
 static LAST: LazyLock<Mutex<HashMap<String, Instant>>> = LazyLock::new(Mutex::default);
 
-/// Wait until `HOST_GAP` has passed since the last request to `url`'s host, then book this one.
-// ponytail: fixed gap for every host; per-source rates come with plugin manifests if a site needs it.
+static RATE: LazyLock<Mutex<HashMap<String, Duration>>> = LazyLock::new(Mutex::default);
+
+/// A source's own gap between requests to its host (plugin `rate`, ms), instead of `HOST_GAP`.
+pub fn set_rate(host: &str, ms: u64) {
+    RATE.lock().unwrap_or_else(|e| e.into_inner()).insert(host.to_owned(), Duration::from_millis(ms));
+}
+
+/// Wait until the host's gap has passed since the last request to `url`'s host, then book this one.
 fn pace(url: &str) {
     let host = Url::parse(url).ok().and_then(|u| u.host_str().map(str::to_owned)).unwrap_or_default();
+    let gap = RATE.lock().unwrap_or_else(|e| e.into_inner()).get(&host).copied().unwrap_or(HOST_GAP);
     let wait = {
         let mut last = LAST.lock().unwrap_or_else(|e| e.into_inner());
         let now = Instant::now();
-        let at = last.get(&host).map_or(now, |t| (*t + HOST_GAP).max(now));
+        let at = last.get(&host).map_or(now, |t| (*t + gap).max(now));
         last.insert(host, at);
         at - now
     };
@@ -123,6 +130,22 @@ pub fn get(url: &str, cookie: Option<&str>, user_agent: &str) -> Result<Page, Fe
         }
         r => r,
     }
+}
+
+/// GET an image (a cover): paced and with the host's clearance like `get`, body kept as bytes.
+pub fn get_bytes(url: &str, user_agent: &str) -> Result<Vec<u8>, FetchError> {
+    let saved = clearance(url);
+    pace(url);
+    let mut req = CLIENT.get(url).header("User-Agent", saved.as_ref().map_or(user_agent, |s| s.1.as_str()));
+    if let Some((c, _)) = &saved {
+        req = req.header("Cookie", c);
+    }
+    let res = req.send().map_err(|e| FetchError::Network(e.to_string()))?;
+    let status = res.status().as_u16();
+    if !(200..300).contains(&status) {
+        return Err(FetchError::Http { url: url.to_owned(), status });
+    }
+    Ok(res.bytes().map_err(|e| FetchError::Network(e.to_string()))?.to_vec())
 }
 
 static RETRY_AFTER: LazyLock<Mutex<Duration>> = LazyLock::new(|| Mutex::new(Duration::from_secs(3)));

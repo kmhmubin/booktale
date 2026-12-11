@@ -70,7 +70,7 @@ class RustLib extends BaseEntrypoint<RustLibApi, RustLibApiImpl, RustLibWire> {
   String get codegenVersion => '2.13.0';
 
   @override
-  int get rustContentHash => 65999417;
+  int get rustContentHash => 1330901657;
 
   static const kDefaultExternalLibraryLoaderConfig = ExternalLibraryLoaderConfig(
     stem: 'bt_ffi',
@@ -200,7 +200,11 @@ abstract class RustLibApi extends BaseApi {
     required int from,
   });
 
+  Future<void> crateApiSourcesSourceKeepCover({required PlatformInt64 bookId});
+
   Future<NovelInfo> crateApiSourcesSourceNovel({required String sourceId, required String url});
+
+  Future<NovelInfo?> crateApiSourcesSourceNovelSaved({required String sourceId, required String url});
 
   Future<NovelCards> crateApiSourcesSourceNovels({
     required String sourceId,
@@ -208,6 +212,10 @@ abstract class RustLibApi extends BaseApi {
     required List<FilterPick> picked,
     required int page,
   });
+
+  Future<void> crateApiSourcesSourceOpened({required String sourceId});
+
+  Future<void> crateApiSourcesSourcePin({required String sourceId, required bool pinned});
 
   Future<List<SourceInfo>> crateApiSourcesSourcesList();
 
@@ -1173,6 +1181,26 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
       const TaskConstMeta(debugName: "source_chapter_page", argNames: ["sourceId", "bookId", "url", "page", "from"]);
 
   @override
+  Future<void> crateApiSourcesSourceKeepCover({required PlatformInt64 bookId}) {
+    return handler.executeNormal(
+      NormalTask(
+        callFfi: (port_) {
+          final serializer = SseSerializer(generalizedFrbRustBinding);
+          sse_encode_i_64(bookId, serializer);
+          pdeCallFfi(generalizedFrbRustBinding, serializer, funcId: 45, port: port_);
+        },
+        codec: SseCodec(decodeSuccessData: sse_decode_unit, decodeErrorData: sse_decode_String),
+        constMeta: kCrateApiSourcesSourceKeepCoverConstMeta,
+        argValues: [bookId],
+        apiImpl: this,
+      ),
+    );
+  }
+
+  TaskConstMeta get kCrateApiSourcesSourceKeepCoverConstMeta =>
+      const TaskConstMeta(debugName: "source_keep_cover", argNames: ["bookId"]);
+
+  @override
   Future<NovelInfo> crateApiSourcesSourceNovel({required String sourceId, required String url}) {
     return handler.executeNormal(
       NormalTask(
@@ -1180,7 +1208,7 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
           final serializer = SseSerializer(generalizedFrbRustBinding);
           sse_encode_String(sourceId, serializer);
           sse_encode_String(url, serializer);
-          pdeCallFfi(generalizedFrbRustBinding, serializer, funcId: 45, port: port_);
+          pdeCallFfi(generalizedFrbRustBinding, serializer, funcId: 46, port: port_);
         },
         codec: SseCodec(decodeSuccessData: sse_decode_novel_info, decodeErrorData: sse_decode_source_failure),
         constMeta: kCrateApiSourcesSourceNovelConstMeta,
@@ -1192,6 +1220,27 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
 
   TaskConstMeta get kCrateApiSourcesSourceNovelConstMeta =>
       const TaskConstMeta(debugName: "source_novel", argNames: ["sourceId", "url"]);
+
+  @override
+  Future<NovelInfo?> crateApiSourcesSourceNovelSaved({required String sourceId, required String url}) {
+    return handler.executeNormal(
+      NormalTask(
+        callFfi: (port_) {
+          final serializer = SseSerializer(generalizedFrbRustBinding);
+          sse_encode_String(sourceId, serializer);
+          sse_encode_String(url, serializer);
+          pdeCallFfi(generalizedFrbRustBinding, serializer, funcId: 47, port: port_);
+        },
+        codec: SseCodec(decodeSuccessData: sse_decode_opt_box_autoadd_novel_info, decodeErrorData: sse_decode_String),
+        constMeta: kCrateApiSourcesSourceNovelSavedConstMeta,
+        argValues: [sourceId, url],
+        apiImpl: this,
+      ),
+    );
+  }
+
+  TaskConstMeta get kCrateApiSourcesSourceNovelSavedConstMeta =>
+      const TaskConstMeta(debugName: "source_novel_saved", argNames: ["sourceId", "url"]);
 
   @override
   Future<NovelCards> crateApiSourcesSourceNovels({
@@ -1208,7 +1257,7 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
           sse_encode_opt_String(query, serializer);
           sse_encode_list_filter_pick(picked, serializer);
           sse_encode_u_32(page, serializer);
-          pdeCallFfi(generalizedFrbRustBinding, serializer, funcId: 46, port: port_);
+          pdeCallFfi(generalizedFrbRustBinding, serializer, funcId: 48, port: port_);
         },
         codec: SseCodec(decodeSuccessData: sse_decode_novel_cards, decodeErrorData: sse_decode_source_failure),
         constMeta: kCrateApiSourcesSourceNovelsConstMeta,
@@ -1222,12 +1271,53 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
       const TaskConstMeta(debugName: "source_novels", argNames: ["sourceId", "query", "picked", "page"]);
 
   @override
+  Future<void> crateApiSourcesSourceOpened({required String sourceId}) {
+    return handler.executeNormal(
+      NormalTask(
+        callFfi: (port_) {
+          final serializer = SseSerializer(generalizedFrbRustBinding);
+          sse_encode_String(sourceId, serializer);
+          pdeCallFfi(generalizedFrbRustBinding, serializer, funcId: 49, port: port_);
+        },
+        codec: SseCodec(decodeSuccessData: sse_decode_unit, decodeErrorData: sse_decode_String),
+        constMeta: kCrateApiSourcesSourceOpenedConstMeta,
+        argValues: [sourceId],
+        apiImpl: this,
+      ),
+    );
+  }
+
+  TaskConstMeta get kCrateApiSourcesSourceOpenedConstMeta =>
+      const TaskConstMeta(debugName: "source_opened", argNames: ["sourceId"]);
+
+  @override
+  Future<void> crateApiSourcesSourcePin({required String sourceId, required bool pinned}) {
+    return handler.executeNormal(
+      NormalTask(
+        callFfi: (port_) {
+          final serializer = SseSerializer(generalizedFrbRustBinding);
+          sse_encode_String(sourceId, serializer);
+          sse_encode_bool(pinned, serializer);
+          pdeCallFfi(generalizedFrbRustBinding, serializer, funcId: 50, port: port_);
+        },
+        codec: SseCodec(decodeSuccessData: sse_decode_unit, decodeErrorData: sse_decode_String),
+        constMeta: kCrateApiSourcesSourcePinConstMeta,
+        argValues: [sourceId, pinned],
+        apiImpl: this,
+      ),
+    );
+  }
+
+  TaskConstMeta get kCrateApiSourcesSourcePinConstMeta =>
+      const TaskConstMeta(debugName: "source_pin", argNames: ["sourceId", "pinned"]);
+
+  @override
   Future<List<SourceInfo>> crateApiSourcesSourcesList() {
     return handler.executeNormal(
       NormalTask(
         callFfi: (port_) {
           final serializer = SseSerializer(generalizedFrbRustBinding);
-          pdeCallFfi(generalizedFrbRustBinding, serializer, funcId: 47, port: port_);
+          pdeCallFfi(generalizedFrbRustBinding, serializer, funcId: 51, port: port_);
         },
         codec: SseCodec(decodeSuccessData: sse_decode_list_source_info, decodeErrorData: sse_decode_String),
         constMeta: kCrateApiSourcesSourcesListConstMeta,
@@ -1247,7 +1337,7 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
         callFfi: () {
           final serializer = SseSerializer(generalizedFrbRustBinding);
           sse_encode_String(text, serializer);
-          return pdeCallFfi(generalizedFrbRustBinding, serializer, funcId: 48)!;
+          return pdeCallFfi(generalizedFrbRustBinding, serializer, funcId: 52)!;
         },
         codec: SseCodec(decodeSuccessData: sse_decode_u_32, decodeErrorData: null),
         constMeta: kCrateApiTtsTtsLoadConstMeta,
@@ -1266,7 +1356,7 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
         callFfi: () {
           final serializer = SseSerializer(generalizedFrbRustBinding);
           sse_encode_list_String(blocks, serializer);
-          return pdeCallFfi(generalizedFrbRustBinding, serializer, funcId: 49)!;
+          return pdeCallFfi(generalizedFrbRustBinding, serializer, funcId: 53)!;
         },
         codec: SseCodec(decodeSuccessData: sse_decode_list_prim_u_32_strict, decodeErrorData: null),
         constMeta: kCrateApiTtsTtsLoadBlocksConstMeta,
@@ -1285,7 +1375,7 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
       SyncTask(
         callFfi: () {
           final serializer = SseSerializer(generalizedFrbRustBinding);
-          return pdeCallFfi(generalizedFrbRustBinding, serializer, funcId: 50)!;
+          return pdeCallFfi(generalizedFrbRustBinding, serializer, funcId: 54)!;
         },
         codec: SseCodec(decodeSuccessData: sse_decode_tts_progress, decodeErrorData: null),
         constMeta: kCrateApiTtsTtsProgressConstMeta,
@@ -1306,7 +1396,7 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
           sse_encode_i_64(id, serializer);
           sse_encode_u_8(colour, serializer);
           sse_encode_String(note, serializer);
-          pdeCallFfi(generalizedFrbRustBinding, serializer, funcId: 51, port: port_);
+          pdeCallFfi(generalizedFrbRustBinding, serializer, funcId: 55, port: port_);
         },
         codec: SseCodec(decodeSuccessData: sse_decode_unit, decodeErrorData: sse_decode_String),
         constMeta: kCrateApiLibraryUpdateMarkConstMeta,
@@ -1397,6 +1487,12 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
   LibrarySettings dco_decode_box_autoadd_library_settings(dynamic raw) {
     // Codec=Dco (DartCObject based), see doc to use other codecs
     return dco_decode_library_settings(raw);
+  }
+
+  @protected
+  NovelInfo dco_decode_box_autoadd_novel_info(dynamic raw) {
+    // Codec=Dco (DartCObject based), see doc to use other codecs
+    return dco_decode_novel_info(raw);
   }
 
   @protected
@@ -1656,21 +1752,23 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
   NovelInfo dco_decode_novel_info(dynamic raw) {
     // Codec=Dco (DartCObject based), see doc to use other codecs
     final arr = raw as List<dynamic>;
-    if (arr.length != 13) throw Exception('unexpected arr length: expect 13 but see ${arr.length}');
+    if (arr.length != 15) throw Exception('unexpected arr length: expect 15 but see ${arr.length}');
     return NovelInfo(
       bookId: dco_decode_i_64(arr[0]),
       inLibrary: dco_decode_bool(arr[1]),
       title: dco_decode_String(arr[2]),
       author: dco_decode_opt_String(arr[3]),
       cover: dco_decode_opt_String(arr[4]),
-      summary: dco_decode_opt_String(arr[5]),
-      status: dco_decode_opt_String(arr[6]),
-      genres: dco_decode_list_String(arr[7]),
-      sourceName: dco_decode_String(arr[8]),
-      moreChapters: dco_decode_bool(arr[9]),
-      firstPage: dco_decode_u_32(arr[10]),
-      chapterCount: dco_decode_opt_box_autoadd_u_32(arr[11]),
-      similar: dco_decode_list_novel_card(arr[12]),
+      coverPath: dco_decode_opt_String(arr[5]),
+      summary: dco_decode_opt_String(arr[6]),
+      status: dco_decode_opt_String(arr[7]),
+      genres: dco_decode_list_String(arr[8]),
+      sourceName: dco_decode_String(arr[9]),
+      moreChapters: dco_decode_bool(arr[10]),
+      firstPage: dco_decode_u_32(arr[11]),
+      chapterCount: dco_decode_opt_box_autoadd_u_32(arr[12]),
+      similar: dco_decode_list_novel_card(arr[13]),
+      saved: dco_decode_bool(arr[14]),
     );
   }
 
@@ -1690,6 +1788,12 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
   PlatformInt64? dco_decode_opt_box_autoadd_i_64(dynamic raw) {
     // Codec=Dco (DartCObject based), see doc to use other codecs
     return raw == null ? null : dco_decode_box_autoadd_i_64(raw);
+  }
+
+  @protected
+  NovelInfo? dco_decode_opt_box_autoadd_novel_info(dynamic raw) {
+    // Codec=Dco (DartCObject based), see doc to use other codecs
+    return raw == null ? null : dco_decode_box_autoadd_novel_info(raw);
   }
 
   @protected
@@ -1773,12 +1877,14 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
   SourceInfo dco_decode_source_info(dynamic raw) {
     // Codec=Dco (DartCObject based), see doc to use other codecs
     final arr = raw as List<dynamic>;
-    if (arr.length != 4) throw Exception('unexpected arr length: expect 4 but see ${arr.length}');
+    if (arr.length != 6) throw Exception('unexpected arr length: expect 6 but see ${arr.length}');
     return SourceInfo(
       id: dco_decode_String(arr[0]),
       name: dco_decode_String(arr[1]),
       baseUrl: dco_decode_String(arr[2]),
       filters: dco_decode_list_filter_group(arr[3]),
+      pinned: dco_decode_bool(arr[4]),
+      lastUsed: dco_decode_opt_box_autoadd_i_64(arr[5]),
     );
   }
 
@@ -1911,6 +2017,12 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
   LibrarySettings sse_decode_box_autoadd_library_settings(SseDeserializer deserializer) {
     // Codec=Sse (Serialization based), see doc to use other codecs
     return (sse_decode_library_settings(deserializer));
+  }
+
+  @protected
+  NovelInfo sse_decode_box_autoadd_novel_info(SseDeserializer deserializer) {
+    // Codec=Sse (Serialization based), see doc to use other codecs
+    return (sse_decode_novel_info(deserializer));
   }
 
   @protected
@@ -2273,6 +2385,7 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
     var var_title = sse_decode_String(deserializer);
     var var_author = sse_decode_opt_String(deserializer);
     var var_cover = sse_decode_opt_String(deserializer);
+    var var_coverPath = sse_decode_opt_String(deserializer);
     var var_summary = sse_decode_opt_String(deserializer);
     var var_status = sse_decode_opt_String(deserializer);
     var var_genres = sse_decode_list_String(deserializer);
@@ -2281,12 +2394,14 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
     var var_firstPage = sse_decode_u_32(deserializer);
     var var_chapterCount = sse_decode_opt_box_autoadd_u_32(deserializer);
     var var_similar = sse_decode_list_novel_card(deserializer);
+    var var_saved = sse_decode_bool(deserializer);
     return NovelInfo(
       bookId: var_bookId,
       inLibrary: var_inLibrary,
       title: var_title,
       author: var_author,
       cover: var_cover,
+      coverPath: var_coverPath,
       summary: var_summary,
       status: var_status,
       genres: var_genres,
@@ -2295,6 +2410,7 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
       firstPage: var_firstPage,
       chapterCount: var_chapterCount,
       similar: var_similar,
+      saved: var_saved,
     );
   }
 
@@ -2326,6 +2442,17 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
 
     if (sse_decode_bool(deserializer)) {
       return (sse_decode_box_autoadd_i_64(deserializer));
+    } else {
+      return null;
+    }
+  }
+
+  @protected
+  NovelInfo? sse_decode_opt_box_autoadd_novel_info(SseDeserializer deserializer) {
+    // Codec=Sse (Serialization based), see doc to use other codecs
+
+    if (sse_decode_bool(deserializer)) {
+      return (sse_decode_box_autoadd_novel_info(deserializer));
     } else {
       return null;
     }
@@ -2431,7 +2558,16 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
     var var_name = sse_decode_String(deserializer);
     var var_baseUrl = sse_decode_String(deserializer);
     var var_filters = sse_decode_list_filter_group(deserializer);
-    return SourceInfo(id: var_id, name: var_name, baseUrl: var_baseUrl, filters: var_filters);
+    var var_pinned = sse_decode_bool(deserializer);
+    var var_lastUsed = sse_decode_opt_box_autoadd_i_64(deserializer);
+    return SourceInfo(
+      id: var_id,
+      name: var_name,
+      baseUrl: var_baseUrl,
+      filters: var_filters,
+      pinned: var_pinned,
+      lastUsed: var_lastUsed,
+    );
   }
 
   @protected
@@ -2539,6 +2675,12 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
   void sse_encode_box_autoadd_library_settings(LibrarySettings self, SseSerializer serializer) {
     // Codec=Sse (Serialization based), see doc to use other codecs
     sse_encode_library_settings(self, serializer);
+  }
+
+  @protected
+  void sse_encode_box_autoadd_novel_info(NovelInfo self, SseSerializer serializer) {
+    // Codec=Sse (Serialization based), see doc to use other codecs
+    sse_encode_novel_info(self, serializer);
   }
 
   @protected
@@ -2821,6 +2963,7 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
     sse_encode_String(self.title, serializer);
     sse_encode_opt_String(self.author, serializer);
     sse_encode_opt_String(self.cover, serializer);
+    sse_encode_opt_String(self.coverPath, serializer);
     sse_encode_opt_String(self.summary, serializer);
     sse_encode_opt_String(self.status, serializer);
     sse_encode_list_String(self.genres, serializer);
@@ -2829,6 +2972,7 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
     sse_encode_u_32(self.firstPage, serializer);
     sse_encode_opt_box_autoadd_u_32(self.chapterCount, serializer);
     sse_encode_list_novel_card(self.similar, serializer);
+    sse_encode_bool(self.saved, serializer);
   }
 
   @protected
@@ -2858,6 +3002,16 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
     sse_encode_bool(self != null, serializer);
     if (self != null) {
       sse_encode_box_autoadd_i_64(self, serializer);
+    }
+  }
+
+  @protected
+  void sse_encode_opt_box_autoadd_novel_info(NovelInfo? self, SseSerializer serializer) {
+    // Codec=Sse (Serialization based), see doc to use other codecs
+
+    sse_encode_bool(self != null, serializer);
+    if (self != null) {
+      sse_encode_box_autoadd_novel_info(self, serializer);
     }
   }
 
@@ -2937,6 +3091,8 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
     sse_encode_String(self.name, serializer);
     sse_encode_String(self.baseUrl, serializer);
     sse_encode_list_filter_group(self.filters, serializer);
+    sse_encode_bool(self.pinned, serializer);
+    sse_encode_opt_box_autoadd_i_64(self.lastUsed, serializer);
   }
 
   @protected

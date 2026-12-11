@@ -35,10 +35,59 @@ class _BrowsePageState extends State<BrowsePage> {
   @override
   void initState() {
     super.initState();
-    sourcesList().then((s) {
-      if (mounted) setState(() => _sources = s);
-    });
+    _reload();
   }
+
+  void _reload() => sourcesList().then((s) {
+    if (mounted) setState(() => _sources = s);
+  });
+
+  Future<void> _open(SourceInfo s) async {
+    await Navigator.of(context).push(MaterialPageRoute<void>(builder: (_) => SourcePage(source: s)));
+    _reload(); // last used, and a pin set from the source's More menu
+  }
+
+  /// Touch and hold a source (Figma 5.23).
+  // ponytail: Extension Details comes with Extensions (5.27).
+  Future<void> _sourceMenu(SourceInfo s, Rect anchor) async {
+    final v = await showPopover<String>(
+      context,
+      anchor: anchor,
+      width: 240,
+      dim: true,
+      items: (context) => [
+        MenuRow(
+          key: const Key('source-row-pin'),
+          label: s.pinned ? 'Unpin' : 'Pin',
+          icon: 'bookmark',
+          onTap: () => Navigator.of(context).pop('pin'),
+        ),
+        MenuRow(label: 'Open Website', icon: 'globe', onTap: () => Navigator.of(context).pop('web')),
+      ],
+    );
+    if (v == 'pin') {
+      await sourcePin(sourceId: s.id, pinned: !s.pinned);
+      _reload();
+    }
+    if (v == 'web') openInBrowser(s.baseUrl);
+  }
+
+  Widget _group(String label, List<SourceInfo> sources) => Column(
+    crossAxisAlignment: CrossAxisAlignment.start,
+    children: [
+      Padding(
+        padding: const EdgeInsets.only(left: 4, bottom: 8),
+        child: Text(label, style: Txt.footnote),
+      ),
+      _Card(
+        children: [
+          for (final s in sources)
+            _SourceRow(key: Key('source-${s.id}'), source: s, onTap: () => _open(s), onHold: (r) => _sourceMenu(s, r)),
+        ],
+      ),
+      const SizedBox(height: 24),
+    ],
+  );
 
   @override
   Widget build(BuildContext context) {
@@ -66,23 +115,10 @@ class _BrowsePageState extends State<BrowsePage> {
             )
           else ...[
             const SizedBox(height: 24),
+            // Pinned first (5.22); the list comes pinned-first in pin order.
+            if (sources.any((s) => s.pinned)) _group('Pinned', [...sources.where((s) => s.pinned)]),
             // ponytail: every built-in source is English; groups by language come with the plugin index.
-            Padding(
-              padding: const EdgeInsets.only(left: 4, bottom: 8),
-              child: Text('English', style: Txt.footnote),
-            ),
-            _Card(
-              children: [
-                for (final s in sources)
-                  _SourceRow(
-                    key: Key('source-${s.id}'),
-                    source: s,
-                    onTap: () =>
-                        Navigator.of(context).push(MaterialPageRoute<void>(builder: (_) => SourcePage(source: s))),
-                  ),
-              ],
-            ),
-            const SizedBox(height: 12),
+            if (sources.any((s) => !s.pinned)) _group('English', [...sources.where((s) => !s.pinned)]),
             Padding(
               padding: const EdgeInsets.symmetric(horizontal: 4),
               child: Text(
@@ -116,16 +152,31 @@ class _Card extends StatelessWidget {
   );
 }
 
+/// "Last used today" (5.22) from unix seconds.
+String lastUsed(int secs) {
+  final at = DateTime.fromMillisecondsSinceEpoch(secs * 1000);
+  final now = DateTime.now();
+  final days = DateTime(now.year, now.month, now.day).difference(DateTime(at.year, at.month, at.day)).inDays;
+  return switch (days) {
+    <= 0 => 'Last used today',
+    1 => 'Last used yesterday',
+    < 7 => 'Last used $days days ago',
+    _ => 'Last used ${at.day}/${at.month}/${at.year}',
+  };
+}
+
 class _SourceRow extends StatelessWidget {
-  const _SourceRow({super.key, required this.source, required this.onTap});
+  const _SourceRow({super.key, required this.source, required this.onTap, required this.onHold});
 
   final SourceInfo source;
   final VoidCallback onTap;
+  final ValueChanged<Rect> onHold;
 
   @override
   Widget build(BuildContext context) => GestureDetector(
     behavior: HitTestBehavior.opaque,
     onTap: onTap,
+    onLongPress: () => onHold(rectOf(context)),
     child: SizedBox(
       height: 60,
       child: Row(
@@ -139,7 +190,17 @@ class _SourceRow extends StatelessWidget {
             child: Text(source.name.characters.first, style: Txt.headline),
           ),
           const SizedBox(width: 12),
-          Expanded(child: Text(source.name, style: Txt.body)),
+          Expanded(
+            child: Column(
+              mainAxisAlignment: MainAxisAlignment.center,
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                Text(source.name, style: Txt.body),
+                if (source.lastUsed case final t?)
+                  Text(lastUsed(t.toInt()), style: Txt.footnote.copyWith(color: Paper.fg2)),
+              ],
+            ),
+          ),
           const BtIcon('chev-right', size: 15, color: Paper.fg2),
           const SizedBox(width: 14),
         ],
@@ -172,6 +233,8 @@ class _SourcePageState extends State<SourcePage> {
   Map<String, List<String>> _picked = {}; // Sort & Filter picks by group id; absent = the group's default
   Timer? _live; // picks reload the grid behind the sheet (5.42), a moment after the last tap
 
+  late var _pinned = widget.source.pinned;
+
   List<FilterGroup> get _groups => widget.source.filters;
 
   List<String> _default(FilterGroup g) => g.optional || g.kind == 'multi' ? const [] : [g.options.first.id];
@@ -192,6 +255,7 @@ class _SourcePageState extends State<SourcePage> {
   @override
   void initState() {
     super.initState();
+    sourceOpened(sourceId: widget.source.id).ignore(); // "Last used today" on Sources
     _scroll.addListener(() {
       if (_scroll.position.extentAfter < 600) _more();
     });
@@ -369,7 +433,7 @@ class _SourcePageState extends State<SourcePage> {
   }
 
   /// More (Figma 5.39).
-  // ponytail: Pin Source joins with the Sources list (slice 7); Extension Details with Extensions (5.27).
+  // ponytail: Extension Details comes with Extensions (5.27).
   Future<void> _moreMenu(Rect anchor) async {
     final v = await showPopover<String>(
       context,
@@ -382,10 +446,22 @@ class _SourcePageState extends State<SourcePage> {
           icon: _listView ? 'grid' : 'list',
           onTap: () => Navigator.of(context).pop('view'),
         ),
+        MenuRow(
+          key: const Key('source-menu-pin'),
+          label: _pinned ? 'Unpin Source' : 'Pin Source',
+          icon: 'bookmark',
+          onTap: () => Navigator.of(context).pop('pin'),
+        ),
         MenuRow(label: 'Open Website', icon: 'globe', onTap: () => Navigator.of(context).pop('web')),
       ],
     );
     if (v == 'view') setState(() => _listView = !_listView);
+    if (v == 'pin') {
+      await sourcePin(sourceId: widget.source.id, pinned: !_pinned);
+      if (!mounted) return;
+      setState(() => _pinned = !_pinned);
+      Toast.show(context, _pinned ? 'Pinned to Sources' : 'Unpinned', icon: 'bookmark');
+    }
     if (v == 'web') openInBrowser(widget.source.baseUrl);
   }
 
@@ -427,6 +503,7 @@ class _SourcePageState extends State<SourcePage> {
           (await sourceNovel(sourceId: widget.source.id, url: n.url)).bookId;
       final ids = Int64List.fromList([id]);
       on ? await restoreBooks(bookIds: ids) : await removeBooks(bookIds: ids);
+      if (on) sourceKeepCover(bookId: id).then((_) => libraryChanged.value++, onError: (_) {});
     } catch (e) {
       if (mounted) Toast.show(context, failureText(e, widget.source.name), icon: 'alert');
       return;

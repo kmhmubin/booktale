@@ -1,7 +1,11 @@
 //! Browse: sources and online novels (Figma 5.22, 5.37, 2.2).
 
+use std::collections::HashMap;
+use std::sync::{LazyLock, Mutex};
+use std::time::{Duration, Instant};
+
 use bt_core::net::FetchError;
-use bt_core::remote::RemoteNovel;
+use bt_core::remote::{NovelMeta, RemoteNovel};
 use bt_sources::{NovelItem, Source, SourceError};
 
 use super::library::with;
@@ -14,6 +18,9 @@ pub(crate) fn source(id: &str) -> Result<Source, String> {
     for code in BUILT_IN {
         let s = Source::load(code).map_err(|e| e.to_string())?;
         if s.id == id {
+            if let (Some(ms), Ok(u)) = (s.rate, bt_core::net::Url::parse(&s.base_url)) {
+                bt_core::net::set_rate(u.host_str().unwrap_or_default(), ms);
+            }
             return Ok(s);
         }
     }
@@ -79,6 +86,10 @@ pub struct SourceInfo {
     pub base_url: String,
     /// Sort & Filter groups (Figma 5.41); empty when the source has none.
     pub filters: Vec<FilterGroup>,
+    /// Pinned to the top of Browse > Sources (Figma 5.22).
+    pub pinned: bool,
+    /// When the source was last opened (unix seconds).
+    pub last_used: Option<i64>,
 }
 
 pub struct FilterGroup {
@@ -104,8 +115,10 @@ pub struct FilterPick {
     pub values: Vec<String>,
 }
 
+/// Installed sources; pinned ones in pin order first, then the rest by name.
 pub fn sources_list() -> Result<Vec<SourceInfo>, String> {
-    BUILT_IN
+    let prefs = with(|s| s.source_prefs())?;
+    let mut all = BUILT_IN
         .iter()
         .map(|code| {
             let s = Source::load(code).map_err(|e| e.to_string())?;
@@ -122,9 +135,29 @@ pub fn sources_list() -> Result<Vec<SourceInfo>, String> {
                     options: f.options.into_iter().map(|o| FilterChoice { id: o.id, label: o.label }).collect(),
                 })
                 .collect();
-            Ok(SourceInfo { id: s.id, name: s.name, base_url: s.base_url, filters })
+            Ok(SourceInfo {
+                pinned: prefs.pinned.contains(&s.id),
+                last_used: prefs.last_used.get(&s.id).copied(),
+                id: s.id,
+                name: s.name,
+                base_url: s.base_url,
+                filters,
+            })
         })
-        .collect()
+        .collect::<Result<Vec<_>, String>>()?;
+    let pin = |s: &SourceInfo| prefs.pinned.iter().position(|p| *p == s.id).unwrap_or(usize::MAX);
+    all.sort_by(|a, b| pin(a).cmp(&pin(b)).then_with(|| a.name.cmp(&b.name)));
+    Ok(all)
+}
+
+/// Pin or unpin a source (Figma 5.23).
+pub fn source_pin(source_id: String, pinned: bool) -> Result<(), String> {
+    with(|s| s.set_source_pinned(&source_id, pinned))
+}
+
+/// Note that the source was opened now ("Last used today").
+pub fn source_opened(source_id: String) -> Result<(), String> {
+    with(|s| s.source_used(&source_id))
 }
 
 pub struct NovelCard {
@@ -166,14 +199,33 @@ pub fn source_novels(
     picked: Vec<FilterPick>,
     page: u32,
 ) -> Result<NovelCards, SourceFailure> {
-    let src = source(&source_id)?;
-    let list = match query.as_deref().map(str::trim).filter(|q| !q.is_empty()) {
-        Some(q) => src.search(q, page),
-        None if picked.is_empty() => src.popular(page),
-        None => src.browse(page, &picked.into_iter().map(|p| (p.id, p.values)).collect()),
-    }?;
+    let query = query.as_deref().map(str::trim).filter(|q| !q.is_empty()).map(str::to_owned);
+    let key = format!(
+        "{source_id}|{query:?}|{}|{page}",
+        picked.iter().map(|p| format!("{}={}", p.id, p.values.join(","))).collect::<Vec<_>>().join("&")
+    );
+    let hit = LISTS.lock().unwrap_or_else(|e| e.into_inner()).get(&key).filter(|(t, _)| t.elapsed() < LIST_TTL).cloned();
+    let list = match hit {
+        Some((_, list)) => list,
+        None => {
+            let src = source(&source_id)?;
+            let list = match &query {
+                Some(q) => src.search(q, page),
+                None if picked.is_empty() => src.popular(page),
+                None => src.browse(page, &picked.into_iter().map(|p| (p.id, p.values)).collect()),
+            }?;
+            LISTS.lock().unwrap_or_else(|e| e.into_inner()).insert(key, (Instant::now(), list.clone()));
+            list
+        }
+    };
+    // In Library badges come from the device every time, so a cached page is never stale on that.
     Ok(NovelCards { novels: cards(&source_id, list.novels)?, has_next: list.has_next })
 }
+
+/// List pages seen in the last few minutes: back to the grid, or the same filters again, shows at once (slice 6).
+// ponytail: in memory, unbounded within a run; a session browses tens of pages. Evict by age if that grows.
+static LISTS: LazyLock<Mutex<HashMap<String, (Instant, bt_sources::NovelPage)>>> = LazyLock::new(Mutex::default);
+const LIST_TTL: Duration = Duration::from_secs(5 * 60);
 
 pub struct NovelInfo {
     /// Saved book id: Start Reading opens it, Add to Library adds it.
@@ -182,6 +234,8 @@ pub struct NovelInfo {
     pub title: String,
     pub author: Option<String>,
     pub cover: Option<String>,
+    /// The cover kept on the device (library novels), shown before `cover`.
+    pub cover_path: Option<String>,
     pub summary: Option<String>,
     pub status: Option<String>,
     pub genres: Vec<String>,
@@ -194,6 +248,53 @@ pub struct NovelInfo {
     pub chapter_count: Option<u32>,
     /// The site's related novels.
     pub similar: Vec<NovelCard>,
+    /// This is the copy saved on the device, not a fresh load (Figma: instant reopen).
+    pub saved: bool,
+}
+
+/// The novel page as the device last saw it, shown at once while `source_novel` refreshes it. None if the novel
+/// was never opened.
+pub fn source_novel_saved(source_id: String, url: String) -> Result<Option<NovelInfo>, String> {
+    let Some((n, root)) = with(|s| Ok((s.saved_novel(&source_id, &url)?, s.path(""))))
+        .map(|(n, root)| n.map(|n| (n, root)))?
+    else {
+        return Ok(None);
+    };
+    let meta = n.meta.unwrap_or_default();
+    let similar: Vec<NovelItem> = serde_json::from_str(&meta.similar).unwrap_or_default();
+    let name = BUILT_IN
+        .iter()
+        .filter_map(|c| Source::load(c).ok())
+        .find(|s| s.id == source_id)
+        .map_or_else(|| source_id.clone(), |s| s.name);
+    Ok(Some(NovelInfo {
+        book_id: n.book_id,
+        in_library: n.in_library,
+        title: n.title,
+        author: n.author,
+        cover: n.cover_url,
+        cover_path: n.cover_rel_path.map(|rel| root.join(rel).display().to_string()),
+        summary: n.synopsis,
+        status: meta.status,
+        genres: meta.genres,
+        source_name: name,
+        more_chapters: meta.more_chapters,
+        first_page: 0,
+        chapter_count: meta.chapter_count,
+        similar: cards(&source_id, similar)?,
+        saved: true,
+    }))
+}
+
+/// Download a library novel's cover once, so the shelf shows it offline. Call after adding to the library.
+pub fn source_keep_cover(book_id: i64) -> Result<(), String> {
+    let Some(url) = with(|s| s.cover_to_fetch(book_id))? else { return Ok(()) };
+    let bytes = bt_core::net::get_bytes(&url, bt_core::net::DEFAULT_USER_AGENT).map_err(|e| e.to_string())?;
+    let ext = match url.rsplit('.').next().map(|e| e.split(['?', '#']).next().unwrap_or(e).to_ascii_lowercase()) {
+        Some(e) if ["png", "webp", "gif", "jpeg"].contains(&e.as_str()) => e,
+        _ => "jpg".to_owned(),
+    };
+    with(|s| s.save_cover(book_id, &bytes, &ext))
 }
 
 /// The saved book of a source novel, if it was ever opened or added.
@@ -216,13 +317,28 @@ pub fn source_novel(source_id: String, url: String) -> Result<NovelInfo, SourceF
     };
     let first_page = n.chapters.len() as u32;
     let book_id = with(|s| s.save_remote(&n))?;
-    let in_library = with(|s| s.remote_books(&source_id, &[url]))?.into_values().any(|v| v.1);
+    // Everything the page shows stays on the device: the next open (and offline) starts from it.
+    let meta = NovelMeta {
+        status: d.status.clone(),
+        genres: d.genres.clone(),
+        chapter_count: d.chapter_count,
+        more_chapters: d.more_chapters,
+        similar: serde_json::to_string(&d.similar).unwrap_or_else(|_| "[]".into()),
+    };
+    with(|s| s.save_meta(book_id, &meta))?;
+    let saved = with(|s| s.saved_novel(&source_id, &url))?;
+    let in_library = saved.as_ref().is_some_and(|n| n.in_library);
+    let cover_path = saved.and_then(|n| n.cover_rel_path).map(|rel| with(|s| Ok(s.path(&rel)))).transpose()?;
+    if in_library && cover_path.is_none() {
+        std::thread::spawn(move || source_keep_cover(book_id)); // a library novel that predates kept covers
+    }
     Ok(NovelInfo {
         book_id,
         in_library,
         title: d.title,
         author: d.author,
         cover: d.cover,
+        cover_path: cover_path.map(|p| p.display().to_string()),
         summary: d.summary,
         status: d.status,
         genres: d.genres,
@@ -231,6 +347,7 @@ pub fn source_novel(source_id: String, url: String) -> Result<NovelInfo, SourceF
         first_page,
         chapter_count: d.chapter_count,
         similar: cards(&source_id, d.similar)?,
+        saved: false,
     })
 }
 
