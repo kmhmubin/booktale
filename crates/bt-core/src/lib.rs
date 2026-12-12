@@ -11,6 +11,7 @@ pub mod net;
 pub mod remote;
 pub mod search;
 pub mod settings;
+pub mod migrate;
 pub mod stats;
 pub mod storage;
 pub mod text;

@@ -76,6 +76,14 @@ Future<void> novelSetCover({required PlatformInt64 bookId, required String path}
 Future<void> novelUseSourceCover({required PlatformInt64 bookId}) =>
     RustLib.instance.api.crateApiSourcesNovelUseSourceCover(bookId: bookId);
 
+/// Move to New Source (Figma 2.14): `to` is the same novel saved from the other source with its whole chapter
+/// list. Returns the downloads queued again and the chapter to continue at.
+Future<MoveResult> moveNovel({required PlatformInt64 from, required PlatformInt64 to}) =>
+    RustLib.instance.api.crateApiSourcesMoveNovel(from: from, to: to);
+
+Future<LibraryMatch?> libraryMatch({required String title, required String sourceId}) =>
+    RustLib.instance.api.crateApiSourcesLibraryMatch(title: title, sourceId: sourceId);
+
 /// Download a library novel's cover once, so the shelf shows it offline. Call after adding to the library.
 Future<void> sourceKeepCover({required PlatformInt64 bookId}) =>
     RustLib.instance.api.crateApiSourcesSourceKeepCover(bookId: bookId);
@@ -190,6 +198,47 @@ class FilterPick {
   bool operator ==(Object other) =>
       identical(this, other) ||
       other is FilterPick && runtimeType == other.runtimeType && id == other.id && values == other.values;
+}
+
+/// A library novel with this title from another source (Already in Your Library, Figma 5.52).
+class LibraryMatch {
+  final PlatformInt64 bookId;
+  final String sourceId;
+  final String url;
+  final String sourceName;
+
+  const LibraryMatch({required this.bookId, required this.sourceId, required this.url, required this.sourceName});
+
+  @override
+  int get hashCode => bookId.hashCode ^ sourceId.hashCode ^ url.hashCode ^ sourceName.hashCode;
+
+  @override
+  bool operator ==(Object other) =>
+      identical(this, other) ||
+      other is LibraryMatch &&
+          runtimeType == other.runtimeType &&
+          bookId == other.bookId &&
+          sourceId == other.sourceId &&
+          url == other.url &&
+          sourceName == other.sourceName;
+}
+
+class MoveResult {
+  final int queued;
+  final int? continueAt;
+
+  const MoveResult({required this.queued, this.continueAt});
+
+  @override
+  int get hashCode => queued.hashCode ^ continueAt.hashCode;
+
+  @override
+  bool operator ==(Object other) =>
+      identical(this, other) ||
+      other is MoveResult &&
+          runtimeType == other.runtimeType &&
+          queued == other.queued &&
+          continueAt == other.continueAt;
 }
 
 class NovelCard {

@@ -201,6 +201,11 @@ class NewChapterItem {
   final PlatformInt64 firstSeenAt;
   final bool isRead;
   final bool downloaded;
+  final bool bookmarked;
+  final String? url;
+
+  /// queued, done or failed while in the download queue (Figma 4.18).
+  final String? download;
 
   const NewChapterItem({
     required this.chapterId,
@@ -209,6 +214,9 @@ class NewChapterItem {
     required this.firstSeenAt,
     required this.isRead,
     required this.downloaded,
+    required this.bookmarked,
+    this.url,
+    this.download,
   });
 
   @override
@@ -218,7 +226,10 @@ class NewChapterItem {
       title.hashCode ^
       firstSeenAt.hashCode ^
       isRead.hashCode ^
-      downloaded.hashCode;
+      downloaded.hashCode ^
+      bookmarked.hashCode ^
+      url.hashCode ^
+      download.hashCode;
 
   @override
   bool operator ==(Object other) =>
@@ -230,7 +241,10 @@ class NewChapterItem {
           title == other.title &&
           firstSeenAt == other.firstSeenAt &&
           isRead == other.isRead &&
-          downloaded == other.downloaded;
+          downloaded == other.downloaded &&
+          bookmarked == other.bookmarked &&
+          url == other.url &&
+          download == other.download;
 }
 
 /// One novel's new chapters (Figma 4.1 card); the app groups cards by day of `latest`.

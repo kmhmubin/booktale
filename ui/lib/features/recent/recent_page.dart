@@ -1,3 +1,5 @@
+import 'dart:async';
+
 import 'package:flutter_rust_bridge/flutter_rust_bridge_for_generated.dart' show Int64List;
 import 'package:flutter/services.dart' show MethodChannel;
 import 'package:flutter_svg/flutter_svg.dart';
@@ -7,6 +9,7 @@ import '../../src/rust/api/library.dart';
 import '../../src/rust/api/updates.dart';
 import '../../theme/components.dart';
 import '../more/downloads_page.dart' show startDownloads;
+import '../../src/rust/api/downloads.dart' show downloadQueue, QueueRow;
 import '../../theme/paper.dart';
 import '../../src/rust/api/sources.dart' show SourceFailure, SourceProblem;
 import '../library/library_page.dart' show BookCover, libraryChanged, openBook;
@@ -18,9 +21,11 @@ import 'update_settings.dart';
 final recentBadge = ValueNotifier(0);
 
 /// Recent (Figma 4.1–4.8, 4.19, 4.27): New chapters found by update checks, and reading History.
-// ponytail: Select Chapters (4.17), per-row download progress (4.18), Bookmark and Share (4.15) come later.
 class RecentPage extends StatefulWidget {
-  const RecentPage({super.key, required this.visible, required this.onBrowse});
+  const RecentPage({super.key, required this.visible, required this.onBrowse, required this.selecting});
+
+  /// Select mode is on: the shell hides its tab bar for the select toolbar.
+  final ValueNotifier<bool> selecting;
 
   /// The tab is on screen: lists reload when it comes back.
   final bool visible;
@@ -42,6 +47,9 @@ class RecentPageState extends State<RecentPage> {
   (int, int)? _progress; // checking i of n
   List<UpdateProblemItem> _problems = const [];
   final _open = <int>{}; // expanded cards by book id
+  Set<int>? _sel; // selected chapter ids (4.17); null = not selecting
+  Map<int, QueueRow> _queue = const {}; // download queue by book id (4.18)
+  Timer? _poll; // reloads while chapters download
 
   static const _window = Duration(days: 30);
 
@@ -66,6 +74,7 @@ class RecentPageState extends State<RecentPage> {
   @override
   void dispose() {
     libraryChanged.removeListener(_changed);
+    _poll?.cancel();
     super.dispose();
   }
 
@@ -78,6 +87,7 @@ class RecentPageState extends State<RecentPage> {
       updateTargets(),
       updateProblems(),
       historyPaused(),
+      downloadQueue(),
     ]);
     if (!mounted) return;
     setState(() {
@@ -87,8 +97,16 @@ class RecentPageState extends State<RecentPage> {
       _targets = (results[3] as List<UpdateTarget>).length;
       _problems = results[4] as List<UpdateProblemItem>;
       _paused = results[5] as bool;
+      _queue = {for (final q in results[6] as List<QueueRow>) q.bookId.toInt(): q};
       if (_open.isEmpty && _new!.isNotEmpty) _open.add(_new!.first.book.id); // newest card starts open (4.1)
     });
+    // ponytail: polls every 2 s while anything downloads; a progress stream if that ever shows.
+    if (_queue.isEmpty) {
+      _poll?.cancel();
+      _poll = null;
+    } else {
+      _poll ??= Timer.periodic(const Duration(seconds: 2), (_) => _reload());
+    }
     recentBadge.value = [for (final g in _new!) ...g.chapters].where((c) => !c.isRead).length;
   }
 
@@ -277,6 +295,13 @@ class RecentPageState extends State<RecentPage> {
           ),
           const MenuGap(),
         ],
+        if (_new?.isNotEmpty ?? false)
+          MenuRow(
+            key: const Key('recent-select'),
+            label: 'Select Chapters',
+            icon: 'check-circle',
+            onTap: () => Navigator.of(context).pop('select'),
+          ),
         MenuRow(
           key: const Key('recent-check'),
           label: 'Check for Updates',
@@ -295,6 +320,7 @@ class RecentPageState extends State<RecentPage> {
       ],
     );
     if (v == 'check') _check();
+    if (v == 'select') _selectMode(true);
     if (v == 'problems') openProblems();
     if (v == 'read') _markAll();
     if (v == 'settings' && mounted) {
@@ -420,10 +446,29 @@ class RecentPageState extends State<RecentPage> {
             icon: 'tick-double',
             onTap: () => Navigator.of(context).pop('previous'),
           ),
+        MenuRow(
+          key: const Key('recent-chapter-bookmark'),
+          label: c.bookmarked ? 'Remove Bookmark' : 'Bookmark',
+          icon: 'bookmark',
+          onTap: () => Navigator.of(context).pop('bookmark'),
+        ),
+        const MenuGap(),
+        MenuRow(
+          key: const Key('recent-chapter-share'),
+          label: 'Share',
+          icon: 'share',
+          onTap: () => Navigator.of(context).pop('share'),
+        ),
       ],
     );
     if (!mounted) return;
     switch (v) {
+      case 'bookmark':
+        await _bookmark([c], !c.bookmarked);
+      case 'share':
+        const MethodChannel('booktale/screen')
+            .invokeMethod<void>('share', [g.book.title, c.title, ?c.url].join('\n'))
+            .catchError((_) {});
       case 'download':
         await _download([c]);
       case 'read':
@@ -431,6 +476,51 @@ class RecentPageState extends State<RecentPage> {
       case 'previous':
         await _markPrevious(g.book, c);
     }
+  }
+
+  void _selectMode(bool on) {
+    Toast.hide();
+    setState(() {
+      _sel = on ? {} : null;
+      if (on) _open.addAll([for (final g in _new ?? const <NewGroup>[]) g.book.id.toInt()]);
+    });
+    widget.selecting.value = on;
+  }
+
+  List<NewChapterItem> get _selected => [
+    for (final g in _new ?? const <NewGroup>[])
+      for (final c in g.chapters)
+        if (_sel!.contains(c.chapterId.toInt())) c,
+  ];
+
+  /// Select toolbar (4.17). Each action ends select mode.
+  Future<void> _selectAct(String a) async {
+    final chapters = _selected;
+    _selectMode(false);
+    switch (a) {
+      case 'download':
+        await _download(chapters);
+      case 'read':
+        await _mark(chapters, true);
+      case 'bookmark':
+        await _bookmark(chapters, true);
+    }
+  }
+
+  Future<void> _bookmark(List<NewChapterItem> chapters, bool on) async {
+    final ids = Int64List.fromList([for (final c in chapters) c.chapterId]);
+    await setChaptersBookmarked(chapterIds: ids, on_: on);
+    await _reload();
+    if (!mounted) return;
+    Toast.show(
+      context,
+      on ? (ids.length == 1 ? 'Bookmarked' : '${ids.length} chapters bookmarked') : 'Bookmark removed',
+      icon: 'bookmark',
+      undo: () async {
+        await setChaptersBookmarked(chapterIds: ids, on_: !on);
+        await _reload();
+      },
+    );
   }
 
   Future<void> _setRead(Int64List ids, bool read) async {
@@ -542,7 +632,7 @@ class RecentPageState extends State<RecentPage> {
               children: [
                 Padding(
                   padding: const EdgeInsets.only(left: 4, right: 56),
-                  child: Text('Recent', style: Txt.largeTitle),
+                  child: Text(_sel == null ? 'Recent' : '${_sel!.length} Selected', style: Txt.largeTitle),
                 ),
                 const SizedBox(height: 2),
                 Padding(
@@ -608,6 +698,20 @@ class RecentPageState extends State<RecentPage> {
                       LinkButton(label: 'Cancel', onTap: () => setState(() => _historyQuery = null)),
                     ],
                   )
+                else if (_sel != null)
+                  Align(
+                    alignment: Alignment.centerLeft,
+                    child: LinkButton(
+                      key: const Key('recent-select-all'),
+                      label: 'Select All',
+                      onTap: () => setState(
+                        () => _sel!.addAll([
+                          for (final g in _new ?? const <NewGroup>[])
+                            for (final c in g.chapters) c.chapterId.toInt(),
+                        ]),
+                      ),
+                    ),
+                  )
                 else
                   Segments(labels: const ['New', 'History'], index: _tab, onChanged: (i) => setState(() => _tab = i)),
                 const SizedBox(height: 14),
@@ -618,15 +722,44 @@ class RecentPageState extends State<RecentPage> {
           Positioned(
             top: pad.top + 5,
             right: 16,
-            child: Builder(
-              builder: (b) => GlassButton(
-                key: const Key('recent-more'),
-                icon: 'more',
-                label: 'More',
-                onTap: () => _menu(rectOf(b)),
+            child: _sel != null
+                ? GestureDetector(
+                    key: const Key('recent-select-done'),
+                    onTap: () => _selectMode(false),
+                    child: SizedBox(
+                      height: 44,
+                      child: Center(
+                        child: Text('Done', style: Txt.button.copyWith(color: Paper.accent)),
+                      ),
+                    ),
+                  )
+                : Builder(
+                    builder: (b) => GlassButton(
+                      key: const Key('recent-more'),
+                      icon: 'more',
+                      label: 'More',
+                      onTap: () => _menu(rectOf(b)),
+                    ),
+                  ),
+          ),
+          if (_sel != null) ...[
+            Positioned(left: 0, right: 0, bottom: 0, height: 150 + pad.bottom, child: const BottomFade()),
+            Positioned(
+              left: 16,
+              right: 16,
+              bottom: pad.bottom + 32,
+              child: SelectBar(
+                count: _sel!.length,
+                onAction: _selectAct,
+                onMore: (_) {},
+                items: [
+                  ('download', 'Download', 'download', _selected.any((c) => !c.downloaded), null),
+                  ('read', 'Mark as Read', 'tick', true, null),
+                  ('bookmark', 'Bookmark', 'bookmark', true, null),
+                ],
               ),
             ),
-          ),
+          ],
         ],
       ),
     );
@@ -686,6 +819,13 @@ class RecentPageState extends State<RecentPage> {
               onChapterHold: (c, anchor, preview) => _chapterMenu(g, c, anchor, preview),
               onDownload: _download,
               onMark: _mark,
+              selected: _sel,
+              queue: _queue[g.book.id.toInt()],
+              onSelect: (c) => setState(
+                () => _sel!.contains(c.chapterId.toInt())
+                    ? _sel!.remove(c.chapterId.toInt())
+                    : _sel!.add(c.chapterId.toInt()),
+              ),
             ),
           ),
       ],
@@ -868,8 +1008,17 @@ class _NewCard extends StatelessWidget {
     required this.onChapterHold,
     required this.onDownload,
     required this.onMark,
+    required this.selected,
+    required this.queue,
+    required this.onSelect,
   });
 
+  /// Selected chapter ids in select mode (4.17), else null.
+  final Set<int>? selected;
+
+  /// This novel's downloads, while it has some queued (4.18).
+  final QueueRow? queue;
+  final ValueChanged<NewChapterItem> onSelect;
   final NewGroup group;
   final bool open;
   final VoidCallback onToggle;
@@ -922,7 +1071,11 @@ class _NewCard extends StatelessWidget {
                 ),
                 const SizedBox(height: 2),
                 Text(
-                  read ? '$n chapter${n == 1 ? '' : 's'} · Read' : '$unread new chapter${unread == 1 ? '' : 's'}',
+                  queue != null
+                      ? 'Downloading ${queue!.done} of ${queue!.total}'
+                      : read
+                      ? '$n chapter${n == 1 ? '' : 's'} · Read'
+                      : '$unread new chapter${unread == 1 ? '' : 's'}',
                   style: Txt.footnote.copyWith(color: read ? Paper.fg2 : Paper.accent),
                 ),
               ],
@@ -952,7 +1105,12 @@ class _NewCard extends StatelessWidget {
               ),
             ),
             const SizedBox(width: 8),
-            Text(_ago(c.firstSeenAt), style: Txt.footnote),
+            if (selected case final sel?)
+              _Check(on: sel.contains(c.chapterId.toInt()))
+            else if (queue != null && c.download != null)
+              _Status(c, queue!)
+            else
+              Text(_ago(c.firstSeenAt), style: Txt.footnote),
           ],
         ),
       ),
@@ -984,12 +1142,63 @@ class _NewCard extends StatelessWidget {
                 builder: (cx) => GestureDetector(
                   key: Key('recent-chapter-${c.chapterId}'),
                   behavior: HitTestBehavior.opaque,
-                  onTap: () => onChapter(c),
-                  onLongPress: () => onChapterHold(c, rectOf(cx), _lifted(chapterRow(c), 16)),
+                  onTap: () => selected == null ? onChapter(c) : onSelect(c),
+                  onLongPress: selected != null ? null : () => onChapterHold(c, rectOf(cx), _lifted(chapterRow(c), 16)),
                   child: ColoredBox(color: Paper.panel, child: chapterRow(c)),
                 ),
               ),
             ),
+      ],
+    );
+  }
+}
+
+/// Select mode's check circle (4.17).
+class _Check extends StatelessWidget {
+  const _Check({required this.on});
+  final bool on;
+
+  @override
+  Widget build(BuildContext context) => Container(
+    width: 22,
+    height: 22,
+    decoration: BoxDecoration(
+      shape: BoxShape.circle,
+      color: on ? Paper.accent : null,
+      border: on ? null : Border.all(color: Paper.fg2, width: 1.5),
+    ),
+    child: on ? const Center(child: BtIcon('tick', size: 14, color: Paper.onInverse)) : null,
+  );
+}
+
+/// A chapter's place in the download queue (4.18): Downloaded, Downloading, Queued or Failed.
+// ponytail: no per-chapter percentage; the worker fetches a chapter in one request.
+class _Status extends StatelessWidget {
+  const _Status(this.c, this.q);
+  final NewChapterItem c;
+  final QueueRow q;
+
+  @override
+  Widget build(BuildContext context) {
+    final (icon, label, color) = switch (c.download) {
+      _ when c.downloaded => ('check-circle', 'Downloaded', Paper.fg2),
+      'failed' => ('alert', 'Failed', Paper.danger),
+      _ when q.nextChapter == c.chapterIndex + 1 && !q.paused => (null, 'Downloading', Paper.fg),
+      _ => ('clock', q.paused ? 'Paused' : 'Queued', Paper.fg2),
+    };
+    return Row(
+      mainAxisSize: MainAxisSize.min,
+      children: [
+        if (icon != null)
+          BtIcon(icon, size: 15, color: color)
+        else
+          const SizedBox.square(dimension: 13, child: CircularProgressIndicator(strokeWidth: 1.6, color: Paper.accent)),
+        const SizedBox(width: 6),
+        Text(
+          label,
+          key: Key('recent-status-${c.chapterId}'),
+          style: Txt.footnote.copyWith(color: color),
+        ),
       ],
     );
   }

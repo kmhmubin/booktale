@@ -1,0 +1,199 @@
+//! Move to New Source (Figma 2.11–2.14): carry a novel's place and everything the user added over to the same
+//! novel saved from another source.
+
+use rusqlite::params;
+
+use crate::storage::{Result, Store, now};
+
+/// What [Store::move_book] carried over.
+#[derive(Debug, Clone, PartialEq)]
+pub struct Moved {
+    /// Downloaded chapters queued again on the new source.
+    pub queued: u32,
+    /// Chapter the reader continues at (0-based), if the old one had a place.
+    pub continue_at: Option<u32>,
+}
+
+impl Store {
+    /// A library novel from another source with the same title (case and spaces ignored): (id, source, url).
+    pub fn library_title_match(&self, title: &str, source_id: &str) -> Result<Option<(i64, String, String)>> {
+        use rusqlite::OptionalExtension;
+        Ok(self
+            .conn
+            .query_row(
+                "SELECT id, source_id, remote_id FROM books
+                 WHERE in_library = 1 AND deleted_at IS NULL AND source_id IS NOT NULL AND source_id != ?2
+                   AND remote_id IS NOT NULL AND lower(trim(title)) = lower(trim(?1))
+                 ORDER BY last_read_at DESC LIMIT 1",
+                params![title, source_id],
+                |r| Ok((r.get(0)?, r.get(1)?, r.get(2)?)),
+            )
+            .optional()?)
+    }
+
+    /// Move `from` onto `to` (already saved with its chapter list): library state, shelves, place, read and
+    /// bookmarked chapters, highlights, bookmarks, reading time, novel settings. Chapters are matched by
+    /// position. The chapters `from` had downloaded are queued on `to`; `from` leaves the library and its text
+    /// is deleted.
+    // ponytail: matched by position; sources that number or split chapters differently drift (match by the
+    // number in the title if that bites).
+    pub fn move_book(&self, from: i64, to: i64) -> Result<Moved> {
+        if from == to {
+            return Ok(Moved { queued: 0, continue_at: None });
+        }
+        let old = self.chapters(from)?;
+        let new = self.chapters(to)?;
+        let map = |id: i64| -> Option<i64> {
+            let i = old.iter().position(|c| c.id == id)?;
+            new.get(i).map(|c| c.id)
+        };
+        let tx = self.conn.unchecked_transaction()?;
+        tx.execute(
+            "UPDATE books SET (in_library, hidden_at, added_at, last_read_at) =
+                (SELECT in_library, hidden_at, added_at, last_read_at FROM books WHERE id = ?1),
+                updated_at = ?3
+             WHERE id = ?2",
+            params![from, to, now()],
+        )?;
+        tx.execute("UPDATE books SET in_library = 0, hidden_at = NULL, updated_at = ?2 WHERE id = ?1", params![from, now()])?;
+        tx.execute(
+            "INSERT OR IGNORE INTO book_shelves(book_id, shelf_id, added_at) SELECT ?2, shelf_id, added_at FROM book_shelves WHERE book_id = ?1",
+            params![from, to],
+        )?;
+        tx.execute("DELETE FROM book_shelves WHERE book_id = ?1", [from])?;
+
+        for (i, c) in old.iter().enumerate() {
+            let Some(n) = new.get(i) else { break };
+            tx.execute(
+                "UPDATE chapters SET is_read = ?2, bookmarked = ?3, read_at = (SELECT read_at FROM chapters WHERE id = ?4)
+                 WHERE id = ?1",
+                params![n.id, c.is_read, c.bookmarked, c.id],
+            )?;
+        }
+
+        // The place: same position, same paragraph.
+        let place: Option<(i64, u32, u32, u32, f64, i64)> = tx
+            .query_row(
+                "SELECT chapter_id, furthest_chapter_index, paragraph_index, char_offset, fraction, updated_at
+                 FROM reading_progress WHERE book_id = ?1",
+                [from],
+                |r| Ok((r.get(0)?, r.get(1)?, r.get(2)?, r.get(3)?, r.get(4)?, r.get(5)?)),
+            )
+            .ok();
+        let mut continue_at = None;
+        if let Some((ch, furthest, para, off, frac, at)) = place
+            && let Some(n) = map(ch)
+        {
+            tx.execute(
+                "INSERT OR REPLACE INTO reading_progress(book_id, chapter_id, furthest_chapter_index, paragraph_index,
+                    char_offset, fraction, updated_at) VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7)",
+                params![to, n, furthest.min(new.len().saturating_sub(1) as u32), para, off, frac, at],
+            )?;
+            continue_at = new.iter().position(|c| c.id == n).map(|i| i as u32);
+        }
+
+        // Highlights, notes and bookmarks follow their chapter; ones past the new list's end stay behind.
+        for table in ["marks", "bookmarks"] {
+            let rows: Vec<(i64, i64)> = {
+                let mut st = tx.prepare(&format!("SELECT id, chapter_id FROM {table} WHERE book_id = ?1"))?;
+                st.query_map([from], |r| Ok((r.get(0)?, r.get(1)?)))?.collect::<rusqlite::Result<_>>()?
+            };
+            for (id, ch) in rows {
+                if let Some(n) = map(ch) {
+                    tx.execute(&format!("UPDATE {table} SET book_id = ?2, chapter_id = ?3 WHERE id = ?1"), params![id, to, n])?;
+                }
+            }
+        }
+
+        // Statistics stay with the novel.
+        tx.execute(
+            "INSERT INTO reading_time(day, hour, book_id, seconds) SELECT day, hour, ?2, seconds FROM reading_time WHERE book_id = ?1
+             ON CONFLICT(day, hour, book_id) DO UPDATE SET seconds = seconds + excluded.seconds",
+            params![from, to],
+        )?;
+        tx.execute("DELETE FROM reading_time WHERE book_id = ?1", [from])?;
+        let reads: Vec<(i64, String)> = {
+            let mut st = tx.prepare("SELECT chapter_id, day FROM chapter_reads WHERE book_id = ?1")?;
+            st.query_map([from], |r| Ok((r.get(0)?, r.get(1)?)))?.collect::<rusqlite::Result<_>>()?
+        };
+        for (ch, day) in reads {
+            if let Some(n) = map(ch) {
+                tx.execute("INSERT OR IGNORE INTO chapter_reads(chapter_id, book_id, day) VALUES (?1, ?2, ?3)", params![n, to, day])?;
+            }
+        }
+        tx.execute("DELETE FROM chapter_reads WHERE book_id = ?1", [from])?;
+        tx.execute("DELETE FROM downloads WHERE book_id = ?1", [from])?;
+        tx.commit()?;
+
+        // Novel Settings and the per-novel notify choice.
+        let prefs = self.novel_prefs(from)?;
+        self.set_novel_prefs(to, &prefs)?;
+        let mut up = self.update_prefs()?;
+        if up.muted.contains(&from) {
+            up.muted.retain(|&b| b != from);
+            up.muted.push(to);
+            self.set_update_prefs(&up)?;
+        }
+
+        // Downloads come again from the new source; the old text goes.
+        let had: Vec<usize> = old.iter().enumerate().filter(|(_, c)| c.downloaded).map(|(i, _)| i).collect();
+        let want: Vec<i64> = had.iter().filter_map(|&i| new.get(i)).filter(|c| !c.downloaded).map(|c| c.id).collect();
+        let queued = self.enqueue_downloads(&want)?;
+        let old_ids: Vec<i64> = old.iter().filter(|c| c.downloaded).map(|c| c.id).collect();
+        self.delete_chapter_text(&old_ids)?;
+        Ok(Moved { queued, continue_at })
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use crate::remote::RemoteNovel;
+    use crate::settings::NovelPrefs;
+    use crate::storage::Store;
+
+    fn novel(store: &Store, source: &str, n: usize) -> i64 {
+        store
+            .save_remote(&RemoteNovel {
+                source_id: source.into(),
+                url: format!("https://{source}.example/n"),
+                title: "N".into(),
+                author: None,
+                synopsis: None,
+                cover_url: None,
+                chapters: (1..=n).map(|i| (format!("Chapter {i}"), format!("https://{source}.example/n/{i}"))).collect(),
+            })
+            .unwrap()
+    }
+
+    #[test]
+    fn move_carries_place_marks_shelves_and_downloads() {
+        let dir = tempfile::tempdir().unwrap();
+        let store = Store::open(dir.path()).unwrap();
+        let a = novel(&store, "a", 4);
+        let b = novel(&store, "b", 3);
+        let ac = store.chapters(a).unwrap();
+        store.restore_books(&[a]).unwrap();
+        let shelf = store.create_shelf("Webnovels").unwrap();
+        store.set_book_shelves(a, &[shelf]).unwrap();
+        store.set_chapters_read(&[ac[0].id], true).unwrap();
+        store.set_chapters_bookmarked(&[ac[1].id], true).unwrap();
+        store.save_chapter_text(ac[1].id, vec![(false, "x".into())]).unwrap();
+        store.save_progress(a, ac[1].id, 3, 0, 0.5).unwrap();
+        store.set_novel_prefs(a, &NovelPrefs { numbers_only: true, ..Default::default() }).unwrap();
+
+        assert_eq!(store.library_title_match(" n ", "b").unwrap().map(|m| m.0), Some(a));
+        assert_eq!(store.library_title_match("N", "a").unwrap(), None, "same source is not another copy");
+        let moved = store.move_book(a, b).unwrap();
+        assert_eq!((moved.queued, moved.continue_at), (1, Some(1)));
+        let bc = store.chapters(b).unwrap();
+        assert_eq!([bc[0].is_read, bc[1].bookmarked, bc[1].downloaded], [true, true, false]);
+        assert_eq!(store.book_shelf_ids(b).unwrap(), [shelf]);
+        assert!(store.book_shelf_ids(a).unwrap().is_empty());
+        assert_eq!(store.progress(b).unwrap().unwrap().chapter_id, bc[1].id);
+        assert!(store.novel_prefs(b).unwrap().numbers_only);
+        let lib: Vec<i64> = store.books(crate::library::Visibility::ExcludeHidden, None).unwrap().iter().map(|x| x.id).collect();
+        assert_eq!(lib, [b]);
+        assert!(!store.chapters(a).unwrap()[1].downloaded, "old text deleted");
+        assert_eq!(store.download_queue().unwrap()[0].book_id, b);
+    }
+}

@@ -16,6 +16,7 @@ import '../../src/rust/api/library.dart' show removeBooks, restoreBooks;
 import '../library/library_page.dart' show BookCover, libraryChanged;
 import '../../src/rust/api/extensions.dart' show ExtensionsView, extensionsView, extensionsRefresh, extensionsUpdateAll;
 import 'extensions.dart';
+import 'move_source.dart' show checkAlreadyInLibrary;
 import 'novel_page.dart';
 
 /// Grid or list (5.40), kept in settings; read once per run.
@@ -611,7 +612,18 @@ class _SourcePageState extends State<SourcePage> {
     }
   }
 
-  Future<void> _setInLibrary(NovelCard n, bool on) async {
+  Future<void> _setInLibrary(NovelCard n, bool on, {bool checked = false}) async {
+    // Already in Your Library from another source (5.52)?
+    if (on &&
+        !checked &&
+        !await checkAlreadyInLibrary(context, source: widget.source, url: n.url, title: n.title, cover: n.cover)) {
+      final id = await sourceBookId(sourceId: widget.source.id, url: n.url).catchError((_) => null);
+      final saved = id == null
+          ? null
+          : await sourceNovelSaved(sourceId: widget.source.id, url: n.url).catchError((_) => null);
+      if (mounted && saved != null) _mark(n, saved.inLibrary);
+      return;
+    }
     try {
       // A novel never opened has no book yet: loading its page saves it.
       final id =
@@ -631,7 +643,7 @@ class _SourcePageState extends State<SourcePage> {
       context,
       on ? 'Added to your library' : 'Removed from your library',
       icon: on ? 'bookmark' : 'delete',
-      undo: () => _setInLibrary(n, !on),
+      undo: () => _setInLibrary(n, !on, checked: true),
     );
   }
 

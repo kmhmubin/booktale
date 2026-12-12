@@ -61,6 +61,9 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
   PlatformInt64 dco_decode_box_autoadd_i_64(dynamic raw);
 
   @protected
+  LibraryMatch dco_decode_box_autoadd_library_match(dynamic raw);
+
+  @protected
   LibrarySettings dco_decode_box_autoadd_library_settings(dynamic raw);
 
   @protected
@@ -146,6 +149,9 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
 
   @protected
   PlatformInt64 dco_decode_i_64(dynamic raw);
+
+  @protected
+  LibraryMatch dco_decode_library_match(dynamic raw);
 
   @protected
   LibrarySettings dco_decode_library_settings(dynamic raw);
@@ -262,6 +268,9 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
   MostRead dco_decode_most_read(dynamic raw);
 
   @protected
+  MoveResult dco_decode_move_result(dynamic raw);
+
+  @protected
   NewChapterItem dco_decode_new_chapter_item(dynamic raw);
 
   @protected
@@ -290,6 +299,9 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
 
   @protected
   PlatformInt64? dco_decode_opt_box_autoadd_i_64(dynamic raw);
+
+  @protected
+  LibraryMatch? dco_decode_opt_box_autoadd_library_match(dynamic raw);
 
   @protected
   ListenState? dco_decode_opt_box_autoadd_listen_state(dynamic raw);
@@ -412,6 +424,9 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
   PlatformInt64 sse_decode_box_autoadd_i_64(SseDeserializer deserializer);
 
   @protected
+  LibraryMatch sse_decode_box_autoadd_library_match(SseDeserializer deserializer);
+
+  @protected
   LibrarySettings sse_decode_box_autoadd_library_settings(SseDeserializer deserializer);
 
   @protected
@@ -497,6 +512,9 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
 
   @protected
   PlatformInt64 sse_decode_i_64(SseDeserializer deserializer);
+
+  @protected
+  LibraryMatch sse_decode_library_match(SseDeserializer deserializer);
 
   @protected
   LibrarySettings sse_decode_library_settings(SseDeserializer deserializer);
@@ -613,6 +631,9 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
   MostRead sse_decode_most_read(SseDeserializer deserializer);
 
   @protected
+  MoveResult sse_decode_move_result(SseDeserializer deserializer);
+
+  @protected
   NewChapterItem sse_decode_new_chapter_item(SseDeserializer deserializer);
 
   @protected
@@ -641,6 +662,9 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
 
   @protected
   PlatformInt64? sse_decode_opt_box_autoadd_i_64(SseDeserializer deserializer);
+
+  @protected
+  LibraryMatch? sse_decode_opt_box_autoadd_library_match(SseDeserializer deserializer);
 
   @protected
   ListenState? sse_decode_opt_box_autoadd_listen_state(SseDeserializer deserializer);
@@ -763,6 +787,9 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
   void sse_encode_box_autoadd_i_64(PlatformInt64 self, SseSerializer serializer);
 
   @protected
+  void sse_encode_box_autoadd_library_match(LibraryMatch self, SseSerializer serializer);
+
+  @protected
   void sse_encode_box_autoadd_library_settings(LibrarySettings self, SseSerializer serializer);
 
   @protected
@@ -848,6 +875,9 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
 
   @protected
   void sse_encode_i_64(PlatformInt64 self, SseSerializer serializer);
+
+  @protected
+  void sse_encode_library_match(LibraryMatch self, SseSerializer serializer);
 
   @protected
   void sse_encode_library_settings(LibrarySettings self, SseSerializer serializer);
@@ -964,6 +994,9 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
   void sse_encode_most_read(MostRead self, SseSerializer serializer);
 
   @protected
+  void sse_encode_move_result(MoveResult self, SseSerializer serializer);
+
+  @protected
   void sse_encode_new_chapter_item(NewChapterItem self, SseSerializer serializer);
 
   @protected
@@ -992,6 +1025,9 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
 
   @protected
   void sse_encode_opt_box_autoadd_i_64(PlatformInt64? self, SseSerializer serializer);
+
+  @protected
+  void sse_encode_opt_box_autoadd_library_match(LibraryMatch? self, SseSerializer serializer);
 
   @protected
   void sse_encode_opt_box_autoadd_listen_state(ListenState? self, SseSerializer serializer);

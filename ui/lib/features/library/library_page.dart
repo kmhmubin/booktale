@@ -2,6 +2,7 @@ import 'dart:io';
 
 import 'package:file_picker/file_picker.dart';
 import 'package:flutter/foundation.dart';
+import 'package:flutter/services.dart' show MethodChannel;
 import 'package:flutter_rust_bridge/flutter_rust_bridge_for_generated.dart' show Int64List;
 import 'package:flutter_svg/flutter_svg.dart';
 import 'package:material_ui/material_ui.dart';
@@ -11,6 +12,7 @@ import '../../src/rust/api/library.dart';
 import '../../theme/components.dart';
 import '../../theme/paper.dart';
 import '../../src/rust/api/sources.dart';
+import '../browse/move_source.dart' show showMoveSource;
 import '../browse/novel_page.dart';
 import '../reader/reader_page.dart';
 import 'library_view.dart';
@@ -113,16 +115,60 @@ class _LibraryPageState extends State<LibraryPage> {
       width: 268,
       above: true,
       items: (context) => [
-        // ponytail: Move to New Source… and Share (Figma 1.27b) arrive with sources and sharing.
+        if (_selected.length == 1 && _selected.single.sourceId != null)
+          MenuRow(
+            key: const Key('select-move-source'),
+            label: 'Move to New Source…',
+            icon: 'sort',
+            onTap: () => Navigator.of(context).pop('source'),
+          ),
         MenuRow(
           key: const Key('select-unread'),
           label: 'Mark as Unread',
           icon: 'book',
           onTap: () => Navigator.of(context).pop('unread'),
         ),
+        MenuRow(
+          key: const Key('select-share'),
+          label: 'Share',
+          icon: 'share',
+          onTap: () => Navigator.of(context).pop('share'),
+        ),
       ],
     );
-    if (choice != null) await _act(choice);
+    if (choice == 'share') {
+      _share(_selected);
+      _selectMode(false);
+    } else if (choice == 'source') {
+      final book = _selected.single;
+      _selectMode(false);
+      await _moveSource(book);
+    } else if (choice != null) {
+      await _act(choice);
+    }
+  }
+
+  /// Share novels (Figma 1.19, 1.27b): titles, with the source link for online ones.
+  void _share(List<BookItem> books) => const MethodChannel('booktale/screen')
+      .invokeMethod<void>(
+        'share',
+        [for (final b in books) b.remoteUrl == null ? b.title : '${b.title}\n${b.remoteUrl}'].join('\n\n'),
+      )
+      .catchError((_) {});
+
+  /// Move to New Source (Figma 2.12–2.14) from the Library.
+  Future<void> _moveSource(BookItem book) async {
+    final source = (await sourcesList()).where((s) => s.id == book.sourceId).firstOrNull;
+    if (source == null || !mounted) return;
+    await showMoveSource(
+      context,
+      bookId: book.id.toInt(),
+      title: book.title,
+      current: source,
+      chapters: book.totalChapters,
+      reading: book.currentChapterIndex ?? 0,
+    );
+    await _refresh();
   }
 
   bool get _hidden => widget.hiddenShelf.value;
@@ -148,6 +194,11 @@ class _LibraryPageState extends State<LibraryPage> {
   }
 
   Future<void> _refresh() async {
+    if (_sourceNames.isEmpty) {
+      for (final s in await sourcesList().catchError((_) => <SourceInfo>[])) {
+        _sourceNames[s.id] = s.name;
+      }
+    }
     final shelves = await libraryShelves();
     final view = _view ?? await librarySettings();
     final shelfId = shelves.any((s) => s.id == _shelfId) ? _shelfId : null;
@@ -232,8 +283,20 @@ class _LibraryPageState extends State<LibraryPage> {
           onTap: () => Navigator.of(context).pop('read'),
         ),
         if (!_hidden) MenuRow(label: 'Move to Shelf', icon: 'folder', onTap: () => Navigator.of(context).pop('shelf')),
-        // Own books have no Download… or Move to New Source… (Figma 1I notes); they join with online sources.
-        // ponytail: Share (Figma 1.19) comes with the share sheet.
+        // Own books have no Download… or Move to New Source… (Figma 1I notes).
+        if (book.sourceId != null)
+          MenuRow(
+            key: const Key('cover-move-source'),
+            label: 'Move to New Source…',
+            icon: 'sort',
+            onTap: () => Navigator.of(context).pop('source'),
+          ),
+        MenuRow(
+          key: const Key('cover-share'),
+          label: 'Share',
+          icon: 'share',
+          onTap: () => Navigator.of(context).pop('share'),
+        ),
         MenuRow(
           key: const Key('cover-mark-read'),
           label: 'Mark as Read',
@@ -270,6 +333,10 @@ class _LibraryPageState extends State<LibraryPage> {
         if (await showMoveToShelfSheet(context, [book])) await _refresh();
       case 'hide':
         await _setHidden(book, !_hidden);
+      case 'share':
+        _share([book]);
+      case 'source':
+        await _moveSource(book);
       case 'select':
         _selectMode(true);
         _toggle(book);
@@ -767,6 +834,9 @@ class _BookCell extends StatelessWidget {
   }
 }
 
+/// Source id → name, for list rows. Filled on the first library refresh.
+final _sourceNames = <String, String>{};
+
 /// List layout row (Figma 1.4): 46×69 cover, title and chapter line, unread count right, inset hairline.
 class _BookRow extends StatelessWidget {
   const _BookRow({
@@ -788,11 +858,13 @@ class _BookRow extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final current = book.currentChapterIndex;
-    // ponytail: Figma shows "Chapter 508 · Royal Road"; own books have no source yet, so the second
-    // part is the chapter count until sources land (Phase 2).
+    // "Chapter 508 · Royal Road" (Figma 1.4); own books say how far along they are instead.
+    final source = _sourceNames[book.sourceId];
     final detail = current == null
-        ? '${book.totalChapters} ${book.totalChapters == 1 ? 'chapter' : 'chapters'}'
-        : 'Chapter ${current + 1} of ${book.totalChapters}';
+        ? '${book.totalChapters} ${book.totalChapters == 1 ? 'chapter' : 'chapters'}${source == null ? '' : ' · $source'}'
+        : source == null
+        ? 'Chapter ${current + 1} of ${book.totalChapters}'
+        : 'Chapter ${current + 1} · $source';
     return InkWell(
       onTap: onTap,
       onLongPress: () => onLongPress(rectOf(context)),

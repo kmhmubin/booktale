@@ -20,7 +20,9 @@ import '../more/downloads_page.dart' show startDownloads;
 import '../../src/rust/api/downloads.dart' show DownloadedChapter, bookDownloads, downloadQueue;
 import '../reader/marks.dart' show markInk;
 import '../reader/reader_page.dart';
+import 'move_source.dart';
 import 'novel_settings.dart';
+import '../search/search_page.dart' show SearchPage;
 import 'browse.dart' show FailureView, NovelCell, failureText, openInBrowser;
 
 /// Novel page for an online novel (Figma 2.1, 2.2 Not in Library, 2.3 Loading). Pops with whether the novel
@@ -335,7 +337,10 @@ class _NovelPageState extends State<NovelPage> {
               bookId: _bookId!,
               title: _info?.title ?? widget.title,
               sourceName: widget.source.name,
-              onSource: () => _sourceMenu(Rect.zero),
+              onSource: () {
+                Navigator.of(context).pop();
+                _move();
+              },
             ),
           ),
         );
@@ -829,6 +834,19 @@ class _NovelPageState extends State<NovelPage> {
       width: 260,
       items: (context) => [
         MenuLabel('Reading from ${widget.source.name}'),
+        if (_bookId != null)
+          MenuRow(
+            key: const Key('source-move'),
+            label: 'Move to New Source…',
+            icon: 'sort',
+            onTap: () => Navigator.of(context).pop('move'),
+          ),
+        MenuRow(
+          key: const Key('source-find'),
+          label: 'Find on Other Sources',
+          icon: 'search',
+          onTap: () => Navigator.of(context).pop('find'),
+        ),
         MenuRow(
           key: const Key('source-open'),
           label: 'Open in Browser',
@@ -837,12 +855,46 @@ class _NovelPageState extends State<NovelPage> {
         ),
       ],
     );
-    if (v == 'open') {
-      await openInBrowser(widget.url);
+    if (v == 'open') await openInBrowser(widget.url);
+    if (v == 'move') await _move();
+    if (v == 'find' && mounted) {
+      await Navigator.of(context)
+          .push<void>(MaterialPageRoute(builder: (_) => SearchPage(query: _info?.title ?? widget.title)));
     }
   }
 
+  /// Move to New Source (2.12–2.14); on success the page reopens on the new source.
+  Future<void> _move() async {
+    final to = await showMoveSource(
+      context,
+      bookId: _bookId!,
+      title: _info?.title ?? widget.title,
+      current: widget.source,
+      chapters: math.max(_chapters.length, _info?.chapterCount ?? 0),
+      reading: _book?.currentChapterIndex ?? 0,
+    );
+    if (to == null || !mounted) return;
+    final (source, url) = to;
+    Navigator.of(context).pushReplacement(
+      MaterialPageRoute<bool>(
+        builder: (_) => NovelPage(source: source, url: url, title: _info?.title ?? widget.title),
+      ),
+    );
+  }
+
   Future<void> _setInLibrary(bool on) async {
+    if (on &&
+        !await checkAlreadyInLibrary(
+          context,
+          source: widget.source,
+          url: widget.url,
+          title: _info?.title ?? widget.title,
+          cover: _info?.cover ?? widget.cover,
+        )) {
+      final saved = await sourceNovelSaved(sourceId: widget.source.id, url: widget.url).catchError((_) => null);
+      if (mounted && saved != null) setState(() => _inLibrary = saved.inLibrary);
+      return;
+    }
     final ids = Int64List.fromList([_bookId!]);
     on ? await restoreBooks(bookIds: ids) : await removeBooks(bookIds: ids);
     // The shelf keeps its cover on the device; the shelf updates again once it is saved.
@@ -1159,7 +1211,21 @@ class _NovelPageState extends State<NovelPage> {
                                   const SizedBox(height: 4),
                                   Text('Chapters you’ve downloaded can still be read.', style: Txt.footnote),
                                   const SizedBox(height: 14),
-                                  SoftButton(label: 'Try Again', onTap: _load),
+                                  Row(
+                                    mainAxisAlignment: MainAxisAlignment.center,
+                                    children: [
+                                      SoftButton(label: 'Try Again', onTap: _load),
+                                      if (_bookId != null) ...[
+                                        const SizedBox(width: 10),
+                                        SoftButton(
+                                          key: const Key('novel-unavailable-move'),
+                                          label: 'Move to New Source',
+                                          on: true,
+                                          onTap: _move,
+                                        ),
+                                      ],
+                                    ],
+                                  ),
                                 ],
                               ),
                             ),

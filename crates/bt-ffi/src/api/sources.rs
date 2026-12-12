@@ -331,6 +331,35 @@ pub fn novel_use_source_cover(book_id: i64) -> Result<(), String> {
     source_keep_cover(book_id)
 }
 
+/// Move to New Source (Figma 2.14): `to` is the same novel saved from the other source with its whole chapter
+/// list. Returns the downloads queued again and the chapter to continue at.
+pub fn move_novel(from: i64, to: i64) -> Result<MoveResult, String> {
+    let m = with(|s| s.move_book(from, to))?;
+    if with(|s| s.book(to))?.is_some_and(|b| b.cover_rel_path.is_none()) {
+        std::thread::spawn(move || source_keep_cover(to));
+    }
+    Ok(MoveResult { queued: m.queued, continue_at: m.continue_at })
+}
+
+pub struct MoveResult {
+    pub queued: u32,
+    pub continue_at: Option<u32>,
+}
+
+/// A library novel with this title from another source (Already in Your Library, Figma 5.52).
+pub struct LibraryMatch {
+    pub book_id: i64,
+    pub source_id: String,
+    pub url: String,
+    pub source_name: String,
+}
+
+pub fn library_match(title: String, source_id: String) -> Result<Option<LibraryMatch>, String> {
+    let Some((book_id, src, url)) = with(|s| s.library_title_match(&title, &source_id))? else { return Ok(None) };
+    let source_name = super::extensions::state()?.installed.get(&src).map_or_else(|| src.clone(), |i| i.entry.name.clone());
+    Ok(Some(LibraryMatch { book_id, source_id: src, url, source_name }))
+}
+
 /// Download a library novel's cover once, so the shelf shows it offline. Call after adding to the library.
 pub fn source_keep_cover(book_id: i64) -> Result<(), String> {
     let Some(url) = with(|s| s.cover_to_fetch(book_id))? else { return Ok(()) };

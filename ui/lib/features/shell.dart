@@ -106,7 +106,12 @@ class _HomeShellState extends State<HomeShell> {
             index: _tab,
             children: [
               LibraryPage(hiddenShelf: _hiddenShelf, selecting: _selecting),
-              RecentPage(key: _recent, visible: _tab == 1, onBrowse: () => setState(() => _tab = 2)),
+              RecentPage(
+                key: _recent,
+                visible: _tab == 1,
+                onBrowse: () => setState(() => _tab = 2),
+                selecting: _selecting,
+              ),
               const BrowsePage(),
               MorePage(visible: _tab == 3),
             ],

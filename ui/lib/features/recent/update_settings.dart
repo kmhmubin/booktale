@@ -1,6 +1,7 @@
 import 'package:flutter/services.dart' show MethodChannel;
 import 'package:material_ui/material_ui.dart';
 
+import '../../src/rust/api/downloads.dart' show DownloadPrefs, downloadPrefs, setDownloadPrefs;
 import '../../src/rust/api/library.dart';
 import '../../src/rust/api/updates.dart';
 import '../../theme/components.dart';
@@ -19,12 +20,13 @@ String intervalLabel(int hours) => switch (hours) {
 };
 
 /// Update Settings (Figma 4.10, 4.30 when notifications are off). ✓ saves and reschedules the background check.
-// ponytail: Download New Chapters (4.10) waits for the download queue; one shelf or All, not several.
+// ponytail: one shelf or All, not several.
 Future<void> showUpdateSettings(BuildContext context, {int? checkedAt}) async {
   final shelves = await libraryShelves();
   var s = await updateSettings();
   var notificationsOn = await _screen.invokeMethod<bool>('notificationsOn').catchError((_) => true) ?? true;
   var counts = await updateCounts(settings: s);
+  var dl = await downloadPrefs(); // Download New Chapters lives with the download settings (7.16)
   if (!context.mounted) return;
 
   UpdateSettings copy({
@@ -51,6 +53,7 @@ Future<void> showUpdateSettings(BuildContext context, {int? checkedAt}) async {
     confirmKey: const Key('update-settings-save'),
     onConfirm: (context) async {
       await setUpdateSettings(settings: s);
+      await setDownloadPrefs(prefs: dl);
       await _screen
           .invokeMethod<void>('scheduleUpdates', {
             'hours': s.intervalHours,
@@ -158,7 +161,28 @@ Future<void> showUpdateSettings(BuildContext context, {int? checkedAt}) async {
             const SizedBox(height: 14),
             const MenuLabel('After Checking'),
             const SizedBox(height: 14),
-            Group(children: [toggle('notify', 'Notify About New Chapters', s.notify, (v) => copy(notify: v))]),
+            Group(
+              children: [
+                toggle('notify', 'Notify About New Chapters', s.notify, (v) => copy(notify: v)),
+                OptionRow(
+                  key: const Key('update-download'),
+                  label: 'Download New Chapters',
+                  onTap: () => setState(
+                    () => dl = DownloadPrefs(
+                      pausedAll: dl.pausedAll,
+                      paused: dl.paused,
+                      wifiOnly: dl.wifiOnly,
+                      parallel: dl.parallel,
+                      deleteRead: dl.deleteRead,
+                      autoNew: !dl.autoNew,
+                      autoShelf: dl.autoShelf,
+                      notifyDone: dl.notifyDone,
+                    ),
+                  ),
+                  trailing: BtSwitch(on: dl.autoNew),
+                ),
+              ],
+            ),
             const SizedBox(height: 14),
             Padding(
               padding: const EdgeInsets.symmetric(horizontal: 4),

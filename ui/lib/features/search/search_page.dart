@@ -12,7 +12,10 @@ import '../library/library_page.dart' show BookCover, openBook;
 /// Search (Figma 6.1 start, 6.7 searching, 6.8 results, 6.13 no results): your library and every installed source.
 // ponytail: Search In (6.11–6.12), Your Tags, swipe-to-delete recents (6.2) and the result menu (6.9) come later.
 class SearchPage extends StatefulWidget {
-  const SearchPage({super.key});
+  const SearchPage({super.key, this.query});
+
+  /// Opens on these results (Find on Other Sources, Figma 2.11).
+  final String? query;
 
   @override
   State<SearchPage> createState() => _SearchPageState();
@@ -33,6 +36,7 @@ class _SearchPageState extends State<SearchPage> {
   void initState() {
     super.initState();
     _loadRecents();
+    if (widget.query case final q?) WidgetsBinding.instance.addPostFrameCallback((_) => _search(q));
   }
 
   @override

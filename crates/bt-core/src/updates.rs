@@ -27,6 +27,10 @@ pub struct NewChapter {
     pub first_seen_at: i64,
     pub is_read: bool,
     pub downloaded: bool,
+    pub bookmarked: bool,
+    pub url: Option<String>,
+    /// Its row in the download queue: queued, done or failed (Figma 4.18).
+    pub download: Option<String>,
 }
 
 /// A novel whose last update check failed (Update Problems, Figma 4.31).
@@ -104,7 +108,8 @@ impl Store {
     pub fn new_chapters(&self, since: i64) -> Result<Vec<NewChapter>> {
         let mut st = self.conn.prepare(&format!(
             "SELECT c.id, c.book_id, c.chapter_index, c.title, c.first_seen_at, c.is_read,
-                    c.content_rel_path IS NOT NULL
+                    c.content_rel_path IS NOT NULL, c.bookmarked, c.remote_url,
+                    (SELECT state FROM downloads d WHERE d.chapter_id = c.id)
              FROM chapters c JOIN books b ON b.id = c.book_id
              WHERE c.first_seen_at >= ?1 AND c.first_seen_at > COALESCE(b.recent_hidden_at, 0) AND {SHOWN}
              ORDER BY c.first_seen_at DESC, c.book_id, c.chapter_index"
@@ -118,6 +123,9 @@ impl Store {
                 first_seen_at: r.get(4)?,
                 is_read: r.get(5)?,
                 downloaded: r.get(6)?,
+                bookmarked: r.get(7)?,
+                url: r.get(8)?,
+                download: r.get(9)?,
             })
         })?;
         Ok(rows.collect::<rusqlite::Result<_>>()?)

@@ -374,6 +374,10 @@ pub struct NewChapterItem {
     pub first_seen_at: i64,
     pub is_read: bool,
     pub downloaded: bool,
+    pub bookmarked: bool,
+    pub url: Option<String>,
+    /// queued, done or failed while in the download queue (Figma 4.18).
+    pub download: Option<String>,
 }
 
 /// One novel's new chapters (Figma 4.1 card); the app groups cards by day of `latest`.
@@ -408,6 +412,9 @@ pub fn recent_new(since: i64) -> Result<Vec<NewGroup>, String> {
             first_seen_at: c.first_seen_at,
             is_read: c.is_read,
             downloaded: c.downloaded,
+            bookmarked: c.bookmarked,
+            url: c.url,
+            download: c.download,
         };
         match groups.iter_mut().find(|g| g.book.id == c.book_id) {
             Some(g) => g.chapters.push(ch),

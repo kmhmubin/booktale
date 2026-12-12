@@ -605,7 +605,20 @@ void main() {
     await tester.pumpAndSettle();
     expect(find.text('Reading from FreeWebNovel'), findsOneWidget);
     expect(find.byKey(const Key('source-open')), findsOneWidget);
+    // Move to New Source (2.12): the current source is listed with the place.
+    await tester.tap(find.byKey(const Key('source-move')));
+    await until(find.text('Move to New Source'));
+    expect(find.text('Current'), findsOneWidget);
+    expect(find.textContaining('You’re on Chapter'), findsOneWidget);
     await tester.binding.handlePopRoute();
+    await tester.pumpAndSettle();
+    // Find on Other Sources opens Search on the title.
+    await tester.tap(find.byKey(const Key('novel-source')));
+    await tester.pumpAndSettle();
+    await tester.tap(find.byKey(const Key('source-find')));
+    await until(find.byKey(const Key('search-field')));
+    expect(tester.widget<TextField>(find.byKey(const Key('search-field'))).controller!.text, isNotEmpty);
+    await tester.tap(find.byKey(const Key('search-close')));
     await tester.pumpAndSettle();
 
     // From the Library, the novel opens on its page with the saved chapters (Figma 2.1).
