@@ -1297,7 +1297,7 @@ class TitlePage extends StatelessWidget {
           Positioned(
             top: pad.top + 6,
             left: 16,
-            child: GlassButton(icon: 'back', label: 'Back', onTap: () => Navigator.of(context).pop()),
+            child: GlassButton(icon: 'back', label: 'Back', onTap: () => Navigator.of(context).maybePop()),
           ),
           if (action != null) Positioned(top: pad.top + 6, right: 16, child: action!),
         ],

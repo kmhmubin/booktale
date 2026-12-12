@@ -732,6 +732,77 @@ void main() {
     await tester.pumpAndSettle();
     await tester.tap(find.byKey(const Key('chapters-all')));
     await tester.pumpAndSettle();
+    // Go to Chapter (2.43): tap the count, type 3, Show in List.
+    await tester.tap(find.byKey(const Key('novel-chapter-count')));
+    await tester.pumpAndSettle();
+    await tester.enterText(find.byKey(const Key('goto-field')), '3');
+    await tester.pump();
+    await tester.tap(find.byKey(const Key('goto-show')));
+    await tester.pumpAndSettle();
+    expect(find.byKey(const Key('chapter-2')).hitTestable(), findsOneWidget);
+
+    // Edit Novel (2.42): a new title shows on the page and survives the source's refresh; Reset brings it back.
+    Future<void> menu(String key) async {
+      await tester.scrollUntilVisible(
+        find.byKey(const Key('novel-more')),
+        -300,
+        scrollable: find.byType(Scrollable).first,
+      );
+      await tester.tap(find.byKey(const Key('novel-more')));
+      await tester.pumpAndSettle();
+      await tester.tap(find.byKey(Key(key)));
+      await tester.pumpAndSettle();
+    }
+
+    await menu('novel-menu-edit');
+    await tester.tap(find.byKey(const Key('edit-title')));
+    await tester.pumpAndSettle();
+    await tester.enterText(find.byKey(const Key('shelf-name')), 'My Own Title');
+    await tester.tap(find.byKey(const Key('shelf-name-save')));
+    await tester.pumpAndSettle();
+    expect(find.byKey(const Key('edit-reset')), findsOneWidget);
+    await tester.binding.handlePopRoute();
+    await tester.pumpAndSettle();
+    await tester.scrollUntilVisible(
+      find.byKey(const Key('novel-title')),
+      -400,
+      scrollable: find.byType(Scrollable).first,
+    );
+    await until(
+      find.byWidgetPredicate((w) => w.key == const Key('novel-title') && (w as Text).data == 'My Own Title'),
+      tries: 60,
+    );
+    await menu('novel-menu-edit');
+    await until(find.byKey(const Key('edit-reset')));
+    await tester.ensureVisible(find.byKey(const Key('edit-reset')));
+    await tester.pumpAndSettle();
+    await tester.tap(find.byKey(const Key('edit-reset')));
+    await until(
+      find.byWidgetPredicate((w) => w.key == const Key('novel-title') && (w as Text).data == title),
+      tries: 60,
+    );
+
+    // Novel Settings (2.51): chapter numbers only; Reset to Defaults.
+    await menu('novel-menu-settings');
+    await tester.tap(find.byKey(const Key('ns-numbers')));
+    await tester.pumpAndSettle();
+    expect((await novelSettings(bookId: id)).numbersOnly, isTrue);
+    await tester.binding.handlePopRoute();
+    await tester.pumpAndSettle();
+    expect(find.descendant(of: find.byKey(const Key('chapter-0')), matching: find.text('Chapter 1')), findsOneWidget);
+    await menu('novel-menu-settings');
+    await tester.scrollUntilVisible(
+      find.byKey(const Key('ns-reset')),
+      200,
+      scrollable: find.descendant(of: find.byKey(const Key('novel-settings')), matching: find.byType(Scrollable)).first,
+    );
+    await tester.pumpAndSettle();
+    await tester.tap(find.byKey(const Key('ns-reset')));
+    await tester.pumpAndSettle();
+    expect((await novelSettings(bookId: id)).numbersOnly, isFalse);
+    await tester.binding.handlePopRoute();
+    await tester.pumpAndSettle();
+
     // Download Custom Amount (2.47): 1 more after +/- steps; then cancel the queue it starts.
     await tester.tap(find.byKey(const Key('novel-more')));
     await tester.pumpAndSettle();

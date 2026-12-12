@@ -287,6 +287,66 @@ pub fn set_novel_notify(book_id: i64, on: bool) -> Result<(), String> {
     })
 }
 
+/// Novel Settings (Figma 2.51), as they apply to this novel (its own choice, else the app setting).
+pub struct NovelSettings {
+    pub check_updates: bool,
+    pub notify: bool,
+    pub auto_download: bool,
+    pub delete_read: bool,
+    pub numbers_only: bool,
+    pub newest_first: bool,
+}
+
+pub fn novel_settings(book_id: i64) -> Result<NovelSettings, String> {
+    with(|s| {
+        let (p, d) = (s.novel_prefs(book_id)?, s.download_prefs()?);
+        let auto_shelf = d.auto_shelf.map_or(Ok(true), |shelf| s.book_shelf_ids(book_id).map(|v| v.contains(&shelf)))?;
+        Ok(NovelSettings {
+            check_updates: !p.skip_updates,
+            notify: !s.update_prefs()?.muted.contains(&book_id),
+            auto_download: p.auto_download.unwrap_or(d.auto_new && auto_shelf),
+            delete_read: p.delete_read.unwrap_or(d.delete_read),
+            numbers_only: p.numbers_only,
+            newest_first: p.newest_first.map_or_else(|| s.novels_newest_first(), Ok)?,
+        })
+    })
+}
+
+/// Save Novel Settings; a value that differs from the app setting becomes this novel's own.
+pub fn set_novel_settings(book_id: i64, settings: NovelSettings) -> Result<(), String> {
+    let now = novel_settings(book_id)?;
+    with(|s| {
+        let mut p = s.novel_prefs(book_id)?;
+        p.skip_updates = !settings.check_updates;
+        p.numbers_only = settings.numbers_only;
+        if settings.auto_download != now.auto_download {
+            p.auto_download = Some(settings.auto_download);
+        }
+        if settings.delete_read != now.delete_read {
+            p.delete_read = Some(settings.delete_read);
+        }
+        if settings.newest_first != now.newest_first {
+            p.newest_first = Some(settings.newest_first);
+        }
+        s.set_novel_prefs(book_id, &p)
+    })?;
+    if settings.notify != now.notify {
+        set_novel_notify(book_id, settings.notify)?;
+    }
+    Ok(())
+}
+
+/// "Use this sort for all novels" (2.51).
+pub fn set_novels_newest_first(on: bool) -> Result<(), String> {
+    with(|s| s.set_novels_newest_first(on))
+}
+
+/// Reset to Defaults (2.51): the novel follows the app settings again.
+pub fn reset_novel_settings(book_id: i64) -> Result<(), String> {
+    with(|s| s.set_novel_prefs(book_id, &Default::default()))?;
+    set_novel_notify(book_id, true)
+}
+
 /// When the library was last checked (unix s).
 pub fn updates_checked() -> Result<Option<i64>, String> {
     with(|s| s.updates_checked())

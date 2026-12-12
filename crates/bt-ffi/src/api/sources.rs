@@ -296,6 +296,41 @@ pub fn source_novel_saved(source_id: String, url: String) -> Result<Option<Novel
     }))
 }
 
+/// Edit Novel (Figma 2.42): the user's details; updates from the source never overwrite them.
+pub fn edit_novel(book_id: i64, title: String, author: Option<String>, synopsis: Option<String>, tags: Vec<String>) -> Result<(), String> {
+    with(|s| s.edit_book(book_id, &title, author.as_deref(), synopsis.as_deref(), &tags))
+}
+
+/// Whether the novel has the user's details (shows Reset to Source Info).
+pub fn novel_edited(book_id: i64) -> Result<bool, String> {
+    with(|s| s.book_edited(book_id))
+}
+
+/// Reset to Source Info: the next load from the source replaces title, author, description, tags.
+pub fn novel_reset_info(book_id: i64) -> Result<(), String> {
+    with(|s| {
+        s.reset_book_info(book_id)?;
+        s.forget_cover(book_id)
+    })?;
+    source_keep_cover(book_id)
+}
+
+/// Choose a Photo: a picture file the user picked becomes the cover.
+pub fn novel_set_cover(book_id: i64, path: String) -> Result<(), String> {
+    let bytes = std::fs::read(&path).map_err(|e| e.to_string())?;
+    let ext = match path.rsplit('.').next().map(str::to_ascii_lowercase) {
+        Some(e) if ["png", "webp", "gif", "jpeg", "jpg"].contains(&e.as_str()) => e,
+        _ => "jpg".to_owned(),
+    };
+    with(|s| s.set_user_cover(book_id, &bytes, &ext))
+}
+
+/// Use Source Cover: fetch the source's cover again.
+pub fn novel_use_source_cover(book_id: i64) -> Result<(), String> {
+    with(|s| s.forget_cover(book_id))?;
+    source_keep_cover(book_id)
+}
+
 /// Download a library novel's cover once, so the shelf shows it offline. Call after adding to the library.
 pub fn source_keep_cover(book_id: i64) -> Result<(), String> {
     let Some(url) = with(|s| s.cover_to_fetch(book_id))? else { return Ok(()) };
@@ -336,22 +371,23 @@ pub fn source_novel(source_id: String, url: String) -> Result<NovelInfo, SourceF
         similar: serde_json::to_string(&d.similar).unwrap_or_else(|_| "[]".into()),
     };
     with(|s| s.save_meta(book_id, &meta))?;
-    let saved = with(|s| s.saved_novel(&source_id, &url))?;
-    let in_library = saved.as_ref().is_some_and(|n| n.in_library);
-    let cover_path = saved.and_then(|n| n.cover_rel_path).map(|rel| with(|s| Ok(s.path(&rel)))).transpose()?;
+    let saved = with(|s| s.saved_novel(&source_id, &url))?.ok_or_else(|| SourceFailure::from("novel not saved".to_owned()))?;
+    let in_library = saved.in_library;
+    let cover_path = saved.cover_rel_path.as_ref().map(|rel| with(|s| Ok(s.path(rel)))).transpose()?;
     if in_library && cover_path.is_none() {
         std::thread::spawn(move || source_keep_cover(book_id)); // a library novel that predates kept covers
     }
     Ok(NovelInfo {
         book_id,
         in_library,
-        title: d.title,
-        author: d.author,
+        // As saved: an edited novel (Figma 2.42) keeps the user's details.
+        title: saved.title,
+        author: saved.author,
         cover: d.cover,
         cover_path: cover_path.map(|p| p.display().to_string()),
-        summary: d.summary,
+        summary: saved.synopsis,
         status: d.status,
-        genres: d.genres,
+        genres: saved.meta.map_or(d.genres, |m| m.genres),
         source_name: src.name,
         more_chapters: d.more_chapters,
         first_page,

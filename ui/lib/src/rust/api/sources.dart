@@ -45,6 +45,37 @@ Future<NovelCards> sourceNovels({
 Future<NovelInfo?> sourceNovelSaved({required String sourceId, required String url}) =>
     RustLib.instance.api.crateApiSourcesSourceNovelSaved(sourceId: sourceId, url: url);
 
+/// Edit Novel (Figma 2.42): the user's details; updates from the source never overwrite them.
+Future<void> editNovel({
+  required PlatformInt64 bookId,
+  required String title,
+  String? author,
+  String? synopsis,
+  required List<String> tags,
+}) => RustLib.instance.api.crateApiSourcesEditNovel(
+  bookId: bookId,
+  title: title,
+  author: author,
+  synopsis: synopsis,
+  tags: tags,
+);
+
+/// Whether the novel has the user's details (shows Reset to Source Info).
+Future<bool> novelEdited({required PlatformInt64 bookId}) =>
+    RustLib.instance.api.crateApiSourcesNovelEdited(bookId: bookId);
+
+/// Reset to Source Info: the next load from the source replaces title, author, description, tags.
+Future<void> novelResetInfo({required PlatformInt64 bookId}) =>
+    RustLib.instance.api.crateApiSourcesNovelResetInfo(bookId: bookId);
+
+/// Choose a Photo: a picture file the user picked becomes the cover.
+Future<void> novelSetCover({required PlatformInt64 bookId, required String path}) =>
+    RustLib.instance.api.crateApiSourcesNovelSetCover(bookId: bookId, path: path);
+
+/// Use Source Cover: fetch the source's cover again.
+Future<void> novelUseSourceCover({required PlatformInt64 bookId}) =>
+    RustLib.instance.api.crateApiSourcesNovelUseSourceCover(bookId: bookId);
+
 /// Download a library novel's cover once, so the shelf shows it offline. Call after adding to the library.
 Future<void> sourceKeepCover({required PlatformInt64 bookId}) =>
     RustLib.instance.api.crateApiSourcesSourceKeepCover(bookId: bookId);

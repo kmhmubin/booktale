@@ -220,6 +220,8 @@ CREATE INDEX chapter_reads_day ON chapter_reads(day);
 ", r"
 -- Chapter bookmarks (Figma 2.20b, 2.22).
 ALTER TABLE chapters ADD COLUMN bookmarked INTEGER NOT NULL DEFAULT 0;
+-- Edit Novel (Figma 2.42): the user's title, author, description, tags and cover; source refreshes keep them.
+ALTER TABLE books ADD COLUMN edited INTEGER NOT NULL DEFAULT 0;
 "];
 
 pub struct Store {

@@ -11,8 +11,8 @@ import '../recent/update_settings.dart';
 import 'downloads_page.dart' show kickDownloads, sizeOf;
 
 /// Label (+ one line under it) and a switch; the whole row toggles.
-class _SwitchRow extends StatelessWidget {
-  const _SwitchRow({super.key, required this.label, required this.on, required this.onTap, this.detail});
+class SwitchRow extends StatelessWidget {
+  const SwitchRow({super.key, required this.label, required this.on, required this.onTap, this.detail});
 
   final String label;
   final String? detail;
@@ -104,13 +104,13 @@ class _ReaderSettingsPageState extends State<ReaderSettingsPage> {
           Panel(
             indent: 16,
             children: [
-              _SwitchRow(
+              SwitchRow(
                 key: const Key('reader-keep-screen-on'),
                 label: 'Keep Screen On',
                 on: s.keepScreenOn,
                 onTap: () => _save(s.copy(keepScreenOn: !s.keepScreenOn)),
               ),
-              _SwitchRow(
+              SwitchRow(
                 key: const Key('reader-volume-keys'),
                 label: 'Volume Keys Turn Pages',
                 on: s.volumeKeys,
@@ -137,13 +137,13 @@ class _ReaderSettingsPageState extends State<ReaderSettingsPage> {
           Panel(
             indent: 16,
             children: [
-              _SwitchRow(
+              SwitchRow(
                 key: const Key('reader-show-progress'),
                 label: 'Show Progress',
                 on: s.showProgress,
                 onTap: () => _save(s.copy(showProgress: !s.showProgress)),
               ),
-              _SwitchRow(
+              SwitchRow(
                 key: const Key('reader-hide-status-bar'),
                 label: 'Hide Status Bar',
                 on: s.hideStatusBar,
@@ -231,7 +231,7 @@ class _NotificationsPageState extends State<NotificationsPage> with WidgetsBindi
           Panel(
             indent: 16,
             children: [
-              _SwitchRow(
+              SwitchRow(
                 key: const Key('notify-new-chapters'),
                 label: 'New chapters',
                 detail: 'Grouped by novel',
@@ -239,7 +239,7 @@ class _NotificationsPageState extends State<NotificationsPage> with WidgetsBindi
                 onTap: () => _save(s.copy(notify: !s.notify)),
               ),
               if (_d case final d?)
-                _SwitchRow(
+                SwitchRow(
                   key: const Key('notify-downloads'),
                   label: 'Finished downloads',
                   on: d.notifyDone,
@@ -258,7 +258,7 @@ class _NotificationsPageState extends State<NotificationsPage> with WidgetsBindi
                     await setDownloadPrefs(prefs: n);
                   },
                 ),
-              _SwitchRow(
+              SwitchRow(
                 key: const Key('notify-problems'),
                 label: 'Update problems',
                 detail: 'When a source stops working',
@@ -363,7 +363,7 @@ class _DownloadSettingsPageState extends State<DownloadSettingsPage> {
           Panel(
             indent: 16,
             children: [
-              _SwitchRow(
+              SwitchRow(
                 key: const Key('downloads-auto-new'),
                 label: 'Download new chapters',
                 detail: 'Only for novels on the shelves you pick',
@@ -392,7 +392,7 @@ class _DownloadSettingsPageState extends State<DownloadSettingsPage> {
           Panel(
             indent: 16,
             children: [
-              _SwitchRow(
+              SwitchRow(
                 key: const Key('downloads-wifi'),
                 label: 'Only on Wi-Fi',
                 on: p.wifiOnly,

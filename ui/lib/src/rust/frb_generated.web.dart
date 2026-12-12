@@ -75,6 +75,9 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
   NovelInfo dco_decode_box_autoadd_novel_info(dynamic raw);
 
   @protected
+  NovelSettings dco_decode_box_autoadd_novel_settings(dynamic raw);
+
+  @protected
   ReaderSettings dco_decode_box_autoadd_reader_settings(dynamic raw);
 
   @protected
@@ -276,6 +279,9 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
   NovelInfo dco_decode_novel_info(dynamic raw);
 
   @protected
+  NovelSettings dco_decode_novel_settings(dynamic raw);
+
+  @protected
   String? dco_decode_opt_String(dynamic raw);
 
   @protected
@@ -418,6 +424,9 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
 
   @protected
   NovelInfo sse_decode_box_autoadd_novel_info(SseDeserializer deserializer);
+
+  @protected
+  NovelSettings sse_decode_box_autoadd_novel_settings(SseDeserializer deserializer);
 
   @protected
   ReaderSettings sse_decode_box_autoadd_reader_settings(SseDeserializer deserializer);
@@ -621,6 +630,9 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
   NovelInfo sse_decode_novel_info(SseDeserializer deserializer);
 
   @protected
+  NovelSettings sse_decode_novel_settings(SseDeserializer deserializer);
+
+  @protected
   String? sse_decode_opt_String(SseDeserializer deserializer);
 
   @protected
@@ -763,6 +775,9 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
 
   @protected
   void sse_encode_box_autoadd_novel_info(NovelInfo self, SseSerializer serializer);
+
+  @protected
+  void sse_encode_box_autoadd_novel_settings(NovelSettings self, SseSerializer serializer);
 
   @protected
   void sse_encode_box_autoadd_reader_settings(ReaderSettings self, SseSerializer serializer);
@@ -964,6 +979,9 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
 
   @protected
   void sse_encode_novel_info(NovelInfo self, SseSerializer serializer);
+
+  @protected
+  void sse_encode_novel_settings(NovelSettings self, SseSerializer serializer);
 
   @protected
   void sse_encode_opt_String(String? self, SseSerializer serializer);

@@ -255,14 +255,25 @@ impl Store {
         Ok(rows)
     }
 
-    /// "Delete read chapters" (7.50): drop the text of read online chapters. Returns how many.
-    pub fn delete_read_downloads(&self) -> Result<u32> {
-        let ids: Vec<i64> = {
+    /// "Delete read chapters" (7.50): drop the text of read online chapters, for novels where it is on (`all` is
+    /// the app setting; Novel Settings 2.51 can override it). Returns how many.
+    pub fn delete_read_downloads(&self, all: bool) -> Result<u32> {
+        let rows: Vec<(i64, i64)> = {
             let mut st = self.conn.prepare(
-                "SELECT id FROM chapters WHERE is_read = 1 AND content_rel_path IS NOT NULL AND remote_url IS NOT NULL",
+                "SELECT id, book_id FROM chapters WHERE is_read = 1 AND content_rel_path IS NOT NULL AND remote_url IS NOT NULL",
             )?;
-            st.query_map([], |r| r.get(0))?.collect::<rusqlite::Result<_>>()?
+            st.query_map([], |r| Ok((r.get(0)?, r.get(1)?)))?.collect::<rusqlite::Result<_>>()?
         };
+        let mut on = std::collections::HashMap::new();
+        let mut ids = Vec::new();
+        for (id, book) in rows {
+            if !on.contains_key(&book) {
+                on.insert(book, self.novel_prefs(book)?.delete_read.unwrap_or(all));
+            }
+            if on[&book] {
+                ids.push(id);
+            }
+        }
         self.delete_chapter_text(&ids)?;
         Ok(ids.len() as u32)
     }
@@ -292,6 +303,22 @@ mod tests {
             .unwrap();
         let ids = store.chapters(id).unwrap().iter().map(|c| c.id).collect();
         (id, ids)
+    }
+
+    #[test]
+    fn delete_read_follows_novel_settings() {
+        let dir = tempfile::tempdir().unwrap();
+        let store = Store::open(dir.path()).unwrap();
+        let (a, ac) = novel(&store, "https://x.example/a", 1);
+        let (_, bc) = novel(&store, "https://x.example/b", 1);
+        for &c in [ac[0], bc[0]].iter() {
+            store.save_chapter_text(c, vec![(false, "x".into())]).unwrap();
+            store.conn.execute("UPDATE chapters SET is_read = 1 WHERE id = ?1", [c]).unwrap();
+        }
+        let p = crate::settings::NovelPrefs { delete_read: Some(true), ..Default::default() };
+        store.set_novel_prefs(a, &p).unwrap();
+        assert_eq!(store.delete_read_downloads(false).unwrap(), 1, "only the novel that asks");
+        assert_eq!(store.delete_read_downloads(true).unwrap(), 1, "the app setting covers the rest");
     }
 
     #[test]

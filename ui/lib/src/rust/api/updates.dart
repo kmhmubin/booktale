@@ -43,6 +43,21 @@ Future<ChapterPattern?> chapterPattern({required PlatformInt64 bookId, required 
 Future<void> setNovelNotify({required PlatformInt64 bookId, required bool on_}) =>
     RustLib.instance.api.crateApiUpdatesSetNovelNotify(bookId: bookId, on_: on_);
 
+Future<NovelSettings> novelSettings({required PlatformInt64 bookId}) =>
+    RustLib.instance.api.crateApiUpdatesNovelSettings(bookId: bookId);
+
+/// Save Novel Settings; a value that differs from the app setting becomes this novel's own.
+Future<void> setNovelSettings({required PlatformInt64 bookId, required NovelSettings settings}) =>
+    RustLib.instance.api.crateApiUpdatesSetNovelSettings(bookId: bookId, settings: settings);
+
+/// "Use this sort for all novels" (2.51).
+Future<void> setNovelsNewestFirst({required bool on_}) =>
+    RustLib.instance.api.crateApiUpdatesSetNovelsNewestFirst(on_: on_);
+
+/// Reset to Defaults (2.51): the novel follows the app settings again.
+Future<void> resetNovelSettings({required PlatformInt64 bookId}) =>
+    RustLib.instance.api.crateApiUpdatesResetNovelSettings(bookId: bookId);
+
 /// When the library was last checked (unix s).
 Future<PlatformInt64?> updatesChecked() => RustLib.instance.api.crateApiUpdatesUpdatesChecked();
 
@@ -239,6 +254,46 @@ class NewGroup {
           book == other.book &&
           chapters == other.chapters &&
           latest == other.latest;
+}
+
+/// Novel Settings (Figma 2.51), as they apply to this novel (its own choice, else the app setting).
+class NovelSettings {
+  final bool checkUpdates;
+  final bool notify;
+  final bool autoDownload;
+  final bool deleteRead;
+  final bool numbersOnly;
+  final bool newestFirst;
+
+  const NovelSettings({
+    required this.checkUpdates,
+    required this.notify,
+    required this.autoDownload,
+    required this.deleteRead,
+    required this.numbersOnly,
+    required this.newestFirst,
+  });
+
+  @override
+  int get hashCode =>
+      checkUpdates.hashCode ^
+      notify.hashCode ^
+      autoDownload.hashCode ^
+      deleteRead.hashCode ^
+      numbersOnly.hashCode ^
+      newestFirst.hashCode;
+
+  @override
+  bool operator ==(Object other) =>
+      identical(this, other) ||
+      other is NovelSettings &&
+          runtimeType == other.runtimeType &&
+          checkUpdates == other.checkUpdates &&
+          notify == other.notify &&
+          autoDownload == other.autoDownload &&
+          deleteRead == other.deleteRead &&
+          numbersOnly == other.numbersOnly &&
+          newestFirst == other.newestFirst;
 }
 
 /// A novel whose last check failed (Figma 4.31 row): "Novel Bin · since Monday".

@@ -306,6 +306,41 @@ impl Store {
 
 const UPDATES: &str = "updates";
 
+/// One novel's settings (Figma 2.51). `None` follows the app setting.
+#[derive(Debug, Default, Clone, PartialEq, Serialize, Deserialize)]
+#[serde(default)]
+pub struct NovelPrefs {
+    /// "Check for new chapters" off: left out of update checks.
+    pub skip_updates: bool,
+    /// Download new chapters found by checks (Settings › Downloads › New chapters).
+    pub auto_download: Option<bool>,
+    /// Delete downloaded chapters once read (Settings › Downloads).
+    pub delete_read: Option<bool>,
+    /// Chapter list shows "Chapter 12" instead of the title.
+    pub numbers_only: bool,
+    /// Chapter list order; `None` = the order picked for all novels.
+    pub newest_first: Option<bool>,
+}
+
+impl Store {
+    pub fn novel_prefs(&self, book_id: i64) -> Result<NovelPrefs, Error> {
+        self.group(&format!("novel.{book_id}"))
+    }
+
+    pub fn set_novel_prefs(&self, book_id: i64, p: &NovelPrefs) -> Result<(), Error> {
+        self.set_group(&format!("novel.{book_id}"), p)
+    }
+
+    /// "Use this sort for all novels" (2.51): newest first by default.
+    pub fn novels_newest_first(&self) -> Result<bool, Error> {
+        self.group("novel.default")
+    }
+
+    pub fn set_novels_newest_first(&self, on: bool) -> Result<(), Error> {
+        self.set_group("novel.default", &on)
+    }
+}
+
 /// Update Settings (Figma 4.10). `interval_hours` 0 = never check automatically.
 #[derive(Debug, Clone, PartialEq, Serialize, serde::Deserialize)]
 #[serde(default)]

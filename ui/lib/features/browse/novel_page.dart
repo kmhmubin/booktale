@@ -4,12 +4,14 @@ import 'dart:math' as math;
 import 'dart:ui' show ImageFilter;
 
 import 'package:flutter_rust_bridge/flutter_rust_bridge_for_generated.dart' show Int64List;
+import 'package:flutter/rendering.dart' show RenderSliver;
 import 'package:flutter/services.dart';
 import 'package:material_ui/material_ui.dart';
 
 import '../../src/rust/api/library.dart';
 import '../../src/rust/api/sources.dart';
-import '../../src/rust/api/updates.dart' show ChapterPattern, chapterPattern, setNovelNotify;
+import '../../src/rust/api/updates.dart'
+    show ChapterPattern, NovelSettings, chapterPattern, novelSettings, setNovelNotify;
 import '../../theme/components.dart';
 import '../../theme/paper.dart';
 import '../library/library_page.dart' show BookCover, libraryChanged;
@@ -18,6 +20,7 @@ import '../more/downloads_page.dart' show startDownloads;
 import '../../src/rust/api/downloads.dart' show DownloadedChapter, bookDownloads, downloadQueue;
 import '../reader/marks.dart' show markInk;
 import '../reader/reader_page.dart';
+import 'novel_settings.dart';
 import 'browse.dart' show FailureView, NovelCell, failureText, openInBrowser;
 
 /// Novel page for an online novel (Figma 2.1, 2.2 Not in Library, 2.3 Loading). Pops with whether the novel
@@ -76,7 +79,10 @@ class _NovelPageState extends State<NovelPage> {
   void initState() {
     super.initState();
     _book = widget.book;
-    if (_bookId != null) _refreshBook();
+    if (_bookId != null) {
+      _refreshBook();
+      _loadSettings();
+    }
     _load();
     _watchDownloads();
   }
@@ -260,7 +266,7 @@ class _NovelPageState extends State<NovelPage> {
     });
   }
 
-  /// ••• menu (Figma 2.19). ponytail: Edit Novel, Novel Settings, Export as EPUB and Share come later.
+  /// ••• menu (Figma 2.19). ponytail: Export as EPUB waits for the EPUB writer (docs/later.md).
   Future<void> _moreMenu(Rect anchor) async {
     final v = await showPopover<String>(
       context,
@@ -279,12 +285,105 @@ class _NovelPageState extends State<NovelPage> {
           icon: 'tick-double',
           onTap: () => Navigator.of(context).pop('read'),
         ),
+        const MenuGap(),
+        if (_info != null)
+          MenuRow(
+            key: const Key('novel-menu-edit'),
+            label: 'Edit Novel',
+            icon: 'text-font',
+            onTap: () => Navigator.of(context).pop('edit'),
+          ),
+        if (_bookId != null)
+          MenuRow(
+            key: const Key('novel-menu-settings'),
+            label: 'Novel Settings…',
+            icon: 'settings',
+            onTap: () => Navigator.of(context).pop('settings'),
+          ),
+        MenuRow(
+          key: const Key('novel-menu-share'),
+          label: 'Share',
+          icon: 'share',
+          onTap: () => Navigator.of(context).pop('share'),
+        ),
       ],
     );
     if (!mounted) return;
-    if (v == 'download') await _downloadSheet();
-    if (v == 'read') await _mark(_chapters, true);
+    switch (v) {
+      case 'download':
+        await _downloadSheet();
+      case 'read':
+        await _mark(_chapters, true);
+      case 'share':
+        const MethodChannel('booktale/screen')
+            .invokeMethod<void>('share', '${_info?.title ?? widget.title}\n${widget.url}')
+            .catchError((_) {});
+      case 'edit':
+        final changed = await Navigator.of(context).push<bool>(
+          MaterialPageRoute(
+            builder: (_) => EditNovelPage(info: _info!, sourceName: widget.source.name),
+          ),
+        );
+        if (changed == true && mounted) {
+          _info = null; // the saved copy first (offline too), then the source's
+          _load();
+        }
+      case 'settings':
+        await Navigator.of(context).push<void>(
+          MaterialPageRoute(
+            builder: (_) => NovelSettingsPage(
+              bookId: _bookId!,
+              title: _info?.title ?? widget.title,
+              sourceName: widget.source.name,
+              onSource: () => _sourceMenu(Rect.zero),
+            ),
+          ),
+        );
+        await _loadSettings();
+    }
   }
+
+  /// Novel Settings that shape the list (2.51): numbers only, and the order it opens in.
+  var _numbersOnly = false;
+  Future<void> _loadSettings() async {
+    if (_bookId == null) return;
+    final NovelSettings s;
+    try {
+      s = await novelSettings(bookId: _bookId!);
+    } catch (_) {
+      return;
+    }
+    if (!mounted) return;
+    setState(() {
+      _numbersOnly = s.numbersOnly;
+      _newestFirst = s.newestFirst;
+    });
+  }
+
+  /// Go to Chapter (2.43): open it, or scroll the list to it.
+  Future<void> _goTo() async {
+    if (_chapters.isEmpty) return;
+    final r = await showGoToChapter(context, chapters: _chapters, current: _book?.currentChapterIndex ?? 0);
+    if (r == null || !mounted) return;
+    final (i, open) = r;
+    if (open) return _read(i);
+    setState(() {
+      _show = 'all';
+      _query = null;
+    });
+    await Future<void>.delayed(const Duration(milliseconds: 50));
+    final row = _visible().indexOf(i);
+    final list = _listTop.currentContext?.findRenderObject() as RenderSliver?;
+    if (row < 0 || list == null || !_scroll.hasClients) return;
+    final top = list.constraints.precedingScrollExtent;
+    _scroll.animateTo(
+      (top + row * 60.0 - 160).clamp(0, _scroll.position.maxScrollExtent),
+      duration: const Duration(milliseconds: 350),
+      curve: Curves.easeOutCubic,
+    );
+  }
+
+  final _listTop = GlobalKey();
 
   /// Mark as Read / Unread with Undo; only chapters whose state changes are touched, so Undo restores exactly.
   Future<void> _mark(Iterable<ChapterItem> chapters, bool read) async {
@@ -983,14 +1082,17 @@ class _NovelPageState extends State<NovelPage> {
                                   )
                                 : Row(
                                     children: [
-                                      Text(
-                                        // The site's total shows at once; the list fills in behind it.
-                                        switch (math.max(_chapters.length, _info?.chapterCount ?? 0)) {
-                                          1 => '1 Chapter',
-                                          final n => '$n Chapters',
-                                        },
-                                        key: const Key('novel-chapter-count'),
-                                        style: Txt.headline,
+                                      GestureDetector(
+                                        onTap: _goTo, // Go to Chapter (2.43)
+                                        child: Text(
+                                          // The site's total shows at once; the list fills in behind it.
+                                          switch (math.max(_chapters.length, _info?.chapterCount ?? 0)) {
+                                            1 => '1 Chapter',
+                                            final n => '$n Chapters',
+                                          },
+                                          key: const Key('novel-chapter-count'),
+                                          style: Txt.headline,
+                                        ),
                                       ),
                                       if (_missing > 0 && _downloading == 0) ...[
                                         const SizedBox(width: 8),
@@ -1086,6 +1188,7 @@ class _NovelPageState extends State<NovelPage> {
                 if (_tab == 2 && _book != null) ..._similarSlivers(pad),
                 if (_tab == 0)
                   SliverPadding(
+                    key: _listTop,
                     padding: EdgeInsets.fromLTRB(16, 0, 16, pad.bottom + (_sel != null ? 120 : 40)),
                     sliver: SliverFixedExtentList.builder(
                       itemCount: visible.length,
@@ -1096,6 +1199,7 @@ class _NovelPageState extends State<NovelPage> {
                         final row = _ChapterRow(
                           key: Key('chapter-$i'),
                           chapter: c,
+                          numbersOnly: _numbersOnly,
                           current: i == reading,
                           checked: _sel?.contains(c.id),
                           onTap: () => _sel != null ? _toggle(c) : _read(i),
@@ -1355,6 +1459,7 @@ class _ChapterRow extends StatelessWidget {
   const _ChapterRow({
     super.key,
     required this.chapter,
+    this.numbersOnly = false,
     required this.current,
     required this.checked,
     required this.onTap,
@@ -1362,7 +1467,7 @@ class _ChapterRow extends StatelessWidget {
   });
 
   final ChapterItem chapter;
-  final bool current;
+  final bool current, numbersOnly;
 
   /// Select mode: whether the row is selected; null outside select mode.
   final bool? checked;
@@ -1408,7 +1513,7 @@ class _ChapterRow extends StatelessWidget {
                         ),
                       Flexible(
                         child: Text(
-                          chapter.title,
+                          numbersOnly ? 'Chapter ${chapter.index + 1}' : chapter.title,
                           style: Txt.body.copyWith(
                             fontSize: 15,
                             fontWeight: FontWeight.w500,

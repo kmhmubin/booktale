@@ -142,9 +142,7 @@ pub(crate) fn run(budget: Duration) -> Result<RunSummary, String> {
         }
     }
     let prefs = with(|s| s.download_prefs())?;
-    if prefs.delete_read {
-        with(|s| s.delete_read_downloads())?;
-    }
+    with(|s| s.delete_read_downloads(prefs.delete_read))?;
     let still: Vec<i64> = with(|s| s.download_queue())?.into_iter().map(|r| r.book_id).collect();
     out.finished = before.into_iter().filter(|(b, _)| !still.contains(b)).map(|(_, t)| t).collect();
     out.waiting = with(|s| s.downloads_waiting())?;
@@ -163,16 +161,15 @@ fn fetch(chapter_id: i64) -> Result<Vec<(bool, String)>, String> {
 #[cfg_attr(not(target_os = "android"), allow(dead_code))]
 pub(crate) fn queue_new(chapters: &[(i64, i64)]) -> Result<u32, String> {
     let prefs = with(|s| s.download_prefs())?;
-    if !prefs.auto_new {
-        return Ok(0);
-    }
     let mut ids = Vec::new();
     for &(book_id, chapter_id) in chapters {
-        let on_shelf = match prefs.auto_shelf {
-            None => true,
-            Some(shelf) => with(|s| s.book_shelf_ids(book_id))?.contains(&shelf),
-        };
-        if on_shelf {
+        let on_shelf = prefs.auto_new
+            && match prefs.auto_shelf {
+                None => true,
+                Some(shelf) => with(|s| s.book_shelf_ids(book_id))?.contains(&shelf),
+            };
+        // Novel Settings › Download them automatically (2.51) wins over the app setting.
+        if with(|s| s.novel_prefs(book_id))?.auto_download.unwrap_or(on_shelf) {
             ids.push(chapter_id);
         }
     }

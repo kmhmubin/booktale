@@ -61,8 +61,11 @@ impl Store {
             "INSERT INTO books(book_key, source_id, remote_id, title, author, synopsis, cover_url, in_library,
                                total_chapters, added_at, updated_at)
              VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7, 0, ?8, ?9, ?9)
-             ON CONFLICT(book_key) DO UPDATE SET title = excluded.title, author = excluded.author,
-                synopsis = excluded.synopsis, cover_url = excluded.cover_url,
+             ON CONFLICT(book_key) DO UPDATE SET
+                title = CASE WHEN books.edited THEN books.title ELSE excluded.title END,
+                author = CASE WHEN books.edited THEN books.author ELSE excluded.author END,
+                synopsis = CASE WHEN books.edited THEN books.synopsis ELSE excluded.synopsis END,
+                cover_url = excluded.cover_url,
                 total_chapters = max(total_chapters, excluded.total_chapters), updated_at = excluded.updated_at
              RETURNING id",
             params![key(&n.source_id, &n.url), n.source_id, n.url, n.title, n.author, n.synopsis, n.cover_url,
@@ -100,9 +103,14 @@ impl Store {
     }
 
     pub fn save_meta(&self, book_id: i64, m: &NovelMeta) -> Result<()> {
+        // An edited novel keeps its own tags (Edit Novel, Figma 2.42).
         self.conn.execute(
-            "INSERT OR REPLACE INTO novel_meta(book_id, status, genres, chapter_count, more_chapters, similar, fetched_at)
-             VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7)",
+            "INSERT INTO novel_meta(book_id, status, genres, chapter_count, more_chapters, similar, fetched_at)
+             VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7)
+             ON CONFLICT(book_id) DO UPDATE SET status = excluded.status,
+                genres = CASE WHEN (SELECT edited FROM books WHERE id = ?1) THEN genres ELSE excluded.genres END,
+                chapter_count = excluded.chapter_count, more_chapters = excluded.more_chapters,
+                similar = excluded.similar, fetched_at = excluded.fetched_at",
             params![book_id, m.status, serde_json::to_string(&m.genres)?, m.chapter_count, m.more_chapters,
                     m.similar, now()],
         )?;
@@ -170,6 +178,54 @@ impl Store {
             n.meta = Some(NovelMeta { status, genres: serde_json::from_str(&genres)?, chapter_count, more_chapters, similar });
         }
         Ok(Some(n))
+    }
+
+    /// Edit Novel (Figma 2.42): the user's details replace the source's until [Store::reset_book_info].
+    pub fn edit_book(&self, book_id: i64, title: &str, author: Option<&str>, synopsis: Option<&str>, tags: &[String]) -> Result<()> {
+        let title = title.trim();
+        if title.is_empty() {
+            return Err(crate::storage::Error::Invalid("title is empty".into()));
+        }
+        let tx = self.conn.unchecked_transaction()?;
+        tx.execute(
+            "UPDATE books SET title = ?2, author = ?3, synopsis = ?4, edited = 1, updated_at = ?5 WHERE id = ?1",
+            params![book_id, title, author.map(str::trim).filter(|a| !a.is_empty()),
+                    synopsis.map(str::trim).filter(|a| !a.is_empty()), now()],
+        )?;
+        let tags = serde_json::to_string(&tags.iter().map(|t| t.trim()).filter(|t| !t.is_empty()).collect::<Vec<_>>())?;
+        tx.execute(
+            "INSERT INTO novel_meta(book_id, genres, fetched_at) VALUES (?1, ?2, 0)
+             ON CONFLICT(book_id) DO UPDATE SET genres = excluded.genres",
+            params![book_id, tags],
+        )?;
+        tx.commit()?;
+        Ok(())
+    }
+
+    /// Reset to Source Info (2.42): the next load from the source replaces the details again.
+    pub fn reset_book_info(&self, book_id: i64) -> Result<()> {
+        self.conn.execute("UPDATE books SET edited = 0 WHERE id = ?1", [book_id])?;
+        Ok(())
+    }
+
+    /// Use Source Cover (2.42): forget the kept cover so the source's is fetched again.
+    pub fn forget_cover(&self, book_id: i64) -> Result<()> {
+        self.conn.execute("UPDATE books SET cover_rel_path = NULL WHERE id = ?1", [book_id])?;
+        Ok(())
+    }
+
+    /// Choose a Photo (2.42): the user's picture becomes the cover. A new name each time, so the app's image
+    /// cache never shows the old one.
+    // ponytail: earlier picked covers stay in covers/ until the book is deleted; prune if it grows.
+    pub fn set_user_cover(&self, book_id: i64, bytes: &[u8], ext: &str) -> Result<()> {
+        let rel = format!("covers/{book_id}-{}.{ext}", now());
+        self.write_atomic(&rel, bytes)?;
+        self.conn.execute("UPDATE books SET cover_rel_path = ?1, edited = 1 WHERE id = ?2", params![rel, book_id])?;
+        Ok(())
+    }
+
+    pub fn book_edited(&self, book_id: i64) -> Result<bool> {
+        Ok(self.conn.query_row("SELECT edited FROM books WHERE id = ?1", [book_id], |r| r.get(0))?)
     }
 
     /// A novel's cover URL while the device has no copy of the image yet.
@@ -311,6 +367,29 @@ mod tests {
         assert_eq!(std::fs::read(dir.path().join(saved.cover_rel_path.unwrap())).unwrap(), b"jpeg");
         store.save_remote(&n).unwrap();
         assert!(store.cover_to_fetch(id).unwrap().is_none(), "a refresh keeps the local cover");
+    }
+
+    #[test]
+    fn edited_details_survive_source_refresh() {
+        let dir = tempfile::tempdir().unwrap();
+        let store = Store::open(dir.path()).unwrap();
+        let n = novel(2);
+        let id = store.save_remote(&n).unwrap();
+        let meta = NovelMeta { genres: vec!["Fantasy".into()], ..Default::default() };
+        store.save_meta(id, &meta).unwrap();
+        store.edit_book(id, "  My Title ", Some(""), Some("Mine"), &["Cozy".into(), " ".into()]).unwrap();
+        store.save_remote(&n).unwrap();
+        store.save_meta(id, &meta).unwrap();
+        let s = store.saved_novel(&n.source_id, &n.url).unwrap().unwrap();
+        assert_eq!((s.title.as_str(), s.author, s.synopsis.as_deref()), ("My Title", None, Some("Mine")));
+        assert_eq!(s.meta.unwrap().genres, ["Cozy"]);
+        assert!(store.edit_book(id, " ", None, None, &[]).is_err());
+
+        store.reset_book_info(id).unwrap();
+        store.save_remote(&n).unwrap();
+        store.save_meta(id, &meta).unwrap();
+        let s = store.saved_novel(&n.source_id, &n.url).unwrap().unwrap();
+        assert_eq!((s.title.as_str(), s.meta.unwrap().genres), ("A", vec!["Fantasy".to_string()]));
     }
 
     #[test]

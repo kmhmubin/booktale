@@ -77,7 +77,10 @@ impl Store {
                 total_chapters: r.get(4)?,
             })
         })?;
-        Ok((rows.collect::<rusqlite::Result<_>>()?, total))
+        let mut out: Vec<UpdateTarget> = rows.collect::<rusqlite::Result<_>>()?;
+        // Novel Settings › Check for new chapters off (2.51).
+        out.retain(|t| self.novel_prefs(t.book_id).map_or(true, |p| !p.skip_updates));
+        Ok((out, total))
     }
 
     /// After a check saved the whole chapter list: chapters past the last check's count are new (stamped now).

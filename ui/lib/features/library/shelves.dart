@@ -16,6 +16,7 @@ Future<String?> showShelfNameDialog(
   required String message,
   required String action,
   String initial = '',
+  String hint = 'Shelf name',
   required Future<void> Function(String name) save,
 }) {
   final field = TextEditingController(text: initial);
@@ -40,7 +41,7 @@ Future<String?> showShelfNameDialog(
           field: AlertField(
             fieldKey: const Key('shelf-name'),
             controller: field,
-            hint: 'Shelf name',
+            hint: hint,
             error: error,
             onSubmitted: (_) => submit(),
           ),
