@@ -7,12 +7,11 @@ import '../frb_generated.dart';
 
 import 'package:flutter_rust_bridge/flutter_rust_bridge_for_generated.dart';
 
-// These functions are ignored because they are not marked as `pub`: `next_for_player`, `on_playing`, `queue_chapter`, `session`
+// These functions are ignored because they are not marked as `pub`: `chapter_title`, `next_for_player`, `on_playing`, `queue_chapter`, `session`
 // These types are ignored because they are neither used by any `pub` functions nor (for structs and enums) marked `#[frb(unignore)]`: `Session`
 
 /// Load text into the read-aloud queue. Returns the number of segments (sentences).
-int ttsLoad({required String text}) =>
-    RustLib.instance.api.crateApiTtsTtsLoad(text: text);
+int ttsLoad({required String text}) => RustLib.instance.api.crateApiTtsTtsLoad(text: text);
 
 /// Load reader blocks (paragraphs) into the read-aloud queue. Returns each block's first segment index.
 Uint32List ttsLoadBlocks({required List<String> blocks}) =>
@@ -21,22 +20,14 @@ Uint32List ttsLoadBlocks({required List<String> blocks}) =>
 TtsProgress ttsProgress() => RustLib.instance.api.crateApiTtsTtsProgress();
 
 /// Start reading `book_id` aloud at `chapter_id`, paragraph `block`. Call before starting the player.
-Future<void> ttsStart({
-  required PlatformInt64 bookId,
-  required PlatformInt64 chapterId,
-  required int block,
-}) => RustLib.instance.api.crateApiTtsTtsStart(
-  bookId: bookId,
-  chapterId: chapterId,
-  block: block,
-);
+Future<void> ttsStart({required PlatformInt64 bookId, required PlatformInt64 chapterId, required int block}) =>
+    RustLib.instance.api.crateApiTtsTtsStart(bookId: bookId, chapterId: chapterId, block: block);
 
 /// Stop: forget the session (the player is stopped by the caller).
 void ttsEnd() => RustLib.instance.api.crateApiTtsTtsEnd();
 
 /// Back or forward about `seconds` (Figma 3.38 ±15): the player restarts from there (`restart` on the channel).
-void ttsSeek({required double seconds}) =>
-    RustLib.instance.api.crateApiTtsTtsSeek(seconds: seconds);
+void ttsSeek({required double seconds}) => RustLib.instance.api.crateApiTtsTtsSeek(seconds: seconds);
 
 /// Listen from the top of another chapter of the session's book (previous / next, Chapters sheet 3.38c);
 /// then `restart` the player.
@@ -46,8 +37,7 @@ Future<void> ttsPlayChapter({required PlatformInt64 chapterId}) =>
 /// What is being read now (Now Playing, mini player, reader highlight); None when not listening.
 ListenState? ttsState() => RustLib.instance.api.crateApiTtsTtsState();
 
-Future<ListenSettings> listenSettings() =>
-    RustLib.instance.api.crateApiTtsListenSettings();
+Future<ListenSettings> listenSettings() => RustLib.instance.api.crateApiTtsListenSettings();
 
 /// Save read-aloud choices; a running session picks up Keep Playing and Read Chapter Titles.
 Future<void> setListenSettings({required ListenSettings settings}) =>
@@ -59,19 +49,10 @@ class ListenSettings {
   final bool keepPlaying;
   final bool readTitles;
 
-  const ListenSettings({
-    required this.speed,
-    required this.voice,
-    required this.keepPlaying,
-    required this.readTitles,
-  });
+  const ListenSettings({required this.speed, required this.voice, required this.keepPlaying, required this.readTitles});
 
   @override
-  int get hashCode =>
-      speed.hashCode ^
-      voice.hashCode ^
-      keepPlaying.hashCode ^
-      readTitles.hashCode;
+  int get hashCode => speed.hashCode ^ voice.hashCode ^ keepPlaying.hashCode ^ readTitles.hashCode;
 
   @override
   bool operator ==(Object other) =>
@@ -160,8 +141,5 @@ class TtsProgress {
   @override
   bool operator ==(Object other) =>
       identical(this, other) ||
-      other is TtsProgress &&
-          runtimeType == other.runtimeType &&
-          playing == other.playing &&
-          total == other.total;
+      other is TtsProgress && runtimeType == other.runtimeType && playing == other.playing && total == other.total;
 }

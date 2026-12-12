@@ -398,6 +398,20 @@ pub fn set_history_paused(on: bool) -> Result<(), String> {
     with(|s| s.set_history_paused(on))
 }
 
+/// Recent searches (Figma 6.1–6.4), newest first.
+pub fn search_recents() -> Result<Vec<String>, String> {
+    with(|s| s.search_recents())
+}
+
+pub fn search_remember(query: String) -> Result<(), String> {
+    with(|s| s.search_remember(&query))
+}
+
+/// One search, or all when `query` is None.
+pub fn search_forget(query: Option<String>) -> Result<(), String> {
+    with(|s| s.search_forget(query.as_deref()))
+}
+
 /// Mark as Unread (Figma 4.22–4.23): the chapter History shows for the book; returns its id for Undo.
 pub fn history_mark_unread(book_id: i64) -> Result<Option<i64>, String> {
     with(|s| {

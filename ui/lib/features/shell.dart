@@ -1,3 +1,6 @@
+import 'more/more_page.dart';
+import 'search/search_page.dart';
+
 import 'package:flutter/services.dart' show MethodChannel;
 import 'package:material_ui/material_ui.dart';
 
@@ -9,7 +12,6 @@ import 'recent/recent_page.dart';
 
 /// App shell (Figma 1.1 "Tab bar"): floating glass tab pill (Library · Recent · Browse · More)
 /// plus a separate Search circle. Touch and hold Library to show the Hidden Shelf (Figma 1.37).
-// ponytail: More and Search are placeholders until their phases land.
 class HomeShell extends StatefulWidget {
   const HomeShell({super.key});
 
@@ -92,8 +94,7 @@ class _HomeShellState extends State<HomeShell> {
               LibraryPage(hiddenShelf: _hiddenShelf, selecting: _selecting),
               RecentPage(key: _recent, visible: _tab == 1, onBrowse: () => setState(() => _tab = 2)),
               const BrowsePage(),
-              const _Placeholder(title: 'More'),
-              const _Placeholder(title: 'Search'),
+              MorePage(visible: _tab == 3),
             ],
           ),
           // Content fades out under the tab bar. Select mode draws its own under its toolbar.
@@ -154,7 +155,12 @@ class _HomeShellState extends State<HomeShell> {
                     icon: 'search',
                     label: 'Search',
                     size: 64,
-                    onTap: () => setState(() => _tab = _tabs.length),
+                    onTap: () => Navigator.of(context).push(
+                      PageRouteBuilder<void>(
+                        pageBuilder: (_, _, _) => const SearchPage(),
+                        transitionsBuilder: (_, a, _, child) => FadeTransition(opacity: a, child: child),
+                      ),
+                    ),
                   ),
                 ],
               ),
@@ -236,28 +242,4 @@ class _TabCell extends StatelessWidget {
       ),
     );
   }
-}
-
-class _Placeholder extends StatelessWidget {
-  const _Placeholder({required this.title});
-
-  final String title;
-
-  @override
-  Widget build(BuildContext context) => SafeArea(
-    child: Padding(
-      padding: const EdgeInsets.fromLTRB(20, 18, 20, 0),
-      child: Column(
-        crossAxisAlignment: CrossAxisAlignment.start,
-        children: [
-          Text(title, style: Txt.largeTitle),
-          const Spacer(),
-          Center(
-            child: Text('Coming in a later update.', style: Txt.subhead.copyWith(color: Paper.fg2)),
-          ),
-          const Spacer(flex: 2),
-        ],
-      ),
-    ),
-  );
 }

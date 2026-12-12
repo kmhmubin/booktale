@@ -899,6 +899,70 @@ void main() {
     await tester.pumpAndSettle();
     expect(find.textContaining('isn’t a repository'), findsOneWidget);
   });
+
+  testWidgets('More, Settings, About and Search', (tester) async {
+    await importBook(
+      fileName: 'Lantern Road.txt',
+      bytes: Uint8List.fromList(utf8.encode('Chapter 1\n\nThe lantern swung.')),
+    );
+    await tester.pumpWidget(const BooktaleApp(key: Key('more')));
+    await tester.pumpAndSettle();
+    await tester.tap(find.byKey(const Key('tab-more')));
+    await tester.pumpAndSettle();
+    expect(find.byKey(const Key('more-page')), findsOneWidget);
+
+    // Incognito (7.2) is History's pause.
+    await tester.tap(find.byKey(const Key('more-incognito')));
+    await eventually(historyPaused, true);
+    await tester.pumpAndSettle();
+    expect(find.textContaining('On · Reading'), findsOneWidget);
+    await tester.tap(find.byKey(const Key('more-incognito')));
+    await eventually(historyPaused, false);
+
+    // Settings (7.42) › Voice (7.53); About (7.67).
+    await tester.tap(find.byKey(const Key('more-settings')));
+    await tester.pumpAndSettle();
+    expect(find.byKey(const Key('settings-page')), findsOneWidget);
+    await tester.tap(find.byKey(const Key('settings-voice')));
+    await tester.pumpAndSettle();
+    expect(find.byKey(const Key('voice-page')), findsOneWidget);
+    await tester.binding.handlePopRoute();
+    await tester.pumpAndSettle();
+    await tester.ensureVisible(find.text('Tracking'));
+    await tester.pumpAndSettle();
+    await tester.tap(find.text('Tracking'));
+    await tester.pumpAndSettle();
+    expect(find.text('Coming in a later update.'), findsOneWidget);
+    await tester.binding.handlePopRoute();
+    await tester.pumpAndSettle();
+    await tester.binding.handlePopRoute();
+    await tester.pumpAndSettle();
+    await tester.tap(find.byKey(const Key('more-about')));
+    await tester.pumpAndSettle();
+    expect(find.text('Open-Source Licenses'), findsOneWidget);
+    await tester.binding.handlePopRoute();
+    await tester.pumpAndSettle();
+
+    // Search (6.1, 6.8): the library and every source; the search is remembered under Recent.
+    await searchForget();
+    await tester.tap(find.byKey(const Key('tab-search')));
+    await tester.pumpAndSettle();
+    expect(find.byKey(const Key('search-page')), findsOneWidget);
+    await tester.enterText(find.byKey(const Key('search-field')), 'lantern');
+    await tester.testTextInput.receiveAction(TextInputAction.search);
+    for (var i = 0; i < 20 && find.text('In Your Library').evaluate().isEmpty; i++) {
+      await tester.pump(const Duration(milliseconds: 250));
+    }
+    expect(find.text('In Your Library'), findsOneWidget);
+    expect(find.text('Lantern Road'), findsWidgets);
+    expect(await searchRecents(), ['lantern']);
+    await tester.tap(find.byKey(const Key('search-clear')));
+    await tester.pump(const Duration(milliseconds: 500));
+    expect(find.byKey(const Key('search-recent-lantern')), findsOneWidget);
+    await tester.tap(find.byKey(const Key('search-close')));
+    await tester.pumpAndSettle();
+    expect(find.byKey(const Key('search-page')), findsNothing);
+  });
 }
 
 /// Saves go through async FFI calls: poll until [get] returns [want].

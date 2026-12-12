@@ -1198,14 +1198,14 @@ class Swipe extends StatelessWidget {
 
 /// White rounded card of rows with inset separators (Figma 5.22 source list, 5.27 extension list).
 class Panel extends StatelessWidget {
-  const Panel({super.key, required this.children, this.indent = 66});
+  const Panel({super.key, required this.children, this.indent = 66, this.radius = 16});
 
   final List<Widget> children;
-  final double indent;
+  final double indent, radius;
 
   @override
   Widget build(BuildContext context) => DecoratedBox(
-    decoration: BoxDecoration(color: Paper.panel, borderRadius: BorderRadius.circular(16)),
+    decoration: BoxDecoration(color: Paper.panel, borderRadius: BorderRadius.circular(radius)),
     child: Column(
       children: [
         for (var i = 0; i < children.length; i++) ...[
@@ -1330,3 +1330,96 @@ Widget pageNote(String text) => Padding(
   padding: const EdgeInsets.fromLTRB(4, 8, 4, 0),
   child: Text(text, style: Txt.caption.copyWith(fontWeight: FontWeight.w400)),
 );
+
+/// Hub row (Figma 7.1 More, 7.42 Settings): accent-tint icon tile, label (+ detail), value or badge, chevron.
+/// Goes in a `Panel(indent: 56, radius: 20)`.
+class IconRow extends StatelessWidget {
+  const IconRow({
+    super.key,
+    required this.icon,
+    required this.label,
+    this.detail,
+    this.value,
+    this.badge,
+    this.trailing,
+    this.color,
+    this.detailColor,
+    this.onTap,
+  });
+
+  final String icon, label;
+  final String? detail, value;
+  final Color? detailColor;
+  final int? badge;
+
+  /// In place of the chevron (a switch, a "Clear" link).
+  final Widget? trailing;
+
+  /// Label colour for a destructive row (Erase All Data).
+  final Color? color;
+  final VoidCallback? onTap;
+
+  @override
+  Widget build(BuildContext context) => Semantics(
+    button: onTap != null,
+    child: GestureDetector(
+      behavior: HitTestBehavior.opaque,
+      onTap: onTap,
+      child: SizedBox(
+        height: detail == null ? 52 : 60,
+        child: Padding(
+          padding: const EdgeInsets.symmetric(horizontal: 14),
+          child: Row(
+            children: [
+              Container(
+                width: 30,
+                height: 30,
+                alignment: Alignment.center,
+                decoration: BoxDecoration(color: Paper.accentTint, borderRadius: BorderRadius.circular(8)),
+                child: BtIcon(icon, size: 17, color: color ?? Paper.accent),
+              ),
+              const SizedBox(width: 12),
+              Expanded(
+                child: Column(
+                  mainAxisAlignment: MainAxisAlignment.center,
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  children: [
+                    Text(
+                      label,
+                      maxLines: 1,
+                      overflow: TextOverflow.ellipsis,
+                      style: Txt.body.copyWith(color: color),
+                    ),
+                    if (detail != null)
+                      Text(
+                        detail!,
+                        maxLines: 1,
+                        overflow: TextOverflow.ellipsis,
+                        style: Txt.caption.copyWith(color: detailColor),
+                      ),
+                  ],
+                ),
+              ),
+              if (value != null) ...[
+                const SizedBox(width: 8),
+                Text(value!, style: Txt.subhead.copyWith(color: Paper.fg2)),
+              ],
+              if (badge case final n? when n > 0) ...[
+                const SizedBox(width: 8),
+                Container(
+                  height: 22,
+                  padding: const EdgeInsets.symmetric(horizontal: 7),
+                  alignment: Alignment.center,
+                  decoration: BoxDecoration(color: Paper.accent, borderRadius: BorderRadius.circular(11)),
+                  child: Text('$n', style: Txt.caption.copyWith(color: Paper.onInverse)),
+                ),
+              ],
+              const SizedBox(width: 8),
+              trailing ?? const BtIcon('chev-right', size: 15, color: Paper.fg2),
+            ],
+          ),
+        ),
+      ),
+    ),
+  );
+}

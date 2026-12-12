@@ -1,0 +1,340 @@
+import 'package:material_ui/material_ui.dart';
+import 'package:flutter_svg/flutter_svg.dart';
+
+import '../../src/rust/api/extensions.dart';
+import '../../src/rust/api/library.dart';
+import '../../src/rust/api/tts.dart';
+import '../../src/rust/api/updates.dart';
+import '../../theme/components.dart';
+import '../../theme/paper.dart';
+import '../browse/browse.dart' show openInBrowser;
+import '../browse/extensions.dart';
+import '../listen/listen.dart';
+import '../listen/voice_page.dart';
+import '../recent/update_settings.dart';
+
+const appVersion = '0.1'; // ponytail: kept by hand next to pubspec's version; package_info when builds get numbered.
+const _repo = 'https://github.com/kmhmubin/booktale';
+
+void _push(BuildContext context, Widget page) =>
+    Navigator.of(context).push(MaterialPageRoute<void>(builder: (_) => page));
+
+/// More tab (Figma 7.1, 7.2 Incognito On). The reading-stats card (7.3) waits for reading time to be recorded.
+class MorePage extends StatefulWidget {
+  const MorePage({super.key, required this.visible});
+
+  final bool visible;
+
+  @override
+  State<MorePage> createState() => _MorePageState();
+}
+
+class _MorePageState extends State<MorePage> {
+  bool _incognito = false;
+  int _extUpdates = 0;
+
+  @override
+  void initState() {
+    super.initState();
+    _load();
+  }
+
+  @override
+  void didUpdateWidget(MorePage old) {
+    super.didUpdateWidget(old);
+    if (widget.visible && !old.visible) _load();
+  }
+
+  Future<void> _load() async {
+    final paused = await historyPaused();
+    final ext = await extensionsView().then<ExtensionsView?>((v) => v, onError: (_) => null);
+    if (!mounted) return;
+    setState(() {
+      _incognito = paused;
+      _extUpdates = ext?.updates.length ?? 0;
+    });
+  }
+
+  Future<void> _open(Widget page) async {
+    _push(context, page);
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final pad = MediaQuery.paddingOf(context);
+    return ListView(
+      key: const Key('more-page'),
+      padding: EdgeInsets.fromLTRB(16, pad.top + 18, 16, pad.bottom + 120),
+      children: [
+        Padding(
+          padding: const EdgeInsets.only(left: 4, bottom: 18),
+          child: Text('More', style: Txt.largeTitle),
+        ),
+        Panel(
+          indent: 56,
+          radius: 20,
+          children: [
+            IconRow(
+              key: const Key('more-incognito'),
+              icon: 'eye',
+              label: 'Incognito',
+              detail: _incognito ? 'On · Reading isn’t saved to History' : 'Reading won’t be saved to History',
+              detailColor: _incognito ? Paper.accent : null,
+              trailing: BtSwitch(on: _incognito),
+              onTap: () async {
+                await setHistoryPaused(on_: !_incognito);
+                _load();
+              },
+            ),
+          ],
+        ),
+        pageLabel('Your Reading'),
+        Panel(
+          indent: 56,
+          radius: 20,
+          children: [
+            IconRow(icon: 'download', label: 'Downloads', onTap: () => _open(const SoonPage('Downloads'))),
+            IconRow(
+              icon: 'note',
+              label: 'Notes & Highlights',
+              onTap: () => _open(const SoonPage('Notes & Highlights')),
+            ),
+          ],
+        ),
+        pageLabel('Library & Data'),
+        Panel(
+          indent: 56,
+          radius: 20,
+          children: [
+            IconRow(icon: 'refresh', label: 'Backup & Sync', onTap: () => _open(const SoonPage('Backup & Sync'))),
+            IconRow(
+              key: const Key('more-extensions'),
+              icon: 'extension',
+              label: 'Extensions',
+              badge: _extUpdates,
+              onTap: () async {
+                await Navigator.of(context).push(MaterialPageRoute<void>(builder: (_) => const ExtensionsPage()));
+                _load();
+              },
+            ),
+          ],
+        ),
+        const SizedBox(height: 22),
+        Panel(
+          indent: 56,
+          radius: 20,
+          children: [
+            IconRow(
+              key: const Key('more-settings'),
+              icon: 'settings',
+              label: 'Settings',
+              onTap: () => _open(const SettingsPage()),
+            ),
+            IconRow(
+              key: const Key('more-about'),
+              icon: 'star',
+              label: 'About',
+              value: 'v$appVersion',
+              onTap: () => _open(const AboutPage()),
+            ),
+          ],
+        ),
+        pageNote('Booktale is open source. Everything stays on this device unless you turn on sync.'),
+      ],
+    );
+  }
+}
+
+/// Settings (Figma 7.42). Rows whose page isn't built yet open [SoonPage]; docs/later.md lists them.
+class SettingsPage extends StatefulWidget {
+  const SettingsPage({super.key});
+
+  @override
+  State<SettingsPage> createState() => _SettingsPageState();
+}
+
+class _SettingsPageState extends State<SettingsPage> {
+  UpdateSettings? _updates;
+  ReaderSettings? _reader;
+  ListenSettings? _listen;
+
+  @override
+  void initState() {
+    super.initState();
+    _load();
+  }
+
+  Future<void> _load() async {
+    final u = await updateSettings();
+    final r = await readerSettings();
+    final l = await listenSettings();
+    if (!mounted) return;
+    setState(() {
+      _updates = u;
+      _reader = r;
+      _listen = l;
+    });
+  }
+
+  Future<void> _open(Widget page) async {
+    await Navigator.of(context).push(MaterialPageRoute<void>(builder: (_) => page));
+    _load();
+  }
+
+  IconRow _soon(String icon, String label, {String? value, Color? color}) =>
+      IconRow(icon: icon, label: label, value: value, color: color, onTap: () => _open(SoonPage(label)));
+
+  @override
+  Widget build(BuildContext context) {
+    final u = _updates, r = _reader, l = _listen;
+    String cap(String s) => s.isEmpty ? s : s[0].toUpperCase() + s.substring(1);
+    return TitlePage(
+      key: const Key('settings-page'),
+      children: [
+        pageTitle('Settings'),
+        pageLabel('General'),
+        Panel(
+          indent: 56,
+          radius: 20,
+          children: [
+            _soon('sun', 'Appearance', value: 'Paper'),
+            _soon('globe', 'Language', value: 'English'),
+          ],
+        ),
+        pageLabel('Library'),
+        Panel(
+          indent: 56,
+          radius: 20,
+          children: [
+            IconRow(
+              key: const Key('settings-updates'),
+              icon: 'refresh',
+              label: 'Updates',
+              value: u == null ? null : intervalLabel(u.intervalHours),
+              onTap: () async {
+                await showUpdateSettings(context);
+                _load();
+              },
+            ),
+            _soon('download', 'Downloads'),
+            _soon('notify', 'Notifications', value: u == null ? null : (u.notify ? 'On' : 'Off')),
+            _soon('eye-off', 'Hidden Shelf'),
+          ],
+        ),
+        pageLabel('Reading & Listening'),
+        Panel(
+          indent: 56,
+          radius: 20,
+          children: [
+            _soon('book-open', 'Reader', value: r == null ? null : '${cap(r.theme)} · ${r.font}'),
+            IconRow(
+              key: const Key('settings-voice'),
+              icon: 'headphones',
+              label: 'Voice',
+              value: l == null ? null : '${l.voice.isEmpty ? 'System' : voiceName(l.voice)} · ${speedLabel(l.speed)}',
+              onTap: () => _open(const VoicePage()),
+            ),
+          ],
+        ),
+        pageLabel('Services'),
+        Panel(indent: 56, radius: 20, children: [_soon('bookmark', 'Tracking'), _soon('star', 'AI Helpers')]),
+        pageLabel('Privacy'),
+        Panel(
+          indent: 56,
+          radius: 20,
+          children: [
+            _soon('eye', 'App Lock', value: 'Off'),
+            _soon('delete', 'Erase All Data', color: Paper.danger),
+          ],
+        ),
+      ],
+    );
+  }
+}
+
+/// About (Figma 7.67).
+class AboutPage extends StatelessWidget {
+  const AboutPage({super.key});
+
+  @override
+  Widget build(BuildContext context) {
+    void soon(String title) => _push(context, SoonPage(title));
+    Widget row(String label, {String? value, String icon = 'chev-right', VoidCallback? onTap}) => OptionRow(
+      label: label,
+      onTap: onTap,
+      trailing: Row(
+        mainAxisSize: MainAxisSize.min,
+        children: [
+          if (value != null) Text(value, style: Txt.body.copyWith(color: Paper.fg2)),
+          if (value != null && onTap != null) const SizedBox(width: 8),
+          if (onTap != null) BtIcon(icon, size: 15, color: Paper.fg2),
+        ],
+      ),
+    );
+    return TitlePage(
+      key: const Key('about-page'),
+      children: [
+        Column(
+          children: [
+            const SizedBox(height: 8),
+            SvgPicture.asset('assets/golpo/app-icon.svg', width: 88, height: 88),
+            const SizedBox(height: 6),
+            Text('Booktale', style: Txt.section),
+            const SizedBox(height: 6),
+            Text('Version $appVersion', style: Txt.footnote),
+            const SizedBox(height: 22),
+          ],
+        ),
+        Panel(
+          indent: 16,
+          radius: 20,
+          children: [
+            row('What’s New', onTap: () => soon('What’s New')),
+            row('App Updates', value: 'Up to Date'),
+          ],
+        ),
+        pageLabel('Community'),
+        Panel(
+          indent: 16,
+          radius: 20,
+          children: [
+            row('Source Code', value: 'GitHub', icon: 'external', onTap: () => openInBrowser(_repo)),
+            row('Report a Problem', onTap: () => openInBrowser('$_repo/issues')),
+          ],
+        ),
+        const SizedBox(height: 22),
+        Panel(
+          indent: 16,
+          radius: 20,
+          children: [
+            row('Privacy', onTap: () => soon('Privacy')),
+            row(
+              'Open-Source Licenses',
+              onTap: () =>
+                  showLicensePage(context: context, applicationName: 'Booktale', applicationVersion: appVersion),
+            ),
+          ],
+        ),
+        pageNote('Free and open source. Made by readers, for readers.'),
+      ],
+    );
+  }
+}
+
+/// A page whose Figma screen isn't built yet. docs/later.md lists them.
+class SoonPage extends StatelessWidget {
+  const SoonPage(this.title, {super.key});
+
+  final String title;
+
+  @override
+  Widget build(BuildContext context) => TitlePage(
+    children: [
+      pageTitle(title),
+      const SizedBox(height: 160),
+      Center(
+        child: Text('Coming in a later update.', style: Txt.subhead.copyWith(color: Paper.fg2)),
+      ),
+    ],
+  );
+}

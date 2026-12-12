@@ -11,7 +11,7 @@ const _intervals = [(6, 'Every 6 Hours'), (12, 'Every 12 Hours'), (24, 'Every Da
 
 /// Short form for the row ("12 Hours"); the menu says "Every 12 Hours". Figma's 412 pt row fits the long form, a
 /// 360 dp phone doesn't.
-String _interval(int hours) => switch (hours) {
+String intervalLabel(int hours) => switch (hours) {
   0 => 'Never',
   24 => 'Daily',
   168 => 'Weekly',
@@ -126,7 +126,7 @@ Future<void> showUpdateSettings(BuildContext context, {int? checkedAt}) async {
                     key: const Key('update-interval'),
                     label: 'Check Automatically',
                     onTap: () => pick(row, _intervals, s.intervalHours, (h) => change(copy(interval: h))),
-                    trailing: value(_interval(s.intervalHours)),
+                    trailing: value(intervalLabel(s.intervalHours)),
                   ),
                 ),
                 toggle('wifi', 'Only on Wi-Fi', s.wifiOnly, (v) => copy(wifi: v)),

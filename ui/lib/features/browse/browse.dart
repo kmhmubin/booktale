@@ -306,9 +306,12 @@ class _SourceRow extends StatelessWidget {
 
 /// Browse a source (Figma 5.37): popular novels, or search results (5.48), in a cover grid.
 class SourcePage extends StatefulWidget {
-  const SourcePage({super.key, required this.source});
+  const SourcePage({super.key, required this.source, this.query});
 
   final SourceInfo source;
+
+  /// Opens on these search results (Search tab › See All, Figma 6.8).
+  final String? query;
 
   @override
   State<SourcePage> createState() => _SourcePageState();
@@ -351,6 +354,11 @@ class _SourcePageState extends State<SourcePage> {
   void initState() {
     super.initState();
     sourceOpened(sourceId: widget.source.id).ignore(); // "Last used today" on Sources
+    if (widget.query case final q?) {
+      _field.text = q;
+      _query = q;
+      _searching = true;
+    }
     _scroll.addListener(() {
       if (_scroll.position.extentAfter < 600) _more();
     });

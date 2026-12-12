@@ -90,6 +90,7 @@ class _VoicePageState extends State<VoicePage> {
       ),
     );
     return TitlePage(
+      key: const Key('voice-page'),
       children: [
         pageTitle('Voice'),
         pageLabel('Voice'),

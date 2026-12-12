@@ -15,11 +15,9 @@ import 'sources.dart';
 // These function are ignored because they are on traits that is not defined in current crate (put an empty `#[frb]` on it to unignore): `from`, `from`
 
 /// The novels Update Settings lets through.
-Future<List<UpdateTarget>> updateTargets() =>
-    RustLib.instance.api.crateApiUpdatesUpdateTargets();
+Future<List<UpdateTarget>> updateTargets() => RustLib.instance.api.crateApiUpdatesUpdateTargets();
 
-Future<UpdateSettings> updateSettings() =>
-    RustLib.instance.api.crateApiUpdatesUpdateSettings();
+Future<UpdateSettings> updateSettings() => RustLib.instance.api.crateApiUpdatesUpdateSettings();
 
 Future<void> setUpdateSettings({required UpdateSettings settings}) =>
     RustLib.instance.api.crateApiUpdatesSetUpdateSettings(settings: settings);
@@ -35,45 +33,29 @@ Future<int> updateBook({required PlatformInt64 bookId}) =>
     RustLib.instance.api.crateApiUpdatesUpdateBook(bookId: bookId);
 
 /// Update Problems (Figma 4.31), oldest first; the app groups them by problem (and source).
-Future<List<UpdateProblemItem>> updateProblems() =>
-    RustLib.instance.api.crateApiUpdatesUpdateProblems();
+Future<List<UpdateProblemItem>> updateProblems() => RustLib.instance.api.crateApiUpdatesUpdateProblems();
 
 /// The novel's release pattern, or None until there is enough history. `tz_offset` = local UTC offset (s).
-Future<ChapterPattern?> chapterPattern({
-  required PlatformInt64 bookId,
-  required PlatformInt64 tzOffset,
-}) => RustLib.instance.api.crateApiUpdatesChapterPattern(
-  bookId: bookId,
-  tzOffset: tzOffset,
-);
+Future<ChapterPattern?> chapterPattern({required PlatformInt64 bookId, required PlatformInt64 tzOffset}) =>
+    RustLib.instance.api.crateApiUpdatesChapterPattern(bookId: bookId, tzOffset: tzOffset);
 
 /// "Notify me when it arrives" for one novel (2.52).
-Future<void> setNovelNotify({
-  required PlatformInt64 bookId,
-  required bool on_,
-}) => RustLib.instance.api.crateApiUpdatesSetNovelNotify(
-  bookId: bookId,
-  on_: on_,
-);
+Future<void> setNovelNotify({required PlatformInt64 bookId, required bool on_}) =>
+    RustLib.instance.api.crateApiUpdatesSetNovelNotify(bookId: bookId, on_: on_);
 
 /// When the library was last checked (unix s).
-Future<PlatformInt64?> updatesChecked() =>
-    RustLib.instance.api.crateApiUpdatesUpdatesChecked();
+Future<PlatformInt64?> updatesChecked() => RustLib.instance.api.crateApiUpdatesUpdatesChecked();
 
 /// Hide from Recent (Figma 4.11): hides the novel's new chapters so far; returns the old mark for Undo.
 Future<PlatformInt64?> hideFromRecent({required PlatformInt64 bookId}) =>
     RustLib.instance.api.crateApiUpdatesHideFromRecent(bookId: bookId);
 
 /// Undo of [hide_from_recent].
-Future<void> setRecentHidden({
-  required PlatformInt64 bookId,
-  PlatformInt64? at,
-}) =>
+Future<void> setRecentHidden({required PlatformInt64 bookId, PlatformInt64? at}) =>
     RustLib.instance.api.crateApiUpdatesSetRecentHidden(bookId: bookId, at: at);
 
 /// Note that a check of the whole library just finished.
-Future<void> updatesFinished() =>
-    RustLib.instance.api.crateApiUpdatesUpdatesFinished();
+Future<void> updatesFinished() => RustLib.instance.api.crateApiUpdatesUpdatesFinished();
 
 /// Recent > New: chapters found since `since` (unix s), one group per novel, newest group first.
 Future<List<NewGroup>> recentNew({required PlatformInt64 since}) =>
@@ -93,11 +75,18 @@ Future<void> historyRestore({required List<HistoryMark> marks}) =>
     RustLib.instance.api.crateApiUpdatesHistoryRestore(marks: marks);
 
 /// Pause History (Figma 4.20, 4.25): reading still saves the place, but isn't listed.
-Future<bool> historyPaused() =>
-    RustLib.instance.api.crateApiUpdatesHistoryPaused();
+Future<bool> historyPaused() => RustLib.instance.api.crateApiUpdatesHistoryPaused();
 
-Future<void> setHistoryPaused({required bool on_}) =>
-    RustLib.instance.api.crateApiUpdatesSetHistoryPaused(on_: on_);
+Future<void> setHistoryPaused({required bool on_}) => RustLib.instance.api.crateApiUpdatesSetHistoryPaused(on_: on_);
+
+/// Recent searches (Figma 6.1–6.4), newest first.
+Future<List<String>> searchRecents() => RustLib.instance.api.crateApiUpdatesSearchRecents();
+
+Future<void> searchRemember({required String query}) =>
+    RustLib.instance.api.crateApiUpdatesSearchRemember(query: query);
+
+/// One search, or all when `query` is None.
+Future<void> searchForget({String? query}) => RustLib.instance.api.crateApiUpdatesSearchForget(query: query);
 
 /// Mark as Unread (Figma 4.22–4.23): the chapter History shows for the book; returns its id for Undo.
 Future<PlatformInt64?> historyMarkUnread({required PlatformInt64 bookId}) =>
@@ -158,19 +147,10 @@ class HistoryItem {
   final double fraction;
   final PlatformInt64 readAt;
 
-  const HistoryItem({
-    required this.book,
-    required this.chapterIndex,
-    required this.fraction,
-    required this.readAt,
-  });
+  const HistoryItem({required this.book, required this.chapterIndex, required this.fraction, required this.readAt});
 
   @override
-  int get hashCode =>
-      book.hashCode ^
-      chapterIndex.hashCode ^
-      fraction.hashCode ^
-      readAt.hashCode;
+  int get hashCode => book.hashCode ^ chapterIndex.hashCode ^ fraction.hashCode ^ readAt.hashCode;
 
   @override
   bool operator ==(Object other) =>
@@ -196,10 +176,7 @@ class HistoryMark {
   @override
   bool operator ==(Object other) =>
       identical(this, other) ||
-      other is HistoryMark &&
-          runtimeType == other.runtimeType &&
-          bookId == other.bookId &&
-          at == other.at;
+      other is HistoryMark && runtimeType == other.runtimeType && bookId == other.bookId && at == other.at;
 }
 
 class NewChapterItem {
@@ -249,11 +226,7 @@ class NewGroup {
   final List<NewChapterItem> chapters;
   final PlatformInt64 latest;
 
-  const NewGroup({
-    required this.book,
-    required this.chapters,
-    required this.latest,
-  });
+  const NewGroup({required this.book, required this.chapters, required this.latest});
 
   @override
   int get hashCode => book.hashCode ^ chapters.hashCode ^ latest.hashCode;
@@ -287,12 +260,7 @@ class UpdateProblemItem {
   });
 
   @override
-  int get hashCode =>
-      book.hashCode ^
-      problem.hashCode ^
-      sourceName.hashCode ^
-      url.hashCode ^
-      since.hashCode;
+  int get hashCode => book.hashCode ^ problem.hashCode ^ sourceName.hashCode ^ url.hashCode ^ since.hashCode;
 
   @override
   bool operator ==(Object other) =>
@@ -365,8 +333,5 @@ class UpdateTarget {
   @override
   bool operator ==(Object other) =>
       identical(this, other) ||
-      other is UpdateTarget &&
-          runtimeType == other.runtimeType &&
-          bookId == other.bookId &&
-          title == other.title;
+      other is UpdateTarget && runtimeType == other.runtimeType && bookId == other.bookId && title == other.title;
 }

@@ -189,6 +189,34 @@ impl Store {
         self.set_group("history_paused", &on)
     }
 
+    /// Recent searches on the Search tab (Figma 6.1), newest first.
+    pub fn search_recents(&self) -> Result<Vec<String>, Error> {
+        self.group("search_recents")
+    }
+
+    /// Put `query` first (once, case-insensitive), keeping the last 10.
+    pub fn search_remember(&self, query: &str) -> Result<(), Error> {
+        let q = query.trim();
+        if q.is_empty() {
+            return Ok(());
+        }
+        let mut all = self.search_recents()?;
+        all.retain(|x| !x.eq_ignore_ascii_case(q));
+        all.insert(0, q.to_owned());
+        all.truncate(10);
+        self.set_group("search_recents", &all)
+    }
+
+    /// Forget one recent search, or all of them (Clear).
+    pub fn search_forget(&self, query: Option<&str>) -> Result<(), Error> {
+        let mut all = self.search_recents()?;
+        match query {
+            Some(q) => all.retain(|x| x != q),
+            None => all.clear(),
+        }
+        self.set_group("search_recents", &all)
+    }
+
     /// Pinned sources and when each source was last opened (Figma 5.22).
     pub fn source_prefs(&self) -> Result<SourcePrefs, Error> {
         self.group("sources")
@@ -309,6 +337,24 @@ mod tests {
         store.source_used("a").unwrap();
         let p = store.source_prefs().unwrap();
         assert_eq!((p.pinned, p.last_used.contains_key("a")), (vec!["b".to_owned()], true));
+    }
+
+    #[test]
+    fn search_recents_newest_first_no_repeats() {
+        let dir = tempfile::tempdir().unwrap();
+        let store = Store::open(dir.path()).unwrap();
+        for q in ["regressor", "tower", " Regressor ", ""] {
+            store.search_remember(q).unwrap();
+        }
+        assert_eq!(store.search_recents().unwrap(), ["Regressor", "tower"]);
+        for i in 0..12 {
+            store.search_remember(&i.to_string()).unwrap();
+        }
+        assert_eq!(store.search_recents().unwrap().len(), 10);
+        store.search_forget(Some("11")).unwrap();
+        assert_eq!(store.search_recents().unwrap()[0], "10");
+        store.search_forget(None).unwrap();
+        assert!(store.search_recents().unwrap().is_empty());
     }
 
     #[test]
