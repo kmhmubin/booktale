@@ -3430,12 +3430,14 @@ impl SseDecode for crate::api::library::ChapterItem {
         let mut var_title = <String>::sse_decode(deserializer);
         let mut var_isRead = <bool>::sse_decode(deserializer);
         let mut var_downloaded = <bool>::sse_decode(deserializer);
+        let mut var_words = <u32>::sse_decode(deserializer);
         return crate::api::library::ChapterItem {
             id: var_id,
             index: var_index,
             title: var_title,
             is_read: var_isRead,
             downloaded: var_downloaded,
+            words: var_words,
         };
     }
 }
@@ -4744,6 +4746,7 @@ impl flutter_rust_bridge::IntoDart for crate::api::library::ChapterItem {
             self.title.into_into_dart().into_dart(),
             self.is_read.into_into_dart().into_dart(),
             self.downloaded.into_into_dart().into_dart(),
+            self.words.into_into_dart().into_dart(),
         ]
         .into_dart()
     }
@@ -5609,6 +5612,7 @@ impl SseEncode for crate::api::library::ChapterItem {
         <String>::sse_encode(self.title, serializer);
         <bool>::sse_encode(self.is_read, serializer);
         <bool>::sse_encode(self.downloaded, serializer);
+        <u32>::sse_encode(self.words, serializer);
     }
 }
 

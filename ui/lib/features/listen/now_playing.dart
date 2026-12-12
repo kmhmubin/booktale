@@ -1,6 +1,9 @@
 import 'dart:math';
+
 import 'package:material_ui/material_ui.dart';
+
 import '../../src/rust/api/library.dart';
+import '../../src/rust/api/tts.dart';
 import '../../theme/components.dart';
 import '../../theme/paper.dart';
 import '../library/library_page.dart' show BookCover;
@@ -31,6 +34,8 @@ class NowPlayingPage extends StatefulWidget {
 
 class _NowPlayingPageState extends State<NowPlayingPage> {
   List<ChapterItem> _chapters = const [];
+  var _readAlong = false; // Read Along (3.38b)
+  (int, List<Block>)? _text; // the chapter's paragraphs, for Read Along
 
   @override
   void initState() {
@@ -51,7 +56,86 @@ class _NowPlayingPageState extends State<NowPlayingPage> {
       Navigator.of(context).maybePop();
       return;
     }
+    final id = listening.state?.chapterId;
+    if (_readAlong && id != null && _text?.$1 != id) _loadText(id);
     setState(() {});
+  }
+
+  Future<void> _loadText(int chapterId) async {
+    _text = (chapterId, const []);
+    final blocks = await chapterBlocks(chapterId: chapterId).catchError((_) => <Block>[]);
+    if (mounted) setState(() => _text = (chapterId, blocks));
+  }
+
+  void _toggleReadAlong() {
+    setState(() => _readAlong = !_readAlong);
+    final id = listening.state?.chapterId;
+    if (_readAlong && id != null) _loadText(id);
+  }
+
+  /// Chapters (Figma 3.38c): where you are, tap one to listen from its start, Keep Playing Next Chapters.
+  Future<void> _chaptersSheet() async {
+    var keep = (await listenSettings()).keepPlaying;
+    if (!mounted) return;
+    final st = listening.state;
+    final speed = listening.speed;
+    final now = st?.chapterIndex ?? 0;
+    final from = max(0, now - 1);
+    final picked = await showBtSheet<int>(
+      context,
+      title: 'Chapters',
+      builder: (context, setState) => Padding(
+        padding: const EdgeInsets.only(top: 12),
+        child: Column(
+          mainAxisSize: MainAxisSize.min,
+          children: [
+            for (final c in _chapters.skip(from).take(6))
+              _ChapterRow(
+                chapter: c,
+                current: c.index == now,
+                detail: c.index == now && st != null
+                    ? '${(st.elapsed / speed / 60).round()} of ${((st.elapsed + st.remaining) / speed / 60).ceil()} min'
+                    : c.isRead
+                    ? 'Played'
+                    : c.words > 0
+                    ? '${(c.words * 6 / 15 / speed / 60).ceil()} min' // ~6 characters a word
+                    : null,
+                onTap: () => Navigator.of(context).pop(c.id),
+              ),
+            const SizedBox(height: 14),
+            Container(
+              decoration: BoxDecoration(color: Paper.selected, borderRadius: BorderRadius.circular(16)),
+              padding: const EdgeInsets.fromLTRB(16, 10, 12, 10),
+              child: GestureDetector(
+                key: const Key('keep-playing'),
+                behavior: HitTestBehavior.opaque,
+                onTap: () {
+                  setState(() => keep = !keep);
+                  listening.setKeepPlaying(keep);
+                },
+                child: Row(
+                  children: [
+                    Expanded(
+                      child: Column(
+                        crossAxisAlignment: CrossAxisAlignment.start,
+                        children: [
+                          Text('Keep Playing Next Chapters', style: Txt.body),
+                          Text('Stops at a missing chapter or the end', style: Txt.footnote),
+                        ],
+                      ),
+                    ),
+                    BtSwitch(on: keep),
+                  ],
+                ),
+              ),
+            ),
+            const SizedBox(height: 14),
+            Text('Chapters download ahead while you listen.', style: Txt.footnote),
+          ],
+        ),
+      ),
+    );
+    if (picked != null && picked != st?.chapterId) listening.playChapter(picked);
   }
 
   void _chapter(int delta) {
@@ -212,47 +296,67 @@ class _NowPlayingPageState extends State<NowPlayingPage> {
                     ),
                     Transform.translate(
                       offset: const Offset(8, 0),
-                      child: GlassButton(
-                        icon: 'book-open',
-                        iconSize: 22,
-                        label: 'Read Along',
-                        // ponytail: back to the reader, which follows the voice; Read Along (3.38b) is the next slice.
-                        onTap: () => Navigator.of(context).pop(),
-                      ),
+                      child: _readAlong
+                          ? _Round(
+                              key: const Key('read-along'),
+                              label: 'Hide Read Along',
+                              size: 44,
+                              color: Paper.inverse,
+                              onTap: _toggleReadAlong,
+                              child: const BtIcon('book-open', size: 22, color: Paper.onInverse),
+                            )
+                          : GlassButton(
+                              key: const Key('read-along'),
+                              icon: 'book-open',
+                              iconSize: 22,
+                              label: 'Read Along',
+                              onTap: _toggleReadAlong,
+                            ),
                     ),
                   ],
                 ),
-                const Spacer(flex: 2),
-                Center(
-                  child: Container(
-                    width: min(284.0, w - 128),
-                    height: min(284.0, w - 128),
-                    decoration: BoxDecoration(
-                      borderRadius: BorderRadius.circular(14),
-                      boxShadow: const [
-                        BoxShadow(color: Color(0x381F1A14), blurRadius: 40, spreadRadius: -6, offset: Offset(0, 18)),
-                      ],
-                    ),
-                    child: BookCover(title: book.title, path: book.coverPath, url: book.coverUrl, radius: 14),
+                if (_readAlong) ...[
+                  const SizedBox(height: 18),
+                  _ReadAlongHeader(book: book, state: st),
+                  const SizedBox(height: 14),
+                  Divider(height: 1, color: Paper.selected),
+                  Expanded(
+                    flex: 8,
+                    child: _ReadAlongText(blocks: _text?.$2 ?? const [], block: st?.block),
                   ),
-                ),
-                const Spacer(flex: 2),
-                Text(
-                  st?.chapterTitle ?? '',
-                  key: const Key('now-playing-title'),
-                  maxLines: 2,
-                  overflow: TextOverflow.ellipsis,
-                  style: Txt.novelTitleL.copyWith(fontSize: 25, color: p.fg),
-                ),
-                const SizedBox(height: 4),
-                Text(
-                  // A title that is already "Chapter 12" needs no second line saying so.
-                  st == null || st.chapterTitle == 'Chapter ${st.chapterIndex + 1}'
-                      ? ''
-                      : 'Chapter ${st.chapterIndex + 1}',
-                  style: Txt.body.copyWith(fontSize: 15, color: p.fg2),
-                ),
-                const SizedBox(height: 22),
+                ] else ...[
+                  const Spacer(flex: 2),
+                  Center(
+                    child: Container(
+                      width: min(284.0, w - 128),
+                      height: min(284.0, w - 128),
+                      decoration: BoxDecoration(
+                        borderRadius: BorderRadius.circular(14),
+                        boxShadow: const [
+                          BoxShadow(color: Color(0x381F1A14), blurRadius: 40, spreadRadius: -6, offset: Offset(0, 18)),
+                        ],
+                      ),
+                      child: BookCover(title: book.title, path: book.coverPath, url: book.coverUrl, radius: 14),
+                    ),
+                  ),
+                  const Spacer(flex: 2),
+                  Text(
+                    st?.chapterTitle ?? '',
+                    key: const Key('now-playing-title'),
+                    maxLines: 2,
+                    overflow: TextOverflow.ellipsis,
+                    style: Txt.novelTitleL.copyWith(fontSize: 25, color: p.fg),
+                  ),
+                  const SizedBox(height: 4),
+                  Text(
+                    // A title that is already "Chapter 12" needs no second line saying so.
+                    st == null || st.chapterTitle == 'Chapter ${st.chapterIndex + 1}'
+                        ? ''
+                        : 'Chapter ${st.chapterIndex + 1}',
+                    style: Txt.body.copyWith(fontSize: 15, color: p.fg2),
+                  ),
+                  const SizedBox(height: 22),
+                ],
                 ClipRRect(
                   borderRadius: BorderRadius.circular(3),
                   child: LinearProgressIndicator(
@@ -268,7 +372,11 @@ class _NowPlayingPageState extends State<NowPlayingPage> {
                     SizedBox(width: 60, child: Text(clock(elapsed), style: Txt.caption)),
                     Expanded(
                       child: Text(
-                        st == null || st.paragraphs == 0 ? '' : 'Paragraph ${st.paragraph} of ${st.paragraphs}',
+                        st == null || st.paragraphs == 0
+                            ? ''
+                            : _readAlong
+                            ? 'Chapter ${st.chapterIndex + 1}'
+                            : 'Paragraph ${st.paragraph} of ${st.paragraphs}',
                         textAlign: TextAlign.center,
                         style: Txt.caption,
                       ),
@@ -312,51 +420,63 @@ class _NowPlayingPageState extends State<NowPlayingPage> {
                     ),
                   ],
                 ),
-                const Spacer(),
-                Row(
-                  mainAxisAlignment: MainAxisAlignment.spaceBetween,
-                  children: [
-                    _Option(
-                      key: const Key('now-playing-speed'),
-                      top: Text(speedLabel(speed), style: Txt.headline.copyWith(color: p.fg)),
-                      label: 'Speed',
-                      onTap: _speedMenu,
-                    ),
-                    _Option(
-                      key: const Key('now-playing-voice'),
-                      top: BtIcon('headphones', color: p.fg),
-                      label: listening.voice.isEmpty ? 'System' : voiceName(listening.voice),
-                      onTap: _voiceMenu,
-                    ),
-                    _Option(
-                      key: const Key('now-playing-sleep'),
-                      top: BtIcon('timer', color: p.fg),
-                      label: sleep != null
-                          ? '${(sleep.inSeconds / 60).ceil()} min'
-                          : listening.sleepAtChapterEnd
-                          ? 'End of Ch.'
-                          : 'Sleep',
-                      onTap: _sleepMenu,
-                    ),
-                    _Option(
-                      top: BtIcon('list', color: p.fg),
-                      label: 'Chapters',
-                      // ponytail: Chapters sheet (3.38c) comes with the Read Along slice.
-                      onTap: (_) {},
-                    ),
-                  ],
-                ),
-                const Spacer(),
-                Center(
-                  child: Text(
-                    st == null
-                        ? ''
-                        : st.nextTitle != null
-                        ? 'Keeps playing into Chapter ${st.chapterIndex + 2}'
-                        : 'Stops at the end of this chapter',
-                    style: Txt.caption,
+                if (!_readAlong) ...[
+                  const Spacer(),
+                  Row(
+                    mainAxisAlignment: MainAxisAlignment.spaceBetween,
+                    children: [
+                      _Option(
+                        key: const Key('now-playing-speed'),
+                        top: Text(speedLabel(speed), style: Txt.headline.copyWith(color: p.fg)),
+                        label: 'Speed',
+                        onTap: _speedMenu,
+                      ),
+                      _Option(
+                        key: const Key('now-playing-voice'),
+                        top: BtIcon('headphones', color: p.fg),
+                        label: listening.voice.isEmpty ? 'System' : voiceName(listening.voice),
+                        onTap: _voiceMenu,
+                      ),
+                      _Option(
+                        key: const Key('now-playing-sleep'),
+                        top: BtIcon('timer', color: p.fg),
+                        label: sleep != null
+                            ? '${(sleep.inSeconds / 60).ceil()} min'
+                            : listening.sleepAtChapterEnd
+                            ? 'End of Ch.'
+                            : 'Sleep',
+                        onTap: _sleepMenu,
+                      ),
+                      _Option(
+                        top: BtIcon('list', color: p.fg),
+                        key: const Key('now-playing-chapters'),
+                        label: 'Chapters',
+                        onTap: (_) => _chaptersSheet(),
+                      ),
+                    ],
                   ),
-                ),
+                ],
+                const Spacer(),
+                if (listening.countdown case final cd?)
+                  _Countdown(left: cd, state: st, onStop: listening.stopHere)
+                else if (_readAlong)
+                  Center(
+                    child: GestureDetector(
+                      onTap: () => Navigator.of(context).pop(),
+                      child: Text('Continue in Reader', style: Txt.button.copyWith(color: Paper.accent)),
+                    ),
+                  )
+                else
+                  Center(
+                    child: Text(
+                      st == null
+                          ? ''
+                          : st.nextTitle != null
+                          ? 'Keeps playing into Chapter ${st.chapterIndex + 2}'
+                          : 'Stops at the end of this chapter',
+                      style: Txt.caption,
+                    ),
+                  ),
               ],
             ),
           ),
@@ -379,7 +499,10 @@ class _Fifteen extends StatelessWidget {
     child: Stack(
       alignment: Alignment.center,
       children: [
-        Padding(padding: const EdgeInsets.fromLTRB(5, 3, 5, 4), child: BtIcon('replay-15', size: 28, color: color)),
+        Padding(
+          padding: const EdgeInsets.fromLTRB(5, 3, 5, 4),
+          child: BtIcon('replay-15', size: 28, color: color),
+        ),
         Padding(
           padding: const EdgeInsets.only(top: 4),
           // The parent flips the forward icon; flip the number back.
@@ -394,7 +517,14 @@ class _Fifteen extends StatelessWidget {
 }
 
 class _Round extends StatelessWidget {
-  const _Round({super.key, required this.label, required this.size, required this.child, required this.onTap, this.color});
+  const _Round({
+    super.key,
+    required this.label,
+    required this.size,
+    required this.child,
+    required this.onTap,
+    this.color,
+  });
 
   final String label;
   final double size;
@@ -446,4 +576,206 @@ class _Option extends StatelessWidget {
       ),
     ),
   );
+}
+
+/// Read Along header (3.38b): small cover, chapter title, "Chapter 508 · Paragraph 3 of 24".
+class _ReadAlongHeader extends StatelessWidget {
+  const _ReadAlongHeader({required this.book, required this.state});
+
+  final BookItem book;
+  final ListenState? state;
+
+  @override
+  Widget build(BuildContext context) {
+    final st = state;
+    return Row(
+      children: [
+        SizedBox(
+          width: 48,
+          height: 48,
+          child: BookCover(title: book.title, path: book.coverPath, url: book.coverUrl, radius: 6),
+        ),
+        const SizedBox(width: 12),
+        Expanded(
+          child: Column(
+            crossAxisAlignment: CrossAxisAlignment.start,
+            children: [
+              Text(st?.chapterTitle ?? '', maxLines: 1, overflow: TextOverflow.ellipsis, style: Txt.novelTitleM),
+              const SizedBox(height: 2),
+              Text(
+                st == null ? '' : 'Chapter ${st.chapterIndex + 1} · Paragraph ${st.paragraph} of ${st.paragraphs}',
+                style: Txt.footnote,
+              ),
+            ],
+          ),
+        ),
+      ],
+    );
+  }
+}
+
+/// The paragraph being read in a tinted card, the one before faded above, the next ones below (3.38b).
+class _ReadAlongText extends StatelessWidget {
+  const _ReadAlongText({required this.blocks, required this.block});
+
+  final List<Block> blocks;
+  final int? block;
+
+  @override
+  Widget build(BuildContext context) {
+    final b = block;
+    if (b == null || b >= blocks.length) return const SizedBox();
+    final style = Txt.reading.copyWith(fontSize: 21, height: 33 / 21);
+    final prev = [
+      for (var i = b - 1; i >= 0; i--)
+        if (!blocks[i].heading) blocks[i],
+    ].firstOrNull;
+    return ShaderMask(
+      // Fade out at the bottom like the screen in Figma.
+      shaderCallback: (r) => const LinearGradient(
+        begin: Alignment.topCenter,
+        end: Alignment.bottomCenter,
+        colors: [Colors.black, Colors.black, Colors.transparent],
+        stops: [0, 0.75, 1],
+      ).createShader(r),
+      blendMode: BlendMode.dstIn,
+      child: ListView(
+        physics: const NeverScrollableScrollPhysics(),
+        padding: const EdgeInsets.only(top: 18),
+        children: [
+          if (prev != null)
+            Padding(
+              padding: const EdgeInsets.symmetric(horizontal: 8),
+              child: Text(
+                prev.text,
+                maxLines: 2,
+                overflow: TextOverflow.ellipsis,
+                style: style.copyWith(color: Paper.fg2.withValues(alpha: 0.55)),
+              ),
+            ),
+          const SizedBox(height: 12),
+          Container(
+            key: const Key('read-along-now'),
+            padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 10),
+            decoration: BoxDecoration(color: Paper.accentTint, borderRadius: BorderRadius.circular(12)),
+            child: Text(blocks[b].text, style: style),
+          ),
+          const SizedBox(height: 12),
+          for (final n in blocks.skip(b + 1).where((x) => !x.heading).take(3))
+            Padding(
+              padding: const EdgeInsets.fromLTRB(8, 0, 8, 12),
+              child: Text(n.text, style: style.copyWith(color: Paper.fg2)),
+            ),
+        ],
+      ),
+    );
+  }
+}
+
+/// A row of the Chapters sheet (3.38c): number, title, Played / "6 of 14 min" / "13 min".
+class _ChapterRow extends StatelessWidget {
+  const _ChapterRow({required this.chapter, required this.current, required this.detail, required this.onTap});
+
+  final ChapterItem chapter;
+  final bool current;
+  final String? detail;
+  final VoidCallback onTap;
+
+  @override
+  Widget build(BuildContext context) => GestureDetector(
+    key: Key('listen-chapter-${chapter.index}'),
+    behavior: HitTestBehavior.opaque,
+    onTap: onTap,
+    child: Container(
+      padding: const EdgeInsets.fromLTRB(10, 10, 14, 10),
+      decoration: BoxDecoration(color: current ? Paper.selected : null, borderRadius: BorderRadius.circular(12)),
+      child: Row(
+        children: [
+          SizedBox(
+            width: 44,
+            child: Text(
+              '${chapter.index + 1}',
+              style: Txt.footnote.copyWith(color: current ? Paper.accent : Paper.fg2),
+            ),
+          ),
+          Expanded(
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                Text(
+                  chapter.title,
+                  maxLines: 1,
+                  overflow: TextOverflow.ellipsis,
+                  style: Txt.reading.copyWith(
+                    fontSize: 16,
+                    height: 22 / 16,
+                    fontWeight: current ? FontWeight.w600 : null,
+                  ),
+                ),
+                if (detail != null) Text(detail!, style: Txt.caption.copyWith(fontWeight: FontWeight.w400)),
+              ],
+            ),
+          ),
+          if (current)
+            const BtIcon('headphones', size: 18, color: Paper.accent)
+          else if (chapter.isRead)
+            const BtIcon('tick', size: 18, color: Paper.fg2),
+        ],
+      ),
+    ),
+  );
+}
+
+/// "Chapter 509 starts in 3 s" with Stop Here (Figma 3.41b).
+class _Countdown extends StatelessWidget {
+  const _Countdown({required this.left, required this.state, required this.onStop});
+
+  final Duration left;
+  final ListenState? state;
+  final VoidCallback onStop;
+
+  @override
+  Widget build(BuildContext context) {
+    final s = (left.inMilliseconds / 1000).ceil().clamp(1, 9);
+    final st = state;
+    return Container(
+      key: const Key('next-countdown'),
+      padding: const EdgeInsets.fromLTRB(12, 10, 10, 10),
+      decoration: BoxDecoration(color: Paper.selected, borderRadius: BorderRadius.circular(22)),
+      child: Row(
+        children: [
+          SizedBox.square(
+            dimension: 36,
+            child: Stack(
+              alignment: Alignment.center,
+              children: [
+                CircularProgressIndicator(
+                  value: left.inMilliseconds / 3000,
+                  strokeWidth: 2.5,
+                  color: Paper.accent,
+                  backgroundColor: Paper.selected,
+                ),
+                Text('$s', style: Txt.subhead.copyWith(fontWeight: FontWeight.w600)),
+              ],
+            ),
+          ),
+          const SizedBox(width: 12),
+          Expanded(
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                Text(
+                  st == null ? 'Next chapter starts in $s s' : 'Chapter ${st.chapterIndex + 1} starts in $s s',
+                  style: Txt.subhead.copyWith(fontWeight: FontWeight.w600),
+                ),
+                if (st != null)
+                  Text(st.chapterTitle, maxLines: 1, overflow: TextOverflow.ellipsis, style: Txt.footnote),
+              ],
+            ),
+          ),
+          TintButton(key: const Key('stop-here'), label: 'Stop Here', onTap: onStop),
+        ],
+      ),
+    );
+  }
 }

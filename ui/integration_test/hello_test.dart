@@ -764,10 +764,17 @@ void main() {
     await ttsStart(bookId: id, chapterId: chapters[0].id, block: 0);
     const tts = MethodChannel('booktale/tts');
     await tts.invokeMethod<void>('start', {'speed': 2.0, 'voice': ''});
-    // Chapter 2 is queued by Rust while chapter 1 plays; the place follows the voice.
+    // Chapter 2 is queued by Rust while chapter 1 plays; the place follows the voice, after a 3 s countdown
+    // (Figma 3.41b).
+    var countdown = false;
     for (var i = 0; i < 120 && ttsState()?.chapterId != chapters[1].id; i++) {
       await Future<void>.delayed(const Duration(milliseconds: 250));
     }
+    for (var i = 0; i < 12 && !countdown; i++) {
+      countdown = (await tts.invokeMapMethod<String, Object?>('state'))?['countdown_ms'] != null;
+      await Future<void>.delayed(const Duration(milliseconds: 100));
+    }
+    expect(countdown, isTrue, reason: 'pause between chapters');
     expect(ttsState()?.chapterId, chapters[1].id, reason: 'walked into Chapter 2');
     expect(ttsState()?.chapterTitle, 'Chapter 2');
     for (var i = 0; i < 20 && (await readingPosition(bookId: id))?.chapterId != chapters[1].id; i++) {
@@ -810,6 +817,19 @@ void main() {
     await tester.tap(find.byKey(const Key('now-playing-play')));
     await tester.pump(const Duration(milliseconds: 800));
     expect((await tts.invokeMapMethod<String, Object?>('state'))?['playing'], isFalse);
+    // Chapters (3.38c) and Read Along (3.38b).
+    await tester.tap(find.byKey(const Key('now-playing-chapters')));
+    await tester.pumpAndSettle();
+    expect(find.byKey(const Key('listen-chapter-1')), findsOneWidget);
+    expect(find.text('Keep Playing Next Chapters'), findsOneWidget);
+    await tester.tap(find.byKey(const Key('listen-chapter-1')));
+    await tester.pumpAndSettle();
+    await tester.tap(find.byKey(const Key('read-along')));
+    for (var i = 0; i < 20 && find.byKey(const Key('read-along-now')).evaluate().isEmpty; i++) {
+      await tester.pump(const Duration(milliseconds: 250));
+    }
+    expect(find.byKey(const Key('read-along-now')), findsOneWidget);
+    expect(find.text('Continue in Reader'), findsOneWidget);
     await tester.tap(find.byKey(const Key('now-playing-close')));
     await tester.pumpAndSettle();
     await tester.tap(find.byKey(const Key('reader-listen')));

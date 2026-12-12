@@ -1,6 +1,8 @@
 import 'dart:async';
+
 import 'package:flutter/services.dart';
 import 'package:material_ui/material_ui.dart';
+
 import '../../src/rust/api/library.dart';
 import '../../src/rust/api/tts.dart';
 
@@ -20,6 +22,9 @@ class Listening extends ChangeNotifier {
   /// Sleep timer: time left, or at the end of the chapter.
   Duration? sleepLeft;
   bool sleepAtChapterEnd = false;
+
+  /// The next chapter starts in this long (Figma 3.41b).
+  Duration? countdown;
   Timer? _poll;
 
   bool get active => book != null;
@@ -59,6 +64,22 @@ class Listening extends ChangeNotifier {
   void playPause() {
     channel.invokeMethod<void>(playing ? 'pause' : 'play');
     playing = !playing;
+    notifyListeners();
+  }
+
+  /// Stop Here (3.41b): stay paused at the top of the next chapter.
+  void stopHere() {
+    channel.invokeMethod<void>('pause');
+    countdown = null;
+    playing = false;
+    notifyListeners();
+  }
+
+  Future<void> setKeepPlaying(bool on) async {
+    final s = await listenSettings();
+    await setListenSettings(
+      settings: ListenSettings(speed: s.speed, voice: s.voice, keepPlaying: on, readTitles: s.readTitles),
+    );
     notifyListeners();
   }
 
@@ -115,6 +136,8 @@ class Listening extends ChangeNotifier {
     final ms = m['sleep_ms'] as int?;
     sleepLeft = ms == null ? null : Duration(milliseconds: ms);
     sleepAtChapterEnd = m['sleep_chapter'] == true;
+    final cd = m['countdown_ms'] as int?;
+    countdown = cd == null ? null : Duration(milliseconds: cd);
     state = ttsState() ?? state;
     notifyListeners();
   }

@@ -3503,14 +3503,15 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
   ChapterItem dco_decode_chapter_item(dynamic raw) {
     // Codec=Dco (DartCObject based), see doc to use other codecs
     final arr = raw as List<dynamic>;
-    if (arr.length != 5)
-      throw Exception('unexpected arr length: expect 5 but see ${arr.length}');
+    if (arr.length != 6)
+      throw Exception('unexpected arr length: expect 6 but see ${arr.length}');
     return ChapterItem(
       id: dco_decode_i_64(arr[0]),
       index: dco_decode_u_32(arr[1]),
       title: dco_decode_String(arr[2]),
       isRead: dco_decode_bool(arr[3]),
       downloaded: dco_decode_bool(arr[4]),
+      words: dco_decode_u_32(arr[5]),
     );
   }
 
@@ -4417,12 +4418,14 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
     var var_title = sse_decode_String(deserializer);
     var var_isRead = sse_decode_bool(deserializer);
     var var_downloaded = sse_decode_bool(deserializer);
+    var var_words = sse_decode_u_32(deserializer);
     return ChapterItem(
       id: var_id,
       index: var_index,
       title: var_title,
       isRead: var_isRead,
       downloaded: var_downloaded,
+      words: var_words,
     );
   }
 
@@ -5551,6 +5554,7 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
     sse_encode_String(self.title, serializer);
     sse_encode_bool(self.isRead, serializer);
     sse_encode_bool(self.downloaded, serializer);
+    sse_encode_u_32(self.words, serializer);
   }
 
   @protected

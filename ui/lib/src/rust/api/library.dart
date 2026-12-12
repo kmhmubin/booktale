@@ -375,12 +375,16 @@ class ChapterItem {
   final bool isRead;
   final bool downloaded;
 
+  /// 0 until the text is on the device.
+  final int words;
+
   const ChapterItem({
     required this.id,
     required this.index,
     required this.title,
     required this.isRead,
     required this.downloaded,
+    required this.words,
   });
 
   @override
@@ -389,7 +393,8 @@ class ChapterItem {
       index.hashCode ^
       title.hashCode ^
       isRead.hashCode ^
-      downloaded.hashCode;
+      downloaded.hashCode ^
+      words.hashCode;
 
   @override
   bool operator ==(Object other) =>
@@ -400,7 +405,8 @@ class ChapterItem {
           index == other.index &&
           title == other.title &&
           isRead == other.isRead &&
-          downloaded == other.downloaded;
+          downloaded == other.downloaded &&
+          words == other.words;
 }
 
 class LibrarySettings {

@@ -167,13 +167,22 @@ pub struct ChapterItem {
     pub title: String,
     pub is_read: bool,
     pub downloaded: bool,
+    /// 0 until the text is on the device.
+    pub words: u32,
 }
 
 pub fn book_chapters(book_id: i64) -> Result<Vec<ChapterItem>, String> {
     with(|s| s.chapters(book_id)).map(|chapters| {
         chapters
             .into_iter()
-            .map(|c| ChapterItem { id: c.id, index: c.chapter_index, title: c.title, is_read: c.is_read, downloaded: c.downloaded })
+            .map(|c| ChapterItem {
+                id: c.id,
+                index: c.chapter_index,
+                title: c.title,
+                is_read: c.is_read,
+                downloaded: c.downloaded,
+                words: c.word_count,
+            })
             .collect()
     })
 }

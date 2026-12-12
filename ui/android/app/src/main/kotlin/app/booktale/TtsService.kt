@@ -40,6 +40,8 @@ class TtsService : MediaSessionService() {
     private var sleepAtChapterEnd = false
     private var sleepAt = 0L // elapsedRealtime when the sleep timer pauses; 0 = off
     private val sleep = Runnable { player.pause(); sleepAt = 0 }
+    private var countdownUntil = 0L // next chapter starts then (Figma 3.41b); 0 = none
+    private val countdown = Runnable { countdownUntil = 0; player.play() }
     private val defaultLocale = Locale.US
     private var voiceLang = "" // language of the voice currently set ("" = default)
     private var ttsReady = false
@@ -49,6 +51,7 @@ class TtsService : MediaSessionService() {
     private var finished = false
     private var resetting = false
     private var startPaused = false // restart while paused: queue up, don't play
+    private var paused = false // what the user sees: false while the first sentence is still being synthesized
 
     // Stress-test metrics, read by Flutter through the "stats" channel call.
     private val synthStart = HashMap<String, Long>()
@@ -73,14 +76,25 @@ class TtsService : MediaSessionService() {
         player.addListener(object : Player.Listener {
             override fun onMediaItemTransition(item: MediaItem?, reason: Int) {
                 // Sleep timer "At End of Chapter" (Figma 3.41): pause as the next chapter begins.
+                if (resetting || item == null || player.mediaItemCount == 0) return // clearMediaItems() in reset
                 val prev = player.getMediaItemAt(maxOf(0, player.currentMediaItemIndex - 1)).mediaId
-                if (sleepAtChapterEnd && item != null && chapters[item.mediaId] != chapters[prev]) {
+                val newChapter = chapters[item.mediaId] != chapters[prev] && prev != item.mediaId
+                if (newChapter && sleepAtChapterEnd) {
                     sleepAtChapterEnd = false
                     player.pause()
+                } else if (newChapter && reason == Player.MEDIA_ITEM_TRANSITION_REASON_AUTO) {
+                    // A 3 s breath between chapters, with Stop Here.
+                    player.pause()
+                    countdownUntil = SystemClock.elapsedRealtime() + COUNTDOWN_MS
+                    main.postDelayed(countdown, COUNTDOWN_MS)
                 }
-                item?.let { RustTts.setPlaying(indexOf(it.mediaId)) }
+                RustTts.setPlaying(indexOf(item.mediaId))
                 dropPlayed()
                 fill()
+            }
+
+            override fun onPlayWhenReadyChanged(playWhenReady: Boolean, reason: Int) {
+                if (player.mediaItemCount > 0 && !resetting) paused = !playWhenReady
             }
 
             override fun onPlaybackStateChanged(state: Int) {
@@ -149,6 +163,7 @@ class TtsService : MediaSessionService() {
         instance = null
         main.removeCallbacks(sleep)
         main.removeCallbacks(retry)
+        main.removeCallbacks(countdown)
         session.release()
         player.release()
         tts.shutdown()
@@ -167,8 +182,8 @@ class TtsService : MediaSessionService() {
                 startPaused = !player.playWhenReady
                 reset()
             }
-            "pause" -> player.pause()
-            "play" -> player.play()
+            "pause" -> { cancelCountdown(); paused = true; startPaused = player.mediaItemCount == 0; player.pause() }
+            "play" -> { cancelCountdown(); paused = false; startPaused = false; player.play() }
             "voice" -> { // applies from the next synthesized sentence
                 voiceName = arg as String
                 voiceLang = "\u0000"
@@ -188,10 +203,11 @@ class TtsService : MediaSessionService() {
 
     /** For the UI: playing, speed, sleep timer. */
     fun state(): Map<String, Any?> = mapOf(
-        "playing" to (player.isPlaying || player.playWhenReady),
+        "playing" to !paused,
         "speed" to player.playbackParameters.speed.toDouble(),
         "sleep_ms" to if (sleepAt > 0) sleepAt - SystemClock.elapsedRealtime() else null,
         "sleep_chapter" to sleepAtChapterEnd,
+        "countdown_ms" to if (countdownUntil > 0) countdownUntil - SystemClock.elapsedRealtime() else null,
         "finished" to (finished && inFlight == 0 && player.playbackState == Player.STATE_ENDED),
     )
 
@@ -235,6 +251,8 @@ class TtsService : MediaSessionService() {
         texts.clear()
         chapters.clear()
         main.removeCallbacks(retry)
+        cancelCountdown()
+        paused = startPaused
         produced = 0
         inFlight = 0
         synthStart.clear()
@@ -290,6 +308,11 @@ class TtsService : MediaSessionService() {
     }
 
     private val retry = Runnable { fill() }
+
+    private fun cancelCountdown() {
+        main.removeCallbacks(countdown)
+        countdownUntil = 0
+    }
 
     /** Switch voice when the segment's language changes; report (once) when no voice exists. The chosen voice
      *  is used for segments in its language (book default ""); other scripts get the language's default voice. */
@@ -350,6 +373,7 @@ class TtsService : MediaSessionService() {
     companion object {
         const val ACTION_START = "app.booktale.tts.START"
         private const val AHEAD = 3
+        private const val COUNTDOWN_MS = 3000L
         private const val WAV_HEADER_BYTES = 44L
         private const val PRIME_CHARS = 150
 
