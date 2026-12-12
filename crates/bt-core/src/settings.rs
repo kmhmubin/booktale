@@ -253,6 +253,9 @@ pub struct UpdatePrefs {
     pub skip_completed: bool,
     pub skip_unstarted: bool,
     pub notify: bool,
+    /// Novels left out of the New Chapters notification (2.52 "Notify me when it arrives" off).
+    #[serde(default)]
+    pub muted: Vec<i64>,
 }
 
 impl Default for UpdatePrefs {
@@ -266,6 +269,7 @@ impl Default for UpdatePrefs {
             skip_completed: true,
             skip_unstarted: false,
             notify: true,
+            muted: Vec::new(),
         }
     }
 }

@@ -157,6 +157,15 @@ impl Store {
         Ok(rows.collect::<rusqlite::Result<_>>()?)
     }
 
+    /// When each of the book's chapters was first found by a check (unix s), since `from`.
+    pub fn release_times(&self, book_id: i64, from: i64) -> Result<Vec<i64>> {
+        let mut st = self.conn.prepare(
+            "SELECT first_seen_at FROM chapters WHERE book_id = ?1 AND first_seen_at >= ?2 ORDER BY first_seen_at",
+        )?;
+        let rows = st.query_map(params![book_id, from], |r| r.get(0))?;
+        Ok(rows.collect::<rusqlite::Result<_>>()?)
+    }
+
     /// Books read, newest first, with where reading stopped. Hidden books never appear (spec §5).
     pub fn history(&self, limit: u32) -> Result<Vec<HistoryEntry>> {
         let mut st = self.conn.prepare(
@@ -172,8 +181,75 @@ impl Store {
     }
 }
 
+const DAY: i64 = 86_400;
+pub const PATTERN_WEEKS: i64 = 8;
+
+/// When a novel usually gets chapters (New Chapter Pattern, Figma 2.52). Days are local day numbers (days since
+/// 1970-01-01 in the user's time zone).
+#[derive(Debug, Clone, PartialEq)]
+pub struct Pattern {
+    /// Usual release weekdays, 0 = Monday; empty when releases don't follow the week.
+    pub weekdays: Vec<u8>,
+    pub per_week: f64,
+    /// Chapters found in each of the last 8 weeks, oldest first; week i starts on `first_week + 7 * i`.
+    pub weeks: Vec<u32>,
+    pub first_week: i64,
+    pub today: i64,
+    pub next: i64,
+}
+
+/// Guess the pattern from when chapters were found (`times`, unix s) up to `now`; `tz` is the UTC offset in
+/// seconds. None until there are releases on 3+ days over 2+ weeks.
+// ponytail: weekday frequency, top days covering 75% of release days (at most 3); no time-of-day or
+// biweekly rhythms yet.
+pub fn pattern(times: &[i64], now: i64, tz: i64) -> Option<Pattern> {
+    let day = |t: i64| (t + tz).div_euclid(DAY);
+    let today = day(now);
+    let first_week = today - 7 * PATTERN_WEEKS + 1;
+    let days: Vec<i64> = times.iter().map(|&t| day(t)).filter(|&d| d >= first_week && d <= today).collect();
+    let mut release: Vec<i64> = days.clone();
+    release.dedup();
+    let (&first, &last) = (release.first()?, release.last()?);
+    if release.len() < 3 || today - first < 14 {
+        return None;
+    }
+    let weekday = |d: i64| (d + 3).rem_euclid(7) as u8; // 1970-01-01 was a Thursday
+    let mut by_day = [0usize; 7];
+    for &d in &release {
+        by_day[weekday(d) as usize] += 1;
+    }
+    let mut order: Vec<u8> = (0..7).collect();
+    order.sort_by_key(|&w| std::cmp::Reverse(by_day[w as usize]));
+    let mut weekdays = Vec::new();
+    let mut covered = 0;
+    for w in order.into_iter().take(3) {
+        if covered * 4 >= release.len() * 3 {
+            break;
+        }
+        covered += by_day[w as usize];
+        weekdays.push(w);
+    }
+    if covered * 4 < release.len() * 3 {
+        weekdays.clear();
+    }
+    weekdays.sort();
+    let mut weeks = vec![0u32; PATTERN_WEEKS as usize];
+    for &d in &days {
+        weeks[((d - first_week) / 7) as usize] += 1;
+    }
+    let spanned = ((today - first + 7) / 7).clamp(1, PATTERN_WEEKS);
+    let next = if weekdays.is_empty() {
+        let gap = ((last - first) as f64 / (release.len() - 1) as f64).round() as i64;
+        (last + gap.max(1)).max(today + 1)
+    } else {
+        (today + 1..=today + 7).find(|&d| weekdays.contains(&weekday(d))).unwrap_or(today + 1)
+    };
+    Some(Pattern { weekdays, per_week: days.len() as f64 / spanned as f64, weeks, first_week, today, next })
+}
+
 #[cfg(test)]
 mod tests {
+    use super::{DAY, pattern};
     use crate::remote::RemoteNovel;
     use crate::settings::UpdatePrefs;
     use crate::storage::Store;
@@ -188,6 +264,25 @@ mod tests {
             cover_url: None,
             chapters: (1..=chapters).map(|i| (format!("Chapter {i}"), format!("https://x.example/n/{i}"))).collect(),
         }
+    }
+
+    #[test]
+    fn pattern_finds_usual_weekdays() {
+        // Day 0 = Thu 1 Jan 1970. Tuesdays and Fridays for 6 weeks (days 5, 8, 12, 15, …), 10:00 UTC.
+        let tue_fri: Vec<i64> = (0..6).flat_map(|w| [5 + 7 * w, 8 + 7 * w]).map(|d| d * DAY + 36_000).collect();
+        let now = 48 * DAY + 3_600; // Thu, day 48
+        let p = pattern(&tue_fri, now, 0).unwrap();
+        assert_eq!(p.weekdays, [1, 4], "Tuesday and Friday");
+        assert_eq!(p.next, 50, "the coming Friday");
+        assert!((p.per_week - 2.0).abs() < 0.3, "{}", p.per_week);
+        assert_eq!(p.weeks.iter().sum::<u32>(), 12);
+        // Too little history: nothing.
+        assert!(pattern(&tue_fri[..2], now, 0).is_none());
+        // Every day of the week: no usual days, next = after the average gap.
+        let daily: Vec<i64> = (20..48).map(|d| d * DAY).collect();
+        let p = pattern(&daily, now, 0).unwrap();
+        assert!(p.weekdays.is_empty());
+        assert_eq!(p.next, 49);
     }
 
     #[test]

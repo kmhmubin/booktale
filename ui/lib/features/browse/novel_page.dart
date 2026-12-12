@@ -7,6 +7,7 @@ import 'package:material_ui/material_ui.dart';
 
 import '../../src/rust/api/library.dart';
 import '../../src/rust/api/sources.dart';
+import '../../src/rust/api/updates.dart' show ChapterPattern, chapterPattern, setNovelNotify;
 import '../../theme/components.dart';
 import '../../theme/paper.dart';
 import '../library/library_page.dart' show BookCover, libraryChanged;
@@ -42,6 +43,7 @@ class _NovelPageState extends State<NovelPage> {
   Object? _error; // a SourceFailure
   late int? _bookId = widget.book?.id;
   late var _inLibrary = widget.book != null;
+  ChapterPattern? _pattern; // New Chapter Pattern (2.52), once a few checks have found chapters
   var _more = false; // synopsis expanded (2.9)
   var _loadingMore = false; // later chapter pages
   var _newestFirst = false; // 2.18 Sort
@@ -127,8 +129,13 @@ class _NovelPageState extends State<NovelPage> {
     final chapters = await bookChapters(bookId: id);
     final shelves = await libraryShelves();
     final on = await bookShelfIds(bookId: id);
+    final pattern = await chapterPattern(
+      bookId: id,
+      tzOffset: DateTime.now().timeZoneOffset.inSeconds,
+    ).catchError((_) => null);
     if (!mounted) return;
     setState(() {
+      _pattern = pattern;
       _book = book;
       _chapters = chapters;
       _shelves = shelves;
@@ -855,6 +862,16 @@ class _NovelPageState extends State<NovelPage> {
                                     ],
                                   ),
                           ),
+                          if (_pattern case final p? when _query == null)
+                            GestureDetector(
+                              key: const Key('novel-pattern'),
+                              onTap: () =>
+                                  showPattern(context, p, widget.source.name, _bookId!).then((_) => _refreshBook()),
+                              child: Padding(
+                                padding: const EdgeInsets.only(bottom: 8),
+                                child: Text(patternLine(p), style: Txt.footnote.copyWith(color: Paper.accent)),
+                              ),
+                            ),
                           if (visible.isEmpty && _chapters.isNotEmpty)
                             Padding(
                               padding: const EdgeInsets.symmetric(vertical: 24),
@@ -1380,6 +1397,115 @@ class _IconTap extends StatelessWidget {
       child: SizedBox.square(
         dimension: 36,
         child: Center(child: BtIcon(icon, size: 20, color: on ? Paper.accent : Paper.fg)),
+      ),
+    ),
+  );
+}
+
+const _dayShort = ['Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat', 'Sun'];
+const _dayLong = ['Monday', 'Tuesday', 'Wednesday', 'Thursday', 'Friday', 'Saturday', 'Sunday'];
+const _month = ['Jan', 'Feb', 'Mar', 'Apr', 'May', 'Jun', 'Jul', 'Aug', 'Sep', 'Oct', 'Nov', 'Dec'];
+
+DateTime _date(int day) => DateTime.utc(1970).add(Duration(days: day));
+
+String _join(List<String> parts) =>
+    parts.length < 2 ? parts.join() : '${parts.sublist(0, parts.length - 1).join(', ')} and ${parts.last}';
+
+String _usually(ChapterPattern p, List<String> names) => p.weekdays.isEmpty
+    ? 'About ${p.perWeek.round().clamp(1, 99)} chapter${p.perWeek.round() > 1 ? 's' : ''} a week'
+    : 'Usually ${_join([for (final d in p.weekdays) names[d]])}';
+
+String _inDays(ChapterPattern p) => switch ((p.next - p.today).toInt()) {
+  <= 1 => 'tomorrow',
+  final n => 'in about $n days',
+};
+
+/// "Usually Tue and Fri · next in about 2 days" (Figma 2.52, chapter list header).
+String patternLine(ChapterPattern p) => '${_usually(p, _dayShort)} · next ${_inDays(p)}';
+
+/// New Chapters sheet (Figma 2.52): usual days, last 8 weeks as bars, next expected, notify switch.
+Future<void> showPattern(BuildContext context, ChapterPattern p, String source, int bookId) {
+  var notify = p.notify;
+  final top = p.weeks.fold(1, math.max);
+  final next = _date(p.next.toInt());
+  return showBtSheet<void>(
+    context,
+    title: 'New Chapters',
+    builder: (context, setState) => Padding(
+      padding: const EdgeInsets.fromLTRB(20, 0, 20, 16),
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          Text(_usually(p, _dayLong), style: Txt.section),
+          const SizedBox(height: 8),
+          Text(
+            'About ${p.perWeek < 1 ? p.perWeek.toStringAsFixed(1) : p.perWeek.round()} chapter${p.perWeek >= 1.5 ? 's' : ''} a week on $source over the last 8 weeks.',
+            style: Txt.subhead.copyWith(color: Paper.fg2),
+          ),
+          const SizedBox(height: 20),
+          SizedBox(
+            height: 76,
+            child: Row(
+              crossAxisAlignment: CrossAxisAlignment.end,
+              children: [
+                for (var i = 0; i < p.weeks.length; i++)
+                  Expanded(
+                    child: Column(
+                      mainAxisAlignment: MainAxisAlignment.end,
+                      children: [
+                        Container(
+                          margin: const EdgeInsets.symmetric(horizontal: 5),
+                          height: 6 + 48 * p.weeks[i] / top,
+                          decoration: BoxDecoration(
+                            color: i == p.weeks.length - 1 ? Paper.accent : Paper.accentTint,
+                            borderRadius: BorderRadius.circular(6),
+                          ),
+                        ),
+                        const SizedBox(height: 6),
+                        Text(switch (_date(p.firstWeek.toInt() + 7 * i)) {
+                          final d when i == 0 || d.day <= 7 => '${d.day} ${_month[d.month - 1]}',
+                          final d => '${d.day}',
+                        }, style: Txt.caption.copyWith(fontWeight: FontWeight.w400)),
+                      ],
+                    ),
+                  ),
+              ],
+            ),
+          ),
+          const SizedBox(height: 16),
+          Container(
+            width: double.infinity,
+            padding: const EdgeInsets.all(16),
+            decoration: BoxDecoration(color: Palette.of(context).fill, borderRadius: BorderRadius.circular(18)),
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                Text('Next expected', style: Txt.footnote),
+                const SizedBox(height: 2),
+                Text(
+                  '${_dayLong[next.weekday - 1]} ${next.day} ${_month[next.month - 1]} · ${_inDays(p)}',
+                  style: Txt.headline,
+                ),
+              ],
+            ),
+          ),
+          const SizedBox(height: 12),
+          Group(
+            children: [
+              OptionRow(
+                key: const Key('pattern-notify'),
+                label: 'Notify me when it arrives',
+                trailing: BtSwitch(on: notify),
+                onTap: () {
+                  setState(() => notify = !notify);
+                  setNovelNotify(bookId: bookId, on_: notify);
+                },
+              ),
+            ],
+          ),
+          const SizedBox(height: 10),
+          Text('A guess from past updates. Sources can be late or skip a week.', style: Txt.footnote),
+        ],
       ),
     ),
   );

@@ -47,6 +47,9 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
   BookItem dco_decode_box_autoadd_book_item(dynamic raw);
 
   @protected
+  ChapterPattern dco_decode_box_autoadd_chapter_pattern(dynamic raw);
+
+  @protected
   PlatformInt64 dco_decode_box_autoadd_i_64(dynamic raw);
 
   @protected
@@ -72,6 +75,9 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
 
   @protected
   ChapterPageResult dco_decode_chapter_page_result(dynamic raw);
+
+  @protected
+  ChapterPattern dco_decode_chapter_pattern(dynamic raw);
 
   @protected
   ExtensionDetail dco_decode_extension_detail(dynamic raw);
@@ -206,6 +212,9 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
   BookItem? dco_decode_opt_box_autoadd_book_item(dynamic raw);
 
   @protected
+  ChapterPattern? dco_decode_opt_box_autoadd_chapter_pattern(dynamic raw);
+
+  @protected
   PlatformInt64? dco_decode_opt_box_autoadd_i_64(dynamic raw);
 
   @protected
@@ -290,6 +299,11 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
   BookItem sse_decode_box_autoadd_book_item(SseDeserializer deserializer);
 
   @protected
+  ChapterPattern sse_decode_box_autoadd_chapter_pattern(
+    SseDeserializer deserializer,
+  );
+
+  @protected
   PlatformInt64 sse_decode_box_autoadd_i_64(SseDeserializer deserializer);
 
   @protected
@@ -325,6 +339,9 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
   ChapterPageResult sse_decode_chapter_page_result(
     SseDeserializer deserializer,
   );
+
+  @protected
+  ChapterPattern sse_decode_chapter_pattern(SseDeserializer deserializer);
 
   @protected
   ExtensionDetail sse_decode_extension_detail(SseDeserializer deserializer);
@@ -471,6 +488,11 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
   BookItem? sse_decode_opt_box_autoadd_book_item(SseDeserializer deserializer);
 
   @protected
+  ChapterPattern? sse_decode_opt_box_autoadd_chapter_pattern(
+    SseDeserializer deserializer,
+  );
+
+  @protected
   PlatformInt64? sse_decode_opt_box_autoadd_i_64(SseDeserializer deserializer);
 
   @protected
@@ -564,6 +586,12 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
   );
 
   @protected
+  void sse_encode_box_autoadd_chapter_pattern(
+    ChapterPattern self,
+    SseSerializer serializer,
+  );
+
+  @protected
   void sse_encode_box_autoadd_i_64(
     PlatformInt64 self,
     SseSerializer serializer,
@@ -608,6 +636,12 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
   @protected
   void sse_encode_chapter_page_result(
     ChapterPageResult self,
+    SseSerializer serializer,
+  );
+
+  @protected
+  void sse_encode_chapter_pattern(
+    ChapterPattern self,
     SseSerializer serializer,
   );
 
@@ -806,6 +840,12 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
   @protected
   void sse_encode_opt_box_autoadd_book_item(
     BookItem? self,
+    SseSerializer serializer,
+  );
+
+  @protected
+  void sse_encode_opt_box_autoadd_chapter_pattern(
+    ChapterPattern? self,
     SseSerializer serializer,
   );
 

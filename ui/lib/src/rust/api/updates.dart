@@ -38,6 +38,24 @@ Future<int> updateBook({required PlatformInt64 bookId}) =>
 Future<List<UpdateProblemItem>> updateProblems() =>
     RustLib.instance.api.crateApiUpdatesUpdateProblems();
 
+/// The novel's release pattern, or None until there is enough history. `tz_offset` = local UTC offset (s).
+Future<ChapterPattern?> chapterPattern({
+  required PlatformInt64 bookId,
+  required PlatformInt64 tzOffset,
+}) => RustLib.instance.api.crateApiUpdatesChapterPattern(
+  bookId: bookId,
+  tzOffset: tzOffset,
+);
+
+/// "Notify me when it arrives" for one novel (2.52).
+Future<void> setNovelNotify({
+  required PlatformInt64 bookId,
+  required bool on_,
+}) => RustLib.instance.api.crateApiUpdatesSetNovelNotify(
+  bookId: bookId,
+  on_: on_,
+);
+
 /// When the library was last checked (unix s).
 Future<PlatformInt64?> updatesChecked() =>
     RustLib.instance.api.crateApiUpdatesUpdatesChecked();
@@ -64,6 +82,55 @@ Future<List<NewGroup>> recentNew({required PlatformInt64 since}) =>
 /// Recent > History (Figma 4.19): the books read, newest first, with where reading stopped.
 Future<List<HistoryItem>> recentHistory({required int limit}) =>
     RustLib.instance.api.crateApiUpdatesRecentHistory(limit: limit);
+
+/// New Chapter Pattern (Figma 2.52). Days are local day numbers (days since 1970-01-01 in the user's zone).
+class ChapterPattern {
+  /// Usual weekdays, 0 = Monday; empty when releases don't follow the week.
+  final Uint8List weekdays;
+  final double perWeek;
+
+  /// Chapters found per week, last 8 weeks, oldest first; week i starts on day `first_week + 7 * i`.
+  final Uint32List weeks;
+  final PlatformInt64 firstWeek;
+  final PlatformInt64 today;
+  final PlatformInt64 next;
+
+  /// "Notify me when it arrives".
+  final bool notify;
+
+  const ChapterPattern({
+    required this.weekdays,
+    required this.perWeek,
+    required this.weeks,
+    required this.firstWeek,
+    required this.today,
+    required this.next,
+    required this.notify,
+  });
+
+  @override
+  int get hashCode =>
+      weekdays.hashCode ^
+      perWeek.hashCode ^
+      weeks.hashCode ^
+      firstWeek.hashCode ^
+      today.hashCode ^
+      next.hashCode ^
+      notify.hashCode;
+
+  @override
+  bool operator ==(Object other) =>
+      identical(this, other) ||
+      other is ChapterPattern &&
+          runtimeType == other.runtimeType &&
+          weekdays == other.weekdays &&
+          perWeek == other.perWeek &&
+          weeks == other.weeks &&
+          firstWeek == other.firstWeek &&
+          today == other.today &&
+          next == other.next &&
+          notify == other.notify;
+}
 
 class HistoryItem {
   final BookItem book;

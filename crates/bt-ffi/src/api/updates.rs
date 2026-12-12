@@ -56,6 +56,7 @@ impl From<&UpdateSettings> for UpdatePrefs {
             skip_completed: s.skip_completed,
             skip_unstarted: s.skip_unstarted,
             notify: s.notify,
+            muted: Vec::new(),
         }
     }
 }
@@ -65,7 +66,11 @@ pub fn update_settings() -> Result<UpdateSettings, String> {
 }
 
 pub fn set_update_settings(settings: UpdateSettings) -> Result<(), String> {
-    with(|s| s.set_update_prefs(&(&settings).into()))
+    with(|s| {
+        let mut p: UpdatePrefs = (&settings).into();
+        p.muted = s.update_prefs()?.muted; // per-novel choices (2.52) aren't on this sheet
+        s.set_update_prefs(&p)
+    })
 }
 
 /// "86 of 92 novels are checked" with these (unsaved) settings: (checked, all library novels from sources).
@@ -204,7 +209,7 @@ pub(crate) fn check_all() -> Result<CheckSummary, String> {
     }
     with(|s| s.set_updates_checked(bt_core::storage::now()))?;
     let mut novels: Vec<NovelNews> = Vec::new();
-    for g in recent_new(started)? {
+    for g in recent_new(started)?.into_iter().filter(|g| !prefs.muted.contains(&g.book.id)) {
         let idx: Vec<u32> = g.chapters.iter().map(|c| c.chapter_index + 1).collect();
         novels.push(NovelNews {
             title: g.book.title,
@@ -220,6 +225,48 @@ pub(crate) fn check_all() -> Result<CheckSummary, String> {
         _ => format!("{} couldn’t be read", p.source_name),
     });
     Ok(CheckSummary { notify: prefs.notify, new_problems: fresh.len() as u32, problem_text, novels, failed })
+}
+
+/// New Chapter Pattern (Figma 2.52). Days are local day numbers (days since 1970-01-01 in the user's zone).
+pub struct ChapterPattern {
+    /// Usual weekdays, 0 = Monday; empty when releases don't follow the week.
+    pub weekdays: Vec<u8>,
+    pub per_week: f64,
+    /// Chapters found per week, last 8 weeks, oldest first; week i starts on day `first_week + 7 * i`.
+    pub weeks: Vec<u32>,
+    pub first_week: i64,
+    pub today: i64,
+    pub next: i64,
+    /// "Notify me when it arrives".
+    pub notify: bool,
+}
+
+/// The novel's release pattern, or None until there is enough history. `tz_offset` = local UTC offset (s).
+pub fn chapter_pattern(book_id: i64, tz_offset: i64) -> Result<Option<ChapterPattern>, String> {
+    let now = bt_core::storage::now();
+    let from = now - bt_core::updates::PATTERN_WEEKS * 7 * 86_400 - 86_400;
+    let (times, prefs) = with(|s| Ok((s.release_times(book_id, from)?, s.update_prefs()?)))?;
+    Ok(bt_core::updates::pattern(&times, now, tz_offset).map(|p| ChapterPattern {
+        weekdays: p.weekdays,
+        per_week: p.per_week,
+        weeks: p.weeks,
+        first_week: p.first_week,
+        today: p.today,
+        next: p.next,
+        notify: prefs.notify && !prefs.muted.contains(&book_id),
+    }))
+}
+
+/// "Notify me when it arrives" for one novel (2.52).
+pub fn set_novel_notify(book_id: i64, on: bool) -> Result<(), String> {
+    with(|s| {
+        let mut p = s.update_prefs()?;
+        p.muted.retain(|&b| b != book_id);
+        if !on {
+            p.muted.push(book_id);
+        }
+        s.set_update_prefs(&p)
+    })
 }
 
 /// When the library was last checked (unix s).
