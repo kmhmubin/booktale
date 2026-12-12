@@ -14,13 +14,15 @@ import 'package:flutter_rust_bridge/flutter_rust_bridge_for_generated.dart' show
 
 import '../../src/rust/api/library.dart' show removeBooks, restoreBooks;
 import '../library/library_page.dart' show BookCover, libraryChanged;
+import '../../src/rust/api/extensions.dart' show ExtensionsView, extensionsView, extensionsRefresh, extensionsUpdateAll;
+import 'extensions.dart';
 import 'novel_page.dart';
 
 // ponytail: grid or list (5.40) lasts for the app run; save it in settings when asked.
 var _listView = false;
 
 /// Browse tab (Figma 5.22): For You | Sources.
-// ponytail: For You (5.1–5.21) needs reading history and recommendations; Extensions (5.27) installs sources.
+// ponytail: For You (5.1–5.21) needs reading history and recommendations.
 class BrowsePage extends StatefulWidget {
   const BrowsePage({super.key});
 
@@ -31,16 +33,45 @@ class BrowsePage extends StatefulWidget {
 class _BrowsePageState extends State<BrowsePage> {
   var _tab = 1;
   List<SourceInfo>? _sources;
+  ExtensionsView? _ext;
+  static var _refreshed = false; // repository indexes fetched once per app run
 
   @override
   void initState() {
     super.initState();
     _reload();
+    if (!_refreshed) {
+      _refreshed = true;
+      extensionsRefresh().then((_) => _reload()).catchError((_) {});
+    }
   }
 
-  void _reload() => sourcesList().then((s) {
-    if (mounted) setState(() => _sources = s);
+  void _reload() => Future.wait([sourcesList(), extensionsView()]).then((r) {
+    if (mounted) {
+      setState(() {
+        _sources = r[0] as List<SourceInfo>;
+        _ext = r[1] as ExtensionsView;
+      });
+    }
   });
+
+  bool _hasUpdate(SourceInfo s) => _ext?.updates.any((u) => u.id == s.id) ?? false;
+
+  Future<void> _extensions() async {
+    await Navigator.of(context).push(MaterialPageRoute<void>(builder: (_) => const ExtensionsPage()));
+    _reload();
+  }
+
+  Future<void> _update() async {
+    final n = await extensionsUpdateAll().catchError((_) => 0);
+    if (!mounted) return;
+    Toast.show(
+      context,
+      n == 0 ? 'Couldn’t update' : '$n extension${n == 1 ? '' : 's'} updated',
+      icon: n == 0 ? 'alert' : 'tick',
+    );
+    _reload();
+  }
 
   Future<void> _open(SourceInfo s) async {
     await Navigator.of(context).push(MaterialPageRoute<void>(builder: (_) => SourcePage(source: s)));
@@ -48,7 +79,6 @@ class _BrowsePageState extends State<BrowsePage> {
   }
 
   /// Touch and hold a source (Figma 5.23).
-  // ponytail: Extension Details comes with Extensions (5.27).
   Future<void> _sourceMenu(SourceInfo s, Rect anchor) async {
     final v = await showPopover<String>(
       context,
@@ -63,8 +93,13 @@ class _BrowsePageState extends State<BrowsePage> {
           onTap: () => Navigator.of(context).pop('pin'),
         ),
         MenuRow(label: 'Open Website', icon: 'globe', onTap: () => Navigator.of(context).pop('web')),
+        MenuRow(label: 'Extension Details', icon: 'extension', onTap: () => Navigator.of(context).pop('ext')),
       ],
     );
+    if (v == 'ext' && mounted) {
+      await Navigator.of(context).push(MaterialPageRoute<void>(builder: (_) => ExtensionDetailPage(id: s.id)));
+      _reload();
+    }
     if (v == 'pin') {
       await sourcePin(sourceId: s.id, pinned: !s.pinned);
       _reload();
@@ -79,10 +114,16 @@ class _BrowsePageState extends State<BrowsePage> {
         padding: const EdgeInsets.only(left: 4, bottom: 8),
         child: Text(label, style: Txt.footnote),
       ),
-      _Card(
+      Panel(
         children: [
           for (final s in sources)
-            _SourceRow(key: Key('source-${s.id}'), source: s, onTap: () => _open(s), onHold: (r) => _sourceMenu(s, r)),
+            _SourceRow(
+              key: Key('source-${s.id}'),
+              source: s,
+              onTap: () => _open(s),
+              onHold: (r) => _sourceMenu(s, r),
+              onUpdate: _hasUpdate(s) ? _update : null,
+            ),
         ],
       ),
       const SizedBox(height: 24),
@@ -98,9 +139,44 @@ class _BrowsePageState extends State<BrowsePage> {
       child: ListView(
         padding: EdgeInsets.fromLTRB(16, top + 10, 16, 140),
         children: [
-          Padding(
-            padding: const EdgeInsets.only(left: 4),
-            child: Text('Browse', style: Txt.largeTitle),
+          Row(
+            children: [
+              Expanded(
+                child: Padding(
+                  padding: const EdgeInsets.only(left: 4),
+                  child: Text('Browse', style: Txt.largeTitle),
+                ),
+              ),
+              // Extensions (5.22 → 5.27), badge = updates waiting.
+              GestureDetector(
+                key: const Key('browse-extensions'),
+                onTap: _extensions,
+                child: SizedBox(
+                  width: 44,
+                  height: 44,
+                  child: Stack(
+                    clipBehavior: Clip.none,
+                    alignment: Alignment.center,
+                    children: [
+                      const BtIcon('extension', size: 24),
+                      if (_ext?.updates.length case final n? when n > 0)
+                        Positioned(
+                          top: 2,
+                          right: 0,
+                          child: Container(
+                            constraints: const BoxConstraints(minWidth: 18),
+                            height: 18,
+                            alignment: Alignment.center,
+                            padding: const EdgeInsets.symmetric(horizontal: 5),
+                            decoration: BoxDecoration(color: Paper.accent, borderRadius: BorderRadius.circular(9)),
+                            child: Text('$n', style: Txt.label.copyWith(color: Paper.onInverse)),
+                          ),
+                        ),
+                    ],
+                  ),
+                ),
+              ),
+            ],
           ),
           const SizedBox(height: 16),
           Segments(labels: const ['For You', 'Sources'], index: _tab, onChanged: (i) => setState(() => _tab = i)),
@@ -117,8 +193,44 @@ class _BrowsePageState extends State<BrowsePage> {
             const SizedBox(height: 24),
             // Pinned first (5.22); the list comes pinned-first in pin order.
             if (sources.any((s) => s.pinned)) _group('Pinned', [...sources.where((s) => s.pinned)]),
-            // ponytail: every built-in source is English; groups by language come with the plugin index.
-            if (sources.any((s) => !s.pinned)) _group('English', [...sources.where((s) => !s.pinned)]),
+            for (final l in {
+              for (final s in sources)
+                if (!s.pinned) s.lang,
+            })
+              _group(langName(l), [...sources.where((s) => !s.pinned && s.lang == l)]),
+            Panel(
+              children: [
+                GestureDetector(
+                  key: const Key('browse-get-more'),
+                  behavior: HitTestBehavior.opaque,
+                  onTap: _extensions,
+                  child: SizedBox(
+                    height: 60,
+                    child: Row(
+                      children: [
+                        const SizedBox(width: 14),
+                        const LetterTile('', tint: true, child: BtIcon('extension', size: 20, color: Paper.accent)),
+                        const SizedBox(width: 12),
+                        Expanded(
+                          child: Column(
+                            mainAxisAlignment: MainAxisAlignment.center,
+                            crossAxisAlignment: CrossAxisAlignment.start,
+                            children: [
+                              Text(sources.isEmpty ? 'Find Sources' : 'Get More Sources', style: Txt.body),
+                              if (_ext?.available.length case final n? when n > 0)
+                                Text('$n available in Extensions', style: Txt.footnote.copyWith(color: Paper.fg2)),
+                            ],
+                          ),
+                        ),
+                        const BtIcon('chev-right', size: 15, color: Paper.fg2),
+                        const SizedBox(width: 14),
+                      ],
+                    ),
+                  ),
+                ),
+              ],
+            ),
+            const SizedBox(height: 10),
             Padding(
               padding: const EdgeInsets.symmetric(horizontal: 4),
               child: Text(
@@ -131,25 +243,6 @@ class _BrowsePageState extends State<BrowsePage> {
       ),
     );
   }
-}
-
-class _Card extends StatelessWidget {
-  const _Card({required this.children});
-
-  final List<Widget> children;
-
-  @override
-  Widget build(BuildContext context) => DecoratedBox(
-    decoration: BoxDecoration(color: Paper.panel, borderRadius: BorderRadius.circular(16)),
-    child: Column(
-      children: [
-        for (var i = 0; i < children.length; i++) ...[
-          if (i > 0) Container(height: 1, margin: const EdgeInsets.only(left: 66), color: Paper.sep),
-          children[i],
-        ],
-      ],
-    ),
-  );
 }
 
 /// "Last used today" (5.22) from unix seconds.
@@ -166,11 +259,14 @@ String lastUsed(int secs) {
 }
 
 class _SourceRow extends StatelessWidget {
-  const _SourceRow({super.key, required this.source, required this.onTap, required this.onHold});
+  const _SourceRow({super.key, required this.source, required this.onTap, required this.onHold, this.onUpdate});
 
   final SourceInfo source;
   final VoidCallback onTap;
   final ValueChanged<Rect> onHold;
+
+  /// Set when the extension has an update (5.22 "Update available").
+  final VoidCallback? onUpdate;
 
   @override
   Widget build(BuildContext context) => GestureDetector(
@@ -182,13 +278,7 @@ class _SourceRow extends StatelessWidget {
       child: Row(
         children: [
           const SizedBox(width: 14),
-          Container(
-            width: 40,
-            height: 40,
-            alignment: Alignment.center,
-            decoration: BoxDecoration(color: Paper.selected, borderRadius: BorderRadius.circular(10)),
-            child: Text(source.name.characters.first, style: Txt.headline),
-          ),
+          LetterTile(source.name),
           const SizedBox(width: 12),
           Expanded(
             child: Column(
@@ -196,12 +286,17 @@ class _SourceRow extends StatelessWidget {
               crossAxisAlignment: CrossAxisAlignment.start,
               children: [
                 Text(source.name, style: Txt.body),
-                if (source.lastUsed case final t?)
+                if (onUpdate != null)
+                  Text('Update available', style: Txt.footnote.copyWith(color: Paper.accent))
+                else if (source.lastUsed case final t?)
                   Text(lastUsed(t.toInt()), style: Txt.footnote.copyWith(color: Paper.fg2)),
               ],
             ),
           ),
-          const BtIcon('chev-right', size: 15, color: Paper.fg2),
+          if (onUpdate != null)
+            TintButton(label: 'Update', onTap: onUpdate)
+          else
+            const BtIcon('chev-right', size: 15, color: Paper.fg2),
           const SizedBox(width: 14),
         ],
       ),

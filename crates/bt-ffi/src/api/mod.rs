@@ -1,3 +1,4 @@
+pub mod extensions;
 pub mod hello;
 pub mod library;
 pub mod net;

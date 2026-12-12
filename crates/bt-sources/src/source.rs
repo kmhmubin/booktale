@@ -132,6 +132,11 @@ pub struct Source {
     pub base_url: String,
     /// Least ms between requests to the site, when the plugin sets one (else the host default).
     pub rate: Option<u64>,
+    /// ISO 639-1 code (Extensions language chips); "en" when the plugin doesn't say.
+    pub lang: String,
+    /// Plugin version ("1.0.0" when unset); the repository index carries it too.
+    pub version: String,
+    pub allowed_domains: Vec<String>,
 }
 
 impl Source {
@@ -144,6 +149,9 @@ impl Source {
             name: String,
             base_url: String,
             rate: Option<u64>,
+            lang: Option<String>,
+            version: Option<String>,
+            allowed_domains: Vec<String>,
         }
         let mut s = Self {
             code: code.to_owned(),
@@ -152,9 +160,17 @@ impl Source {
             name: String::new(),
             base_url: String::new(),
             rate: None,
+            lang: String::new(),
+            version: String::new(),
+            allowed_domains: Vec::new(),
         };
-        let m: Meta = s.call("({ id: __source.id, name: __source.name, baseUrl: __source.baseUrl, rate: __source.rate })")?;
-        (s.id, s.name, s.base_url, s.rate) = (m.id, m.name, m.base_url, m.rate);
+        let m: Meta = s.call(
+            "({ id: __source.id, name: __source.name, baseUrl: __source.baseUrl, rate: __source.rate, lang: __source.lang, \
+             version: __source.version, allowedDomains: __source.allowedDomains })",
+        )?;
+        (s.id, s.name, s.base_url, s.rate, s.allowed_domains) = (m.id, m.name, m.base_url, m.rate, m.allowed_domains);
+        s.lang = m.lang.unwrap_or_else(|| "en".into());
+        s.version = m.version.unwrap_or_else(|| "1.0.0".into());
         Ok(s)
     }
 

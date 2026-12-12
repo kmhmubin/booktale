@@ -151,4 +151,15 @@ per host, replay from Rust; hosts where replay fails go through `WebFetcher`.
    `/fictions/similar?fictionId=` (JSON); the anti-copy paragraph each chapter hides with a `display: none`
    class is stripped. Contract additions: `similar` and `content` may be functions.
 
-Next: the plugin repo and Extensions screens.
+10. **Plugin repo + Extensions (done 2026-12-12):** the official repository is `plugins/` in this repo:
+    `booktale-cli plugins-index plugins <key>` writes `index.json` (id, name, lang, version, url, sha256,
+    base_url, allowed_domains) and `index.json.sig` (hex Ed25519 over the exact bytes). The signing seed lives
+    outside the repo (`~/.config/booktale/plugin-signing.key`); the app pins the public key
+    (`bt-ffi api/extensions.rs`). The app ships the same index + plugins as a snapshot, so sources work offline
+    and the first install needs no network; the live index is fetched from
+    `raw.githubusercontent.com/kmhmubin/booktale/main/plugins/index.json` once pushed. Every plugin's bytes
+    must match its `sha256`. Other repositories (5.57) join Not Trusted; their extensions, and any update that
+    reaches a new domain, stay off until reviewed (5.36, 5.59). State: settings group `extensions`
+    (installed code + cached indexes). Screens 5.22 entry points, 5.27–5.36, 5.55–5.59. Later: editable
+    Website/Language in Source Settings, per-repo icons.
+    Publishing: bump `version` in the plugin, rerun `plugins-index`, commit both, push.

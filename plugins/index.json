@@ -1,0 +1,41 @@
+{
+  "name": "Booktale",
+  "plugins": [
+    {
+      "id": "freewebnovel",
+      "name": "FreeWebNovel",
+      "lang": "en",
+      "version": "1.0.0",
+      "url": "freewebnovel.js",
+      "sha256": "4ea684d83f9b0e57f52550ab50a2b017fb58b29c351943fca87f51d20818fd32",
+      "base_url": "https://freewebnovel.com",
+      "allowed_domains": []
+    },
+    {
+      "id": "novelbin",
+      "name": "NovelBin",
+      "lang": "en",
+      "version": "1.0.0",
+      "url": "novelbin.js",
+      "sha256": "11d625cd8f0446337fa770807a81491098451718691438c545f496a3bec5831a",
+      "base_url": "https://novelbin.me",
+      "allowed_domains": [
+        "novelbin.me",
+        "novelbin.com"
+      ]
+    },
+    {
+      "id": "royalroad",
+      "name": "Royal Road",
+      "lang": "en",
+      "version": "1.0.0",
+      "url": "royalroad.js",
+      "sha256": "8592d2a5d88d873f9bb6d9140f6a3c5ab65e0542534969e1024bf4c54996fb54",
+      "base_url": "https://www.royalroad.com",
+      "allowed_domains": [
+        "www.royalroad.com",
+        "royalroad.com"
+      ]
+    }
+  ]
+}

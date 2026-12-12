@@ -133,7 +133,7 @@ pub struct SourcePrefs {
 
 impl Store {
     /// A settings group; defaults if none or unreadable.
-    fn group<T: serde::de::DeserializeOwned + Default>(&self, key: &str) -> Result<T, Error> {
+    pub(crate) fn group<T: serde::de::DeserializeOwned + Default>(&self, key: &str) -> Result<T, Error> {
         let json: Option<String> = self
             .conn
             .query_row("SELECT value FROM settings WHERE key = ?1", [key], |r| r.get(0))
@@ -142,7 +142,7 @@ impl Store {
         Ok(json.and_then(|j| serde_json::from_str::<T>(&j).ok()).unwrap_or_default())
     }
 
-    fn set_group<T: Serialize>(&self, key: &str, value: &T) -> Result<(), Error> {
+    pub(crate) fn set_group<T: Serialize>(&self, key: &str, value: &T) -> Result<(), Error> {
         let json = serde_json::to_string(value).map_err(|e| Error::Invalid(e.to_string()))?;
         self.conn.execute(
             "INSERT INTO settings(key, value, updated_at) VALUES(?1, ?2, ?3)
@@ -162,6 +162,12 @@ impl Store {
     pub fn set_clearance(&self, host: &str, cookie: &str, user_agent: &str) -> Result<(), Error> {
         let mut all = self.clearances()?;
         all.insert(host.to_owned(), (cookie.to_owned(), user_agent.to_owned()));
+        self.set_group("clearances", &all)
+    }
+
+    pub fn remove_clearance(&self, host: &str) -> Result<(), Error> {
+        let mut all = self.clearances()?;
+        all.remove(host.trim_start_matches("www."));
         self.set_group("clearances", &all)
     }
 

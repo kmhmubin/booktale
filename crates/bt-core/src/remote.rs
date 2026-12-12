@@ -109,6 +109,31 @@ impl Store {
         Ok(())
     }
 
+    /// Novels from `source_id` in the library (Extension Detail, Figma 5.29).
+    pub fn source_library_count(&self, source_id: &str) -> Result<u32> {
+        Ok(self.conn.query_row(
+            "SELECT count(*) FROM books WHERE book_key LIKE ?1 AND in_library = 1 AND deleted_at IS NULL",
+            [format!("src:{source_id}:%")],
+            |r| r.get(0),
+        )?)
+    }
+
+    /// Drop the saved novel pages (status, genres, similar) of `source_id`; returns the bytes freed (Figma 5.32).
+    pub fn clear_source_pages(&self, source_id: &str) -> Result<u64> {
+        let pat = format!("src:{source_id}:%");
+        let freed: i64 = self.conn.query_row(
+            "SELECT COALESCE(SUM(length(COALESCE(m.status,'')) + length(m.genres) + length(COALESCE(m.similar,''))), 0)
+             FROM novel_meta m JOIN books b ON b.id = m.book_id WHERE b.book_key LIKE ?1",
+            [&pat],
+            |r| r.get(0),
+        )?;
+        self.conn.execute(
+            "DELETE FROM novel_meta WHERE book_id IN (SELECT id FROM books WHERE book_key LIKE ?1)",
+            [&pat],
+        )?;
+        Ok(freed as u64)
+    }
+
     /// The saved copy of a source novel, if it was ever opened.
     pub fn saved_novel(&self, source_id: &str, url: &str) -> Result<Option<SavedNovel>> {
         let row = self

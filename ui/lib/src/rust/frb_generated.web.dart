@@ -6,6 +6,7 @@
 // Static analysis wrongly picks the IO variant, thus ignore this
 // ignore_for_file: argument_type_not_assignable
 
+import 'api/extensions.dart';
 import 'api/hello.dart';
 import 'api/library.dart';
 import 'api/net.dart';
@@ -75,6 +76,15 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
   ChapterPageResult dco_decode_chapter_page_result(dynamic raw);
 
   @protected
+  ExtensionDetail dco_decode_extension_detail(dynamic raw);
+
+  @protected
+  ExtensionRow dco_decode_extension_row(dynamic raw);
+
+  @protected
+  ExtensionsView dco_decode_extensions_view(dynamic raw);
+
+  @protected
   double dco_decode_f_64(dynamic raw);
 
   @protected
@@ -114,6 +124,9 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
   List<ChapterItem> dco_decode_list_chapter_item(dynamic raw);
 
   @protected
+  List<ExtensionRow> dco_decode_list_extension_row(dynamic raw);
+
+  @protected
   List<FilterChoice> dco_decode_list_filter_choice(dynamic raw);
 
   @protected
@@ -148,6 +161,9 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
 
   @protected
   Uint8List dco_decode_list_prim_u_8_strict(dynamic raw);
+
+  @protected
+  List<RepoRow> dco_decode_list_repo_row(dynamic raw);
 
   @protected
   List<SearchHit> dco_decode_list_search_hit(dynamic raw);
@@ -213,6 +229,9 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
   (int, int) dco_decode_record_u_32_u_32(dynamic raw);
 
   @protected
+  RepoRow dco_decode_repo_row(dynamic raw);
+
+  @protected
   SearchHit dco_decode_search_hit(dynamic raw);
 
   @protected
@@ -235,6 +254,9 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
 
   @protected
   int dco_decode_u_32(dynamic raw);
+
+  @protected
+  BigInt dco_decode_u_64(dynamic raw);
 
   @protected
   int dco_decode_u_8(dynamic raw);
@@ -273,28 +295,47 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
   PlatformInt64 sse_decode_box_autoadd_i_64(SseDeserializer deserializer);
 
   @protected
-  LibrarySettings sse_decode_box_autoadd_library_settings(SseDeserializer deserializer);
+  LibrarySettings sse_decode_box_autoadd_library_settings(
+    SseDeserializer deserializer,
+  );
 
   @protected
   NovelInfo sse_decode_box_autoadd_novel_info(SseDeserializer deserializer);
 
   @protected
-  ReaderSettings sse_decode_box_autoadd_reader_settings(SseDeserializer deserializer);
+  ReaderSettings sse_decode_box_autoadd_reader_settings(
+    SseDeserializer deserializer,
+  );
 
   @protected
-  ReadingPosition sse_decode_box_autoadd_reading_position(SseDeserializer deserializer);
+  ReadingPosition sse_decode_box_autoadd_reading_position(
+    SseDeserializer deserializer,
+  );
 
   @protected
   int sse_decode_box_autoadd_u_32(SseDeserializer deserializer);
 
   @protected
-  UpdateSettings sse_decode_box_autoadd_update_settings(SseDeserializer deserializer);
+  UpdateSettings sse_decode_box_autoadd_update_settings(
+    SseDeserializer deserializer,
+  );
 
   @protected
   ChapterItem sse_decode_chapter_item(SseDeserializer deserializer);
 
   @protected
-  ChapterPageResult sse_decode_chapter_page_result(SseDeserializer deserializer);
+  ChapterPageResult sse_decode_chapter_page_result(
+    SseDeserializer deserializer,
+  );
+
+  @protected
+  ExtensionDetail sse_decode_extension_detail(SseDeserializer deserializer);
+
+  @protected
+  ExtensionRow sse_decode_extension_row(SseDeserializer deserializer);
+
+  @protected
+  ExtensionsView sse_decode_extensions_view(SseDeserializer deserializer);
 
   @protected
   double sse_decode_f_64(SseDeserializer deserializer);
@@ -330,13 +371,22 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
   List<BookItem> sse_decode_list_book_item(SseDeserializer deserializer);
 
   @protected
-  List<BookmarkItem> sse_decode_list_bookmark_item(SseDeserializer deserializer);
+  List<BookmarkItem> sse_decode_list_bookmark_item(
+    SseDeserializer deserializer,
+  );
 
   @protected
   List<ChapterItem> sse_decode_list_chapter_item(SseDeserializer deserializer);
 
   @protected
-  List<FilterChoice> sse_decode_list_filter_choice(SseDeserializer deserializer);
+  List<ExtensionRow> sse_decode_list_extension_row(
+    SseDeserializer deserializer,
+  );
+
+  @protected
+  List<FilterChoice> sse_decode_list_filter_choice(
+    SseDeserializer deserializer,
+  );
 
   @protected
   List<FilterGroup> sse_decode_list_filter_group(SseDeserializer deserializer);
@@ -351,7 +401,9 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
   List<MarkItem> sse_decode_list_mark_item(SseDeserializer deserializer);
 
   @protected
-  List<NewChapterItem> sse_decode_list_new_chapter_item(SseDeserializer deserializer);
+  List<NewChapterItem> sse_decode_list_new_chapter_item(
+    SseDeserializer deserializer,
+  );
 
   @protected
   List<NewGroup> sse_decode_list_new_group(SseDeserializer deserializer);
@@ -372,6 +424,9 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
   Uint8List sse_decode_list_prim_u_8_strict(SseDeserializer deserializer);
 
   @protected
+  List<RepoRow> sse_decode_list_repo_row(SseDeserializer deserializer);
+
+  @protected
   List<SearchHit> sse_decode_list_search_hit(SseDeserializer deserializer);
 
   @protected
@@ -381,10 +436,14 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
   List<SourceInfo> sse_decode_list_source_info(SseDeserializer deserializer);
 
   @protected
-  List<UpdateProblemItem> sse_decode_list_update_problem_item(SseDeserializer deserializer);
+  List<UpdateProblemItem> sse_decode_list_update_problem_item(
+    SseDeserializer deserializer,
+  );
 
   @protected
-  List<UpdateTarget> sse_decode_list_update_target(SseDeserializer deserializer);
+  List<UpdateTarget> sse_decode_list_update_target(
+    SseDeserializer deserializer,
+  );
 
   @protected
   Margins sse_decode_margins(SseDeserializer deserializer);
@@ -417,10 +476,14 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
   PlatformInt64? sse_decode_opt_box_autoadd_i_64(SseDeserializer deserializer);
 
   @protected
-  NovelInfo? sse_decode_opt_box_autoadd_novel_info(SseDeserializer deserializer);
+  NovelInfo? sse_decode_opt_box_autoadd_novel_info(
+    SseDeserializer deserializer,
+  );
 
   @protected
-  ReadingPosition? sse_decode_opt_box_autoadd_reading_position(SseDeserializer deserializer);
+  ReadingPosition? sse_decode_opt_box_autoadd_reading_position(
+    SseDeserializer deserializer,
+  );
 
   @protected
   int? sse_decode_opt_box_autoadd_u_32(SseDeserializer deserializer);
@@ -433,6 +496,9 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
 
   @protected
   (int, int) sse_decode_record_u_32_u_32(SseDeserializer deserializer);
+
+  @protected
+  RepoRow sse_decode_repo_row(SseDeserializer deserializer);
 
   @protected
   SearchHit sse_decode_search_hit(SseDeserializer deserializer);
@@ -459,13 +525,18 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
   int sse_decode_u_32(SseDeserializer deserializer);
 
   @protected
+  BigInt sse_decode_u_64(SseDeserializer deserializer);
+
+  @protected
   int sse_decode_u_8(SseDeserializer deserializer);
 
   @protected
   void sse_decode_unit(SseDeserializer deserializer);
 
   @protected
-  UpdateProblemItem sse_decode_update_problem_item(SseDeserializer deserializer);
+  UpdateProblemItem sse_decode_update_problem_item(
+    SseDeserializer deserializer,
+  );
 
   @protected
   UpdateSettings sse_decode_update_settings(SseDeserializer deserializer);
@@ -489,34 +560,73 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
   void sse_encode_bool(bool self, SseSerializer serializer);
 
   @protected
-  void sse_encode_box_autoadd_book_item(BookItem self, SseSerializer serializer);
+  void sse_encode_box_autoadd_book_item(
+    BookItem self,
+    SseSerializer serializer,
+  );
 
   @protected
-  void sse_encode_box_autoadd_i_64(PlatformInt64 self, SseSerializer serializer);
+  void sse_encode_box_autoadd_i_64(
+    PlatformInt64 self,
+    SseSerializer serializer,
+  );
 
   @protected
-  void sse_encode_box_autoadd_library_settings(LibrarySettings self, SseSerializer serializer);
+  void sse_encode_box_autoadd_library_settings(
+    LibrarySettings self,
+    SseSerializer serializer,
+  );
 
   @protected
-  void sse_encode_box_autoadd_novel_info(NovelInfo self, SseSerializer serializer);
+  void sse_encode_box_autoadd_novel_info(
+    NovelInfo self,
+    SseSerializer serializer,
+  );
 
   @protected
-  void sse_encode_box_autoadd_reader_settings(ReaderSettings self, SseSerializer serializer);
+  void sse_encode_box_autoadd_reader_settings(
+    ReaderSettings self,
+    SseSerializer serializer,
+  );
 
   @protected
-  void sse_encode_box_autoadd_reading_position(ReadingPosition self, SseSerializer serializer);
+  void sse_encode_box_autoadd_reading_position(
+    ReadingPosition self,
+    SseSerializer serializer,
+  );
 
   @protected
   void sse_encode_box_autoadd_u_32(int self, SseSerializer serializer);
 
   @protected
-  void sse_encode_box_autoadd_update_settings(UpdateSettings self, SseSerializer serializer);
+  void sse_encode_box_autoadd_update_settings(
+    UpdateSettings self,
+    SseSerializer serializer,
+  );
 
   @protected
   void sse_encode_chapter_item(ChapterItem self, SseSerializer serializer);
 
   @protected
-  void sse_encode_chapter_page_result(ChapterPageResult self, SseSerializer serializer);
+  void sse_encode_chapter_page_result(
+    ChapterPageResult self,
+    SseSerializer serializer,
+  );
+
+  @protected
+  void sse_encode_extension_detail(
+    ExtensionDetail self,
+    SseSerializer serializer,
+  );
+
+  @protected
+  void sse_encode_extension_row(ExtensionRow self, SseSerializer serializer);
+
+  @protected
+  void sse_encode_extensions_view(
+    ExtensionsView self,
+    SseSerializer serializer,
+  );
 
   @protected
   void sse_encode_f_64(double self, SseSerializer serializer);
@@ -540,7 +650,10 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
   void sse_encode_i_64(PlatformInt64 self, SseSerializer serializer);
 
   @protected
-  void sse_encode_library_settings(LibrarySettings self, SseSerializer serializer);
+  void sse_encode_library_settings(
+    LibrarySettings self,
+    SseSerializer serializer,
+  );
 
   @protected
   void sse_encode_list_String(List<String> self, SseSerializer serializer);
@@ -552,61 +665,118 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
   void sse_encode_list_book_item(List<BookItem> self, SseSerializer serializer);
 
   @protected
-  void sse_encode_list_bookmark_item(List<BookmarkItem> self, SseSerializer serializer);
+  void sse_encode_list_bookmark_item(
+    List<BookmarkItem> self,
+    SseSerializer serializer,
+  );
 
   @protected
-  void sse_encode_list_chapter_item(List<ChapterItem> self, SseSerializer serializer);
+  void sse_encode_list_chapter_item(
+    List<ChapterItem> self,
+    SseSerializer serializer,
+  );
 
   @protected
-  void sse_encode_list_filter_choice(List<FilterChoice> self, SseSerializer serializer);
+  void sse_encode_list_extension_row(
+    List<ExtensionRow> self,
+    SseSerializer serializer,
+  );
 
   @protected
-  void sse_encode_list_filter_group(List<FilterGroup> self, SseSerializer serializer);
+  void sse_encode_list_filter_choice(
+    List<FilterChoice> self,
+    SseSerializer serializer,
+  );
 
   @protected
-  void sse_encode_list_filter_pick(List<FilterPick> self, SseSerializer serializer);
+  void sse_encode_list_filter_group(
+    List<FilterGroup> self,
+    SseSerializer serializer,
+  );
 
   @protected
-  void sse_encode_list_history_item(List<HistoryItem> self, SseSerializer serializer);
+  void sse_encode_list_filter_pick(
+    List<FilterPick> self,
+    SseSerializer serializer,
+  );
+
+  @protected
+  void sse_encode_list_history_item(
+    List<HistoryItem> self,
+    SseSerializer serializer,
+  );
 
   @protected
   void sse_encode_list_mark_item(List<MarkItem> self, SseSerializer serializer);
 
   @protected
-  void sse_encode_list_new_chapter_item(List<NewChapterItem> self, SseSerializer serializer);
+  void sse_encode_list_new_chapter_item(
+    List<NewChapterItem> self,
+    SseSerializer serializer,
+  );
 
   @protected
   void sse_encode_list_new_group(List<NewGroup> self, SseSerializer serializer);
 
   @protected
-  void sse_encode_list_novel_card(List<NovelCard> self, SseSerializer serializer);
+  void sse_encode_list_novel_card(
+    List<NovelCard> self,
+    SseSerializer serializer,
+  );
 
   @protected
-  void sse_encode_list_prim_i_64_strict(Int64List self, SseSerializer serializer);
+  void sse_encode_list_prim_i_64_strict(
+    Int64List self,
+    SseSerializer serializer,
+  );
 
   @protected
-  void sse_encode_list_prim_u_32_strict(Uint32List self, SseSerializer serializer);
+  void sse_encode_list_prim_u_32_strict(
+    Uint32List self,
+    SseSerializer serializer,
+  );
 
   @protected
   void sse_encode_list_prim_u_8_loose(List<int> self, SseSerializer serializer);
 
   @protected
-  void sse_encode_list_prim_u_8_strict(Uint8List self, SseSerializer serializer);
+  void sse_encode_list_prim_u_8_strict(
+    Uint8List self,
+    SseSerializer serializer,
+  );
 
   @protected
-  void sse_encode_list_search_hit(List<SearchHit> self, SseSerializer serializer);
+  void sse_encode_list_repo_row(List<RepoRow> self, SseSerializer serializer);
 
   @protected
-  void sse_encode_list_shelf_item(List<ShelfItem> self, SseSerializer serializer);
+  void sse_encode_list_search_hit(
+    List<SearchHit> self,
+    SseSerializer serializer,
+  );
 
   @protected
-  void sse_encode_list_source_info(List<SourceInfo> self, SseSerializer serializer);
+  void sse_encode_list_shelf_item(
+    List<ShelfItem> self,
+    SseSerializer serializer,
+  );
 
   @protected
-  void sse_encode_list_update_problem_item(List<UpdateProblemItem> self, SseSerializer serializer);
+  void sse_encode_list_source_info(
+    List<SourceInfo> self,
+    SseSerializer serializer,
+  );
 
   @protected
-  void sse_encode_list_update_target(List<UpdateTarget> self, SseSerializer serializer);
+  void sse_encode_list_update_problem_item(
+    List<UpdateProblemItem> self,
+    SseSerializer serializer,
+  );
+
+  @protected
+  void sse_encode_list_update_target(
+    List<UpdateTarget> self,
+    SseSerializer serializer,
+  );
 
   @protected
   void sse_encode_margins(Margins self, SseSerializer serializer);
@@ -615,7 +785,10 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
   void sse_encode_mark_item(MarkItem self, SseSerializer serializer);
 
   @protected
-  void sse_encode_new_chapter_item(NewChapterItem self, SseSerializer serializer);
+  void sse_encode_new_chapter_item(
+    NewChapterItem self,
+    SseSerializer serializer,
+  );
 
   @protected
   void sse_encode_new_group(NewGroup self, SseSerializer serializer);
@@ -633,28 +806,49 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
   void sse_encode_opt_String(String? self, SseSerializer serializer);
 
   @protected
-  void sse_encode_opt_box_autoadd_book_item(BookItem? self, SseSerializer serializer);
+  void sse_encode_opt_box_autoadd_book_item(
+    BookItem? self,
+    SseSerializer serializer,
+  );
 
   @protected
-  void sse_encode_opt_box_autoadd_i_64(PlatformInt64? self, SseSerializer serializer);
+  void sse_encode_opt_box_autoadd_i_64(
+    PlatformInt64? self,
+    SseSerializer serializer,
+  );
 
   @protected
-  void sse_encode_opt_box_autoadd_novel_info(NovelInfo? self, SseSerializer serializer);
+  void sse_encode_opt_box_autoadd_novel_info(
+    NovelInfo? self,
+    SseSerializer serializer,
+  );
 
   @protected
-  void sse_encode_opt_box_autoadd_reading_position(ReadingPosition? self, SseSerializer serializer);
+  void sse_encode_opt_box_autoadd_reading_position(
+    ReadingPosition? self,
+    SseSerializer serializer,
+  );
 
   @protected
   void sse_encode_opt_box_autoadd_u_32(int? self, SseSerializer serializer);
 
   @protected
-  void sse_encode_reader_settings(ReaderSettings self, SseSerializer serializer);
+  void sse_encode_reader_settings(
+    ReaderSettings self,
+    SseSerializer serializer,
+  );
 
   @protected
-  void sse_encode_reading_position(ReadingPosition self, SseSerializer serializer);
+  void sse_encode_reading_position(
+    ReadingPosition self,
+    SseSerializer serializer,
+  );
 
   @protected
   void sse_encode_record_u_32_u_32((int, int) self, SseSerializer serializer);
+
+  @protected
+  void sse_encode_repo_row(RepoRow self, SseSerializer serializer);
 
   @protected
   void sse_encode_search_hit(SearchHit self, SseSerializer serializer);
@@ -681,16 +875,25 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
   void sse_encode_u_32(int self, SseSerializer serializer);
 
   @protected
+  void sse_encode_u_64(BigInt self, SseSerializer serializer);
+
+  @protected
   void sse_encode_u_8(int self, SseSerializer serializer);
 
   @protected
   void sse_encode_unit(void self, SseSerializer serializer);
 
   @protected
-  void sse_encode_update_problem_item(UpdateProblemItem self, SseSerializer serializer);
+  void sse_encode_update_problem_item(
+    UpdateProblemItem self,
+    SseSerializer serializer,
+  );
 
   @protected
-  void sse_encode_update_settings(UpdateSettings self, SseSerializer serializer);
+  void sse_encode_update_settings(
+    UpdateSettings self,
+    SseSerializer serializer,
+  );
 
   @protected
   void sse_encode_update_target(UpdateTarget self, SseSerializer serializer);

@@ -3,6 +3,8 @@ defineHtmlSource({
   id: 'freewebnovel',
   name: 'FreeWebNovel',
   baseUrl: 'https://freewebnovel.com',
+  lang: 'en',
+  version: '1.0.0',
   // Page 1 has no number: /sort/most-popular/1 is a 301 to it.
   popularUrl: (page) => `https://freewebnovel.com/sort/most-popular${page > 1 ? '/' + page : ''}`,
   searchUrl: (q, page) => `https://freewebnovel.com/search?keyword=${q}${page > 1 ? '&page=' + page : ''}`,

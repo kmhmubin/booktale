@@ -1,0 +1,952 @@
+import 'package:material_ui/material_ui.dart';
+
+import '../../src/rust/api/extensions.dart';
+import '../../src/rust/api/sources.dart' show sourcesList;
+import '../../theme/components.dart';
+import '../../theme/paper.dart';
+import 'browse.dart' show SourcePage, openInBrowser;
+
+const _langs = {
+  'en': 'English',
+  'multi': 'Multi',
+  'zh': 'Chinese',
+  'ko': 'Korean',
+  'ja': 'Japanese',
+  'id': 'Indonesian',
+  'es': 'Spanish',
+  'fr': 'French',
+  'pt': 'Portuguese',
+  'ru': 'Russian',
+  'vi': 'Vietnamese',
+  'bn': 'Bengali',
+};
+
+String langName(String code) => _langs[code] ?? code.toUpperCase();
+
+/// Open a source's page by id, if it is installed and on.
+Future<void> browseSource(BuildContext context, String id) async {
+  final s = (await sourcesList()).where((s) => s.id == id).firstOrNull;
+  if (s == null || !context.mounted) return;
+  await Navigator.of(context).push(MaterialPageRoute<void>(builder: (_) => SourcePage(source: s)));
+}
+
+/// Big screen title with the back button above it (Figma 5.27, 5.30, 5.55).
+class _Page extends StatelessWidget {
+  const _Page({required this.children, this.action});
+
+  final List<Widget> children;
+  final Widget? action;
+
+  @override
+  Widget build(BuildContext context) {
+    final pad = MediaQuery.paddingOf(context);
+    return Scaffold(
+      backgroundColor: Paper.bg,
+      body: Stack(
+        children: [
+          ListView(padding: EdgeInsets.fromLTRB(16, pad.top + 60, 16, pad.bottom + 32), children: children),
+          Positioned(
+            top: pad.top + 6,
+            left: 16,
+            child: GlassButton(icon: 'back', label: 'Back', onTap: () => Navigator.of(context).pop()),
+          ),
+          if (action != null) Positioned(top: pad.top + 6, right: 16, child: action!),
+        ],
+      ),
+    );
+  }
+}
+
+Widget _title(String text, [String? sub]) => Padding(
+  padding: const EdgeInsets.only(left: 4, bottom: 14),
+  child: Column(
+    crossAxisAlignment: CrossAxisAlignment.start,
+    children: [
+      Text(text, style: Txt.largeTitle),
+      if (sub != null) ...[const SizedBox(height: 6), Text(sub, style: Txt.subhead.copyWith(color: Paper.fg2))],
+    ],
+  ),
+);
+
+Widget _label(String text, {Widget? trailing}) => Padding(
+  padding: const EdgeInsets.fromLTRB(4, 18, 4, 8),
+  child: Row(
+    children: [
+      Expanded(child: Text(text, style: Txt.footnote)),
+      ?trailing,
+    ],
+  ),
+);
+
+Widget _note(String text) => Padding(
+  padding: const EdgeInsets.fromLTRB(4, 8, 4, 0),
+  child: Text(text, style: Txt.caption.copyWith(fontWeight: FontWeight.w400)),
+);
+
+/// Glass capsule with a text label (Figma "Repositories").
+class _GlassPill extends StatelessWidget {
+  const _GlassPill({required this.label, required this.onTap});
+
+  final String label;
+  final VoidCallback onTap;
+
+  @override
+  Widget build(BuildContext context) => GestureDetector(
+    onTap: onTap,
+    child: Glass(
+      radius: 22,
+      child: SizedBox(
+        height: 44,
+        child: Padding(
+          padding: const EdgeInsets.symmetric(horizontal: 18),
+          child: Center(child: Text(label, style: Txt.button)),
+        ),
+      ),
+    ),
+  );
+}
+
+/// Extensions (Figma 5.27): Updates, Installed, Available; language chips and search.
+class ExtensionsPage extends StatefulWidget {
+  const ExtensionsPage({super.key});
+
+  @override
+  State<ExtensionsPage> createState() => _ExtensionsPageState();
+}
+
+class _ExtensionsPageState extends State<ExtensionsPage> {
+  ExtensionsView? _view;
+  final _busy = <String>{}; // ids installing
+  var _updating = false;
+  String? _lang; // null = All
+  var _query = '';
+
+  @override
+  void initState() {
+    super.initState();
+    _reload().then((_) => extensionsRefresh().then((_) => _reload()).catchError((_) {}));
+  }
+
+  Future<void> _reload() async {
+    final v = await extensionsView();
+    if (mounted) setState(() => _view = v);
+  }
+
+  List<ExtensionRow> _filter(List<ExtensionRow> rows) => [
+    for (final r in rows)
+      if ((_lang == null || r.lang == _lang) && r.name.toLowerCase().contains(_query.toLowerCase())) r,
+  ];
+
+  Future<void> _install(ExtensionRow r) async {
+    setState(() => _busy.add(r.id));
+    try {
+      await extensionInstall(id: r.id);
+    } catch (e) {
+      if (mounted) Toast.show(context, 'Couldn’t install ${r.name}', icon: 'alert');
+    }
+    if (!mounted) return;
+    _busy.remove(r.id);
+    await _reload();
+    if (!mounted) return;
+    final on = _view!.installed.any((i) => i.id == r.id && !i.needsReview);
+    if (on) {
+      Toast.show(
+        context,
+        '${r.name} is ready',
+        icon: 'tick',
+        action: 'Browse',
+        undo: () => browseSource(context, r.id),
+      );
+    }
+  }
+
+  Future<void> _updateAll() async {
+    setState(() => _updating = true);
+    var n = 0;
+    try {
+      n = await extensionsUpdateAll();
+    } catch (_) {}
+    if (!mounted) return;
+    setState(() => _updating = false);
+    await _reload();
+    if (mounted) {
+      Toast.show(
+        context,
+        n == 0 ? 'Couldn’t update' : '$n extension${n == 1 ? '' : 's'} updated',
+        icon: n == 0 ? 'alert' : 'tick',
+      );
+    }
+  }
+
+  Future<void> _review(ExtensionRow r) async {
+    await reviewExtension(context, r.id);
+    _reload();
+  }
+
+  Future<void> _detail(ExtensionRow r) async {
+    await Navigator.of(context).push(MaterialPageRoute<void>(builder: (_) => ExtensionDetailPage(id: r.id)));
+    _reload();
+  }
+
+  Widget _row(ExtensionRow r, {required String kind}) {
+    final busy = _busy.contains(r.id);
+    final String detail;
+    Color? detailColor;
+    Widget? trailing;
+    if (busy) {
+      detail = 'Installing…';
+      trailing = const LoadingDot();
+    } else if (kind == 'update') {
+      detail = 'v${r.version} → v${r.updateTo}${r.changes != null ? ' · ${r.changes}' : ''}';
+      trailing = _updating ? null : TintButton(label: 'Update', onTap: _updateAll);
+    } else if (r.needsReview) {
+      detail = 'Not from a trusted source';
+      detailColor = Paper.danger;
+      trailing = TintButton(
+        key: Key('ext-review-${r.id}'),
+        label: 'Review',
+        onTap: () => kind == 'installed' ? _review(r) : _install(r),
+      );
+    } else if (kind == 'available') {
+      detail = 'v${r.version}';
+      trailing = TintButton(
+        key: Key('ext-install-${r.id}'),
+        label: 'Install',
+        icon: 'download',
+        onTap: () => _install(r),
+      );
+    } else {
+      detail = 'v${r.version}';
+      trailing = const BtIcon('chev-right', size: 15, color: Paper.fg2);
+    }
+    return GestureDetector(
+      key: Key('ext-${r.id}'),
+      behavior: HitTestBehavior.opaque,
+      onTap: kind == 'available' ? null : () => _detail(r),
+      child: SizedBox(
+        height: 60,
+        child: Row(
+          children: [
+            const SizedBox(width: 14),
+            LetterTile(r.name),
+            const SizedBox(width: 12),
+            Expanded(
+              child: Column(
+                mainAxisAlignment: MainAxisAlignment.center,
+                crossAxisAlignment: CrossAxisAlignment.start,
+                children: [
+                  Text(r.name, style: Txt.body, maxLines: 1, overflow: TextOverflow.ellipsis),
+                  Row(
+                    children: [
+                      if (detailColor != null) ...[
+                        BtIcon('alert', size: 12, color: detailColor),
+                        const SizedBox(width: 4),
+                      ],
+                      Flexible(
+                        child: Text(
+                          detail,
+                          maxLines: 1,
+                          overflow: TextOverflow.ellipsis,
+                          style: Txt.caption.copyWith(fontWeight: FontWeight.w400, color: detailColor ?? Paper.fg),
+                        ),
+                      ),
+                    ],
+                  ),
+                ],
+              ),
+            ),
+            if (trailing != null) ...[const SizedBox(width: 8), trailing],
+            const SizedBox(width: 14),
+          ],
+        ),
+      ),
+    );
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final v = _view;
+    final all = v == null ? <ExtensionRow>[] : [...v.updates, ...v.installed, ...v.available];
+    final langs = {for (final r in all) r.lang}.toList()..sort();
+    final updates = _filter(v?.updates ?? []),
+        installed = _filter(v?.installed ?? []),
+        available = _filter(v?.available ?? []);
+    return _Page(
+      action: _GlassPill(
+        label: 'Repositories',
+        onTap: () async {
+          await Navigator.of(context).push(MaterialPageRoute<void>(builder: (_) => const ReposPage()));
+          _reload();
+        },
+      ),
+      children: [
+        _title('Extensions'),
+        Container(
+          height: 40,
+          padding: const EdgeInsets.symmetric(horizontal: 12),
+          decoration: BoxDecoration(color: Paper.selected, borderRadius: BorderRadius.circular(20)),
+          child: Row(
+            children: [
+              const BtIcon('search', size: 17, color: Paper.fg2),
+              const SizedBox(width: 8),
+              Expanded(
+                child: TextField(
+                  onChanged: (q) => setState(() => _query = q),
+                  style: Txt.body,
+                  decoration: InputDecoration.collapsed(
+                    hintText: 'Search extensions',
+                    hintStyle: Txt.body.copyWith(color: Paper.fg2),
+                  ),
+                ),
+              ),
+            ],
+          ),
+        ),
+        const SizedBox(height: 14),
+        SingleChildScrollView(
+          scrollDirection: Axis.horizontal,
+          child: Row(
+            children: [
+              OptionChip(label: 'All', on: _lang == null, onTap: () => setState(() => _lang = null)),
+              for (final l in langs) ...[
+                const SizedBox(width: 8),
+                OptionChip(label: langName(l), on: _lang == l, onTap: () => setState(() => _lang = l)),
+              ],
+            ],
+          ),
+        ),
+        if (v == null)
+          const Padding(
+            padding: EdgeInsets.only(top: 80),
+            child: Center(child: LoadingDot()),
+          ),
+        if (updates.isNotEmpty) ...[
+          _label(
+            'Updates',
+            trailing: _updating
+                ? Text('Updating…', style: Txt.footnote)
+                : GestureDetector(
+                    key: const Key('ext-update-all'),
+                    onTap: _updateAll,
+                    child: Text('Update All', style: Txt.footnote.copyWith(color: Paper.accent)),
+                  ),
+          ),
+          Panel(children: [for (final r in updates) _row(r, kind: 'update')]),
+        ],
+        if (installed.isNotEmpty) ...[
+          _label('Installed'),
+          Panel(children: [for (final r in installed) _row(r, kind: 'installed')]),
+        ],
+        if (available.isNotEmpty) ...[
+          _label('Available'),
+          Panel(children: [for (final r in available) _row(r, kind: 'available')]),
+        ],
+        if (v != null && updates.isEmpty && installed.isEmpty && available.isEmpty)
+          Padding(
+            padding: const EdgeInsets.only(top: 60),
+            child: Text(
+              'No extensions match.',
+              textAlign: TextAlign.center,
+              style: Txt.subhead.copyWith(color: Paper.fg2),
+            ),
+          ),
+      ],
+    );
+  }
+}
+
+/// Inset card sheet: tile, title, subtitle, fact rows, a primary button and a link (Figma 5.33, 5.36, 5.59).
+Future<String?> _cardSheet(
+  BuildContext context, {
+  required Widget tile,
+  required String title,
+  String? subtitle,
+  List<(String, String, bool)> facts = const [], // icon, text, warning
+  required String primary,
+  bool danger = false,
+  required String link,
+  Color? linkColor,
+}) => showModalBottomSheet<String>(
+  context: context,
+  backgroundColor: Colors.transparent,
+  barrierColor: Paper.dim,
+  builder: (context) => SafeArea(
+    child: Container(
+      margin: const EdgeInsets.fromLTRB(8, 0, 8, 8),
+      padding: const EdgeInsets.fromLTRB(20, 24, 20, 12),
+      decoration: BoxDecoration(color: Paper.panel, borderRadius: BorderRadius.circular(36)),
+      child: Column(
+        mainAxisSize: MainAxisSize.min,
+        children: [
+          tile,
+          const SizedBox(height: 14),
+          Text(title, style: Txt.headline, textAlign: TextAlign.center),
+          if (subtitle != null) ...[
+            const SizedBox(height: 10),
+            Text(subtitle, style: Txt.footnote, textAlign: TextAlign.center),
+          ],
+          if (facts.isNotEmpty) ...[
+            const SizedBox(height: 14),
+            Group(
+              children: [
+                for (final (icon, text, warn) in facts)
+                  SizedBox(
+                    height: 48,
+                    child: Row(
+                      children: [
+                        const SizedBox(width: 16),
+                        BtIcon(icon, size: 18, color: warn ? Paper.danger : (icon == 'tick' ? Paper.accent : Paper.fg)),
+                        const SizedBox(width: 12),
+                        Expanded(child: Text(text, style: Txt.subhead, maxLines: 2)),
+                      ],
+                    ),
+                  ),
+              ],
+            ),
+          ],
+          const SizedBox(height: 16),
+          SizedBox(
+            width: double.infinity,
+            child: GestureDetector(
+              key: const Key('sheet-primary'),
+              onTap: () => Navigator.of(context).pop('primary'),
+              child: Container(
+                height: 50,
+                alignment: Alignment.center,
+                decoration: BoxDecoration(
+                  color: danger ? Paper.danger : Paper.inverse,
+                  borderRadius: BorderRadius.circular(25),
+                ),
+                child: Text(primary, style: Txt.button.copyWith(color: Paper.onInverse)),
+              ),
+            ),
+          ),
+          const SizedBox(height: 6),
+          TextButton(
+            key: const Key('sheet-link'),
+            onPressed: () => Navigator.of(context).pop('link'),
+            child: Text(link, style: Txt.body.copyWith(color: linkColor ?? Paper.danger)),
+          ),
+        ],
+      ),
+    ),
+  ),
+);
+
+/// Review Extension (Figma 5.36): Trust and Turn On, or Remove. Returns true when the extension is on.
+Future<bool> reviewExtension(BuildContext context, String id) async {
+  final d = await extensionDetail(id: id);
+  final from = await repoLink(url: d.repoUrl);
+  if (!context.mounted) return false;
+  final v = await _cardSheet(
+    context,
+    tile: LetterTile(d.name, size: 64),
+    title: d.name,
+    subtitle: 'From $from · v${d.version}',
+    facts: [
+      ('globe', 'Reads pages from ${d.domains.join(', ')}', false),
+      ('tick', 'Can’t see your library, notes or files', false),
+      if (!d.repoTrusted)
+        ('alert', 'Not signed by a trusted repository', true)
+      else
+        ('alert', 'Update reaches a new website', true),
+    ],
+    primary: 'Trust and Turn On',
+    link: 'Remove Extension',
+  );
+  if (v == 'primary') {
+    await extensionTrust(id: id);
+    return true;
+  }
+  if (v == 'link') await extensionUninstall(id: id);
+  return false;
+}
+
+/// Extension Detail (Figma 5.29).
+class ExtensionDetailPage extends StatefulWidget {
+  const ExtensionDetailPage({super.key, required this.id});
+
+  final String id;
+
+  @override
+  State<ExtensionDetailPage> createState() => _ExtensionDetailPageState();
+}
+
+class _ExtensionDetailPageState extends State<ExtensionDetailPage> {
+  ExtensionDetail? _d;
+
+  @override
+  void initState() {
+    super.initState();
+    _load();
+  }
+
+  Future<void> _load() async {
+    final d = await extensionDetail(id: widget.id);
+    if (mounted) setState(() => _d = d);
+  }
+
+  /// Figma 5.33.
+  Future<void> _uninstall(ExtensionDetail d) async {
+    final n = d.inLibrary;
+    final v = await _cardSheet(
+      context,
+      tile: LetterTile(d.name, size: 64),
+      title: 'Uninstall ${d.name}?',
+      subtitle: n == 0
+          ? 'You can install it again from Extensions.'
+          : '$n novel${n == 1 ? '' : 's'} in your library use${n == 1 ? 's' : ''} it. They stay in your library but won’t get new chapters.',
+      primary: 'Uninstall',
+      danger: true,
+      link: 'Cancel',
+      linkColor: Paper.accent,
+    );
+    if (v != 'primary') return;
+    await extensionUninstall(id: d.id);
+    if (mounted) Navigator.of(context).pop();
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final d = _d;
+    final pad = MediaQuery.paddingOf(context);
+    String host(String url) => Uri.tryParse(url)?.host.replaceFirst('www.', '') ?? url;
+    return Scaffold(
+      backgroundColor: Paper.bg,
+      body: Stack(
+        children: [
+          if (d != null)
+            ListView(
+              padding: EdgeInsets.fromLTRB(16, pad.top + 50, 16, pad.bottom + 32),
+              children: [
+                Center(child: LetterTile(d.name, size: 64)),
+                const SizedBox(height: 14),
+                Text(d.name, textAlign: TextAlign.center, style: Txt.section),
+                const SizedBox(height: 6),
+                Text('v${d.version} · ${langName(d.lang)}', textAlign: TextAlign.center, style: Txt.footnote),
+                const SizedBox(height: 22),
+                Group(
+                  children: [
+                    OptionRow(
+                      label: 'Website',
+                      trailing: Text(host(d.baseUrl), style: Txt.body.copyWith(color: Paper.fg2)),
+                      onTap: () => openInBrowser(d.baseUrl),
+                    ),
+                    OptionRow(
+                      label: 'Repository',
+                      trailing: Text(d.repo, style: Txt.body.copyWith(color: Paper.fg2)),
+                    ),
+                    OptionRow(
+                      label: 'In Your Library',
+                      trailing: Text(
+                        '${d.inLibrary} novel${d.inLibrary == 1 ? '' : 's'}',
+                        style: Txt.body.copyWith(color: Paper.fg2),
+                      ),
+                    ),
+                  ],
+                ),
+                const SizedBox(height: 12),
+                if (d.installed && !d.needsReview)
+                  Group(
+                    children: [
+                      OptionRow(
+                        label: 'Browse ${d.name}',
+                        trailing: const BtIcon('chev-right', size: 15, color: Paper.fg2),
+                        onTap: () => browseSource(context, d.id),
+                      ),
+                      OptionRow(
+                        key: const Key('ext-settings'),
+                        label: 'Source Settings',
+                        trailing: const BtIcon('chev-right', size: 15, color: Paper.fg2),
+                        onTap: () =>
+                            Navigator.of(context)
+                                .push(MaterialPageRoute<void>(builder: (_) => SourceSettingsPage(detail: d))),
+                      ),
+                    ],
+                  )
+                else if (d.installed)
+                  Group(
+                    children: [
+                      OptionRow(
+                        label: 'Review',
+                        trailing: const BtIcon('chev-right', size: 15, color: Paper.fg2),
+                        onTap: () async {
+                          await reviewExtension(context, d.id);
+                          _load();
+                        },
+                      ),
+                    ],
+                  ),
+                const SizedBox(height: 12),
+                if (d.installed)
+                  Group(
+                    children: [
+                      OptionRow(
+                        key: const Key('ext-uninstall'),
+                        label: 'Uninstall Extension',
+                        color: Paper.danger,
+                        onTap: () => _uninstall(d),
+                      ),
+                    ],
+                  ),
+              ],
+            ),
+          Positioned(
+            top: pad.top + 6,
+            left: 16,
+            child: GlassButton(icon: 'back', label: 'Back', onTap: () => Navigator.of(context).pop()),
+          ),
+        ],
+      ),
+    );
+  }
+}
+
+/// Source Settings (Figma 5.30–5.32).
+// ponytail: Website and Language are shown, not editable; a moved site waits for a plugin update.
+class SourceSettingsPage extends StatelessWidget {
+  const SourceSettingsPage({super.key, required this.detail});
+
+  final ExtensionDetail detail;
+
+  @override
+  Widget build(BuildContext context) {
+    final d = detail;
+    final host = Uri.tryParse(d.baseUrl)?.host.replaceFirst('www.', '') ?? d.baseUrl;
+    Widget action(String label, Future<void> Function() onTap, Key key) =>
+        OptionRow(key: key, label: label, color: Paper.accent, onTap: onTap);
+    return _Page(
+      children: [
+        _title('Source Settings', d.name),
+        Group(
+          children: [
+            OptionRow(
+              label: 'Website',
+              trailing: Text(host, style: Txt.body.copyWith(color: Paper.fg2)),
+            ),
+            OptionRow(
+              label: 'Language',
+              trailing: Text(langName(d.lang), style: Txt.body.copyWith(color: Paper.fg2)),
+            ),
+          ],
+        ),
+        _note('Change the website if the source moves to a new address.'),
+        const SizedBox(height: 16),
+        Group(
+          children: [
+            action('Clear Cookies', () async {
+              await sourceClearCookies(id: d.id);
+              if (context.mounted) Toast.show(context, 'Cookies cleared for ${d.name}', icon: 'tick');
+            }, const Key('clear-cookies')),
+            action('Clear Saved Pages', () async {
+              final bytes = (await sourceClearSaved(id: d.id)).toInt();
+              final size = bytes >= 1 << 20 ? '${(bytes / (1 << 20)).round()} MB' : '${(bytes / 1024).ceil()} KB';
+              if (context.mounted) Toast.show(context, 'Cleared $size of saved pages', icon: 'tick');
+            }, const Key('clear-saved')),
+          ],
+        ),
+        _note('Clearing cookies can fix sign-in and site-check problems.'),
+      ],
+    );
+  }
+}
+
+/// Repositories (Figma 5.55, 5.57–5.59).
+class ReposPage extends StatefulWidget {
+  const ReposPage({super.key});
+
+  @override
+  State<ReposPage> createState() => _ReposPageState();
+}
+
+class _ReposPageState extends State<ReposPage> {
+  List<RepoRow>? _repos;
+  final _links = <String, String>{};
+
+  @override
+  void initState() {
+    super.initState();
+    _reload();
+  }
+
+  Future<void> _reload() async {
+    final r = await reposList();
+    for (final x in r) {
+      _links[x.url] = await repoLink(url: x.url);
+    }
+    if (mounted) setState(() => _repos = r);
+  }
+
+  /// Review Repository (Figma 5.59).
+  Future<void> _review(RepoRow r) async {
+    final link = _links[r.url] ?? await repoLink(url: r.url);
+    if (!mounted) return;
+    final host = link.split('/').first;
+    final v = await _cardSheet(
+      context,
+      tile: const LetterTile('', size: 64, child: BtIcon('folder', size: 30, color: Paper.accent)),
+      title: link.contains('/') ? link.substring(link.indexOf('/') + 1) : link,
+      subtitle: '$host · ${r.count} extension${r.count == 1 ? '' : 's'}',
+      facts: [
+        ('globe', 'Lets you install ${r.count} extension${r.count == 1 ? '' : 's'}', false),
+        ('tick', 'Can’t see your library, notes or files', false),
+        ('alert', 'Not verified by Booktale', true),
+      ],
+      primary: 'Trust Repository',
+      link: 'Remove Repository',
+    );
+    if (v == 'primary') await repoTrust(url: r.url);
+    if (v == 'link') await repoRemove(url: r.url);
+    _reload();
+  }
+
+  /// Add Repository (Figma 5.57, 5.58).
+  Future<void> _add() async {
+    final field = TextEditingController();
+    String? error;
+    RepoRow? added;
+    StateSetter? redraw;
+    await showBtSheet<void>(
+      context,
+      title: 'Add Repository',
+      confirmKey: const Key('repo-add-confirm'),
+      onConfirm: (sheet) async {
+        try {
+          added = await repoAdd(link: field.text);
+          if (sheet.mounted) Navigator.of(sheet).pop();
+        } catch (_) {
+          redraw?.call(() => error = 'That link isn’t a repository. Check it and try again.');
+        }
+      },
+      builder: (context, setState) {
+        redraw = setState;
+        return Padding(
+          padding: const EdgeInsets.fromLTRB(16, 4, 16, 16),
+          child: Column(
+            crossAxisAlignment: CrossAxisAlignment.start,
+            children: [
+              Container(
+                height: 50,
+                padding: const EdgeInsets.symmetric(horizontal: 16),
+                decoration: BoxDecoration(color: Paper.selected, borderRadius: BorderRadius.circular(14)),
+                alignment: Alignment.centerLeft,
+                child: TextField(
+                  key: const Key('repo-add-field'),
+                  controller: field,
+                  autofocus: true,
+                  keyboardType: TextInputType.url,
+                  style: Txt.body,
+                  decoration: InputDecoration.collapsed(
+                    hintText: 'github.com/owner/repo',
+                    hintStyle: Txt.body.copyWith(color: Paper.fg2),
+                  ),
+                ),
+              ),
+              const SizedBox(height: 10),
+              Text(
+                error ?? 'Paste a repository link. You’ll review it before any of its extensions turn on.',
+                style: Txt.footnote.copyWith(color: error != null ? Paper.danger : Paper.fg2),
+              ),
+            ],
+          ),
+        );
+      },
+    );
+    await _reload();
+    final r = added;
+    if (r != null && !r.trusted && mounted) await _review(r);
+  }
+
+  Widget _row(RepoRow r) {
+    final link = _links[r.url] ?? r.name;
+    return GestureDetector(
+      key: Key('repo-${r.name}'),
+      behavior: HitTestBehavior.opaque,
+      onTap: r.trusted
+          ? () async {
+              await Navigator.of(context).push(MaterialPageRoute<void>(builder: (_) => RepoDetailPage(repo: r)));
+              _reload();
+            }
+          : null,
+      child: SizedBox(
+        height: 62,
+        child: Row(
+          children: [
+            const SizedBox(width: 14),
+            LetterTile(
+              '',
+              size: 30,
+              tint: true,
+              child: BtIcon(
+                r.trusted ? (r.official ? 'tick' : 'folder') : 'alert',
+                size: 16,
+                color: r.trusted ? Paper.accent : Paper.danger,
+              ),
+            ),
+            const SizedBox(width: 12),
+            Expanded(
+              child: Column(
+                mainAxisAlignment: MainAxisAlignment.center,
+                crossAxisAlignment: CrossAxisAlignment.start,
+                children: [
+                  Text(r.trusted ? r.name : link, style: Txt.body, maxLines: 1, overflow: TextOverflow.ellipsis),
+                  Text(
+                    '${r.count} extension${r.count == 1 ? '' : 's'}${r.official
+                        ? ' · Official'
+                        : r.trusted
+                        ? ''
+                        : ' · Not verified'}',
+                    style: Txt.caption.copyWith(
+                      fontWeight: FontWeight.w400,
+                      color: r.trusted ? Paper.fg2 : Paper.danger,
+                    ),
+                  ),
+                ],
+              ),
+            ),
+            if (r.trusted)
+              const BtIcon('chev-right', size: 15, color: Paper.fg2)
+            else
+              TintButton(key: Key('repo-trust-${r.name}'), label: 'Trust…', onTap: () => _review(r)),
+            const SizedBox(width: 14),
+          ],
+        ),
+      ),
+    );
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final repos = _repos ?? [];
+    final trusted = [
+          for (final r in repos)
+            if (r.trusted) r,
+        ],
+        untrusted = [
+          for (final r in repos)
+            if (!r.trusted) r,
+        ];
+    return _Page(
+      children: [
+        _title('Repositories', 'A repository is a list of extensions. Add only ones you trust.'),
+        if (trusted.isNotEmpty) ...[
+          _label('Trusted'),
+          Panel(indent: 56, children: [for (final r in trusted) _row(r)]),
+        ],
+        if (untrusted.isNotEmpty) ...[
+          _label('Not Trusted'),
+          Panel(indent: 56, children: [for (final r in untrusted) _row(r)]),
+          _note('Extensions from repositories you haven’t trusted stay off until you review them.'),
+        ],
+        const SizedBox(height: 22),
+        Panel(
+          children: [
+            GestureDetector(
+              key: const Key('repo-add'),
+              behavior: HitTestBehavior.opaque,
+              onTap: _add,
+              child: SizedBox(
+                height: 50,
+                child: Row(
+                  children: [
+                    const SizedBox(width: 14),
+                    const LetterTile('', size: 30, tint: true, child: BtIcon('add', size: 16, color: Paper.accent)),
+                    const SizedBox(width: 12),
+                    Text('Add Repository…', style: Txt.body.copyWith(color: Paper.accent)),
+                  ],
+                ),
+              ),
+            ),
+          ],
+        ),
+      ],
+    );
+  }
+}
+
+/// Repository Detail (Figma 5.56).
+class RepoDetailPage extends StatefulWidget {
+  const RepoDetailPage({super.key, required this.repo});
+
+  final RepoRow repo;
+
+  @override
+  State<RepoDetailPage> createState() => _RepoDetailPageState();
+}
+
+class _RepoDetailPageState extends State<RepoDetailPage> {
+  List<ExtensionRow>? _exts;
+  var _installed = <String>{};
+  var _link = '';
+
+  @override
+  void initState() {
+    super.initState();
+    _load();
+  }
+
+  Future<void> _load() async {
+    final e = await repoExtensions(url: widget.repo.url);
+    final ids = await installedIds();
+    final link = await repoLink(url: widget.repo.url);
+    if (mounted) {
+      setState(() {
+        _exts = e;
+        _installed = ids.toSet();
+        _link = link;
+      });
+    }
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final r = widget.repo;
+    return _Page(
+      children: [
+        _title(r.name, '${r.count} extension${r.count == 1 ? '' : 's'} · ${r.official ? 'Official' : 'Trusted'}'),
+        Group(
+          children: [
+            OptionRow(
+              label: 'Link',
+              trailing: Text(_link, style: Txt.body.copyWith(color: Paper.fg2)),
+            ),
+          ],
+        ),
+        _label('Extensions'),
+        Group(
+          children: [
+            for (final e in _exts ?? <ExtensionRow>[])
+              OptionRow(
+                label: e.name,
+                trailing: _installed.contains(e.id)
+                    ? Text('Installed', style: Txt.body.copyWith(color: Paper.fg2))
+                    : Text('Install', style: Txt.body.copyWith(color: Paper.accent)),
+                onTap: _installed.contains(e.id)
+                    ? null
+                    : () async {
+                        await extensionInstall(id: e.id);
+                        _load();
+                      },
+              ),
+          ],
+        ),
+        if (!r.official) ...[
+          const SizedBox(height: 16),
+          Group(
+            children: [
+              OptionRow(
+                label: 'Remove Repository',
+                color: Paper.danger,
+                onTap: () async {
+                  await repoRemove(url: r.url);
+                  if (context.mounted) Navigator.of(context).pop();
+                },
+              ),
+            ],
+          ),
+          _note('Installed extensions stay, but won’t get updates from this repository.'),
+        ],
+      ],
+    );
+  }
+}

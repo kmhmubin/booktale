@@ -72,6 +72,8 @@ function defineHtmlSource(c) {
     id: c.id,
     name: c.name,
     baseUrl: c.baseUrl,
+    lang: c.lang ?? null,
+    version: c.version ?? null,
     /** Least ms between requests to the site (default 350, the host's pace). */
     rate: c.rate ?? null,
     allowedDomains: c.allowedDomains || [],

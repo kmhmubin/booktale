@@ -533,10 +533,13 @@ class MenuRow extends StatelessWidget {
 /// Thick gap between menu groups.
 /// Settings row (Figma "Option row"): 52 tall, label left, [trailing] (switch, value ›) right.
 class OptionRow extends StatelessWidget {
-  const OptionRow({super.key, required this.label, required this.trailing, this.onTap});
+  const OptionRow({super.key, required this.label, this.trailing = const SizedBox(), this.onTap, this.color});
 
   final String label;
   final Widget trailing;
+
+  /// Label colour for action rows (Figma 5.29 "Uninstall Extension" danger, 5.30 "Clear Cookies" accent).
+  final Color? color;
   final VoidCallback? onTap;
 
   @override
@@ -555,7 +558,7 @@ class OptionRow extends StatelessWidget {
                 label,
                 maxLines: 1,
                 overflow: TextOverflow.ellipsis,
-                style: Txt.body.copyWith(color: Palette.of(context).fg),
+                style: Txt.body.copyWith(color: color ?? Palette.of(context).fg),
               ),
             ),
             const SizedBox(width: 12),
@@ -1188,4 +1191,80 @@ class Swipe extends StatelessWidget {
       child: child,
     );
   }
+}
+
+/// White rounded card of rows with inset separators (Figma 5.22 source list, 5.27 extension list).
+class Panel extends StatelessWidget {
+  const Panel({super.key, required this.children, this.indent = 66});
+
+  final List<Widget> children;
+  final double indent;
+
+  @override
+  Widget build(BuildContext context) => DecoratedBox(
+    decoration: BoxDecoration(color: Paper.panel, borderRadius: BorderRadius.circular(16)),
+    child: Column(
+      children: [
+        for (var i = 0; i < children.length; i++) ...[
+          if (i > 0) Container(height: 1, margin: EdgeInsets.only(left: indent), color: Paper.sep),
+          children[i],
+        ],
+      ],
+    ),
+  );
+}
+
+/// Small accent-tint capsule in a row (Figma 5.22 Update/Verify, 5.27 Install/Review, 5.55 Trust…).
+class TintButton extends StatelessWidget {
+  const TintButton({super.key, required this.label, required this.onTap, this.icon});
+
+  final String label;
+  final String? icon;
+  final VoidCallback? onTap;
+
+  @override
+  Widget build(BuildContext context) => Semantics(
+    button: true,
+    child: GestureDetector(
+      onTap: onTap,
+      child: Container(
+        height: 30,
+        padding: const EdgeInsets.symmetric(horizontal: 12),
+        decoration: BoxDecoration(color: icon == null ? Paper.accentTint : Paper.selected, borderRadius: BorderRadius.circular(15)),
+        child: Row(
+          mainAxisSize: MainAxisSize.min,
+          children: [
+            if (icon != null) ...[BtIcon(icon!, size: 14, color: Paper.fg), const SizedBox(width: 5)],
+            Text(label, style: Txt.subhead.copyWith(color: icon == null ? Paper.accent : Paper.fg)),
+          ],
+        ),
+      ),
+    ),
+  );
+}
+
+/// Letter tile for a source or extension (Figma "S" 40×40; 64 on detail pages). [child] replaces the letter.
+class LetterTile extends StatelessWidget {
+  const LetterTile(this.name, {super.key, this.size = 40, this.child, this.tint = false});
+
+  final String name;
+  final double size;
+  final Widget? child;
+  final bool tint;
+
+  @override
+  Widget build(BuildContext context) => Container(
+    width: size,
+    height: size,
+    alignment: Alignment.center,
+    decoration: BoxDecoration(
+      color: tint ? Paper.accentTint : Paper.selected,
+      borderRadius: BorderRadius.circular(size / 4),
+    ),
+    child: child ??
+        Text(
+          name.characters.firstOrNull?.toUpperCase() ?? '?',
+          style: size > 48 ? Txt.largeTitle : Txt.headline,
+        ),
+  );
 }

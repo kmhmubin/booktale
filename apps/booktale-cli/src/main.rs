@@ -53,6 +53,22 @@ fn main() -> ExitCode {
             }
             if ok { ExitCode::SUCCESS } else { ExitCode::FAILURE }
         }
+        Some("plugins-index") => {
+            let (Some(dir), Some(key)) = (std::env::args().nth(2), std::env::args().nth(3)) else {
+                eprintln!("usage: booktale-cli plugins-index <plugins dir> <signing key file>");
+                return ExitCode::from(2);
+            };
+            match plugins_index(&dir, &key) {
+                Ok(n) => {
+                    println!("{n}");
+                    ExitCode::SUCCESS
+                }
+                Err(e) => {
+                    eprintln!("error: {e}");
+                    ExitCode::FAILURE
+                }
+            }
+        }
         Some("source-read") => {
             let (Some(plugin), Some(url)) = (std::env::args().nth(2), std::env::args().nth(3)) else {
                 eprintln!("usage: booktale-cli source-read <plugin.js> <chapter url>");
@@ -81,12 +97,53 @@ fn main() -> ExitCode {
         },
         _ => {
             eprintln!(
-                "usage: booktale-cli hello | fetch <url> | test-sources <plugin.js>... | source-read <plugin.js> <url> | import <book.epub|book.txt> | books | chapters <book_id> | read <chapter_id>\n\
+                "usage: booktale-cli hello | fetch <url> | test-sources <plugin.js>... | plugins-index <dir> <key> | source-read <plugin.js> <url> | import <book.epub|book.txt> | books | chapters <book_id> | read <chapter_id>\n\
                  library commands use $BOOKTALE_DATA (default ./booktale-data)"
             );
             ExitCode::from(2)
         }
     }
+}
+
+/// Write `<dir>/index.json` for every `<dir>/*.js` plugin and sign it into `index.json.sig` (spec §9.1). The key
+/// file holds a hex 32-byte Ed25519 seed; a missing one is created from /dev/urandom. Keep it out of the repo.
+fn plugins_index(dir: &str, key_file: &str) -> Result<String, Box<dyn std::error::Error>> {
+    use bt_core::extensions::{Entry, Index, public_key, sha256_hex, sign, unhex};
+    use std::io::Read;
+    if !std::path::Path::new(key_file).exists() {
+        let mut seed = [0u8; 32];
+        std::fs::File::open("/dev/urandom")?.read_exact(&mut seed)?;
+        std::fs::write(key_file, seed.iter().map(|b| format!("{b:02x}")).collect::<String>())?;
+    }
+    let seed: [u8; 32] = unhex(std::fs::read_to_string(key_file)?.trim())
+        .and_then(|v| v.try_into().ok())
+        .ok_or("key file must hold 64 hex characters")?;
+    let mut files: Vec<_> = std::fs::read_dir(dir)?
+        .filter_map(|e| e.ok().map(|e| e.path()))
+        .filter(|p| p.extension().is_some_and(|x| x == "js"))
+        .collect();
+    files.sort();
+    let mut plugins = Vec::new();
+    for f in files {
+        let code = std::fs::read_to_string(&f)?;
+        let s = bt_sources::Source::load(&code)?;
+        plugins.push(Entry {
+            url: f.file_name().unwrap().to_string_lossy().into_owned(),
+            sha256: sha256_hex(code.as_bytes()),
+            id: s.id,
+            name: s.name,
+            lang: s.lang,
+            version: s.version,
+            base_url: s.base_url,
+            allowed_domains: s.allowed_domains,
+            changes: None,
+        });
+    }
+    let n = plugins.len();
+    let body = serde_json::to_vec_pretty(&Index { name: "Booktale".into(), plugins })?;
+    std::fs::write(format!("{dir}/index.json"), &body)?;
+    std::fs::write(format!("{dir}/index.json.sig"), sign(&seed, &body))?;
+    Ok(format!("{n} plugins signed; public key {}", public_key(&seed)))
 }
 
 /// Library commands against the data directory in `$BOOKTALE_DATA`.

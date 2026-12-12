@@ -726,6 +726,49 @@ void main() {
     expect((await updateSettings()).notify, false);
     expect((await updateSettings()).intervalHours, 12);
   });
+
+  testWidgets('Extensions: uninstall, install again, invalid repository link', (tester) async {
+    await tester.pumpWidget(const BooktaleApp(key: Key('extensions')));
+    await tester.pumpAndSettle();
+    await tester.tap(find.text('Browse'));
+    await tester.pumpAndSettle();
+    await tester.tap(find.byKey(const Key('browse-extensions')));
+    await tester.pumpAndSettle();
+    // Bundled official snapshot: every source installed.
+    for (final id in ['freewebnovel', 'novelbin', 'royalroad']) {
+      expect(find.byKey(Key('ext-$id')), findsOneWidget);
+    }
+
+    // Extension Detail (5.29) → Uninstall (5.33): gone from Sources, listed under Available.
+    await tester.tap(find.byKey(const Key('ext-novelbin')));
+    await tester.pumpAndSettle();
+    expect(find.text('Source Settings'), findsOneWidget);
+    await tester.tap(find.byKey(const Key('ext-uninstall')));
+    await tester.pumpAndSettle();
+    expect(find.text('Uninstall NovelBin?'), findsOneWidget);
+    await tester.tap(find.byKey(const Key('sheet-primary')));
+    await tester.pumpAndSettle();
+    expect((await sourcesList()).map((s) => s.id), isNot(contains('novelbin')));
+    expect(find.byKey(const Key('ext-install-novelbin')), findsOneWidget);
+
+    // Install (from the bundled copy, hash checked) → "is ready" toast (5.28).
+    await tester.tap(find.byKey(const Key('ext-install-novelbin')));
+    await tester.pumpAndSettle();
+    expect(find.text('NovelBin is ready'), findsOneWidget);
+    Toast.hide();
+    expect((await sourcesList()).map((s) => s.id), contains('novelbin'));
+
+    // Repositories (5.55): the official one is trusted; a bad link says so (5.58).
+    await tester.tap(find.text('Repositories'));
+    await tester.pumpAndSettle();
+    expect(find.textContaining('Official'), findsOneWidget);
+    await tester.tap(find.byKey(const Key('repo-add')));
+    await tester.pumpAndSettle();
+    await tester.enterText(find.byKey(const Key('repo-add-field')), 'not a link');
+    await tester.tap(find.byKey(const Key('repo-add-confirm')));
+    await tester.pumpAndSettle();
+    expect(find.textContaining('isn’t a repository'), findsOneWidget);
+  });
 }
 
 /// Saves go through async FFI calls: poll until [get] returns [want].

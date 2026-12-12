@@ -10,6 +10,7 @@ publish.workspace = true
 [dependencies]
 bt-core.workspace = true
 bt-sources.workspace = true
+serde_json = "1.0.157"
 
 [lints]
 workspace = true

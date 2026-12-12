@@ -10,25 +10,23 @@ use bt_sources::{NovelItem, Source, SourceError};
 
 use super::library::with;
 
-/// Built-in sources until Extensions (Figma 5.27) installs them from the plugin repo.
-// ponytail: plugins compiled in; installable extensions + signed index come with the Extensions screens.
-const BUILT_IN: &[&str] = &[
-    include_str!("../../../../plugins/freewebnovel.js"),
-    include_str!("../../../../plugins/novelbin.js"),
-    include_str!("../../../../plugins/royalroad.js"),
-];
+/// Installed extensions that are turned on (Figma 5.27); the rest wait for review (5.36).
+fn installed_code() -> Result<Vec<String>, String> {
+    Ok(super::extensions::state()?.installed.into_values().filter(|i| i.trusted).map(|i| i.code).collect())
+}
 
 pub(crate) fn source(id: &str) -> Result<Source, String> {
-    for code in BUILT_IN {
-        let s = Source::load(code).map_err(|e| e.to_string())?;
-        if s.id == id {
-            if let (Some(ms), Ok(u)) = (s.rate, bt_core::net::Url::parse(&s.base_url)) {
-                bt_core::net::set_rate(u.host_str().unwrap_or_default(), ms);
-            }
-            return Ok(s);
-        }
+    let i = super::extensions::state()?.installed.remove(id).filter(|i| i.trusted);
+    let s = Source::load(&i.ok_or_else(|| format!("source {id} is not installed"))?.code).map_err(|e| e.to_string())?;
+    if let (Some(ms), Ok(u)) = (s.rate, bt_core::net::Url::parse(&s.base_url)) {
+        bt_core::net::set_rate(u.host_str().unwrap_or_default(), ms);
     }
-    Err(format!("source {id} is not installed"))
+    Ok(s)
+}
+
+/// Drop the source's cached list pages (Clear Saved Pages, Figma 5.32).
+pub(crate) fn forget_lists(id: &str) {
+    LISTS.lock().unwrap_or_else(|e| e.into_inner()).retain(|k, _| !k.starts_with(&format!("{id}|")));
 }
 
 /// What went wrong with a source, so the UI can pick its screen (Figma 5.53, 5.54, 5.20, 5.46).
@@ -88,6 +86,8 @@ pub struct SourceInfo {
     pub id: String,
     pub name: String,
     pub base_url: String,
+    /// Language code; Browse groups sources by it (Figma 5.22).
+    pub lang: String,
     /// Sort & Filter groups (Figma 5.41); empty when the source has none.
     pub filters: Vec<FilterGroup>,
     /// Pinned to the top of Browse > Sources (Figma 5.22).
@@ -122,7 +122,7 @@ pub struct FilterPick {
 /// Installed sources; pinned ones in pin order first, then the rest by name.
 pub fn sources_list() -> Result<Vec<SourceInfo>, String> {
     let prefs = with(|s| s.source_prefs())?;
-    let mut all = BUILT_IN
+    let mut all = installed_code()?
         .iter()
         .map(|code| {
             let s = Source::load(code).map_err(|e| e.to_string())?;
@@ -145,6 +145,7 @@ pub fn sources_list() -> Result<Vec<SourceInfo>, String> {
                 id: s.id,
                 name: s.name,
                 base_url: s.base_url,
+                lang: s.lang,
                 filters,
             })
         })
@@ -266,11 +267,7 @@ pub fn source_novel_saved(source_id: String, url: String) -> Result<Option<Novel
     };
     let meta = n.meta.unwrap_or_default();
     let similar: Vec<NovelItem> = serde_json::from_str(&meta.similar).unwrap_or_default();
-    let name = BUILT_IN
-        .iter()
-        .filter_map(|c| Source::load(c).ok())
-        .find(|s| s.id == source_id)
-        .map_or_else(|| source_id.clone(), |s| s.name);
+    let name = super::extensions::state()?.installed.get(&source_id).map_or_else(|| source_id.clone(), |i| i.entry.name.clone());
     Ok(Some(NovelInfo {
         book_id: n.book_id,
         in_library: n.in_library,

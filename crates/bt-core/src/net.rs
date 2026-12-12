@@ -84,6 +84,11 @@ pub fn set_clearance(host: &str, cookie: &str, user_agent: &str) {
         .insert(host.trim_start_matches("www.").to_owned(), (cookie.to_owned(), user_agent.to_owned()));
 }
 
+/// Forget a host's clearance (Clear Cookies, Figma 5.31).
+pub fn remove_clearance(host: &str) {
+    CLEARANCE.lock().unwrap_or_else(|e| e.into_inner()).remove(host.trim_start_matches("www."));
+}
+
 fn clearance(url: &str) -> Option<(String, String)> {
     let host = Url::parse(url).ok()?.host_str()?.to_owned();
     let all = CLEARANCE.lock().unwrap_or_else(|e| e.into_inner());

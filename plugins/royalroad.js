@@ -12,6 +12,8 @@ defineHtmlSource({
   id: 'royalroad',
   name: 'Royal Road',
   baseUrl: 'https://www.royalroad.com',
+  lang: 'en',
+  version: '1.0.0',
   allowedDomains: ['www.royalroad.com', 'royalroad.com'],
   rate: 500,
   popularUrl: (page) => `https://www.royalroad.com/fictions/best-rated${page > 1 ? '?page=' + page : ''}`,
