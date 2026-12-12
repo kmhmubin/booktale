@@ -10,7 +10,7 @@ import 'package:flutter_rust_bridge/flutter_rust_bridge_for_generated.dart';
 
 import 'sources.dart';
 
-// These functions are ignored because they are not marked as `pub`: `check_all`, `fetch_updates`, `problem_kind`, `problem_name`
+// These functions are ignored because they are not marked as `pub`: `check_all`, `fetch_updates`, `notification_action`, `problem_kind`, `problem_name`
 // These types are ignored because they are neither used by any `pub` functions nor (for structs and enums) marked `#[frb(unignore)]`: `CheckSummary`, `NovelNews`
 // These function are ignored because they are on traits that is not defined in current crate (put an empty `#[frb]` on it to unignore): `from`, `from`
 
@@ -97,8 +97,11 @@ Future<void> setHistoryPaused({required bool on_}) => RustLib.instance.api.crate
 /// Recent searches (Figma 6.1–6.4), newest first.
 Future<List<String>> searchRecents() => RustLib.instance.api.crateApiUpdatesSearchRecents();
 
+/// Incognito (History paused, Figma 6.5) keeps no searches.
 Future<void> searchRemember({required String query}) =>
     RustLib.instance.api.crateApiUpdatesSearchRemember(query: query);
+
+Future<List<LibraryTag>> libraryTags() => RustLib.instance.api.crateApiUpdatesLibraryTags();
 
 /// One search, or all when `query` is None.
 Future<void> searchForget({String? query}) => RustLib.instance.api.crateApiUpdatesSearchForget(query: query);
@@ -192,6 +195,22 @@ class HistoryMark {
   bool operator ==(Object other) =>
       identical(this, other) ||
       other is HistoryMark && runtimeType == other.runtimeType && bookId == other.bookId && at == other.at;
+}
+
+/// Your Tags (Figma 6.2): library novels' tags, most used first, with the novels that have each.
+class LibraryTag {
+  final String tag;
+  final Int64List bookIds;
+
+  const LibraryTag({required this.tag, required this.bookIds});
+
+  @override
+  int get hashCode => tag.hashCode ^ bookIds.hashCode;
+
+  @override
+  bool operator ==(Object other) =>
+      identical(this, other) ||
+      other is LibraryTag && runtimeType == other.runtimeType && tag == other.tag && bookIds == other.bookIds;
 }
 
 class NewChapterItem {

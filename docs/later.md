@@ -43,22 +43,18 @@ Each opens a "Coming in a later update" page today.
 - Home-screen widgets (section 8).
 
 ## Search
-- Search In / scope to some sources (6.11, 6.12), Your Tags, Incognito search (6.5).
-- Swipe to delete one recent (6.2, 6.3), result menu on touch and hold (6.9, 6.10).
-- Offline and library-only states (6.14, 6.15); typing suggestions (6.6).
+- Suggestions from the sources themselves while typing (6.6 shows recents, tags and library titles only).
+- Search In choice saved across runs (it lasts while the page is open).
 
 ## Library
-- Share a novel (1.19, 1.27b); Move to New Source.
 - Optional biometric lock.
-- Own books show no source line ("Chapter 508 · Royal Road").
 
 ## Novel page
-- Notes and Similar tabs (2.16, 2.17), rating, tracker chips, AI ✦, chapter dates, volumes, "N missing".
-- Edit Novel, Novel Settings, Export as EPUB, Share (2.19).
-- Chapter bookmarks (2.20b), Bookmarked filter, chapter swipe (2.22).
-- Download sheet sizes, Custom Amount, Choose Chapters (2.23) (the queue is in; the sheet still offers fixed amounts).
-- Move to New Source, Find on Other Sources (2.11–2.14).
-- Inline retry when the chapter list fails (2.4).
+- Rating, tracker chips (Tracking 7.55–7.59), AI ✦ (7.60–7.64).
+- Volumes (sources give no volume data yet).
+- Export as EPUB (2.19).
+- Novel Settings › Reader: same as other novels / just for this novel (2.51); per-novel reader settings.
+- Move to New Source matches chapters by position; match by chapter number if sources number differently.
 
 ## Reader
 - Share Chapter, Reload Chapter, Open in Browser (3.5).
@@ -71,15 +67,11 @@ Each opens a "Coming in a later update" page today.
 - AI helpers (3.54, 3.55), trackers (3.57).
 
 ## Recent
-- Select Chapters (4.17), per-row download progress (4.18), Bookmark and Share (4.15).
-- Update Problems: select mode (4.34), Move All, Turn Off for a source.
-- Download New Chapters in Update Settings (4.10).
-- Notification actions: Mark Read, Download.
+- Per-chapter download percentage (4.18 shows "40%"); a chapter downloads in one request today.
+- Move All for many novels opens one Move sheet per novel; an automatic best-match move per source.
 
 ## Browse & sources
 - For You (5.1–5.21).
-- Grid/list choice saved across runs (5.40).
-- "Already in Your Library" from another source (5.52).
 - Site check ladder steps 2–3 (solve, replay).
 - Editable source website (5.30).
 - Port the remaining Kothagolp sources (Phase 4); `nsfw` flag in the plugin index like Mihon's.

@@ -24,6 +24,13 @@ import 'package:material_ui/material_ui.dart';
 
 void main() {
   IntegrationTestWidgetsFlutterBinding.ensureInitialized();
+  // A failed test can hang the runner before it reports; print failures as they happen.
+  final report = reportTestException;
+  reportTestException = (details, description) {
+    // ignore: avoid_print
+    print('FAILED $description: ${details.exceptionAsString()}\n${details.stack.toString().split('\n').where((l) => l.contains('hello_test')).join('\n')}');
+    report(details, description);
+  };
   setUpAll(() async {
     await RustLib.init();
     await libraryOpen(dataDir: (await Directory.systemTemp.createTemp('bt-it')).path);
@@ -700,8 +707,16 @@ void main() {
     await tester.pumpAndSettle();
     await tester.ensureVisible(find.byKey(const Key('chapter-1')));
     await tester.pumpAndSettle();
+    // Rows mid-screen, clear of the select toolbar.
+    await Scrollable.ensureVisible(tester.element(find.byKey(const Key('chapter-1'))), alignment: 0.3);
+    await tester.pumpAndSettle();
     await tester.tap(find.byKey(const Key('chapter-1')));
-    await tester.tap(find.byKey(const Key('chapter-2')));
+    // Hold another row: everything between is selected (2.53).
+    await tester.longPress(find.byKey(const Key('chapter-3')));
+    await tester.pumpAndSettle();
+    expect(find.text('Selected 3 chapters'), findsOneWidget);
+    Toast.hide();
+    await tester.tap(find.byKey(const Key('chapter-3'))); // 1 and 2 stay, picked only by the range
     await tester.pump();
     expect(find.byKey(const Key('select-read')), findsOneWidget);
     await tester.tap(find.byKey(const Key('select-read')));
@@ -748,8 +763,12 @@ void main() {
     // Go to Chapter (2.43): tap the count, type 3, Show in List.
     await tester.tap(find.byKey(const Key('novel-chapter-count')));
     await tester.pumpAndSettle();
+    await tester.tap(find.byKey(const Key('goto-field')));
+    await tester.pump();
     await tester.enterText(find.byKey(const Key('goto-field')), '3');
     await tester.pump();
+    FocusManager.instance.primaryFocus?.unfocus(); // the keyboard covers the buttons
+    await tester.pumpAndSettle();
     await tester.tap(find.byKey(const Key('goto-show')));
     await tester.pumpAndSettle();
     expect(find.byKey(const Key('chapter-2')).hitTestable(), findsOneWidget);
@@ -1129,9 +1148,24 @@ void main() {
     expect(find.text('In Your Library'), findsOneWidget);
     expect(find.text('Lantern Road'), findsWidgets);
     expect(await searchRecents(), ['lantern']);
+    expect(find.byKey(const Key('search-in')), findsOneWidget); // Search In (6.11)
     await tester.tap(find.byKey(const Key('search-clear')));
     await tester.pump(const Duration(milliseconds: 500));
     expect(find.byKey(const Key('search-recent-lantern')), findsOneWidget);
+    // Typing suggests past searches and library novels (6.6).
+    await tester.tap(find.byKey(const Key('search-field')));
+    await tester.pump();
+    await tester.enterText(find.byKey(const Key('search-field')), 'lan');
+    await tester.pump(const Duration(milliseconds: 300));
+    expect(find.byKey(const Key('search-suggest-lantern')), findsOneWidget);
+    expect(find.text('Lantern Road'), findsWidgets);
+    await tester.tap(find.byKey(const Key('search-clear')));
+    await tester.pump(const Duration(milliseconds: 500));
+    // Swipe a recent search away (6.2).
+    await tester.drag(find.byKey(const Key('search-recent-lantern')), const Offset(-500, 0));
+    await tester.pumpAndSettle();
+    expect(await searchRecents(), isEmpty);
+    expect(find.byKey(const Key('search-recent-lantern')), findsNothing);
     await tester.tap(find.byKey(const Key('search-close')));
     await tester.pumpAndSettle();
     expect(find.byKey(const Key('search-page')), findsNothing);

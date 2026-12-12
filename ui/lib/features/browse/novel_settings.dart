@@ -444,84 +444,87 @@ Future<(int, bool)?> showGoToChapter(
                 if (chapters[i].title.toLowerCase().contains(q)) i,
             ].take(30).toList()
           : const <int>[];
-      return Column(
-        mainAxisSize: MainAxisSize.min,
-        crossAxisAlignment: CrossAxisAlignment.stretch,
-        children: [
-          const SizedBox(height: 10),
-          Segments(
-            labels: const ['Number', 'Name'],
-            index: byName ? 1 : 0,
-            onChanged: (i) => setState(() {
-              byName = i == 1;
-              field.clear();
-            }),
-          ),
-          const SizedBox(height: 14),
-          TextField(
-            key: const Key('goto-field'),
-            controller: field,
-            autofocus: true,
-            keyboardType: byName ? TextInputType.text : TextInputType.number,
-            textAlign: byName ? TextAlign.start : TextAlign.center,
-            style: byName ? Txt.body : Txt.largeTitle,
-            cursorColor: Paper.accent,
-            decoration: InputDecoration(
-              hintText: byName ? 'Chapter name' : '${current + 1}',
-              hintStyle: (byName ? Txt.body : Txt.largeTitle).copyWith(color: Paper.fg2),
-              filled: true,
-              fillColor: Paper.panel,
-              border: OutlineInputBorder(borderRadius: BorderRadius.circular(16), borderSide: BorderSide.none),
+      // Scrolls when the keyboard leaves too little room.
+      return SingleChildScrollView(
+        child: Column(
+          mainAxisSize: MainAxisSize.min,
+          crossAxisAlignment: CrossAxisAlignment.stretch,
+          children: [
+            const SizedBox(height: 10),
+            Segments(
+              labels: const ['Number', 'Name'],
+              index: byName ? 1 : 0,
+              onChanged: (i) => setState(() {
+                byName = i == 1;
+                field.clear();
+              }),
             ),
-            onChanged: (_) => setState(() {}),
-            onSubmitted: (_) {
-              if (pick() case final i? when !byName) Navigator.of(context).pop((i, true));
-            },
-          ),
-          const SizedBox(height: 10),
-          if (byName)
-            for (final i in named)
-              MenuRow(
-                key: Key('goto-name-$i'),
-                label: chapters[i].title,
-                onTap: () => Navigator.of(context).pop((i, true)),
-              )
-          else ...[
-            Text('Type a number from 1 to ${chapters.length}.', style: Txt.footnote),
-            const SizedBox(height: 12),
-            Wrap(
-              spacing: 8,
-              runSpacing: 8,
-              children: [
-                chip('Continue · ${current + 1}', current),
-                if (firstUnread >= 0) chip('First unread · ${firstUnread + 1}', firstUnread),
-                chip('Latest · ${chapters.length}', chapters.length - 1),
-                chip('First · 1', 0),
-              ],
+            const SizedBox(height: 14),
+            TextField(
+              key: const Key('goto-field'),
+              controller: field,
+              autofocus: true,
+              keyboardType: byName ? TextInputType.text : TextInputType.number,
+              textAlign: byName ? TextAlign.start : TextAlign.center,
+              style: byName ? Txt.body : Txt.largeTitle,
+              cursorColor: Paper.accent,
+              decoration: InputDecoration(
+                hintText: byName ? 'Chapter name' : '${current + 1}',
+                hintStyle: (byName ? Txt.body : Txt.largeTitle).copyWith(color: Paper.fg2),
+                filled: true,
+                fillColor: Paper.panel,
+                border: OutlineInputBorder(borderRadius: BorderRadius.circular(16), borderSide: BorderSide.none),
+              ),
+              onChanged: (_) => setState(() {}),
+              onSubmitted: (_) {
+                if (pick() case final i? when !byName) Navigator.of(context).pop((i, true));
+              },
             ),
-            const SizedBox(height: 16),
-            Row(
-              children: [
-                Expanded(
-                  child: SoftButton(
-                    key: const Key('goto-show'),
-                    label: 'Show in List',
-                    onTap: pick() == null ? null : () => Navigator.of(context).pop((pick()!, false)),
+            const SizedBox(height: 10),
+            if (byName)
+              for (final i in named)
+                MenuRow(
+                  key: Key('goto-name-$i'),
+                  label: chapters[i].title,
+                  onTap: () => Navigator.of(context).pop((i, true)),
+                )
+            else ...[
+              Text('Type a number from 1 to ${chapters.length}.', style: Txt.footnote),
+              const SizedBox(height: 12),
+              Wrap(
+                spacing: 8,
+                runSpacing: 8,
+                children: [
+                  chip('Continue · ${current + 1}', current),
+                  if (firstUnread >= 0) chip('First unread · ${firstUnread + 1}', firstUnread),
+                  chip('Latest · ${chapters.length}', chapters.length - 1),
+                  chip('First · 1', 0),
+                ],
+              ),
+              const SizedBox(height: 16),
+              Row(
+                children: [
+                  Expanded(
+                    child: SoftButton(
+                      key: const Key('goto-show'),
+                      label: 'Show in List',
+                      onTap: pick() == null ? null : () => Navigator.of(context).pop((pick()!, false)),
+                    ),
                   ),
-                ),
-                const SizedBox(width: 10),
-                Expanded(
-                  child: PillButton(
-                    key: const Key('goto-open'),
-                    label: 'Open Chapter',
-                    padding: 12,
-                    onTap: pick() == null ? null : () => Navigator.of(context).pop((pick()!, true)),
+                  const SizedBox(width: 10),
+                  Expanded(
+                    child: PillButton(
+                      key: const Key('goto-open'),
+                      label: 'Open Chapter',
+                      padding: 12,
+                      onTap: pick() == null ? null : () => Navigator.of(context).pop((pick()!, true)),
+                    ),
                   ),
-                ),
-              ],
-            ),
+                ],
+              ),
+            ],
           ],
-        ],
+        ),
       );
     },
   );

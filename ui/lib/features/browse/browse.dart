@@ -532,6 +532,7 @@ class _SourcePageState extends State<SourcePage> {
 
   /// Show [n] in or out of the library (badge, list row) without reloading the page.
   void _mark(NovelCard n, bool inLibrary) {
+    if (!mounted) return;
     final i = _novels.indexWhere((x) => x.url == n.url);
     if (i < 0 || _novels[i].inLibrary == inLibrary) return;
     setState(
@@ -584,68 +585,7 @@ class _SourcePageState extends State<SourcePage> {
 
   /// Touch and hold a cover (Figma 5.50): add without opening, share, open on the site.
   // ponytail: "Already in Your Library" from another source (5.52) needs a second source to match against.
-  Future<void> _coverMenu(NovelCard n, Rect anchor) async {
-    final v = await showPopover<String>(
-      context,
-      anchor: anchor,
-      width: 240,
-      dim: true,
-      items: (context) => [
-        MenuRow(
-          key: const Key('cover-library'),
-          label: n.inLibrary ? 'Remove from Library' : 'Add to Library',
-          icon: n.inLibrary ? 'delete' : 'bookmark',
-          onTap: () => Navigator.of(context).pop('library'),
-        ),
-        MenuRow(label: 'Share', icon: 'share', onTap: () => Navigator.of(context).pop('share')),
-        MenuRow(label: 'Open in Browser', icon: 'globe', onTap: () => Navigator.of(context).pop('web')),
-      ],
-    );
-    if (!mounted) return;
-    switch (v) {
-      case 'library':
-        await _setInLibrary(n, !n.inLibrary);
-      case 'share':
-        const MethodChannel('booktale/screen').invokeMethod<void>('share', '${n.title}\n${n.url}').catchError((_) {});
-      case 'web':
-        openInBrowser(n.url);
-    }
-  }
-
-  Future<void> _setInLibrary(NovelCard n, bool on, {bool checked = false}) async {
-    // Already in Your Library from another source (5.52)?
-    if (on &&
-        !checked &&
-        !await checkAlreadyInLibrary(context, source: widget.source, url: n.url, title: n.title, cover: n.cover)) {
-      final id = await sourceBookId(sourceId: widget.source.id, url: n.url).catchError((_) => null);
-      final saved = id == null
-          ? null
-          : await sourceNovelSaved(sourceId: widget.source.id, url: n.url).catchError((_) => null);
-      if (mounted && saved != null) _mark(n, saved.inLibrary);
-      return;
-    }
-    try {
-      // A novel never opened has no book yet: loading its page saves it.
-      final id =
-          await sourceBookId(sourceId: widget.source.id, url: n.url) ??
-          (await sourceNovel(sourceId: widget.source.id, url: n.url)).bookId;
-      final ids = Int64List.fromList([id]);
-      on ? await restoreBooks(bookIds: ids) : await removeBooks(bookIds: ids);
-      if (on) sourceKeepCover(bookId: id).then((_) => libraryChanged.value++, onError: (_) {});
-    } catch (e) {
-      if (mounted) Toast.show(context, failureText(e, widget.source.name), icon: 'alert');
-      return;
-    }
-    libraryChanged.value++;
-    if (!mounted) return;
-    _mark(n, on);
-    Toast.show(
-      context,
-      on ? 'Added to your library' : 'Removed from your library',
-      icon: on ? 'bookmark' : 'delete',
-      undo: () => _setInLibrary(n, !on, checked: true),
-    );
-  }
+  Future<void> _coverMenu(NovelCard n, Rect anchor) => showCoverMenu(context, widget.source, n, anchor, _mark);
 
   @override
   Widget build(BuildContext context) {
@@ -1183,5 +1123,82 @@ class InLibraryBadge extends StatelessWidget {
         Text('In Library', style: Txt.label.copyWith(color: Paper.onInverse)),
       ],
     ),
+  );
+}
+
+/// Touch and hold a novel cover (Figma 5.50, 6.9): Add to / Remove from Library, Share, Open in Browser.
+/// `mark` hears the novel's new library state.
+Future<void> showCoverMenu(
+  BuildContext context,
+  SourceInfo source,
+  NovelCard n,
+  Rect anchor,
+  void Function(NovelCard n, bool inLibrary) mark,
+) async {
+  final v = await showPopover<String>(
+    context,
+    anchor: anchor,
+    width: 240,
+    dim: true,
+    items: (context) => [
+      MenuRow(
+        key: const Key('cover-library'),
+        label: n.inLibrary ? 'Remove from Library' : 'Add to Library',
+        icon: n.inLibrary ? 'delete' : 'bookmark',
+        onTap: () => Navigator.of(context).pop('library'),
+      ),
+      MenuRow(label: 'Share', icon: 'share', onTap: () => Navigator.of(context).pop('share')),
+      MenuRow(label: 'Open in Browser', icon: 'globe', onTap: () => Navigator.of(context).pop('web')),
+    ],
+  );
+  if (!context.mounted) return;
+  switch (v) {
+    case 'library':
+      await setInLibrary(context, source, n, !n.inLibrary, mark);
+    case 'share':
+      const MethodChannel('booktale/screen').invokeMethod<void>('share', '${n.title}\n${n.url}').catchError((_) {});
+    case 'web':
+      openInBrowser(n.url);
+  }
+}
+
+/// Add a source novel to the library (asking first if it is there from another source, 5.52) or remove it.
+Future<void> setInLibrary(
+  BuildContext context,
+  SourceInfo source,
+  NovelCard n,
+  bool on,
+  void Function(NovelCard n, bool inLibrary) mark, {
+  bool checked = false,
+}) async {
+  // Already in Your Library from another source (5.52)?
+  if (on &&
+      !checked &&
+      !await checkAlreadyInLibrary(context, source: source, url: n.url, title: n.title, cover: n.cover)) {
+    final id = await sourceBookId(sourceId: source.id, url: n.url).catchError((_) => null);
+    final saved = id == null ? null : await sourceNovelSaved(sourceId: source.id, url: n.url).catchError((_) => null);
+    if (saved != null) mark(n, saved.inLibrary);
+    return;
+  }
+  try {
+    // A novel never opened has no book yet: loading its page saves it.
+    final id =
+        await sourceBookId(sourceId: source.id, url: n.url) ??
+        (await sourceNovel(sourceId: source.id, url: n.url)).bookId;
+    final ids = Int64List.fromList([id]);
+    on ? await restoreBooks(bookIds: ids) : await removeBooks(bookIds: ids);
+    if (on) sourceKeepCover(bookId: id).then((_) => libraryChanged.value++, onError: (_) {});
+  } catch (e) {
+    if (context.mounted) Toast.show(context, failureText(e, source.name), icon: 'alert');
+    return;
+  }
+  libraryChanged.value++;
+  mark(n, on);
+  if (!context.mounted) return;
+  Toast.show(
+    context,
+    on ? 'Added to your library' : 'Removed from your library',
+    icon: on ? 'bookmark' : 'delete',
+    undo: () => setInLibrary(context, source, n, !on, mark, checked: true),
   );
 }

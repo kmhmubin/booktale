@@ -15,6 +15,28 @@ pub struct Moved {
 }
 
 impl Store {
+    /// Library novels' tags (novel genres), most used first: (tag, book ids). Same tag in any case counts once.
+    pub fn library_tags(&self) -> Result<Vec<(String, Vec<i64>)>> {
+        let rows: Vec<(i64, String)> = {
+            let mut st = self.conn.prepare(
+                "SELECT m.book_id, m.genres FROM novel_meta m JOIN books b ON b.id = m.book_id
+                 WHERE b.in_library = 1 AND b.deleted_at IS NULL AND b.hidden_at IS NULL",
+            )?;
+            st.query_map([], |r| Ok((r.get(0)?, r.get(1)?)))?.collect::<rusqlite::Result<_>>()?
+        };
+        let mut tags: Vec<(String, Vec<i64>)> = Vec::new();
+        for (id, json) in rows {
+            for g in serde_json::from_str::<Vec<String>>(&json).unwrap_or_default() {
+                match tags.iter_mut().find(|(t, _)| t.eq_ignore_ascii_case(&g)) {
+                    Some((_, ids)) => ids.push(id),
+                    None => tags.push((g, vec![id])),
+                }
+            }
+        }
+        tags.sort_by(|a, b| b.1.len().cmp(&a.1.len()).then_with(|| a.0.cmp(&b.0)));
+        Ok(tags)
+    }
+
     /// A library novel from another source with the same title (case and spaces ignored): (id, source, url).
     pub fn library_title_match(&self, title: &str, source_id: &str) -> Result<Option<(i64, String, String)>> {
         use rusqlite::OptionalExtension;
@@ -181,6 +203,8 @@ mod tests {
         store.save_progress(a, ac[1].id, 3, 0, 0.5).unwrap();
         store.set_novel_prefs(a, &NovelPrefs { numbers_only: true, ..Default::default() }).unwrap();
 
+        store.edit_book(a, "N", None, None, &["Fantasy".into(), "System".into()]).unwrap();
+        assert_eq!(store.library_tags().unwrap()[0], ("Fantasy".into(), vec![a]));
         assert_eq!(store.library_title_match(" n ", "b").unwrap().map(|m| m.0), Some(a));
         assert_eq!(store.library_title_match("N", "a").unwrap(), None, "same source is not another copy");
         let moved = store.move_book(a, b).unwrap();

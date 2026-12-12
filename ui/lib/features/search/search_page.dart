@@ -9,8 +9,8 @@ import '../browse/browse.dart';
 import '../browse/novel_page.dart';
 import '../library/library_page.dart' show BookCover, openBook;
 
-/// Search (Figma 6.1 start, 6.7 searching, 6.8 results, 6.13 no results): your library and every installed source.
-// ponytail: Search In (6.11–6.12), Your Tags, swipe-to-delete recents (6.2) and the result menu (6.9) come later.
+/// Search (Figma 6.1–6.15): your library and every installed source. Start: recents (swipe to delete), Your
+/// Tags, Incognito note; typing: suggestions; results: Search In, touch and hold a cover, offline state.
 class SearchPage extends StatefulWidget {
   const SearchPage({super.key, this.query});
 
@@ -31,11 +31,18 @@ class _SearchPageState extends State<SearchPage> {
   List<SourceInfo> _sources = const [];
   final _results = <String, _Result>{};
   int _gen = 0;
+  Set<String>? _scope; // Search In (6.11): source ids; null = all
+  List<LibraryTag> _tags = const [];
+  List<BookItem> _all = const []; // the library, for suggestions (6.6)
+  var _incognito = false;
 
   @override
   void initState() {
     super.initState();
     _loadRecents();
+    libraryTags().then((t) => mounted ? setState(() => _tags = t) : null, onError: (_) {});
+    libraryBooks(hidden: false).then((b) => mounted ? setState(() => _all = b) : null, onError: (_) {});
+    historyPaused().then((p) => mounted ? setState(() => _incognito = p) : null, onError: (_) {});
     if (widget.query case final q?) WidgetsBinding.instance.addPostFrameCallback((_) => _search(q));
   }
 
@@ -58,14 +65,25 @@ class _SearchPageState extends State<SearchPage> {
     final gen = ++_gen;
     await searchRemember(query: q);
     final books = await libraryBooks(hidden: false);
-    final sources = await sourcesList();
+    final sources = [
+      for (final s in await sourcesList())
+        if (_scope?.contains(s.id) ?? true) s,
+    ];
     if (!mounted || gen != _gen) return;
     final low = q.toLowerCase();
+    final tagged = {
+      for (final t in _tags)
+        if (t.tag.toLowerCase() == low)
+          for (final id in t.bookIds) id.toInt(),
+    };
     setState(() {
       _query = q;
       _library = [
         for (final b in books)
-          if (b.title.toLowerCase().contains(low) || (b.author?.toLowerCase().contains(low) ?? false)) b,
+          if (b.title.toLowerCase().contains(low) ||
+              (b.author?.toLowerCase().contains(low) ?? false) ||
+              tagged.contains(b.id.toInt()))
+            b,
       ];
       _sources = sources;
       _results.clear();
@@ -85,6 +103,106 @@ class _SearchPageState extends State<SearchPage> {
       r = (novels: null, error: e);
     }
     if (mounted && gen == _gen) setState(() => _results[s.id] = r);
+  }
+
+  /// Search In (6.11, 6.12): All Sources or a few.
+  Future<void> _pickScope(Rect anchor) async {
+    final all = await sourcesList();
+    if (!mounted) return;
+    final v = await showPopover<String>(
+      context,
+      anchor: anchor,
+      width: 240,
+      items: (context) => [
+        MenuRow(
+          key: const Key('search-in-all'),
+          label: 'All Sources',
+          icon: _scope == null ? 'tick' : null,
+          onTap: () => Navigator.of(context).pop(''),
+        ),
+        const MenuGap(),
+        for (final s in all)
+          MenuRow(
+            key: Key('search-in-${s.id}'),
+            label: s.name,
+            icon: _scope?.contains(s.id) ?? false ? 'tick' : null,
+            onTap: () => Navigator.of(context).pop(s.id),
+          ),
+      ],
+    );
+    if (v == null || !mounted) return;
+    setState(() {
+      if (v.isEmpty) {
+        _scope = null;
+      } else {
+        final next = {...?_scope};
+        next.contains(v) ? next.remove(v) : next.add(v);
+        _scope = next.isEmpty || next.length == all.length ? null : next;
+      }
+    });
+    if (_query case final q?) _search(q);
+  }
+
+  void _markResult(NovelCard n, bool inLibrary) {
+    if (!mounted) return;
+    setState(() {
+      for (final r in _results.values) {
+        final list = r.novels;
+        final i = list?.indexWhere((x) => x.url == n.url) ?? -1;
+        if (i >= 0) {
+          list![i] = NovelCard(
+            title: n.title,
+            url: n.url,
+            cover: n.cover,
+            inLibrary: inLibrary,
+            chapters: n.chapters,
+            genre: n.genre,
+          );
+        }
+      }
+    });
+  }
+
+  /// Typing a new search (6.6): suggestions instead of the start page or the last results.
+  bool get _typing => _field.text.trim().isNotEmpty && _field.text.trim() != _query;
+
+  List<Widget> _suggestions() {
+    final low = _field.text.trim().toLowerCase();
+    final words = <String>{
+      for (final r in _recents)
+        if (r.toLowerCase().contains(low)) r,
+      for (final t in _tags)
+        if (t.tag.toLowerCase().contains(low)) t.tag.toLowerCase(),
+    }.take(5);
+    final books = _all.where((b) => b.title.toLowerCase().contains(low)).take(3).toList();
+    return [
+      if (words.isNotEmpty) ...[
+        pageLabel('Suggested'),
+        for (final w in words)
+          GestureDetector(
+            key: Key('search-suggest-$w'),
+            behavior: HitTestBehavior.opaque,
+            onTap: () => _search(w),
+            child: SizedBox(
+              height: 44,
+              child: Row(
+                children: [
+                  const SizedBox(width: 4),
+                  const BtIcon('search', size: 18, color: Paper.fg2),
+                  const SizedBox(width: 14),
+                  Expanded(
+                    child: Text(w, style: Txt.body, maxLines: 1, overflow: TextOverflow.ellipsis),
+                  ),
+                ],
+              ),
+            ),
+          ),
+      ],
+      if (books.isNotEmpty) ...[
+        pageLabel('In Your Library'),
+        Panel(indent: 16, radius: 20, children: [for (final b in books) _LibraryRow(book: b)]),
+      ],
+    ];
   }
 
   void _clearQuery() {
@@ -107,7 +225,11 @@ class _SearchPageState extends State<SearchPage> {
         children: [
           ListView(
             padding: EdgeInsets.fromLTRB(16, pad.top + 18, 16, 120),
-            children: _query == null ? _start() : _resultsView(),
+            children: _typing
+                ? _suggestions()
+                : _query == null
+                ? _start()
+                : _resultsView(),
           ),
           const Positioned(left: 0, right: 0, bottom: 0, height: 150, child: BottomFade()),
           Positioned(
@@ -179,6 +301,20 @@ class _SearchPageState extends State<SearchPage> {
       padding: const EdgeInsets.only(left: 4, bottom: 4),
       child: Text('Search', style: Txt.largeTitle),
     ),
+    if (_incognito)
+      Container(
+        key: const Key('search-incognito'),
+        margin: const EdgeInsets.only(top: 8),
+        padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 12),
+        decoration: BoxDecoration(color: Paper.selected, borderRadius: BorderRadius.circular(14)),
+        child: Row(
+          children: [
+            const BtIcon('eye-off', size: 16, color: Paper.fg2),
+            const SizedBox(width: 10),
+            Expanded(child: Text('Incognito is on. Searches won’t be saved.', style: Txt.footnote)),
+          ],
+        ),
+      ),
     if (_recents.isNotEmpty) ...[
       pageLabel(
         'Recent',
@@ -195,7 +331,41 @@ class _SearchPageState extends State<SearchPage> {
         indent: 52,
         radius: 20,
         children: [
-          for (final r in _recents) _RecentRow(key: Key('search-recent-$r'), text: r, onTap: () => _search(r)),
+          for (final r in _recents)
+            Swipe(
+              id: 'recent-$r',
+              end: SwipeAction('Delete', 'delete', () async {
+                await searchForget(query: r);
+                _loadRecents();
+              }, danger: true),
+              child: ColoredBox(
+                color: Paper.panel,
+                child: _RecentRow(key: Key('search-recent-$r'), text: r, onTap: () => _search(r)),
+              ),
+            ),
+        ],
+      ),
+    ],
+    if (_tags.isNotEmpty) ...[
+      pageLabel('Your Tags'),
+      Wrap(
+        spacing: 8,
+        runSpacing: 8,
+        children: [
+          for (final t in _tags.take(8))
+            GestureDetector(
+              key: Key('search-tag-${t.tag}'),
+              onTap: () => _search(t.tag),
+              child: Container(
+                height: 32,
+                padding: const EdgeInsets.symmetric(horizontal: 12),
+                decoration: BoxDecoration(color: Paper.accentTint, borderRadius: BorderRadius.circular(16)),
+                child: Center(
+                  widthFactor: 1,
+                  child: Text(t.tag, style: Txt.caption.copyWith(color: Paper.accent)),
+                ),
+              ),
+            ),
         ],
       ),
     ],
@@ -206,21 +376,73 @@ class _SearchPageState extends State<SearchPage> {
     final found = _library.length + _results.values.fold(0, (n, r) => n + (r.novels?.length ?? 0));
     final sourcesWithHits = _results.values.where((r) => r.novels?.isNotEmpty ?? false).length;
     final done = _results.length == _sources.length;
+    // Offline (6.14): no source answered for lack of a connection; the library still searches.
+    final offline =
+        done &&
+        _results.isNotEmpty &&
+        _results.values.every(
+          (r) => r.error is SourceFailure && (r.error! as SourceFailure).problem == SourceProblem.offline,
+        );
     return [
-      Padding(
-        padding: const EdgeInsets.only(left: 4),
-        child: Text(
-          done ? '$found novels from $sourcesWithHits sources' : 'Searching…',
-          key: const Key('search-summary'),
-          style: Txt.footnote,
+      if (offline)
+        Container(
+          key: const Key('search-offline'),
+          padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 12),
+          decoration: BoxDecoration(color: Paper.selected, borderRadius: BorderRadius.circular(14)),
+          child: Row(
+            children: [
+              const BtIcon('wifi-off', size: 18, color: Paper.fg2),
+              const SizedBox(width: 10),
+              Expanded(
+                child: Column(
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  children: [
+                    Text('You’re offline', style: Txt.subhead),
+                    Text('Showing results from your library only.', style: Txt.footnote),
+                  ],
+                ),
+              ),
+            ],
+          ),
+        )
+      else
+        Row(
+          children: [
+            Expanded(
+              child: Padding(
+                padding: const EdgeInsets.only(left: 4),
+                child: Text(
+                  done ? '$found novels from $sourcesWithHits sources' : 'Searching…',
+                  key: const Key('search-summary'),
+                  style: Txt.footnote,
+                ),
+              ),
+            ),
+            Builder(
+              builder: (b) => GestureDetector(
+                key: const Key('search-in'),
+                onTap: () => _pickScope(rectOf(b)),
+                child: Row(
+                  children: [
+                    Text(
+                      _scope == null ? 'All Sources' : '${_scope!.length} Source${_scope!.length == 1 ? '' : 's'}',
+                      style: Txt.footnote.copyWith(color: Paper.accent),
+                    ),
+                    const SizedBox(width: 2),
+                    const BtIcon('chev-down', size: 12, color: Paper.accent),
+                  ],
+                ),
+              ),
+            ),
+          ],
         ),
-      ),
       if (_library.isNotEmpty) ...[
         pageLabel('In Your Library'),
         Panel(indent: 16, radius: 20, children: [for (final b in _library) _LibraryRow(book: b)]),
       ],
-      for (final s in _sources) ..._sourceSection(s),
-      if (done && found == 0)
+      if (!offline)
+        for (final s in _sources) ..._sourceSection(s),
+      if (done && found == 0 && !offline)
         Padding(
           padding: const EdgeInsets.only(top: 80),
           child: StateView(
@@ -316,6 +538,7 @@ class _SearchPageState extends State<SearchPage> {
               width: 112,
               child: NovelCell(
                 novel: n,
+                onHold: (r) => showCoverMenu(context, s, n, r, _markResult),
                 onTap: () => Navigator.of(context).push(
                   MaterialPageRoute<void>(
                     builder: (_) => NovelPage(source: s, url: n.url, title: n.title, cover: n.cover),

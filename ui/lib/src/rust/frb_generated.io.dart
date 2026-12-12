@@ -157,6 +157,9 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
   LibrarySettings dco_decode_library_settings(dynamic raw);
 
   @protected
+  LibraryTag dco_decode_library_tag(dynamic raw);
+
+  @protected
   List<String> dco_decode_list_String(dynamic raw);
 
   @protected
@@ -197,6 +200,9 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
 
   @protected
   List<HistoryMark> dco_decode_list_history_mark(dynamic raw);
+
+  @protected
+  List<LibraryTag> dco_decode_list_library_tag(dynamic raw);
 
   @protected
   List<MarkItem> dco_decode_list_mark_item(dynamic raw);
@@ -520,6 +526,9 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
   LibrarySettings sse_decode_library_settings(SseDeserializer deserializer);
 
   @protected
+  LibraryTag sse_decode_library_tag(SseDeserializer deserializer);
+
+  @protected
   List<String> sse_decode_list_String(SseDeserializer deserializer);
 
   @protected
@@ -560,6 +569,9 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
 
   @protected
   List<HistoryMark> sse_decode_list_history_mark(SseDeserializer deserializer);
+
+  @protected
+  List<LibraryTag> sse_decode_list_library_tag(SseDeserializer deserializer);
 
   @protected
   List<MarkItem> sse_decode_list_mark_item(SseDeserializer deserializer);
@@ -883,6 +895,9 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
   void sse_encode_library_settings(LibrarySettings self, SseSerializer serializer);
 
   @protected
+  void sse_encode_library_tag(LibraryTag self, SseSerializer serializer);
+
+  @protected
   void sse_encode_list_String(List<String> self, SseSerializer serializer);
 
   @protected
@@ -923,6 +938,9 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
 
   @protected
   void sse_encode_list_history_mark(List<HistoryMark> self, SseSerializer serializer);
+
+  @protected
+  void sse_encode_list_library_tag(List<LibraryTag> self, SseSerializer serializer);
 
   @protected
   void sse_encode_list_mark_item(List<MarkItem> self, SseSerializer serializer);

@@ -523,8 +523,19 @@ pub fn search_recents() -> Result<Vec<String>, String> {
     with(|s| s.search_recents())
 }
 
+/// Incognito (History paused, Figma 6.5) keeps no searches.
 pub fn search_remember(query: String) -> Result<(), String> {
-    with(|s| s.search_remember(&query))
+    with(|s| if s.history_paused()? { Ok(()) } else { s.search_remember(&query) })
+}
+
+/// Your Tags (Figma 6.2): library novels' tags, most used first, with the novels that have each.
+pub struct LibraryTag {
+    pub tag: String,
+    pub book_ids: Vec<i64>,
+}
+
+pub fn library_tags() -> Result<Vec<LibraryTag>, String> {
+    with(|s| s.library_tags()).map(|tags| tags.into_iter().map(|(tag, book_ids)| LibraryTag { tag, book_ids }).collect())
 }
 
 /// One search, or all when `query` is None.
