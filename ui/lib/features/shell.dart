@@ -1,5 +1,6 @@
 import 'more/downloads_page.dart';
 import 'more/more_page.dart';
+import 'more/streak_page.dart' show showRestDayNotice;
 import 'search/search_page.dart';
 
 import 'package:flutter/services.dart' show MethodChannel;
@@ -38,6 +39,10 @@ class _HomeShellState extends State<HomeShell> {
       if (call.method == 'openTab') _openTab(call.arguments as String?);
     });
     _screen.invokeMethod<String>('launchTab').then(_openTab).catchError((_) {});
+    // ponytail: checked at start only; a check on resume would catch phones left open overnight.
+    WidgetsBinding.instance.addPostFrameCallback((_) {
+      if (mounted) showRestDayNotice(context);
+    });
   }
 
   final _recent = GlobalKey<RecentPageState>();

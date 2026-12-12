@@ -188,12 +188,14 @@ pub fn book_chapters(book_id: i64) -> Result<Vec<ChapterItem>, String> {
 }
 
 /// One reader block. `heading` blocks have `start == end == 0`.
-// ponytail: flat struct instead of a Dart sealed class; becomes an enum when Image/AuthorNote blocks arrive.
+// ponytail: flat struct instead of a Dart sealed class (image blocks set `image`); an enum if more kinds arrive.
 pub struct Block {
     pub heading: bool,
     pub text: String,
     pub start: u32,
     pub end: u32,
+    /// An illustration (Figma 3.58): absolute path of the image file; `text` is empty.
+    pub image: Option<String>,
 }
 
 /// The chapter's blocks. An online chapter not yet on the device is fetched from its source first
@@ -202,9 +204,32 @@ pub struct Block {
 pub fn download_chapter(chapter_id: i64) -> Result<(), String> {
     if let Some((source_id, url)) = with(|s| s.chapter_source(chapter_id))? {
         let paras = super::sources::source(&source_id)?.chapter(&url).map_err(|e| e.to_string())?;
+        let paras = keep_images(chapter_id, paras)?;
         with(|s| s.save_chapter_text(chapter_id, paras))?;
     }
     Ok(())
+}
+
+/// Fetch an online chapter's illustrations (Figma 3.58) onto the device and point its image paragraphs at them,
+/// so the chapter reads offline. One that can't be fetched is left out rather than failing the chapter.
+// ponytail: images kept as the site sends them; resize/webp (spec §7.4) if big illustrations bloat storage.
+pub(crate) fn keep_images(chapter_id: i64, paras: Vec<(bool, String)>) -> Result<Vec<(bool, String)>, String> {
+    let image = bt_core::formats::IMAGE;
+    let mut out = Vec::with_capacity(paras.len());
+    for (h, p) in paras {
+        let Some(url) = p.strip_prefix(image) else {
+            out.push((h, p));
+            continue;
+        };
+        let Ok(bytes) = bt_core::net::get_bytes(url, bt_core::net::DEFAULT_USER_AGENT) else { continue };
+        let ext = match url.rsplit('.').next().map(|e| e.split(['?', '#']).next().unwrap_or(e).to_ascii_lowercase()) {
+            Some(e) if ["png", "webp", "gif", "jpeg", "jpg"].contains(&e.as_str()) => e,
+            _ => "jpg".to_owned(),
+        };
+        let name = with(|s| s.save_chapter_image(chapter_id, &bytes, &ext))?;
+        out.push((false, format!("{image}{name}")));
+    }
+    Ok(out)
 }
 
 /// Delete Download for online chapters (Figma 2.20b, 2.21). Imported chapters are left alone.
@@ -218,10 +243,11 @@ pub fn chapter_blocks(chapter_id: i64) -> Result<Vec<Block>, String> {
         blocks
             .into_iter()
             .map(|b| match b {
-                ReaderBlock::Heading { text } => Block { heading: true, text, start: 0, end: 0 },
+                ReaderBlock::Heading { text } => Block { heading: true, text, start: 0, end: 0, image: None },
                 ReaderBlock::Paragraph { text, original_start, original_end } => {
-                    Block { heading: false, text, start: original_start, end: original_end }
+                    Block { heading: false, text, start: original_start, end: original_end, image: None }
                 }
+                ReaderBlock::Image { path } => Block { heading: false, text: String::new(), start: 0, end: 0, image: Some(path) },
             })
             .collect()
     })

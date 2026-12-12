@@ -3,6 +3,11 @@
 Work that was skipped or cut short on purpose, so nothing gets lost. Figma frame numbers in brackets.
 The core pages (More, Settings, Search, About) are built first; each item below plugs into them when its time comes.
 
+## Phase 4 leftovers
+- EPUB 3 export (2.19 Export).
+- ReadingMemory: re-importing a deleted file restores its place and marks (check it end to end).
+- Remaining ported sources from Kothagolp.
+
 ## Read-aloud (Phase 3 leftovers)
 - Cloud voices: Azure Speech (own key) and Microsoft Edge (opt-in), with failover per sentence. Spec §9.3; not in Figma.
 - Keep listening after leaving the reader: a mini player outside the reader (Library / Recent). Today leaving the reader stops.
@@ -22,8 +27,9 @@ Each opens a "Coming in a later update" page today.
 - Reader Customize (3.66): Mode (Scroll/Pages) and Page Turn wait for the paged reader.
 - Settings › Hidden Shelf; Cached Pages size + Clear (7.42, 7.43); Erase All Data (7.44).
 - About › Help Translate (no translation site yet); real build number and App Updates check.
-- Reading stats card on More, Statistics, Awards, Daily Goal, Reading Recap (7.3–7.10).
-- Streaks (7.11–7.15).
+- Statistics leftovers: Top Genres (7.6), Reading Recap (7.10) and its banner, award detail sheets (7.7, 7.8),
+  Daily Goal page (7.9; the goal is set from Adjust Goal now), Milestone screen and theme/app-icon rewards (7.14,
+  needs Appearance 7.45/7.46), rest-day check on app resume (start only now).
 - Downloads: foreground "Downloading…" notification for long queues; Save to SD card (7.50 Storage); undo after
   Delete (7.21); "Showing 5 of 42" paging on a novel's downloads (7.19).
 - Notes & Highlights across books (7.22–7.29).
@@ -60,7 +66,8 @@ Each opens a "Coming in a later update" page today.
 - Chapter search in Contents.
 - Inline error when the next online chapter fails (3.62).
 - Voice notes, Scribble, Look Up, Translate in the selection bar (3.79–3.81).
-- Images in chapters and the image viewer (3.58, 3.59) — Phase 4.
+- Chapter images: resize/webp on save (spec §7.4); Save before Android 10 (needs storage permission); image
+  alt text / captions from the book; images inside TXT imports.
 - AI helpers (3.54, 3.55), trackers (3.57).
 
 ## Recent

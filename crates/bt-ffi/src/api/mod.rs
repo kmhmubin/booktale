@@ -6,4 +6,5 @@ pub mod net;
 pub mod reader;
 pub mod tts;
 pub mod sources;
+pub mod stats;
 pub mod updates;

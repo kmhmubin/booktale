@@ -3,6 +3,7 @@ import 'package:flutter_svg/flutter_svg.dart';
 
 import '../../src/rust/api/downloads.dart';
 import '../../src/rust/api/extensions.dart';
+import '../../src/rust/api/stats.dart';
 import '../../src/rust/api/library.dart';
 import '../../src/rust/api/tts.dart';
 import '../../src/rust/api/updates.dart';
@@ -14,6 +15,7 @@ import '../listen/listen.dart';
 import '../listen/voice_page.dart';
 import '../recent/update_settings.dart';
 import 'downloads_page.dart';
+import 'stats_page.dart';
 import 'settings_pages.dart';
 
 const appVersion = '0.1'; // ponytail: kept by hand next to pubspec's version; package_info when builds get numbered.
@@ -36,6 +38,7 @@ class _MorePageState extends State<MorePage> {
   bool _incognito = false;
   int _extUpdates = 0;
   int _downloading = 0;
+  StatsView? _week;
 
   @override
   void initState() {
@@ -52,12 +55,17 @@ class _MorePageState extends State<MorePage> {
   Future<void> _load() async {
     final paused = await historyPaused();
     final queue = await downloadQueue();
+    final week = await statsView(
+      range: StatsRange.week,
+      offsetMinutes: tzOffset,
+    ).then<StatsView?>((v) => v, onError: (_) => null);
     final ext = await extensionsView().then<ExtensionsView?>((v) => v, onError: (_) => null);
     if (!mounted) return;
     setState(() {
       _incognito = paused;
       _extUpdates = ext?.updates.length ?? 0;
       _downloading = queue.length;
+      _week = week;
     });
   }
 
@@ -76,6 +84,38 @@ class _MorePageState extends State<MorePage> {
           padding: const EdgeInsets.only(left: 4, bottom: 18),
           child: Text('More', style: Txt.largeTitle),
         ),
+        // Figma 7.1: this week at a glance; opens Statistics (7.3).
+        GestureDetector(
+          key: const Key('more-stats'),
+          onTap: () async {
+            await Navigator.of(context).push(MaterialPageRoute<void>(builder: (_) => const StatsPage()));
+            _load();
+          },
+          child: Container(
+            padding: const EdgeInsets.fromLTRB(18, 16, 14, 16),
+            decoration: BoxDecoration(color: Paper.panel, borderRadius: BorderRadius.circular(20)),
+            child: Row(
+              children: [
+                for (final (value, label) in [
+                  (hoursMinutes(_week?.seconds ?? 0), 'this week'),
+                  ('${_week?.chapters ?? 0}', 'chapters'),
+                  ('${_week?.streak ?? 0} day${_week?.streak == 1 ? '' : 's'}', 'in a row'),
+                ])
+                  Expanded(
+                    child: Column(
+                      crossAxisAlignment: CrossAxisAlignment.start,
+                      children: [
+                        Text(value, style: Txt.headline),
+                        Text(label, style: Txt.footnote),
+                      ],
+                    ),
+                  ),
+                const BtIcon('chev-right', size: 15, color: Paper.fg2),
+              ],
+            ),
+          ),
+        ),
+        const SizedBox(height: 16),
         Panel(
           indent: 56,
           radius: 20,

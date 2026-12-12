@@ -7,7 +7,7 @@ import '../frb_generated.dart';
 
 import 'package:flutter_rust_bridge/flutter_rust_bridge_for_generated.dart';
 
-// These functions are ignored because they are not marked as `pub`: `ensure_open`, `item`, `store`, `with`
+// These functions are ignored because they are not marked as `pub`: `ensure_open`, `item`, `keep_images`, `store`, `with`
 
 /// Open the library in the app data directory. Returns the path of a damaged database
 /// that was moved aside, so the UI can tell the user.
@@ -178,10 +178,13 @@ class Block {
   final int start;
   final int end;
 
-  const Block({required this.heading, required this.text, required this.start, required this.end});
+  /// An illustration (Figma 3.58): absolute path of the image file; `text` is empty.
+  final String? image;
+
+  const Block({required this.heading, required this.text, required this.start, required this.end, this.image});
 
   @override
-  int get hashCode => heading.hashCode ^ text.hashCode ^ start.hashCode ^ end.hashCode;
+  int get hashCode => heading.hashCode ^ text.hashCode ^ start.hashCode ^ end.hashCode ^ image.hashCode;
 
   @override
   bool operator ==(Object other) =>
@@ -191,7 +194,8 @@ class Block {
           heading == other.heading &&
           text == other.text &&
           start == other.start &&
-          end == other.end;
+          end == other.end &&
+          image == other.image;
 }
 
 class BookItem {

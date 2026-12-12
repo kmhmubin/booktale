@@ -1,0 +1,384 @@
+//! Reading statistics, daily goal and streaks (Figma 7.3–7.15, spec Phase 5).
+//!
+//! Time is kept per local day and hour as the phone saw it when you read (`2026-11-28`, 21): the app passes its
+//! UTC offset with every record, so flying across timezones never moves or splits a day already read.
+
+use rusqlite::params;
+use serde::{Deserialize, Serialize};
+
+use crate::storage::{Result, Store, now};
+
+/// Settings › Statistics: the daily goal (Figma 7.12 Set Goal).
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+#[serde(default)]
+pub struct StatsPrefs {
+    pub goal_minutes: u32,
+    /// Streak goal in days (Figma 7.12: 7, 14 or 30).
+    pub streak_goal: u32,
+    /// Last day the "Yesterday was a rest day" sheet (7.15) was shown.
+    pub rest_notice_day: Option<i64>,
+}
+
+impl Default for StatsPrefs {
+    fn default() -> Self {
+        StatsPrefs { goal_minutes: 30, streak_goal: 7, rest_notice_day: None }
+    }
+}
+
+/// Free rest days per calendar month (Figma 7.11): a missed day uses one so the streak stays.
+pub const REST_DAYS: u32 = 2;
+
+/// A day in the streak (Figma 7.3 dots, 7.11 calendar).
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum DayMark {
+    /// Met the goal.
+    Done,
+    /// Missed, covered by a rest day.
+    Rest,
+    /// Missed and the streak broke (or before you started).
+    Missed,
+    /// Today, goal not met yet; or a day still to come.
+    Open,
+}
+
+#[derive(Debug, Clone, PartialEq)]
+pub struct Streak {
+    pub current: u32,
+    pub best: u32,
+    /// Rest days used this month.
+    pub rest_used: u32,
+}
+
+/// Days since 1970-01-01 -> (year, month, day). Howard Hinnant's civil_from_days.
+pub fn civil(days: i64) -> (i32, u32, u32) {
+    let z = days + 719_468;
+    let era = z.div_euclid(146_097);
+    let doe = z.rem_euclid(146_097);
+    let yoe = (doe - doe / 1460 + doe / 36_524 - doe / 146_096) / 365;
+    let doy = doe - (365 * yoe + yoe / 4 - yoe / 100);
+    let mp = (5 * doy + 2) / 153;
+    let d = (doy - (153 * mp + 2) / 5 + 1) as u32;
+    let m = if mp < 10 { mp + 3 } else { mp - 9 } as u32;
+    ((yoe + era * 400 + i64::from(m <= 2)) as i32, m, d)
+}
+
+/// (year, month, day) -> days since 1970-01-01.
+pub fn days_from_civil(y: i32, m: u32, d: u32) -> i64 {
+    let y = i64::from(y) - i64::from(m <= 2);
+    let era = y.div_euclid(400);
+    let yoe = y.rem_euclid(400);
+    let mp = (i64::from(m) + 9) % 12;
+    let doy = (153 * mp + 2) / 5 + i64::from(d) - 1;
+    let doe = yoe * 365 + yoe / 4 - yoe / 100 + doy;
+    era * 146_097 + doe - 719_468
+}
+
+pub fn day_name(days: i64) -> String {
+    let (y, m, d) = civil(days);
+    format!("{y:04}-{m:02}-{d:02}")
+}
+
+pub fn day_number(name: &str) -> Option<i64> {
+    let mut p = name.split('-').map(|s| s.parse::<i64>().ok());
+    let (y, m, d) = (p.next()??, p.next()??, p.next()??);
+    Some(days_from_civil(y as i32, m as u32, d as u32))
+}
+
+/// Local (day number, hour) of unix time `t` at `offset_minutes` east of UTC.
+pub fn local(t: i64, offset_minutes: i32) -> (i64, u32) {
+    let s = t + i64::from(offset_minutes) * 60;
+    (s.div_euclid(86_400), (s.rem_euclid(86_400) / 3600) as u32)
+}
+
+const PREFS: &str = "stats";
+
+impl Store {
+    pub fn stats_prefs(&self) -> Result<StatsPrefs> {
+        self.group(PREFS)
+    }
+
+    pub fn set_stats_prefs(&self, mut p: StatsPrefs) -> Result<()> {
+        p.goal_minutes = p.goal_minutes.clamp(5, 240);
+        p.streak_goal = p.streak_goal.clamp(2, 365);
+        self.set_group(PREFS, &p)
+    }
+
+    /// Add `seconds` of reading `book_id`, ending now. Nothing is kept while History is paused (Incognito, 7.2).
+    /// Returns true when this record met today's goal (Day Complete, 7.13).
+    pub fn record_reading(&self, book_id: i64, seconds: u32, offset_minutes: i32) -> Result<bool> {
+        self.record_reading_at(now(), book_id, seconds, offset_minutes)
+    }
+
+    pub fn record_reading_at(&self, t: i64, book_id: i64, seconds: u32, offset_minutes: i32) -> Result<bool> {
+        if seconds == 0 || self.history_paused()? {
+            return Ok(false);
+        }
+        let (day, hour) = local(t, offset_minutes);
+        let goal = self.stats_prefs()?.goal_minutes * 60;
+        let before = self.seconds_by_day(day, day)?[0];
+        self.conn.execute(
+            "INSERT INTO reading_time(day, hour, book_id, seconds) VALUES (?1, ?2, ?3, ?4)
+             ON CONFLICT(day, hour, book_id) DO UPDATE SET seconds = seconds + excluded.seconds",
+            params![day_name(day), hour, book_id, seconds],
+        )?;
+        Ok(before < goal && before + seconds >= goal)
+    }
+
+    /// "Yesterday was a rest day" (7.15), once: `(streak, rest days left this month)` if yesterday used one.
+    pub fn rest_day_notice(&self, today: i64) -> Result<Option<(u32, u32)>> {
+        let mut p = self.stats_prefs()?;
+        if p.rest_notice_day == Some(today) {
+            return Ok(None);
+        }
+        let (marks, s) = self.streak(today)?;
+        let rested = marks.iter().any(|(d, m)| *d == today - 1 && *m == DayMark::Rest);
+        if !rested {
+            return Ok(None);
+        }
+        p.rest_notice_day = Some(today);
+        self.set_stats_prefs(p)?;
+        Ok(Some((s.current, REST_DAYS.saturating_sub(s.rest_used))))
+    }
+
+    /// You read to the end of a chapter: counts once ever toward chapters and words read (7.4 tiles, awards).
+    pub fn record_chapter_read(&self, chapter_id: i64, offset_minutes: i32) -> Result<()> {
+        self.record_chapter_read_at(now(), chapter_id, offset_minutes)
+    }
+
+    pub fn record_chapter_read_at(&self, t: i64, chapter_id: i64, offset_minutes: i32) -> Result<()> {
+        if self.history_paused()? {
+            return Ok(());
+        }
+        self.conn.execute(
+            "INSERT OR IGNORE INTO chapter_reads(chapter_id, book_id, day) SELECT id, book_id, ?2 FROM chapters WHERE id = ?1",
+            params![chapter_id, day_name(local(t, offset_minutes).0)],
+        )?;
+        Ok(())
+    }
+
+    /// Seconds read per day from `from` to `to` (day numbers, inclusive), index 0 = `from`.
+    pub fn seconds_by_day(&self, from: i64, to: i64) -> Result<Vec<u32>> {
+        let mut out = vec![0u32; (to - from + 1).max(0) as usize];
+        let mut st = self.conn.prepare("SELECT day, SUM(seconds) FROM reading_time WHERE day BETWEEN ?1 AND ?2 GROUP BY day")?;
+        let rows = st.query_map(params![day_name(from), day_name(to)], |r| Ok((r.get::<_, String>(0)?, r.get::<_, u32>(1)?)))?;
+        for row in rows {
+            let (day, s) = row?;
+            if let Some(n) = day_number(&day) {
+                out[(n - from) as usize] = s;
+            }
+        }
+        Ok(out)
+    }
+
+    /// Every day from the first day you read to `today`, marked (oldest first), and the streak.
+    // ponytail: walks the whole history on each call; fine for years of days (365 rows/year).
+    pub fn streak(&self, today: i64) -> Result<(Vec<(i64, DayMark)>, Streak)> {
+        let goal = self.stats_prefs()?.goal_minutes * 60;
+        let first: Option<String> = self.conn.query_row("SELECT MIN(day) FROM reading_time", [], |r| r.get(0))?;
+        let Some(first) = first.as_deref().and_then(day_number) else {
+            return Ok((Vec::new(), Streak { current: 0, best: 0, rest_used: 0 }));
+        };
+        let first = first.min(today);
+        let secs = self.seconds_by_day(first, today)?;
+        let (mut run, mut best, mut month, mut rest) = (0u32, 0u32, (0, 0), 0u32);
+        let mut marks = Vec::with_capacity(secs.len());
+        for (i, s) in secs.iter().enumerate() {
+            let day = first + i as i64;
+            let (y, m, _) = civil(day);
+            if (y, m) != month {
+                month = (y, m);
+                rest = 0;
+            }
+            let mark = if *s >= goal {
+                run += 1;
+                DayMark::Done
+            } else if day == today {
+                DayMark::Open
+            } else if run > 0 && rest < REST_DAYS {
+                rest += 1;
+                DayMark::Rest
+            } else {
+                run = 0;
+                DayMark::Missed
+            };
+            best = best.max(run);
+            marks.push((day, mark));
+        }
+        let (ty, tm, _) = civil(today);
+        let rest_used = if month == (ty, tm) { rest } else { 0 };
+        Ok((marks, Streak { current: run, best, rest_used }))
+    }
+}
+
+/// What you read between two days (Figma 7.3–7.6, below the bar chart).
+#[derive(Debug, Clone, PartialEq, Default)]
+pub struct Period {
+    pub seconds: u32,
+    pub chapters: u32,
+    /// Novels those chapters came from.
+    pub novels: u32,
+    pub words: u64,
+    /// Seconds read in the morning (5–12), afternoon (12–17), evening (17–21) and night (21–5).
+    pub parts_of_day: [u32; 4],
+    /// The hour you read most, 0–23.
+    pub top_hour: Option<u32>,
+    /// `(book id, seconds)`, most first, hidden novels left out.
+    pub most_read: Vec<(i64, u32)>,
+}
+
+/// An award (Figma 7.6 Awards, 7.7, 7.8): `progress` of `target`; earned when they meet.
+#[derive(Debug, Clone, PartialEq)]
+pub struct Award {
+    pub id: &'static str,
+    pub title: &'static str,
+    /// "7 days in a row".
+    pub goal: String,
+    pub progress: u32,
+    pub target: u32,
+}
+
+impl Store {
+    pub fn period(&self, from: i64, to: i64) -> Result<Period> {
+        let (a, b) = (day_name(from), day_name(to));
+        let mut p = Period::default();
+        let mut hours = [0u32; 24];
+        let mut st = self.conn.prepare("SELECT hour, SUM(seconds) FROM reading_time WHERE day BETWEEN ?1 AND ?2 GROUP BY hour")?;
+        for row in st.query_map(params![a, b], |r| Ok((r.get::<_, u32>(0)?, r.get::<_, u32>(1)?)))? {
+            let (h, s) = row?;
+            hours[h as usize % 24] += s;
+            p.seconds += s;
+            p.parts_of_day[match h {
+                5..=11 => 0,
+                12..=16 => 1,
+                17..=20 => 2,
+                _ => 3,
+            }] += s;
+        }
+        p.top_hour = (0..24).filter(|h| hours[*h as usize] > 0).max_by_key(|h| hours[*h as usize]);
+        (p.chapters, p.novels, p.words) = self.conn.query_row(
+            "SELECT COUNT(*), COUNT(DISTINCT r.book_id), COALESCE(SUM(c.word_count), 0)
+             FROM chapter_reads r JOIN chapters c ON c.id = r.chapter_id WHERE r.day BETWEEN ?1 AND ?2",
+            params![a, b],
+            |r| Ok((r.get(0)?, r.get(1)?, r.get::<_, i64>(2)? as u64)),
+        )?;
+        let mut st = self.conn.prepare(
+            "SELECT t.book_id, SUM(t.seconds) FROM reading_time t JOIN books b ON b.id = t.book_id
+             WHERE t.day BETWEEN ?1 AND ?2 AND b.hidden_at IS NULL AND b.deleted_at IS NULL
+             GROUP BY t.book_id ORDER BY 2 DESC LIMIT 5",
+        )?;
+        p.most_read = st.query_map(params![a, b], |r| Ok((r.get(0)?, r.get(1)?)))?.collect::<rusqlite::Result<_>>()?;
+        Ok(p)
+    }
+
+    /// All awards with progress. Just for fun: nothing expires or is taken away.
+    pub fn awards(&self, today: i64) -> Result<Vec<Award>> {
+        let (_, streak) = self.streak(today)?;
+        let q = |sql: &str| -> Result<u32> { Ok(self.conn.query_row(sql, [], |r| r.get(0))?) };
+        let chapters = q("SELECT COUNT(*) FROM chapter_reads")?;
+        let late = q("SELECT COUNT(DISTINCT day) FROM reading_time WHERE hour >= 23 OR hour < 4")?;
+        let early = q("SELECT COUNT(DISTINCT day) FROM reading_time WHERE hour BETWEEN 4 AND 6")?;
+        let marathon = q("SELECT COALESCE(MAX(s), 0) FROM (SELECT SUM(seconds) s FROM reading_time GROUP BY day)")? / 60;
+        let finished = q("SELECT COUNT(*) FROM books b WHERE b.total_chapters > 0 AND EXISTS (SELECT 1 FROM chapter_reads r
+                          JOIN chapters c ON c.id = r.chapter_id WHERE r.book_id = b.id AND c.chapter_index = b.total_chapters - 1)")?;
+        let a = |id, title, goal: &str, progress: u32, target| Award { id, title, goal: goal.into(), progress: progress.min(target), target };
+        Ok(vec![
+            a("first-week", "First Week", "7 days in a row", streak.best, 7),
+            a("bookworm", "Bookworm", "100 chapters", chapters, 100),
+            a("night-owl", "Night Owl", "20 late nights", late, 20),
+            a("finisher", "Finisher", "10 novels", finished, 10),
+            a("early-bird", "Early Bird", "20 early mornings", early, 20),
+            a("marathon", "Marathon", "3 hours in a day", marathon, 180),
+            a("month", "Month Strong", "30 days in a row", streak.best, 30),
+            a("library", "Library Card", "1,000 chapters", chapters, 1000),
+        ])
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use crate::storage::Store;
+
+    const DAY: i64 = 86_400;
+
+    #[test]
+    fn calendar_round_trip() {
+        assert_eq!(civil(0), (1970, 1, 1));
+        assert_eq!(day_name(days_from_civil(2026, 11, 28)), "2026-11-28");
+        assert_eq!(day_number("2024-02-29").map(civil), Some((2024, 2, 29)));
+        for d in [-1000, 0, 11_000, 20_500, 60_000] {
+            let (y, m, dd) = civil(d);
+            assert_eq!(days_from_civil(y, m, dd), d);
+        }
+        assert_eq!(local(23 * 3600 + 1800, 60), (1, 0), "23:30 UTC is 00:30 next day at UTC+1");
+        assert_eq!(local(30 * 60, -300), (-1, 19));
+    }
+
+    fn store() -> (tempfile::TempDir, Store, i64) {
+        let dir = tempfile::tempdir().unwrap();
+        let mut store = Store::open(dir.path()).unwrap();
+        let id = store.import_bytes("Walk.txt", b"Chapter 1\n\nA.\n\nChapter 2\n\nB.").unwrap();
+        (dir, store, id)
+    }
+
+    #[test]
+    fn streak_with_rest_days_and_timezone_change() {
+        let (_d, store, book) = store();
+        let nov1 = days_from_civil(2026, 11, 1);
+        let at = |day: i64, hour: i64| day * DAY + hour * 3600;
+        // Nov 1–3 read 30 min at 21:00 in Dhaka (UTC+6).
+        for d in 0..3 {
+            store.record_reading_at(at(nov1 + d, 15), book, 1800, 360).unwrap();
+        }
+        // Flew to New York (UTC-5): Nov 4, 20:00 local is Nov 5 01:00 UTC; still Nov 4 for the streak.
+        store.record_reading_at(at(nov1 + 4, 1), book, 1800, -300).unwrap();
+        // Nov 5, 6 missed (two rest days), Nov 7 read, Nov 8 missed (no rest left), Nov 9 read.
+        store.record_reading_at(at(nov1 + 6, 18), book, 1800, -300).unwrap();
+        store.record_reading_at(at(nov1 + 8, 18), book, 1800, -300).unwrap();
+        // Short day doesn't count.
+        store.record_reading_at(at(nov1 + 9, 18), book, 600, -300).unwrap();
+
+        let (marks, s) = store.streak(nov1 + 8).unwrap();
+        let m: Vec<DayMark> = marks.iter().map(|(_, m)| *m).collect();
+        use DayMark::*;
+        assert_eq!(m, [Done, Done, Done, Done, Rest, Rest, Done, Missed, Done]);
+        assert_eq!((s.current, s.best, s.rest_used), (1, 5, 2));
+
+        // "Yesterday was a rest day" (7.15): on Nov 7 (yesterday Nov 6 rested), once; not on Nov 8.
+        assert_eq!(store.rest_day_notice(nov1 + 7).unwrap(), None);
+        assert_eq!(store.rest_day_notice(nov1 + 6).unwrap(), Some((5, 0)));
+        assert_eq!(store.rest_day_notice(nov1 + 6).unwrap(), None, "once a day");
+        // Today (Nov 10) only 10 minutes so far: still open, streak not broken.
+        let (marks, s) = store.streak(nov1 + 9).unwrap();
+        assert_eq!(marks.last().unwrap().1, Open);
+        assert_eq!(s.current, 1);
+
+        // A new month brings new rest days.
+        let dec1 = days_from_civil(2026, 12, 1);
+        store.record_reading_at(at(dec1 - 1, 18), book, 1800, 0).unwrap(); // Nov 30
+        store.record_reading_at(at(dec1 + 1, 18), book, 1800, 0).unwrap(); // Dec 2
+        let (_, s) = store.streak(dec1 + 1).unwrap();
+        assert_eq!((s.current, s.rest_used), (2, 1));
+    }
+
+    #[test]
+    fn incognito_keeps_nothing_and_chapters_count_once() {
+        let (_d, store, book) = store();
+        let ch = store.chapters(book).unwrap();
+        store.record_chapter_read_at(DAY, ch[0].id, 0).unwrap();
+        store.record_chapter_read_at(3 * DAY, ch[0].id, 0).unwrap();
+        let n: u32 = store.conn.query_row("SELECT COUNT(*) FROM chapter_reads", [], |r| r.get(0)).unwrap();
+        assert_eq!(n, 1);
+        store.record_reading_at(DAY + 23 * 3600, book, 600, 0).unwrap();
+        store.record_reading_at(DAY + 9 * 3600, book, 300, 0).unwrap();
+        let p = store.period(1, 3).unwrap();
+        assert_eq!((p.seconds, p.chapters, p.novels, p.top_hour), (900, 1, 1, Some(23)));
+        assert_eq!(p.parts_of_day, [300, 0, 0, 600]);
+        assert_eq!(p.most_read, [(book, 900)]);
+        let night = store.awards(3).unwrap().into_iter().find(|a| a.id == "night-owl").unwrap();
+        assert_eq!((night.progress, night.target), (1, 20));
+        store.set_history_paused(true).unwrap();
+        store.record_reading_at(DAY, book, 600, 0).unwrap();
+        assert_eq!(store.seconds_by_day(1, 1).unwrap(), [900]);
+    }
+}

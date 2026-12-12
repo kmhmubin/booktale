@@ -13,6 +13,7 @@ import 'api/library.dart';
 import 'api/net.dart';
 import 'api/reader.dart';
 import 'api/sources.dart';
+import 'api/stats.dart';
 import 'api/tts.dart';
 import 'api/updates.dart';
 
@@ -33,6 +34,9 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
 
   @protected
   String dco_decode_String(dynamic raw);
+
+  @protected
+  AwardItem dco_decode_award_item(dynamic raw);
 
   @protected
   Block dco_decode_block(dynamic raw);
@@ -75,6 +79,12 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
 
   @protected
   ReadingPosition dco_decode_box_autoadd_reading_position(dynamic raw);
+
+  @protected
+  RestNotice dco_decode_box_autoadd_rest_notice(dynamic raw);
+
+  @protected
+  StatsPrefs dco_decode_box_autoadd_stats_prefs(dynamic raw);
 
   @protected
   int dco_decode_box_autoadd_u_32(dynamic raw);
@@ -143,6 +153,9 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
   List<String> dco_decode_list_String(dynamic raw);
 
   @protected
+  List<AwardItem> dco_decode_list_award_item(dynamic raw);
+
+  @protected
   List<Block> dco_decode_list_block(dynamic raw);
 
   @protected
@@ -182,6 +195,9 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
   List<MarkItem> dco_decode_list_mark_item(dynamic raw);
 
   @protected
+  List<MostRead> dco_decode_list_most_read(dynamic raw);
+
+  @protected
   List<NewChapterItem> dco_decode_list_new_chapter_item(dynamic raw);
 
   @protected
@@ -218,6 +234,12 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
   List<SourceInfo> dco_decode_list_source_info(dynamic raw);
 
   @protected
+  List<StatsBar> dco_decode_list_stats_bar(dynamic raw);
+
+  @protected
+  List<StreakDay> dco_decode_list_streak_day(dynamic raw);
+
+  @protected
   List<UpdateProblemItem> dco_decode_list_update_problem_item(dynamic raw);
 
   @protected
@@ -234,6 +256,9 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
 
   @protected
   MarkItem dco_decode_mark_item(dynamic raw);
+
+  @protected
+  MostRead dco_decode_most_read(dynamic raw);
 
   @protected
   NewChapterItem dco_decode_new_chapter_item(dynamic raw);
@@ -272,6 +297,9 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
   ReadingPosition? dco_decode_opt_box_autoadd_reading_position(dynamic raw);
 
   @protected
+  RestNotice? dco_decode_opt_box_autoadd_rest_notice(dynamic raw);
+
+  @protected
   int? dco_decode_opt_box_autoadd_u_32(dynamic raw);
 
   @protected
@@ -290,6 +318,9 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
   RepoRow dco_decode_repo_row(dynamic raw);
 
   @protected
+  RestNotice dco_decode_rest_notice(dynamic raw);
+
+  @protected
   SearchHit dco_decode_search_hit(dynamic raw);
 
   @protected
@@ -306,6 +337,21 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
 
   @protected
   Spacing dco_decode_spacing(dynamic raw);
+
+  @protected
+  StatsBar dco_decode_stats_bar(dynamic raw);
+
+  @protected
+  StatsPrefs dco_decode_stats_prefs(dynamic raw);
+
+  @protected
+  StatsRange dco_decode_stats_range(dynamic raw);
+
+  @protected
+  StatsView dco_decode_stats_view(dynamic raw);
+
+  @protected
+  StreakDay dco_decode_streak_day(dynamic raw);
 
   @protected
   TtsProgress dco_decode_tts_progress(dynamic raw);
@@ -333,6 +379,9 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
 
   @protected
   String sse_decode_String(SseDeserializer deserializer);
+
+  @protected
+  AwardItem sse_decode_award_item(SseDeserializer deserializer);
 
   @protected
   Block sse_decode_block(SseDeserializer deserializer);
@@ -375,6 +424,12 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
 
   @protected
   ReadingPosition sse_decode_box_autoadd_reading_position(SseDeserializer deserializer);
+
+  @protected
+  RestNotice sse_decode_box_autoadd_rest_notice(SseDeserializer deserializer);
+
+  @protected
+  StatsPrefs sse_decode_box_autoadd_stats_prefs(SseDeserializer deserializer);
 
   @protected
   int sse_decode_box_autoadd_u_32(SseDeserializer deserializer);
@@ -443,6 +498,9 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
   List<String> sse_decode_list_String(SseDeserializer deserializer);
 
   @protected
+  List<AwardItem> sse_decode_list_award_item(SseDeserializer deserializer);
+
+  @protected
   List<Block> sse_decode_list_block(SseDeserializer deserializer);
 
   @protected
@@ -482,6 +540,9 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
   List<MarkItem> sse_decode_list_mark_item(SseDeserializer deserializer);
 
   @protected
+  List<MostRead> sse_decode_list_most_read(SseDeserializer deserializer);
+
+  @protected
   List<NewChapterItem> sse_decode_list_new_chapter_item(SseDeserializer deserializer);
 
   @protected
@@ -518,6 +579,12 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
   List<SourceInfo> sse_decode_list_source_info(SseDeserializer deserializer);
 
   @protected
+  List<StatsBar> sse_decode_list_stats_bar(SseDeserializer deserializer);
+
+  @protected
+  List<StreakDay> sse_decode_list_streak_day(SseDeserializer deserializer);
+
+  @protected
   List<UpdateProblemItem> sse_decode_list_update_problem_item(SseDeserializer deserializer);
 
   @protected
@@ -534,6 +601,9 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
 
   @protected
   MarkItem sse_decode_mark_item(SseDeserializer deserializer);
+
+  @protected
+  MostRead sse_decode_most_read(SseDeserializer deserializer);
 
   @protected
   NewChapterItem sse_decode_new_chapter_item(SseDeserializer deserializer);
@@ -572,6 +642,9 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
   ReadingPosition? sse_decode_opt_box_autoadd_reading_position(SseDeserializer deserializer);
 
   @protected
+  RestNotice? sse_decode_opt_box_autoadd_rest_notice(SseDeserializer deserializer);
+
+  @protected
   int? sse_decode_opt_box_autoadd_u_32(SseDeserializer deserializer);
 
   @protected
@@ -590,6 +663,9 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
   RepoRow sse_decode_repo_row(SseDeserializer deserializer);
 
   @protected
+  RestNotice sse_decode_rest_notice(SseDeserializer deserializer);
+
+  @protected
   SearchHit sse_decode_search_hit(SseDeserializer deserializer);
 
   @protected
@@ -606,6 +682,21 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
 
   @protected
   Spacing sse_decode_spacing(SseDeserializer deserializer);
+
+  @protected
+  StatsBar sse_decode_stats_bar(SseDeserializer deserializer);
+
+  @protected
+  StatsPrefs sse_decode_stats_prefs(SseDeserializer deserializer);
+
+  @protected
+  StatsRange sse_decode_stats_range(SseDeserializer deserializer);
+
+  @protected
+  StatsView sse_decode_stats_view(SseDeserializer deserializer);
+
+  @protected
+  StreakDay sse_decode_streak_day(SseDeserializer deserializer);
 
   @protected
   TtsProgress sse_decode_tts_progress(SseDeserializer deserializer);
@@ -633,6 +724,9 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
 
   @protected
   void sse_encode_String(String self, SseSerializer serializer);
+
+  @protected
+  void sse_encode_award_item(AwardItem self, SseSerializer serializer);
 
   @protected
   void sse_encode_block(Block self, SseSerializer serializer);
@@ -675,6 +769,12 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
 
   @protected
   void sse_encode_box_autoadd_reading_position(ReadingPosition self, SseSerializer serializer);
+
+  @protected
+  void sse_encode_box_autoadd_rest_notice(RestNotice self, SseSerializer serializer);
+
+  @protected
+  void sse_encode_box_autoadd_stats_prefs(StatsPrefs self, SseSerializer serializer);
 
   @protected
   void sse_encode_box_autoadd_u_32(int self, SseSerializer serializer);
@@ -743,6 +843,9 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
   void sse_encode_list_String(List<String> self, SseSerializer serializer);
 
   @protected
+  void sse_encode_list_award_item(List<AwardItem> self, SseSerializer serializer);
+
+  @protected
   void sse_encode_list_block(List<Block> self, SseSerializer serializer);
 
   @protected
@@ -782,6 +885,9 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
   void sse_encode_list_mark_item(List<MarkItem> self, SseSerializer serializer);
 
   @protected
+  void sse_encode_list_most_read(List<MostRead> self, SseSerializer serializer);
+
+  @protected
   void sse_encode_list_new_chapter_item(List<NewChapterItem> self, SseSerializer serializer);
 
   @protected
@@ -818,6 +924,12 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
   void sse_encode_list_source_info(List<SourceInfo> self, SseSerializer serializer);
 
   @protected
+  void sse_encode_list_stats_bar(List<StatsBar> self, SseSerializer serializer);
+
+  @protected
+  void sse_encode_list_streak_day(List<StreakDay> self, SseSerializer serializer);
+
+  @protected
   void sse_encode_list_update_problem_item(List<UpdateProblemItem> self, SseSerializer serializer);
 
   @protected
@@ -834,6 +946,9 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
 
   @protected
   void sse_encode_mark_item(MarkItem self, SseSerializer serializer);
+
+  @protected
+  void sse_encode_most_read(MostRead self, SseSerializer serializer);
 
   @protected
   void sse_encode_new_chapter_item(NewChapterItem self, SseSerializer serializer);
@@ -872,6 +987,9 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
   void sse_encode_opt_box_autoadd_reading_position(ReadingPosition? self, SseSerializer serializer);
 
   @protected
+  void sse_encode_opt_box_autoadd_rest_notice(RestNotice? self, SseSerializer serializer);
+
+  @protected
   void sse_encode_opt_box_autoadd_u_32(int? self, SseSerializer serializer);
 
   @protected
@@ -890,6 +1008,9 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
   void sse_encode_repo_row(RepoRow self, SseSerializer serializer);
 
   @protected
+  void sse_encode_rest_notice(RestNotice self, SseSerializer serializer);
+
+  @protected
   void sse_encode_search_hit(SearchHit self, SseSerializer serializer);
 
   @protected
@@ -906,6 +1027,21 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
 
   @protected
   void sse_encode_spacing(Spacing self, SseSerializer serializer);
+
+  @protected
+  void sse_encode_stats_bar(StatsBar self, SseSerializer serializer);
+
+  @protected
+  void sse_encode_stats_prefs(StatsPrefs self, SseSerializer serializer);
+
+  @protected
+  void sse_encode_stats_range(StatsRange self, SseSerializer serializer);
+
+  @protected
+  void sse_encode_stats_view(StatsView self, SseSerializer serializer);
+
+  @protected
+  void sse_encode_streak_day(StreakDay self, SseSerializer serializer);
 
   @protected
   void sse_encode_tts_progress(TtsProgress self, SseSerializer serializer);

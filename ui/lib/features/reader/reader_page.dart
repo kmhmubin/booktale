@@ -7,12 +7,15 @@ import 'package:flutter/services.dart';
 import 'package:material_ui/material_ui.dart';
 
 import '../../src/rust/api/library.dart';
+import '../../src/rust/api/stats.dart';
 import '../listen/listen.dart';
 import '../listen/now_playing.dart';
 import '../library/library_page.dart' show BookCover;
 import '../../theme/components.dart';
 import '../../theme/paper.dart';
 import 'appearance.dart';
+import 'chapter_image.dart';
+import '../more/streak_page.dart' show DayCompletePage;
 import 'marks.dart';
 import 'rail.dart';
 import 'search.dart';
@@ -105,10 +108,49 @@ class _ReaderPageState extends State<ReaderPage> with SingleTickerProviderStateM
 
   static const _prefetch = 8; // load the next chapter when this many blocks are left
 
+  // Statistics (Figma 7.3): seconds of active reading, sent every half minute and when the reader closes.
+  // Active = app in front and a touch or scroll in the last 3 minutes, or Listen / Auto-Scroll running.
+  Timer? _clock;
+  int _active = 0;
+  DateTime _touched = DateTime.now();
+  static int get _offset => DateTime.now().timeZoneOffset.inMinutes;
+
+  void _clockTick() {
+    final front = WidgetsBinding.instance.lifecycleState == AppLifecycleState.resumed;
+    final busy =
+        DateTime.now().difference(_touched) < const Duration(minutes: 3) || _speaking || (_auto && !_autoPaused);
+    if (front && busy) _active++;
+    if (_active >= 30) _flushTime();
+  }
+
+  void _flushTime() {
+    if (_active == 0) return;
+    statsRecord(bookId: widget.book.id, seconds: _active, offsetMinutes: _offset).then((streak) async {
+      // Day Complete (Figma 7.13): today's goal was just met.
+      if (streak == null || !mounted || ModalRoute.of(context)?.isCurrent != true) return;
+      final v = await statsView(range: StatsRange.week, offsetMinutes: _offset);
+      if (!mounted) return;
+      Navigator.of(context).push(
+        PageRouteBuilder<void>(
+          pageBuilder: (_, _, _) => DayCompletePage(streak: streak, week: v.week),
+          transitionsBuilder: (_, a, _, child) => FadeTransition(opacity: a, child: child),
+        ),
+      );
+    }, onError: (_) {});
+    _active = 0;
+  }
+
+  /// Passing into the next chapter, or reaching the very end, finishes the one before (7.4 Chapters tile).
+  void _chapterRead(int chapter) {
+    if (chapter < 0 || chapter >= _chapters.length) return;
+    statsChapterRead(chapterId: _chapters[chapter].id, offsetMinutes: _offset).ignore();
+  }
+
   @override
   void initState() {
     super.initState();
     listening.addListener(_pollListen);
+    _clock = Timer.periodic(const Duration(seconds: 1), (_) => _clockTick());
     _keys.setMethodCallHandler((c) async {
       if (c.method == 'turn' && ModalRoute.of(context)?.isCurrent == true) _turn(c.arguments as int);
     });
@@ -118,6 +160,8 @@ class _ReaderPageState extends State<ReaderPage> with SingleTickerProviderStateM
   @override
   void dispose() {
     _save();
+    _clock?.cancel();
+    _flushTime();
     _settings?.dispose();
     resetBrightness();
     _railTimer?.cancel();
@@ -329,6 +373,7 @@ class _ReaderPageState extends State<ReaderPage> with SingleTickerProviderStateM
   }
 
   bool _onScroll(ScrollNotification n) {
+    _touched = DateTime.now();
     if (n is ScrollUpdateNotification && n.dragDetails != null) {
       if (_chrome) _setChrome(false);
       if (_sel != null && !_selecting) _clearSel(); // Mode Bar: scrolling dismisses
@@ -337,6 +382,7 @@ class _ReaderPageState extends State<ReaderPage> with SingleTickerProviderStateM
     if (n is ScrollUpdateNotification && !_auto && !_following) _showRail();
     if (n is ScrollEndNotification) {
       _railTimer?.cancel();
+      if (n.metrics.extentAfter < 80 && _after.isNotEmpty) _chapterRead(_after.last.chapter);
       _railTimer = Timer(const Duration(milliseconds: 1500), () {
         if (mounted && !_scrubbing) _setRail(false);
       });
@@ -344,6 +390,8 @@ class _ReaderPageState extends State<ReaderPage> with SingleTickerProviderStateM
       WidgetsBinding.instance.addPostFrameCallback((_) {
         final top = mounted ? _itemAtTop() : null;
         if (top != null && (top.chapter != _top?.chapter || top.block != _top?.block)) {
+          final was = _top?.chapter;
+          if (was != null && top.chapter > was) _chapterRead(was);
           setState(() => _top = top);
           _save();
         }
@@ -361,32 +409,35 @@ class _ReaderPageState extends State<ReaderPage> with SingleTickerProviderStateM
     final marks = _hlAt[(it.chapter, it.block)] ?? const <MarkItem>[];
     final id = _chapters[it.chapter].id;
     final current = _search?.hit;
-    Widget text = MarkedParagraph(
-      text: b.text,
-      found: [
-        for (final h in _search?.hits ?? const <SearchHit>[])
-          if (h.chapterId == id && h.block == it.block) TextRange(start: h.start, end: h.end),
-      ],
-      current: current != null && current.chapterId == id && current.block == it.block
-          ? TextRange(start: current.start, end: current.end)
-          : null,
-      dir: dir,
-      align: b.heading ? TextAlign.start : align,
-      style: b.heading ? heading : body,
-      marks: marks,
-      openMark: _openMark,
-      selection: identical(_selItem, it) ? _sel : null,
-      onSelect: (r) => _select(it, r),
-      onSelectEnd: () => setState(() => _selecting = false),
-      onMarkTap: (m) {
-        Toast.hide();
-        setState(() {
-          _sel = _selItem = null;
-          _openMark = _openMark == m.id ? null : m.id;
-        });
-      },
-      onTap: _pageTap,
-    );
+    final image = b.image;
+    Widget text = image != null
+        ? ChapterImage(path: image, online: widget.book.sourceId != null, onTapText: _pageTap)
+        : MarkedParagraph(
+            text: b.text,
+            found: [
+              for (final h in _search?.hits ?? const <SearchHit>[])
+                if (h.chapterId == id && h.block == it.block) TextRange(start: h.start, end: h.end),
+            ],
+            current: current != null && current.chapterId == id && current.block == it.block
+                ? TextRange(start: current.start, end: current.end)
+                : null,
+            dir: dir,
+            align: b.heading ? TextAlign.start : align,
+            style: b.heading ? heading : body,
+            marks: marks,
+            openMark: _openMark,
+            selection: identical(_selItem, it) ? _sel : null,
+            onSelect: (r) => _select(it, r),
+            onSelectEnd: () => setState(() => _selecting = false),
+            onMarkTap: (m) {
+              Toast.hide();
+              setState(() {
+                _sel = _selItem = null;
+                _openMark = _openMark == m.id ? null : m.id;
+              });
+            },
+            onTap: _pageTap,
+          );
     final open = marks.where((m) => m.id == _openMark).firstOrNull;
     if (open != null) {
       text = Column(
@@ -1076,7 +1127,10 @@ class _ReaderPageState extends State<ReaderPage> with SingleTickerProviderStateM
           body: Stack(
             children: [
               Listener(
-                onPointerDown: (e) => _down = e.position,
+                onPointerDown: (e) {
+                  _down = e.position;
+                  _touched = DateTime.now();
+                },
                 behavior: HitTestBehavior.translucent,
                 child: GestureDetector(
                   onTap: _pageTap,

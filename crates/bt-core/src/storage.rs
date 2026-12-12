@@ -202,6 +202,21 @@ CREATE TABLE downloads(
     error TEXT
 );
 CREATE INDEX downloads_book ON downloads(book_id, state);
+", r"
+-- Statistics (Figma 7.3): seconds read per local day and hour, and chapters read to the end (once each).
+CREATE TABLE reading_time(
+    day TEXT NOT NULL,
+    hour INTEGER NOT NULL,
+    book_id INTEGER NOT NULL REFERENCES books(id) ON DELETE CASCADE,
+    seconds INTEGER NOT NULL,
+    PRIMARY KEY(day, hour, book_id)
+);
+CREATE TABLE chapter_reads(
+    chapter_id INTEGER PRIMARY KEY REFERENCES chapters(id) ON DELETE CASCADE,
+    book_id INTEGER NOT NULL REFERENCES books(id) ON DELETE CASCADE,
+    day TEXT NOT NULL
+);
+CREATE INDEX chapter_reads_day ON chapter_reads(day);
 "];
 
 pub struct Store {
@@ -303,7 +318,14 @@ impl Store {
         let book = if bytes.starts_with(b"PK\x03\x04") {
             formats::parse_epub(bytes).map_err(|e| Error::Format(e.to_string()))?
         } else {
-            formats::ParsedBook { title: None, author: None, language: None, cover: None, chapters: formats::parse_txt(bytes) }
+            formats::ParsedBook {
+                title: None,
+                author: None,
+                language: None,
+                cover: None,
+                images: Vec::new(),
+                chapters: formats::parse_txt(bytes),
+            }
         };
         let chapters = book.chapters;
         if chapters.is_empty() {
@@ -329,6 +351,9 @@ impl Store {
             let rel = format!("covers/{book_id}.{ext}");
             self.write_atomic(&rel, &img)?;
             tx.execute("UPDATE books SET cover_rel_path = ?1 WHERE id = ?2", params![rel, book_id])?;
+        }
+        for (name, img) in &book.images {
+            self.write_atomic(&format!("content/{book_id}/{name}"), img)?;
         }
         let file_rel = format!("books/{book_id}/{file_name}");
         self.write_atomic(&file_rel, bytes)?;
@@ -380,8 +405,16 @@ impl Store {
             .optional()?
             .flatten();
         let rel = rel.ok_or(Error::NotFound)?;
-        let json = zstd::decode_all(fs::File::open(self.root.join(rel))?)?;
-        Ok(serde_json::from_slice::<ChapterDoc>(&json)?.blocks)
+        let file = self.root.join(rel);
+        let json = zstd::decode_all(fs::File::open(&file)?)?;
+        let mut blocks = serde_json::from_slice::<ChapterDoc>(&json)?.blocks;
+        let dir = file.parent().unwrap_or(&self.root);
+        for b in &mut blocks {
+            if let ReaderBlock::Image { path } = b {
+                *path = dir.join(&*path).display().to_string();
+            }
+        }
+        Ok(blocks)
     }
 
     /// Save where the reader is. `furthest_chapter_index` only moves forward.
@@ -565,7 +598,9 @@ mod tests {
         let cover = b.cover_rel_path.as_deref().unwrap();
         assert_eq!(fs::read(store.path(cover)).unwrap(), b"\xff\xd8fakejpeg");
         let ch = store.chapters(id).unwrap();
-        assert_eq!(store.chapter_blocks(ch[1].id).unwrap().len(), 2);
+        let blocks = store.chapter_blocks(ch[1].id).unwrap();
+        let ReaderBlock::Image { path } = &blocks[2] else { panic!("{blocks:?}") };
+        assert_eq!(fs::read(path).unwrap(), b"\x89PNGfig", "illustration on the device, absolute path");
         assert!(store.root.join(format!("books/{id}/whatever.epub")).exists());
 
         let broken = crate::formats::epub_tests::epub(&[("a.txt", b"x")]);

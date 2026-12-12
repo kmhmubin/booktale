@@ -4,12 +4,14 @@ import 'dart:io';
 import 'package:booktale/features/browse/browse.dart' show NovelCell;
 import 'package:booktale/features/browse/novel_page.dart';
 import 'package:booktale/features/library/library_page.dart' show LibraryPage;
+import 'package:booktale/features/more/stats_page.dart' show StatsPrefsCopy;
 import 'package:booktale/features/reader/appearance.dart' show ReaderSettingsCopy;
 import 'package:booktale/main.dart';
 import 'package:booktale/src/rust/api/downloads.dart';
 import 'package:booktale/src/rust/api/hello.dart';
 import 'package:booktale/src/rust/api/library.dart';
 import 'package:booktale/src/rust/api/sources.dart';
+import 'package:booktale/src/rust/api/stats.dart';
 import 'package:booktale/src/rust/api/tts.dart';
 import 'package:booktale/src/rust/api/updates.dart';
 import 'package:booktale/src/rust/frb_generated.dart';
@@ -976,6 +978,8 @@ void main() {
     await tester.pumpAndSettle();
     await tester.binding.handlePopRoute();
     await tester.pumpAndSettle();
+    await tester.ensureVisible(find.byKey(const Key('more-about')));
+    await tester.pumpAndSettle();
     await tester.tap(find.byKey(const Key('more-about')));
     await tester.pumpAndSettle();
     expect(find.text('Open-Source Licenses'), findsOneWidget);
@@ -1064,6 +1068,155 @@ void main() {
         notifyDone: true,
       ),
     );
+  });
+
+  testWidgets('Chapter illustration and image viewer (Figma 3.58, 3.59)', (tester) async {
+    await tester.pumpWidget(const BooktaleApp(key: Key('illustrated-open')));
+    await tester.pumpAndSettle();
+    final bytes = (await rootBundle.load('assets/spike/illustrated.epub')).buffer.asUint8List();
+    await importBook(fileName: 'illustrated.epub', bytes: bytes);
+    await tester.pumpWidget(const BooktaleApp(key: Key('illustrated')));
+    await tester.pumpAndSettle();
+    await tester.tap(find.text('The Lamp Road').last);
+    await tester.pumpAndSettle();
+
+    final picture = find.byWidgetPredicate(
+      (w) => w.key is ValueKey<String> && (w.key! as ValueKey<String>).value.startsWith('chapter-image-'),
+    );
+    expect(picture, findsOneWidget);
+    expect(find.text('Tap to view'), findsOneWidget, reason: 'from the book, not a source');
+    final shown = tester.getSize(picture);
+    expect(shown.height, greaterThan(shown.width * 0.6), reason: 'decoded and laid out at its aspect (800×560)');
+
+    await tester.tap(picture);
+    await tester.pumpAndSettle();
+    expect(find.byKey(const Key('image-viewer')), findsOneWidget);
+    expect(find.text('1×'), findsOneWidget);
+    // Double tap zooms to 2×; again goes back.
+    final centre = tester.getCenter(find.byKey(const Key('image-viewer')));
+    await tester.tapAt(centre);
+    await tester.pump(const Duration(milliseconds: 60));
+    await tester.tapAt(centre);
+    await tester.pumpAndSettle();
+    expect(find.text('2×'), findsOneWidget);
+    await tester.tapAt(centre);
+    await tester.pump(const Duration(milliseconds: 60));
+    await tester.tapAt(centre);
+    await tester.pumpAndSettle();
+    expect(find.text('1×'), findsOneWidget);
+    // Swipe down closes.
+    await tester.dragFrom(centre, const Offset(0, 300));
+    await tester.pumpAndSettle();
+    expect(find.byKey(const Key('image-viewer')), findsNothing);
+    expect(picture, findsOneWidget);
+  });
+
+  testWidgets('Statistics: today, streak, goal, chart and awards (Figma 7.1, 7.3–7.6)', (tester) async {
+    await tester.pumpWidget(const BooktaleApp(key: Key('stats-open')));
+    await tester.pumpAndSettle();
+    final id = await importBook(
+      fileName: 'Stats Walk.txt',
+      bytes: Uint8List.fromList(utf8.encode('Chapter 1\n\nOne two three.\n\nChapter 2\n\nFour five.')),
+    );
+    final offset = DateTime.now().timeZoneOffset.inMinutes;
+    await setStatsPrefs(prefs: (await statsPrefs()).copy(goalMinutes: 30));
+    await statsRecord(bookId: id, seconds: 1500, offsetMinutes: offset);
+    final ch = await bookChapters(bookId: id);
+    await statsChapterRead(chapterId: ch[0].id, offsetMinutes: offset);
+    await tester.pumpWidget(const BooktaleApp(key: Key('stats')));
+    await tester.pumpAndSettle();
+    await tester.tap(find.byKey(const Key('tab-more')));
+    await tester.pumpAndSettle();
+    expect(find.descendant(of: find.byKey(const Key('more-stats')), matching: find.text('this week')), findsOneWidget);
+
+    await tester.tap(find.byKey(const Key('more-stats')));
+    await tester.pumpAndSettle();
+    expect(find.byKey(const Key('stats-page')), findsOneWidget);
+    expect(tester.widget<Text>(find.byKey(const Key('stats-today'))).data, '25');
+    expect(find.text('Start a streak'), findsOneWidget, reason: '25 of 30 minutes: not met yet');
+
+    // Lower the goal to 20 minutes: today counts, a 1-day streak.
+    await tester.tap(find.byKey(const Key('stats-adjust-goal')));
+    await tester.pumpAndSettle();
+    await tester.tap(find.byKey(const Key('goal-20')));
+    await tester.pumpAndSettle();
+    expect(tester.widget<Text>(find.byKey(const Key('stats-streak'))).data, '1 day in a row');
+    expect(find.text('of 20 min'), findsOneWidget);
+    expect(find.byKey(const Key('stats-chart')), findsOneWidget);
+
+    await tester.tap(find.text('Month'));
+    await tester.pumpAndSettle();
+    expect(find.text('This Month'), findsOneWidget);
+    expect(find.text('W1'), findsOneWidget);
+    await tester.tap(find.text('Year'));
+    await tester.pumpAndSettle();
+    expect(find.text('This Year'), findsOneWidget);
+
+    await tester.scrollUntilVisible(
+      find.byKey(const Key('stats-awards')),
+      300,
+      scrollable: find.byType(Scrollable).first,
+    );
+    expect(find.byKey(const Key('award-bookworm')), findsOneWidget);
+    expect(find.text('1 of 100'), findsOneWidget, reason: 'one chapter read');
+    await setStatsPrefs(prefs: (await statsPrefs()).copy(goalMinutes: 30));
+  });
+
+  testWidgets('Streak: calendar, streak goal, goal met signal (Figma 7.11–7.13)', (tester) async {
+    await tester.pumpWidget(const BooktaleApp(key: Key('streak-open')));
+    await tester.pumpAndSettle();
+    final id = await importBook(
+      fileName: 'Streak Walk.txt',
+      bytes: Uint8List.fromList(utf8.encode('Chapter 1\n\nA short walk.')),
+    );
+    final offset = DateTime.now().timeZoneOffset.inMinutes;
+    final start = await statsPrefs();
+    await setStatsPrefs(prefs: start.copy(goalMinutes: 5, streakGoal: 7));
+    final already = (await statsView(range: StatsRange.week, offsetMinutes: offset)).todaySeconds;
+    if (already < 300) {
+      expect(await statsRecord(bookId: id, seconds: 1, offsetMinutes: offset), isNull);
+      expect(
+        await statsRecord(bookId: id, seconds: 300, offsetMinutes: offset),
+        isNotNull,
+        reason: 'goal just met',
+      );
+    }
+    expect(
+      await statsRecord(bookId: id, seconds: 30, offsetMinutes: offset),
+      isNull,
+      reason: 'only once a day',
+    );
+
+    await tester.pumpWidget(const BooktaleApp(key: Key('streak')));
+    await tester.pumpAndSettle();
+    await tester.tap(find.byKey(const Key('tab-more')));
+    await tester.pumpAndSettle();
+    await tester.tap(find.byKey(const Key('more-stats')));
+    await tester.pumpAndSettle();
+    await tester.tap(find.byKey(const Key('stats-open-streak')));
+    await tester.pumpAndSettle();
+    expect(find.byKey(const Key('streak-page')), findsOneWidget);
+    expect(int.parse(tester.widget<Text>(find.byKey(const Key('streak-number'))).data!), greaterThanOrEqualTo(1));
+    expect(find.byKey(const Key('streak-left')), findsNothing, reason: 'today already met');
+    final month = tester.widget<Text>(find.byKey(const Key('streak-month'))).data;
+    await tester.tap(find.byKey(const Key('streak-prev')));
+    await tester.pumpAndSettle();
+    expect(tester.widget<Text>(find.byKey(const Key('streak-month'))).data, isNot(month));
+
+    await tester.scrollUntilVisible(
+      find.byKey(const Key('streak-goal')),
+      300,
+      scrollable: find.byType(Scrollable).first,
+    );
+    await tester.tap(find.byKey(const Key('streak-goal')));
+    await tester.pumpAndSettle();
+    await tester.tap(find.byKey(const Key('streak-goal-14')));
+    await tester.pumpAndSettle();
+    await tester.tap(find.byKey(const Key('streak-goal-set')));
+    await tester.pumpAndSettle();
+    expect((await statsPrefs()).streakGoal, 14);
+    expect(find.textContaining('of 14 days'), findsOneWidget);
+    await setStatsPrefs(prefs: start);
   });
 
   testWidgets('Reader settings: tap edges and volume keys move a screen', (tester) async {
