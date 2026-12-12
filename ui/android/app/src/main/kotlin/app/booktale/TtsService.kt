@@ -37,6 +37,8 @@ class TtsService : MediaSessionService() {
     private val texts = HashMap<String, String>()
     private val chapters = HashMap<String, Long>() // media id -> chapter id
     private var voiceName = "" // chosen device voice ("" = default for the language)
+    private var bookTitle = "Booktale"
+    private var cover: Uri? = null
     private var sleepAtChapterEnd = false
     private var sleepAt = 0L // elapsedRealtime when the sleep timer pauses; 0 = off
     private val sleep = Runnable { player.pause(); sleepAt = 0 }
@@ -151,6 +153,8 @@ class TtsService : MediaSessionService() {
         if (intent?.action == ACTION_START) {
             intent.getFloatExtra("speed", 0f).takeIf { it > 0 }?.let { player.setPlaybackSpeed(it) }
             voiceName = intent.getStringExtra("voice").orEmpty()
+            bookTitle = intent.getStringExtra("book") ?: "Booktale"
+            cover = intent.getStringExtra("cover")?.let { Uri.fromFile(File(it)) }
             voiceLang = "\u0000" // re-pick the voice for the first segment
             reset()
         }
@@ -212,10 +216,7 @@ class TtsService : MediaSessionService() {
     )
 
     /** Installed device voices (Figma 3.39, 7.53): name, language tag, needs network. */
-    fun voices(): List<Map<String, Any>> = if (!ttsReady) emptyList() else tts.voices.orEmpty()
-        .filter { !it.features.contains(TextToSpeech.Engine.KEY_FEATURE_NOT_INSTALLED) }
-        .sortedWith(compareBy({ it.locale.toLanguageTag() }, { it.name }))
-        .map { mapOf("name" to it.name, "lang" to it.locale.toLanguageTag(), "network" to it.isNetworkConnectionRequired) }
+    fun voices(): List<Map<String, Any>> = if (!ttsReady) emptyList() else voiceList(tts)
 
     fun stats(): Map<String, Any?> {
         val files = dir.listFiles().orEmpty()
@@ -344,7 +345,12 @@ class TtsService : MediaSessionService() {
             .setMediaId(id)
             .setUri(Uri.fromFile(File(dir, "$id.wav")))
             .setMediaMetadata(
-                MediaMetadata.Builder().setTitle(texts[id]).setArtist("Booktale").build()
+                // Lock screen (Figma 3.41c): chapter, book, cover.
+                MediaMetadata.Builder()
+                    .setTitle(chapters[id]?.let { c -> RustTts.chapterTitle(c).ifEmpty { null } } ?: texts[id])
+                    .setArtist(bookTitle)
+                    .setArtworkUri(cover)
+                    .build()
             )
             .build()
         player.addMediaItem(item)
@@ -376,6 +382,11 @@ class TtsService : MediaSessionService() {
         private const val COUNTDOWN_MS = 3000L
         private const val WAV_HEADER_BYTES = 44L
         private const val PRIME_CHARS = 150
+
+        fun voiceList(tts: TextToSpeech): List<Map<String, Any>> = tts.voices.orEmpty()
+            .filter { !it.features.contains(TextToSpeech.Engine.KEY_FEATURE_NOT_INSTALLED) }
+            .sortedWith(compareBy({ it.locale.toLanguageTag() }, { it.name }))
+            .map { mapOf("name" to it.name, "lang" to it.locale.toLanguageTag(), "network" to it.isNetworkConnectionRequired) }
 
         /** Running service, for the spike's debug channel calls. */
         var instance: TtsService? = null

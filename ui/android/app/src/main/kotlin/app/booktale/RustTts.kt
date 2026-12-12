@@ -12,4 +12,7 @@ object RustTts {
 
     /** Tell Rust which segment is audible now. */
     @JvmStatic external fun setPlaying(index: Int)
+
+    /** Title of a chapter of the book being read aloud ("" if unknown). */
+    @JvmStatic external fun chapterTitle(chapterId: Long): String
 }

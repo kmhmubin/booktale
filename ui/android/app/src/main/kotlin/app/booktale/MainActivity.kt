@@ -52,11 +52,21 @@ class MainActivity : FlutterActivity() {
                         val i = Intent(this, TtsService::class.java).setAction(TtsService.ACTION_START)
                         call.argument<Double>("speed")?.let { i.putExtra("speed", it.toFloat()) }
                         call.argument<String>("voice")?.let { i.putExtra("voice", it) }
+                        call.argument<String>("book")?.let { i.putExtra("book", it) }
+                        call.argument<String>("cover")?.let { i.putExtra("cover", it) }
                         startService(i)
                         result.success(null)
                     }
                     "state" -> result.success(TtsService.instance?.state())
-                    "voices" -> result.success(TtsService.instance?.voices())
+                    "voices" -> TtsService.instance?.let { result.success(it.voices()) } ?: run {
+                        // Not listening: ask the engine once, then let it go (Voice page 7.53).
+                        var engine: android.speech.tts.TextToSpeech? = null
+                        engine = android.speech.tts.TextToSpeech(this) { status ->
+                            val e = engine!!
+                            result.success(if (status == android.speech.tts.TextToSpeech.SUCCESS) TtsService.voiceList(e) else emptyList())
+                            e.shutdown()
+                        }
+                    }
                     "speed", "next", "previous", "pause", "play", "voice", "sleep", "restart" -> {
                         TtsService.instance?.control(call.method, call.arguments)
                         result.success(null)

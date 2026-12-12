@@ -1277,3 +1277,56 @@ class LetterTile extends StatelessWidget {
         Text(name.characters.firstOrNull?.toUpperCase() ?? '?', style: size > 48 ? Txt.largeTitle : Txt.headline),
   );
 }
+
+/// Big screen title with the back button above it (Figma 5.27, 5.30, 5.55).
+class TitlePage extends StatelessWidget {
+  const TitlePage({super.key, required this.children, this.action});
+
+  final List<Widget> children;
+  final Widget? action;
+
+  @override
+  Widget build(BuildContext context) {
+    final pad = MediaQuery.paddingOf(context);
+    return Scaffold(
+      backgroundColor: Paper.bg,
+      body: Stack(
+        children: [
+          ListView(padding: EdgeInsets.fromLTRB(16, pad.top + 60, 16, pad.bottom + 32), children: children),
+          Positioned(
+            top: pad.top + 6,
+            left: 16,
+            child: GlassButton(icon: 'back', label: 'Back', onTap: () => Navigator.of(context).pop()),
+          ),
+          if (action != null) Positioned(top: pad.top + 6, right: 16, child: action!),
+        ],
+      ),
+    );
+  }
+}
+
+Widget pageTitle(String text, [String? sub]) => Padding(
+  padding: const EdgeInsets.only(left: 4, bottom: 14),
+  child: Column(
+    crossAxisAlignment: CrossAxisAlignment.start,
+    children: [
+      Text(text, style: Txt.largeTitle),
+      if (sub != null) ...[const SizedBox(height: 6), Text(sub, style: Txt.subhead.copyWith(color: Paper.fg2))],
+    ],
+  ),
+);
+
+Widget pageLabel(String text, {Widget? trailing}) => Padding(
+  padding: const EdgeInsets.fromLTRB(4, 18, 4, 8),
+  child: Row(
+    children: [
+      Expanded(child: Text(text, style: Txt.footnote)),
+      ?trailing,
+    ],
+  ),
+);
+
+Widget pageNote(String text) => Padding(
+  padding: const EdgeInsets.fromLTRB(4, 8, 4, 0),
+  child: Text(text, style: Txt.caption.copyWith(fontWeight: FontWeight.w400)),
+);

@@ -34,7 +34,12 @@ class Listening extends ChangeNotifier {
     final s = await listenSettings();
     await ttsStart(bookId: book.id, chapterId: chapterId, block: block);
     try {
-      await channel.invokeMethod<void>('start', {'speed': s.speed, 'voice': s.voice});
+      await channel.invokeMethod<void>('start', {
+        'speed': s.speed,
+        'voice': s.voice,
+        'book': book.title,
+        'cover': ?book.coverPath,
+      });
     } on Object {
       ttsEnd();
       return false;

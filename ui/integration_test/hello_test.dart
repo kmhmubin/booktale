@@ -817,6 +817,26 @@ void main() {
     await tester.tap(find.byKey(const Key('now-playing-play')));
     await tester.pump(const Duration(milliseconds: 800));
     expect((await tts.invokeMapMethod<String, Object?>('state'))?['playing'], isFalse);
+    // Voice menu › More Voices… › Voice page (7.53): Read Chapter Titles is saved.
+    await tester.tap(find.byKey(const Key('now-playing-voice')));
+    await tester.pumpAndSettle();
+    await tester.tap(find.byKey(const Key('more-voices')));
+    await tester.pumpAndSettle();
+    await tester.pump(const Duration(seconds: 1)); // voices come from the engine
+    await tester.scrollUntilVisible(
+      find.byKey(const Key('voice-read-titles')),
+      300,
+      scrollable: find.byType(Scrollable).last,
+    );
+    await tester.pumpAndSettle();
+    await tester.tap(find.byKey(const Key('voice-read-titles')));
+    await tester.pumpAndSettle();
+    expect((await listenSettings()).readTitles, isTrue);
+    await tester.tap(find.byKey(const Key('voice-read-titles')));
+    await tester.pumpAndSettle();
+    await tester.binding.handlePopRoute();
+    await tester.pumpAndSettle();
+
     // Chapters (3.38c) and Read Along (3.38b).
     await tester.tap(find.byKey(const Key('now-playing-chapters')));
     await tester.pumpAndSettle();

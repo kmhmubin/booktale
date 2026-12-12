@@ -186,6 +186,15 @@ pub fn tts_play_chapter(chapter_id: i64) -> Result<(), String> {
     Ok(())
 }
 
+/// Title of a chapter of the book being read aloud (lock screen, JNI).
+#[cfg_attr(not(target_os = "android"), allow(dead_code))] // used by jni_tts
+pub(crate) fn chapter_title(chapter_id: i64) -> String {
+    session()
+        .as_ref()
+        .and_then(|s| s.chapters.iter().find(|c| c.0 == chapter_id).map(|c| c.1.clone()))
+        .unwrap_or_default()
+}
+
 pub struct ListenState {
     pub book_id: i64,
     pub chapter_id: i64,

@@ -30,59 +30,6 @@ Future<void> browseSource(BuildContext context, String id) async {
   await Navigator.of(context).push(MaterialPageRoute<void>(builder: (_) => SourcePage(source: s)));
 }
 
-/// Big screen title with the back button above it (Figma 5.27, 5.30, 5.55).
-class _Page extends StatelessWidget {
-  const _Page({required this.children, this.action});
-
-  final List<Widget> children;
-  final Widget? action;
-
-  @override
-  Widget build(BuildContext context) {
-    final pad = MediaQuery.paddingOf(context);
-    return Scaffold(
-      backgroundColor: Paper.bg,
-      body: Stack(
-        children: [
-          ListView(padding: EdgeInsets.fromLTRB(16, pad.top + 60, 16, pad.bottom + 32), children: children),
-          Positioned(
-            top: pad.top + 6,
-            left: 16,
-            child: GlassButton(icon: 'back', label: 'Back', onTap: () => Navigator.of(context).pop()),
-          ),
-          if (action != null) Positioned(top: pad.top + 6, right: 16, child: action!),
-        ],
-      ),
-    );
-  }
-}
-
-Widget _title(String text, [String? sub]) => Padding(
-  padding: const EdgeInsets.only(left: 4, bottom: 14),
-  child: Column(
-    crossAxisAlignment: CrossAxisAlignment.start,
-    children: [
-      Text(text, style: Txt.largeTitle),
-      if (sub != null) ...[const SizedBox(height: 6), Text(sub, style: Txt.subhead.copyWith(color: Paper.fg2))],
-    ],
-  ),
-);
-
-Widget _label(String text, {Widget? trailing}) => Padding(
-  padding: const EdgeInsets.fromLTRB(4, 18, 4, 8),
-  child: Row(
-    children: [
-      Expanded(child: Text(text, style: Txt.footnote)),
-      ?trailing,
-    ],
-  ),
-);
-
-Widget _note(String text) => Padding(
-  padding: const EdgeInsets.fromLTRB(4, 8, 4, 0),
-  child: Text(text, style: Txt.caption.copyWith(fontWeight: FontWeight.w400)),
-);
-
 /// Glass capsule with a text label (Figma "Repositories").
 class _GlassPill extends StatelessWidget {
   const _GlassPill({required this.label, required this.onTap});
@@ -271,7 +218,7 @@ class _ExtensionsPageState extends State<ExtensionsPage> {
     final updates = _filter(v?.updates ?? []),
         installed = _filter(v?.installed ?? []),
         available = _filter(v?.available ?? []);
-    return _Page(
+    return TitlePage(
       action: _GlassPill(
         label: 'Repositories',
         onTap: () async {
@@ -280,7 +227,7 @@ class _ExtensionsPageState extends State<ExtensionsPage> {
         },
       ),
       children: [
-        _title('Extensions'),
+        pageTitle('Extensions'),
         Container(
           height: 40,
           padding: const EdgeInsets.symmetric(horizontal: 12),
@@ -321,7 +268,7 @@ class _ExtensionsPageState extends State<ExtensionsPage> {
             child: Center(child: LoadingDot()),
           ),
         if (updates.isNotEmpty) ...[
-          _label(
+          pageLabel(
             'Updates',
             trailing: _updating
                 ? Text('Updating…', style: Txt.footnote)
@@ -334,11 +281,11 @@ class _ExtensionsPageState extends State<ExtensionsPage> {
           Panel(children: [for (final r in updates) _row(r, kind: 'update')]),
         ],
         if (installed.isNotEmpty) ...[
-          _label('Installed'),
+          pageLabel('Installed'),
           Panel(children: [for (final r in installed) _row(r, kind: 'installed')]),
         ],
         if (available.isNotEmpty) ...[
-          _label('Available'),
+          pageLabel('Available'),
           Panel(children: [for (final r in available) _row(r, kind: 'available')]),
         ],
         if (v != null && updates.isEmpty && installed.isEmpty && available.isEmpty)
@@ -615,9 +562,9 @@ class SourceSettingsPage extends StatelessWidget {
     final host = Uri.tryParse(d.baseUrl)?.host.replaceFirst('www.', '') ?? d.baseUrl;
     Widget action(String label, Future<void> Function() onTap, Key key) =>
         OptionRow(key: key, label: label, color: Paper.accent, onTap: onTap);
-    return _Page(
+    return TitlePage(
       children: [
-        _title('Source Settings', d.name),
+        pageTitle('Source Settings', d.name),
         Group(
           children: [
             OptionRow(
@@ -630,7 +577,7 @@ class SourceSettingsPage extends StatelessWidget {
             ),
           ],
         ),
-        _note('Change the website if the source moves to a new address.'),
+        pageNote('Change the website if the source moves to a new address.'),
         const SizedBox(height: 16),
         Group(
           children: [
@@ -645,7 +592,7 @@ class SourceSettingsPage extends StatelessWidget {
             }, const Key('clear-saved')),
           ],
         ),
-        _note('Clearing cookies can fix sign-in and site-check problems.'),
+        pageNote('Clearing cookies can fix sign-in and site-check problems.'),
       ],
     );
   }
@@ -826,17 +773,17 @@ class _ReposPageState extends State<ReposPage> {
           for (final r in repos)
             if (!r.trusted) r,
         ];
-    return _Page(
+    return TitlePage(
       children: [
-        _title('Repositories', 'A repository is a list of extensions. Add only ones you trust.'),
+        pageTitle('Repositories', 'A repository is a list of extensions. Add only ones you trust.'),
         if (trusted.isNotEmpty) ...[
-          _label('Trusted'),
+          pageLabel('Trusted'),
           Panel(indent: 56, children: [for (final r in trusted) _row(r)]),
         ],
         if (untrusted.isNotEmpty) ...[
-          _label('Not Trusted'),
+          pageLabel('Not Trusted'),
           Panel(indent: 56, children: [for (final r in untrusted) _row(r)]),
-          _note('Extensions from repositories you haven’t trusted stay off until you review them.'),
+          pageNote('Extensions from repositories you haven’t trusted stay off until you review them.'),
         ],
         const SizedBox(height: 22),
         Panel(
@@ -901,9 +848,9 @@ class _RepoDetailPageState extends State<RepoDetailPage> {
   @override
   Widget build(BuildContext context) {
     final r = widget.repo;
-    return _Page(
+    return TitlePage(
       children: [
-        _title(r.name, '${r.count} extension${r.count == 1 ? '' : 's'} · ${r.official ? 'Official' : 'Trusted'}'),
+        pageTitle(r.name, '${r.count} extension${r.count == 1 ? '' : 's'} · ${r.official ? 'Official' : 'Trusted'}'),
         Group(
           children: [
             OptionRow(
@@ -912,7 +859,7 @@ class _RepoDetailPageState extends State<RepoDetailPage> {
             ),
           ],
         ),
-        _label('Extensions'),
+        pageLabel('Extensions'),
         Group(
           children: [
             for (final e in _exts ?? <ExtensionRow>[])
@@ -944,7 +891,7 @@ class _RepoDetailPageState extends State<RepoDetailPage> {
               ),
             ],
           ),
-          _note('Installed extensions stay, but won’t get updates from this repository.'),
+          pageNote('Installed extensions stay, but won’t get updates from this repository.'),
         ],
       ],
     );

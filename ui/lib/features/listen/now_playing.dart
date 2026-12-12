@@ -8,6 +8,7 @@ import '../../theme/components.dart';
 import '../../theme/paper.dart';
 import '../library/library_page.dart' show BookCover;
 import 'listen.dart';
+import 'voice_page.dart';
 
 /// Now Playing (Figma 3.38): cover, chapter, progress, controls, Speed / Voice / Sleep Timer / Chapters.
 class NowPlayingPage extends StatefulWidget {
@@ -195,9 +196,20 @@ class _NowPlayingPageState extends State<NowPlayingPage> {
             leading: _check(listening.voice == x.name),
             onTap: () => Navigator.of(context).pop(x.name),
           ),
+        const MenuGap(),
+        MenuRow(
+          key: const Key('more-voices'),
+          label: 'More Voices…',
+          color: Paper.accent,
+          onTap: () => Navigator.of(context).pop(_moreVoices),
+        ),
       ],
     );
-    if (v != null) listening.setVoice(v);
+    if (v == _moreVoices) {
+      if (mounted) await Navigator.of(context).push(MaterialPageRoute<void>(builder: (_) => const VoicePage()));
+    } else if (v != null) {
+      listening.setVoice(v);
+    }
   }
 
   Future<void> _sleepMenu(Rect anchor) async {
@@ -227,6 +239,8 @@ class _NowPlayingPageState extends State<NowPlayingPage> {
     );
     if (v != null) listening.sleep(v);
   }
+
+  static const _moreVoices = '\u0000more';
 
   static Widget _check(bool on) =>
       SizedBox(width: 18, child: on ? const BtIcon('tick', size: 18, color: Paper.accent) : null);
