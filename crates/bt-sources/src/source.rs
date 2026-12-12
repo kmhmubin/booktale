@@ -440,9 +440,7 @@ mod tests {
         let found = s.search("slave", 1).unwrap();
         assert!(found.novels.len() >= 10 && found.novels.iter().any(|n| n.title == "Shadow Slave"));
 
-        let t = Instant::now();
         let d = s.novel(novel).unwrap();
-        eprintln!("NOVELBIN novel() {:?} {}", t.elapsed(), d.chapters.len());
         assert_eq!((d.title.as_str(), d.author.as_deref(), d.status.as_deref()), ("Shadow Slave", Some("Guiltythree"), Some("Ongoing")));
         assert!(d.summary.unwrap().starts_with("Growing up in poverty"));
         assert_eq!(d.genres, ["Action", "Adventure", "Fantasy", "Romance", "Supernatural"]);
@@ -452,6 +450,43 @@ mod tests {
         assert!(d.similar.len() >= 5 && d.similar.iter().all(|n| n.url != novel && n.cover.is_some()));
 
         assert!(s.chapter(&chapter).unwrap().iter().any(|(_, t)| t.contains("A frail-looking young man")));
+    }
+
+    #[test]
+    fn royalroad_fixtures() {
+        let page = |f: &str| std::fs::read_to_string(format!("{}/tests/fixtures/royalroad/{f}", env!("CARGO_MANIFEST_DIR"))).unwrap();
+        let novel = "https://www.royalroad.com/fiction/21220/mother-of-learning";
+        let chapter = format!("{novel}/chapter/301778/1-good-morning-brother");
+        let mut s = Source::load(include_str!("../../../plugins/royalroad.js")).unwrap();
+        s.offline = HashMap::from([
+            ("https://www.royalroad.com/fictions/best-rated".into(), page("list.html")),
+            ("https://www.royalroad.com/fictions/search?title=mother&globalFilters=true".into(), page("search.html")),
+            (novel.into(), page("novel.html")),
+            ("https://www.royalroad.com/fictions/similar?fictionId=21220".into(), page("similar.json")),
+            (chapter.clone(), page("chapter.html")),
+        ]);
+
+        let list = s.popular(1).unwrap();
+        assert_eq!(list.novels.len(), 6);
+        let first = &list.novels[0];
+        assert_eq!((first.title.as_str(), first.url.as_str(), first.chapters), ("Mother of Learning", novel, Some(109)));
+        assert!(first.cover.as_deref().unwrap().contains("royalroadcdn.com/public/covers-full/21220"));
+        assert!(list.has_next);
+        assert!(s.search("mother", 1).unwrap().novels.iter().all(|n| n.title.contains("Mother")));
+
+        let d = s.novel(novel).unwrap();
+        assert_eq!((d.title.as_str(), d.author.as_deref(), d.status.as_deref()), ("Mother of Learning", Some("nobody103"), Some("Completed")));
+        assert!(d.summary.unwrap().contains("Zorian is a teenage mage"));
+        assert_eq!(d.genres, ["Time Loop", "Adventure", "Fantasy", "Mystery", "Magic"]);
+        assert!(d.cover.is_some());
+        assert_eq!((d.chapters.len(), d.more_chapters), (8, false));
+        assert_eq!((d.chapters[0].title.as_str(), d.chapters[0].url.as_str()), ("1. Good Morning Brother", chapter.as_str()));
+        assert_eq!(d.similar.len(), 3);
+        assert_eq!(d.similar[0].url, "https://www.royalroad.com/fiction/30737/the-humble-life-of-a-skill-trainer");
+
+        let text = s.chapter(&chapter).unwrap();
+        assert!(text.iter().any(|(_, t)| t.contains("Good Morning Brother")));
+        assert!(!text.iter().any(|(_, t)| t.contains("copied without consent")), "hidden anti-copy line stripped");
     }
 
     #[test]

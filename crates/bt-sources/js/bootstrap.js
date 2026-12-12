@@ -95,7 +95,13 @@ function defineHtmlSource(c) {
         status: text(html, p.status),
         genres: p.genres ? bt.html.select(html, p.genres).map((g) => g.text).filter(Boolean) : [],
         chapterCount: num(text(html, p.chapterCount)),
-        similar: c.similar ? novels(html, c.similar) : [],
+        // `similar` is selectors, or `(url, html) => [{ title, url, cover }]` (e.g. from a JSON endpoint).
+        similar:
+          typeof c.similar === 'function'
+            ? c.similar(url, html).map((n) => ({ title: n.title, url: abs(n.url), cover: n.cover ? abs(n.cover) : null }))
+            : c.similar
+            ? novels(html, c.similar)
+            : [],
         ...(c.chapters
           ? { chapters: c.chapters(url, html), moreChapters: false }
           : c.chapterPage
@@ -106,9 +112,11 @@ function defineHtmlSource(c) {
     /** Page `page` (from 2) of a long chapter list: `{ chapters, hasNext }`. */
     chapterPage: (url, page) => c.chapterPage(url, page),
     chapter: (url) => {
-      const el = one(bt.http.get(url), c.content);
-      if (!el) throw new Error('No chapter text at ' + url);
-      return el.html;
+      // `content` is a selector, or `(html) => chapter html` when the site needs cleaning first.
+      const html = bt.http.get(url);
+      const out = typeof c.content === 'function' ? c.content(html) : one(html, c.content)?.html;
+      if (!out) throw new Error('No chapter text at ' + url);
+      return out;
     },
   };
 }

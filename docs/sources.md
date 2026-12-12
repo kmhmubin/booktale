@@ -37,8 +37,8 @@ A plugin calls `defineHtmlSource({...})`. Fields marked * are required.
 | `novelPage` | `{ title, author, cover, summary, status, genres, chapterCount? }`; each a selector, `selector@attr` or `(html) => value` | Novel page (2.1) |
 | `chapters(url, html)` | full chapter list in as few requests as the site allows | Novel page |
 | `chapterPage(url, page)` | `{ chapters, hasNext }`, when the site only pages | progressive TOC |
-| `similar` | `{ item, link, cover }` for the site's related novels | Similar tab (2.20) |
-| `content`* | chapter text selector; `strip` selectors removed first (ads, notes) | Reader |
+| `similar` | `{ item, link, cover }` for the site's related novels, or `(url, html) => [{ title, url, cover }]` | Similar tab (2.20) |
+| `content`* | chapter text selector, or `(html) => chapter html` when the site needs cleaning | Reader |
 
 What the host guarantees back to the app (`bt-sources` types):
 
@@ -145,4 +145,10 @@ per host, replay from Rust; hosts where replay fails go through `WebFetcher`.
    Fixture test `novelbin_fixtures`. Second-choice candidates checked 12 Dec: RoyalRoad and LightNovelWorld
    answer with a Cloudflare check (need Verify Site, can't save fixtures from a script); NovelFire 522; LibRead OK.
 
-Next: the plugin repo and Extensions screens (with the third source).
+9. **Third source: Royal Road (done 2026-12-12):** `plugins/royalroad.js`. Scripts get a Cloudflare check, so
+   the app passes it with Verify Site; fixtures were saved from a normal browser visit, trimmed by hand
+   (`tests/fixtures/royalroad`). Full chapter list from the novel page's `window.chapters` JSON; Similar from
+   `/fictions/similar?fictionId=` (JSON); the anti-copy paragraph each chapter hides with a `display: none`
+   class is stripped. Contract additions: `similar` and `content` may be functions.
+
+Next: the plugin repo and Extensions screens.

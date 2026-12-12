@@ -15,6 +15,7 @@ use super::library::with;
 const BUILT_IN: &[&str] = &[
     include_str!("../../../../plugins/freewebnovel.js"),
     include_str!("../../../../plugins/novelbin.js"),
+    include_str!("../../../../plugins/royalroad.js"),
 ];
 
 pub(crate) fn source(id: &str) -> Result<Source, String> {
