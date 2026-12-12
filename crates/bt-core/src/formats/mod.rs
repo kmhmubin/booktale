@@ -16,6 +16,10 @@ use regex::Regex;
 use crate::model::ReaderBlock;
 use crate::text::{chunk_ranges, decode, paragraphs};
 
+/// Starts a paragraph that is an image, not text: the rest is its address (U+FFFC, Unicode's object replacement
+/// character). Lets images ride the `(is_heading, text)` paragraphs of every format and source.
+pub const IMAGE: char = '\u{FFFC}';
+
 /// Max characters per `Paragraph` block; longer paragraphs stall Flutter layout (spec §9.2).
 pub const MAX_BLOCK_CHARS: usize = 800;
 /// Files without chapter headings are cut into parts of about this many characters.
@@ -109,6 +113,10 @@ pub(crate) fn chapter(title: String, paras: impl IntoIterator<Item = (bool, Stri
     let mut cursor = 0u32;
     let mut words = 0;
     for (heading, p) in paras {
+        if let Some(path) = p.strip_prefix(IMAGE) {
+            blocks.push(ReaderBlock::Image { path: path.to_owned() });
+            continue;
+        }
         let len = p.chars().count() as u32;
         if heading {
             blocks.push(ReaderBlock::Heading { text: p });

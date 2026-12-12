@@ -176,6 +176,7 @@ fn library(cmd: &str, arg: Option<String>) -> Result<(), Box<dyn std::error::Err
                 match b {
                     bt_core::model::ReaderBlock::Heading { text } => println!("## {text}\n"),
                     bt_core::model::ReaderBlock::Paragraph { text, .. } => println!("{text}\n"),
+                    bt_core::model::ReaderBlock::Image { path } => println!("[image: {path}]\n"),
                 }
             }
         }

@@ -46,6 +46,7 @@ impl Store {
                 let (heading, text) = match block {
                     ReaderBlock::Heading { text } => (true, text),
                     ReaderBlock::Paragraph { text, .. } => (false, text),
+                    ReaderBlock::Image { .. } => continue,
                 };
                 for m in re.find_iter(&text) {
                     let start = utf16(&text[..m.start()]);

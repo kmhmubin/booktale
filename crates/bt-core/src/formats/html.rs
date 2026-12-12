@@ -4,6 +4,8 @@ use std::sync::LazyLock;
 
 use scraper::{ElementRef, Html, Node, Selector};
 
+use super::IMAGE;
+
 /// Elements that start and end a paragraph.
 const BLOCKS: &[&str] = &[
     "p", "div", "h1", "h2", "h3", "h4", "h5", "h6", "li", "blockquote", "pre", "section", "article", "header",
@@ -23,7 +25,7 @@ struct Walk {
 
 impl Walk {
     fn flush(&mut self, heading: bool) {
-        let text = self.buf.split_whitespace().collect::<Vec<_>>().join(" ");
+        let text = self.buf.replace(IMAGE, "").split_whitespace().collect::<Vec<_>>().join(" ");
         self.buf.clear();
         if !text.is_empty() {
             self.out.push((heading, text));
@@ -33,6 +35,15 @@ impl Walk {
     fn element(&mut self, el: ElementRef) {
         let name = el.value().name();
         if SKIP.contains(&name) {
+            return;
+        }
+        if name == "img" {
+            // Lazy-loading sites keep the real address in data-src.
+            let src = el.value().attr("data-src").or_else(|| el.value().attr("src")).unwrap_or("").trim();
+            if !src.is_empty() && !src.starts_with("data:") {
+                self.flush(self.in_heading > 0);
+                self.out.push((false, format!("{IMAGE}{src}")));
+            }
             return;
         }
         if name == "br" {
@@ -60,8 +71,9 @@ impl Walk {
     }
 }
 
-/// Visible text of an HTML document as `(is_heading, text)` paragraphs, whitespace collapsed.
-// ponytail: images, emphasis and links are dropped; Image blocks come with the Phase 4 image pipeline, spans with highlights (1e).
+/// Visible text of an HTML document as `(is_heading, text)` paragraphs, whitespace collapsed. An `<img>` is a
+/// paragraph of [IMAGE] followed by its address as written (the caller resolves and stores it).
+// ponytail: emphasis and links are dropped; spans come with highlights (1e).
 pub fn html_paragraphs(html: &str) -> Vec<(bool, String)> {
     let doc = Html::parse_document(html);
     let root = doc.select(&BODY).next().unwrap_or_else(|| doc.root_element());
@@ -108,6 +120,15 @@ mod tests {
     #[test]
     fn no_body_and_empty() {
         assert_eq!(html_paragraphs("just text"), [(false, "just text".to_string())]);
-        assert!(html_paragraphs("<html><body><img src='a.jpg'/></body></html>").is_empty());
+        assert!(html_paragraphs("<html><body><p> </p></body></html>").is_empty());
+        assert_eq!(
+            html_paragraphs("<p>Before<img src='../i/a.jpg'/>after</p><img data-src='b.png' src='data:x'/><img src='data:y'/>"),
+            [
+                (false, "Before".to_string()),
+                (false, "\u{FFFC}../i/a.jpg".to_string()),
+                (false, "after".to_string()),
+                (false, "\u{FFFC}b.png".to_string())
+            ]
+        );
     }
 }

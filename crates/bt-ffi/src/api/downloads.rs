@@ -155,7 +155,8 @@ pub(crate) fn run(budget: Duration) -> Result<RunSummary, String> {
 /// A chapter's paragraphs from its source; an already-saved chapter gives an error the queue just drops.
 fn fetch(chapter_id: i64) -> Result<Vec<(bool, String)>, String> {
     let (source_id, url) = with(|s| s.chapter_source(chapter_id))?.ok_or("already on the device")?;
-    super::sources::source(&source_id)?.chapter(&url).map_err(|e| e.to_string())
+    let paras = super::sources::source(&source_id)?.chapter(&url).map_err(|e| e.to_string())?;
+    super::library::keep_images(chapter_id, paras)
 }
 
 /// Download new chapters (7.50): queue what the update check just found, for novels on the chosen shelf.

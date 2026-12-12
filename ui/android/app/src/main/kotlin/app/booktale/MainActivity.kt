@@ -154,7 +154,20 @@ class MainActivity : FlutterActivity() {
                         startActivity(Intent.createChooser(send, null))
                         result.success(null)
                     }
-                    // Source Menu > Open in Browser (Figma 2.11).
+                    // Image viewer (Figma 3.59): Share and Save an illustration.
+                    "shareImage" -> {
+                        val src = java.io.File(call.arguments as String)
+                        val dir = java.io.File(cacheDir, "shared").apply { mkdirs() }
+                        val copy = java.io.File(dir, src.name).also { src.copyTo(it, overwrite = true) }
+                        val uri = androidx.core.content.FileProvider.getUriForFile(this, "$packageName.files", copy)
+                        val send = Intent(Intent.ACTION_SEND).setType("image/*")
+                            .putExtra(Intent.EXTRA_STREAM, uri)
+                            .addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION)
+                        startActivity(Intent.createChooser(send, null))
+                        result.success(null)
+                    }
+                    "saveImage" -> result.success(saveImage(java.io.File(call.arguments as String)))
+                    // Downloads (Figma 7.16): free space for the footer; wake the download worker.
                     "freeSpace" -> result.success(android.os.StatFs(filesDir.path).availableBytes)
                     "startDownloads" -> {
                         val wifi = call.arguments as Boolean
@@ -171,6 +184,7 @@ class MainActivity : FlutterActivity() {
                         if (call.arguments as Boolean) window.addFlags(flag) else window.clearFlags(flag)
                         result.success(null)
                     }
+                    // Source Menu > Open in Browser (Figma 2.11).
                     "openUrl" -> {
                         startActivity(Intent(Intent.ACTION_VIEW, android.net.Uri.parse(call.arguments as String)))
                         result.success(null)
@@ -211,6 +225,26 @@ class MainActivity : FlutterActivity() {
                     REQUEST_CHALLENGE,
                 )
             }
+    }
+
+    /** Copy an illustration into Pictures/Booktale. False before Android 10 (that needs a storage permission). */
+    // ponytail: Android 10+ only; add WRITE_EXTERNAL_STORAGE for older phones if anyone asks.
+    private fun saveImage(src: java.io.File): Boolean {
+        if (Build.VERSION.SDK_INT < 29) return false
+        val mime = when (src.extension.lowercase()) {
+            "png" -> "image/png"
+            "webp" -> "image/webp"
+            "gif" -> "image/gif"
+            else -> "image/jpeg"
+        }
+        val values = android.content.ContentValues().apply {
+            put(android.provider.MediaStore.Images.Media.DISPLAY_NAME, "booktale-${src.name}")
+            put(android.provider.MediaStore.Images.Media.MIME_TYPE, mime)
+            put(android.provider.MediaStore.Images.Media.RELATIVE_PATH, "Pictures/Booktale")
+        }
+        val uri = contentResolver.insert(android.provider.MediaStore.Images.Media.EXTERNAL_CONTENT_URI, values) ?: return false
+        contentResolver.openOutputStream(uri)?.use { out -> src.inputStream().use { it.copyTo(out) } } ?: return false
+        return true
     }
 
     override fun onNewIntent(intent: Intent) {

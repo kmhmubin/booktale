@@ -8,7 +8,7 @@ use roxmltree::{Document, Node, ParsingOptions};
 use scraper::{Html, Selector};
 use zip::ZipArchive;
 
-use super::{ParsedChapter, chapter, html_paragraphs};
+use super::{IMAGE, ParsedChapter, chapter, html_paragraphs};
 use crate::text::decode;
 
 /// Largest single entry we will inflate (zip-bomb guard). Real chapters are KBs, covers a few MB.
@@ -21,6 +21,8 @@ pub struct ParsedBook {
     pub language: Option<String>,
     /// Cover image bytes and file extension (`jpg`, `png`, ...).
     pub cover: Option<(Vec<u8>, String)>,
+    /// Illustrations: name inside the book's content folder (`img/3.jpg`) and bytes. Image blocks point at the name.
+    pub images: Vec<(String, Vec<u8>)>,
     pub chapters: Vec<ParsedChapter>,
 }
 
@@ -175,6 +177,7 @@ pub fn parse_epub(bytes: &[u8]) -> Result<ParsedBook, EpubError> {
         }
     }
 
+    let cover_href = cover(&opf, &items).map(|it| it.href.clone());
     let cover = cover(&opf, &items).and_then(|it| {
         let bytes = read(&mut zip, &it.href)?;
         let ext = match it.media_type.as_str() {
@@ -192,11 +195,38 @@ pub fn parse_epub(bytes: &[u8]) -> Result<ParsedBook, EpubError> {
     // (title, paragraphs). A file with no TOC entry continues the previous chapter
     // (Calibre-style splits) when the book has a TOC at all.
     let mut groups: Vec<(String, Vec<(bool, String)>)> = Vec::new();
+    let mut images: Vec<(String, Vec<u8>)> = Vec::new();
+    let mut named: HashMap<String, String> = HashMap::new(); // zip path -> name
     for it in spine {
         let Some(raw) = read(&mut zip, &it.href) else { continue };
-        let paras = html_paragraphs(&decode(&raw));
-        if paras.is_empty() {
-            continue; // cover page, image-only page
+        let dir = it.href.rfind('/').map_or("", |i| &it.href[..=i]);
+        let mut paras = Vec::new();
+        for (heading, p) in html_paragraphs(&decode(&raw)) {
+            let Some(src) = p.strip_prefix(IMAGE) else {
+                paras.push((heading, p));
+                continue;
+            };
+            let path = resolve(dir, src);
+            if Some(&path) == cover_href.as_ref() {
+                continue; // the cover is shown on the shelf, not as a page
+            }
+            let name = match named.get(&path) {
+                Some(n) => n.clone(),
+                None => {
+                    let Some(bytes) = read(&mut zip, &path) else { continue };
+                    let ext = path.rsplit_once('.').map_or("jpg", |(_, e)| e).to_ascii_lowercase();
+                    let ext = if ext.len() <= 4 && ext.chars().all(|c| c.is_ascii_alphanumeric()) { ext } else { "jpg".into() };
+                    let n = format!("img/{}.{ext}", images.len());
+                    images.push((n.clone(), bytes));
+                    named.insert(path, n.clone());
+                    n
+                }
+            };
+            paras.push((false, format!("{IMAGE}{name}")));
+        }
+        let has_text = paras.iter().any(|(_, p)| !p.starts_with(IMAGE));
+        if paras.is_empty() || (!has_text && groups.is_empty()) {
+            continue; // empty page, or pictures before the first chapter (title page, cover)
         }
         match (toc.get(it.href.as_str()), groups.last_mut()) {
             (None, Some((_, prev))) if !toc.is_empty() => prev.extend(paras),
@@ -211,7 +241,7 @@ pub fn parse_epub(bytes: &[u8]) -> Result<ParsedBook, EpubError> {
     }
     // ponytail: one chapter per spine file; files holding several TOC chapters (#fragments) stay one chapter.
     let chapters = groups.into_iter().map(|(title, paras)| chapter(title, paras)).collect();
-    Ok(ParsedBook { title, author, language, cover, chapters })
+    Ok(ParsedBook { title, author, language, cover, images, chapters })
 }
 
 fn cover<'a>(opf: &Document, items: &'a HashMap<&str, Item>) -> Option<&'a Item> {
@@ -336,7 +366,8 @@ pub(crate) mod tests {
             ("OEBPS/Text/cover.xhtml", &page(r#"<img src="../images/cover.jpg"/>"#)),
             ("OEBPS/Text/ch 1.xhtml", &page("<h1>Chapter One</h1><p>It began.</p>")),
             ("OEBPS/Text/ch1_split.xhtml", &page("<p>Still chapter one.</p>")),
-            ("OEBPS/Text/ch2.xhtml", &page("<h2>Chapter Two</h2><p>আমি বাংলায় গান গাই।</p>")),
+            ("OEBPS/Text/ch2.xhtml", &page(r#"<h2>Chapter Two</h2><p>আমি বাংলায় গান গাই।</p><img src="../images/fig%201.png"/>"#)),
+            ("OEBPS/images/fig 1.png", b"\x89PNGfig"),
             ("OEBPS/Text/notes.xhtml", &page("<p>Notes</p>")),
         ])
     }
@@ -350,6 +381,8 @@ pub(crate) mod tests {
         assert_eq!(book.cover, Some((b"\xff\xd8fakejpeg".to_vec(), "jpg".into())));
         let titles: Vec<_> = book.chapters.iter().map(|c| c.title.as_str()).collect();
         assert_eq!(titles, ["One: The Start", "Two"], "cover page skipped, split file merged, linear=no dropped");
+        assert_eq!(book.images, [("img/0.png".to_string(), b"\x89PNGfig".to_vec())], "illustration kept, cover not");
+        assert_eq!(book.chapters[1].blocks[2], ReaderBlock::Image { path: "img/0.png".into() });
         assert_eq!(
             book.chapters[0].blocks,
             [

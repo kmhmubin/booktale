@@ -12,6 +12,9 @@ use serde::{Deserialize, Serialize};
 pub enum ReaderBlock {
     Heading { text: String },
     Paragraph { text: String, original_start: u32, original_end: u32 },
+    /// An illustration (Figma 3.58). Stored relative to the book's content folder (`img/<hash>.<ext>`);
+    /// [crate::storage::Store::chapter_blocks] hands it out as an absolute path.
+    Image { path: String },
 }
 
 /// What is stored per chapter in `content/<book_id>/<chapter_id>.zst` (zstd JSON).

@@ -61,7 +61,7 @@ fn queue_chapter(chapter_id: i64, from_block: Option<u32>, read_titles: bool) ->
     let mut q = crate::tts();
     let mut start = None;
     for (i, b) in blocks.iter().enumerate() {
-        if b.heading && !read_titles {
+        if (b.heading && !read_titles) || b.image.is_some() {
             continue;
         }
         let first = q.append(chapter_id, i as u32, &b.text);

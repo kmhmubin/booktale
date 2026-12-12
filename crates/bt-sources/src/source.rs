@@ -204,10 +204,21 @@ impl Source {
         self.call(&format!("__source.chapterPage({}, {page})", js_str(url)))
     }
 
-    /// The chapter's text as `(is_heading, text)` paragraphs.
+    /// The chapter's text as `(is_heading, text)` paragraphs; an image paragraph carries its absolute address.
     pub fn chapter(&self, url: &str) -> Result<Vec<(bool, String)>, SourceError> {
         let html: String = self.call(&format!("__source.chapter({})", js_str(url)))?;
-        Ok(bt_core::formats::html_paragraphs(&html))
+        let base = Url::parse(url).ok();
+        let image = bt_core::formats::IMAGE;
+        Ok(bt_core::formats::html_paragraphs(&html)
+            .into_iter()
+            .filter_map(|(h, p)| match p.strip_prefix(image) {
+                None => Some((h, p)),
+                Some(src) => {
+                    let abs = base.as_ref().and_then(|b| b.join(src).ok()).filter(|u| u.scheme().starts_with("http"))?;
+                    Some((false, format!("{image}{abs}")))
+                }
+            })
+            .collect())
     }
 
     /// Run the plugin in a fresh sandbox, then `expr`; its result crosses as JSON.

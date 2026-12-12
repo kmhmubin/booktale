@@ -233,6 +233,15 @@ impl Store {
         Ok(())
     }
 
+    /// Keep an online chapter's illustration (Figma 3.58) with the book's chapters; returns the name the
+    /// chapter's Image block points at.
+    pub fn save_chapter_image(&self, chapter_id: i64, bytes: &[u8], ext: &str) -> Result<String> {
+        let book_id: i64 = self.conn.query_row("SELECT book_id FROM chapters WHERE id = ?1", [chapter_id], |r| r.get(0))?;
+        let name = format!("img/{}.{ext}", &hex(&Sha256::digest(bytes))[..16]);
+        self.write_atomic(&format!("content/{book_id}/{name}"), bytes)?;
+        Ok(name)
+    }
+
     /// Delete Download (Figma 2.20b, 2.21): drop the stored text of online chapters; the next read fetches it
     /// again. Imported chapters (no `remote_url`) are never touched: their text exists nowhere else.
     pub fn delete_chapter_text(&self, chapter_ids: &[i64]) -> Result<()> {
