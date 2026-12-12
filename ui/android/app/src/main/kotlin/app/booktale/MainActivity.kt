@@ -57,7 +57,7 @@ class MainActivity : FlutterActivity() {
                     }
                     "state" -> result.success(TtsService.instance?.state())
                     "voices" -> result.success(TtsService.instance?.voices())
-                    "speed", "next", "previous", "pause", "play", "voice", "sleep" -> {
+                    "speed", "next", "previous", "pause", "play", "voice", "sleep", "restart" -> {
                         TtsService.instance?.control(call.method, call.arguments)
                         result.success(null)
                     }

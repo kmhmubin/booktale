@@ -48,6 +48,7 @@ class TtsService : MediaSessionService() {
     private var inFlight = 0
     private var finished = false
     private var resetting = false
+    private var startPaused = false // restart while paused: queue up, don't play
 
     // Stress-test metrics, read by Flutter through the "stats" channel call.
     private val synthStart = HashMap<String, Long>()
@@ -162,6 +163,10 @@ class TtsService : MediaSessionService() {
             }
             "next" -> player.seekToNextMediaItem()
             "previous" -> player.seekToPreviousMediaItem()
+            "restart" -> { // Rust moved the queue (±15 s, another chapter): play from there
+                startPaused = !player.playWhenReady
+                reset()
+            }
             "pause" -> player.pause()
             "play" -> player.play()
             "voice" -> { // applies from the next synthesized sentence
@@ -328,7 +333,8 @@ class TtsService : MediaSessionService() {
                 val bufferFull = player.mediaItemCount >= AHEAD // fill() won't add more: start now or never
                 if (readyChars >= PRIME_CHARS || bufferFull || (finished && inFlight == 0)) {
                     player.prepare()
-                    player.play()
+                    player.playWhenReady = !startPaused
+                    startPaused = false
                 }
             }
             Player.STATE_ENDED -> { // ran dry: resume on the item that just arrived

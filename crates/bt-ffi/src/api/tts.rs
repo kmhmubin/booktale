@@ -162,12 +162,40 @@ pub(crate) fn on_playing(index: usize) {
     });
 }
 
+/// Back or forward about `seconds` (Figma 3.38 ±15): the player restarts from there (`restart` on the channel).
+#[flutter_rust_bridge::frb(sync)]
+pub fn tts_seek(seconds: f64) {
+    let mut q = crate::tts();
+    let i = q.seek_index((seconds * CHARS_PER_SECOND) as i64);
+    q.skip_to(i);
+}
+
+/// Listen from the top of another chapter of the session's book (previous / next, Chapters sheet 3.38c);
+/// then `restart` the player.
+pub fn tts_play_chapter(chapter_id: i64) -> Result<(), String> {
+    let read_titles = {
+        let g = session();
+        g.as_ref().ok_or("not listening")?.settings.read_titles
+    };
+    crate::tts().clear();
+    queue_chapter(chapter_id, Some(0), read_titles)?;
+    if let Some(s) = session().as_mut() {
+        s.queued = s.chapters.iter().position(|c| c.0 == chapter_id).unwrap_or(s.queued);
+        s.failed = false;
+    }
+    Ok(())
+}
+
 pub struct ListenState {
     pub book_id: i64,
     pub chapter_id: i64,
     pub chapter_title: String,
-    /// Paragraph (reader block) being read.
+    /// Paragraph (reader block) being read, and its place among the chapter's paragraphs ("3 of 24").
     pub block: u32,
+    pub paragraph: u32,
+    pub paragraphs: u32,
+    /// Position of the chapter in the book (0-based).
+    pub chapter_index: u32,
     /// Seconds into / left in the chapter at 1× (divide by the speed).
     pub elapsed: f64,
     pub remaining: f64,
@@ -178,11 +206,11 @@ pub struct ListenState {
 /// What is being read now (Now Playing, mini player, reader highlight); None when not listening.
 #[flutter_rust_bridge::frb(sync)]
 pub fn tts_state() -> Option<ListenState> {
-    let (chapter, block, (before, all)) = {
+    let (chapter, block, (before, all), (paragraph, paragraphs)) = {
         let q = crate::tts();
         let (playing, _) = q.progress();
         let s = q.segment(playing.unwrap_or(0))?;
-        (s.chapter, s.block, q.chapter_chars(s.chapter))
+        (s.chapter, s.block, q.chapter_chars(s.chapter), q.paragraph_of(s.chapter, s.block))
     };
     let g = session();
     let sess = g.as_ref()?;
@@ -192,6 +220,9 @@ pub fn tts_state() -> Option<ListenState> {
         chapter_id: chapter,
         chapter_title: sess.chapters[at].1.clone(),
         block,
+        paragraph: paragraph as u32,
+        paragraphs: paragraphs as u32,
+        chapter_index: at as u32,
         elapsed: before as f64 / CHARS_PER_SECOND,
         remaining: (all - before) as f64 / CHARS_PER_SECOND,
         next_title: sess.chapters.get(at + 1).filter(|_| sess.settings.keep_playing).map(|c| c.1.clone()),

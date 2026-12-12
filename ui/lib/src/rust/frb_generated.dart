@@ -76,7 +76,7 @@ class RustLib extends BaseEntrypoint<RustLibApi, RustLibApiImpl, RustLibWire> {
   String get codegenVersion => '2.13.0';
 
   @override
-  int get rustContentHash => 73163783;
+  int get rustContentHash => 897999891;
 
   static const kDefaultExternalLibraryLoaderConfig =
       ExternalLibraryLoaderConfig(
@@ -378,7 +378,11 @@ abstract class RustLibApi extends BaseApi {
 
   Uint32List crateApiTtsTtsLoadBlocks({required List<String> blocks});
 
+  Future<void> crateApiTtsTtsPlayChapter({required PlatformInt64 chapterId});
+
   TtsProgress crateApiTtsTtsProgress();
+
+  void crateApiTtsTtsSeek({required double seconds});
 
   Future<void> crateApiTtsTtsStart({
     required PlatformInt64 bookId,
@@ -3003,12 +3007,42 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
       const TaskConstMeta(debugName: "tts_load_blocks", argNames: ["blocks"]);
 
   @override
+  Future<void> crateApiTtsTtsPlayChapter({required PlatformInt64 chapterId}) {
+    return handler.executeNormal(
+      NormalTask(
+        callFfi: (port_) {
+          final serializer = SseSerializer(generalizedFrbRustBinding);
+          sse_encode_i_64(chapterId, serializer);
+          pdeCallFfi(
+            generalizedFrbRustBinding,
+            serializer,
+            funcId: 85,
+            port: port_,
+          );
+        },
+        codec: SseCodec(
+          decodeSuccessData: sse_decode_unit,
+          decodeErrorData: sse_decode_String,
+        ),
+        constMeta: kCrateApiTtsTtsPlayChapterConstMeta,
+        argValues: [chapterId],
+        apiImpl: this,
+      ),
+    );
+  }
+
+  TaskConstMeta get kCrateApiTtsTtsPlayChapterConstMeta => const TaskConstMeta(
+    debugName: "tts_play_chapter",
+    argNames: ["chapterId"],
+  );
+
+  @override
   TtsProgress crateApiTtsTtsProgress() {
     return handler.executeSync(
       SyncTask(
         callFfi: () {
           final serializer = SseSerializer(generalizedFrbRustBinding);
-          return pdeCallFfi(generalizedFrbRustBinding, serializer, funcId: 85)!;
+          return pdeCallFfi(generalizedFrbRustBinding, serializer, funcId: 86)!;
         },
         codec: SseCodec(
           decodeSuccessData: sse_decode_tts_progress,
@@ -3023,6 +3057,29 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
 
   TaskConstMeta get kCrateApiTtsTtsProgressConstMeta =>
       const TaskConstMeta(debugName: "tts_progress", argNames: []);
+
+  @override
+  void crateApiTtsTtsSeek({required double seconds}) {
+    return handler.executeSync(
+      SyncTask(
+        callFfi: () {
+          final serializer = SseSerializer(generalizedFrbRustBinding);
+          sse_encode_f_64(seconds, serializer);
+          return pdeCallFfi(generalizedFrbRustBinding, serializer, funcId: 87)!;
+        },
+        codec: SseCodec(
+          decodeSuccessData: sse_decode_unit,
+          decodeErrorData: null,
+        ),
+        constMeta: kCrateApiTtsTtsSeekConstMeta,
+        argValues: [seconds],
+        apiImpl: this,
+      ),
+    );
+  }
+
+  TaskConstMeta get kCrateApiTtsTtsSeekConstMeta =>
+      const TaskConstMeta(debugName: "tts_seek", argNames: ["seconds"]);
 
   @override
   Future<void> crateApiTtsTtsStart({
@@ -3040,7 +3097,7 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
           pdeCallFfi(
             generalizedFrbRustBinding,
             serializer,
-            funcId: 86,
+            funcId: 88,
             port: port_,
           );
         },
@@ -3066,7 +3123,7 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
       SyncTask(
         callFfi: () {
           final serializer = SseSerializer(generalizedFrbRustBinding);
-          return pdeCallFfi(generalizedFrbRustBinding, serializer, funcId: 87)!;
+          return pdeCallFfi(generalizedFrbRustBinding, serializer, funcId: 89)!;
         },
         codec: SseCodec(
           decodeSuccessData: sse_decode_opt_box_autoadd_listen_state,
@@ -3092,7 +3149,7 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
           pdeCallFfi(
             generalizedFrbRustBinding,
             serializer,
-            funcId: 88,
+            funcId: 90,
             port: port_,
           );
         },
@@ -3122,7 +3179,7 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
           pdeCallFfi(
             generalizedFrbRustBinding,
             serializer,
-            funcId: 89,
+            funcId: 91,
             port: port_,
           );
         },
@@ -3156,7 +3213,7 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
           pdeCallFfi(
             generalizedFrbRustBinding,
             serializer,
-            funcId: 90,
+            funcId: 92,
             port: port_,
           );
         },
@@ -3185,7 +3242,7 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
           pdeCallFfi(
             generalizedFrbRustBinding,
             serializer,
-            funcId: 91,
+            funcId: 93,
             port: port_,
           );
         },
@@ -3212,7 +3269,7 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
           pdeCallFfi(
             generalizedFrbRustBinding,
             serializer,
-            funcId: 92,
+            funcId: 94,
             port: port_,
           );
         },
@@ -3239,7 +3296,7 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
           pdeCallFfi(
             generalizedFrbRustBinding,
             serializer,
-            funcId: 93,
+            funcId: 95,
             port: port_,
           );
         },
@@ -3266,7 +3323,7 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
           pdeCallFfi(
             generalizedFrbRustBinding,
             serializer,
-            funcId: 94,
+            funcId: 96,
             port: port_,
           );
         },
@@ -3293,7 +3350,7 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
           pdeCallFfi(
             generalizedFrbRustBinding,
             serializer,
-            funcId: 95,
+            funcId: 97,
             port: port_,
           );
         },
@@ -3813,16 +3870,19 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
   ListenState dco_decode_listen_state(dynamic raw) {
     // Codec=Dco (DartCObject based), see doc to use other codecs
     final arr = raw as List<dynamic>;
-    if (arr.length != 7)
-      throw Exception('unexpected arr length: expect 7 but see ${arr.length}');
+    if (arr.length != 10)
+      throw Exception('unexpected arr length: expect 10 but see ${arr.length}');
     return ListenState(
       bookId: dco_decode_i_64(arr[0]),
       chapterId: dco_decode_i_64(arr[1]),
       chapterTitle: dco_decode_String(arr[2]),
       block: dco_decode_u_32(arr[3]),
-      elapsed: dco_decode_f_64(arr[4]),
-      remaining: dco_decode_f_64(arr[5]),
-      nextTitle: dco_decode_opt_String(arr[6]),
+      paragraph: dco_decode_u_32(arr[4]),
+      paragraphs: dco_decode_u_32(arr[5]),
+      chapterIndex: dco_decode_u_32(arr[6]),
+      elapsed: dco_decode_f_64(arr[7]),
+      remaining: dco_decode_f_64(arr[8]),
+      nextTitle: dco_decode_opt_String(arr[9]),
     );
   }
 
@@ -4879,6 +4939,9 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
     var var_chapterId = sse_decode_i_64(deserializer);
     var var_chapterTitle = sse_decode_String(deserializer);
     var var_block = sse_decode_u_32(deserializer);
+    var var_paragraph = sse_decode_u_32(deserializer);
+    var var_paragraphs = sse_decode_u_32(deserializer);
+    var var_chapterIndex = sse_decode_u_32(deserializer);
     var var_elapsed = sse_decode_f_64(deserializer);
     var var_remaining = sse_decode_f_64(deserializer);
     var var_nextTitle = sse_decode_opt_String(deserializer);
@@ -4887,6 +4950,9 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
       chapterId: var_chapterId,
       chapterTitle: var_chapterTitle,
       block: var_block,
+      paragraph: var_paragraph,
+      paragraphs: var_paragraphs,
+      chapterIndex: var_chapterIndex,
       elapsed: var_elapsed,
       remaining: var_remaining,
       nextTitle: var_nextTitle,
@@ -5939,6 +6005,9 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
     sse_encode_i_64(self.chapterId, serializer);
     sse_encode_String(self.chapterTitle, serializer);
     sse_encode_u_32(self.block, serializer);
+    sse_encode_u_32(self.paragraph, serializer);
+    sse_encode_u_32(self.paragraphs, serializer);
+    sse_encode_u_32(self.chapterIndex, serializer);
     sse_encode_f_64(self.elapsed, serializer);
     sse_encode_f_64(self.remaining, serializer);
     sse_encode_opt_String(self.nextTitle, serializer);

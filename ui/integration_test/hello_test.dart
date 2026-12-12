@@ -781,6 +781,40 @@ void main() {
     }
     expect(await tts.invokeMapMethod<String, Object?>('state'), isNull);
     ttsEnd();
+
+    // From the reader: Listen, mini player › Now Playing (Figma 3.36, 3.38), Speed (3.40), pause, close.
+    await setListenSettings(
+      settings: const ListenSettings(speed: 1, voice: '', keepPlaying: true, readTitles: false),
+    );
+    await saveReadingPosition(bookId: id, chapterId: chapters[0].id, paragraphIndex: 0, charOffset: 0, fraction: 0);
+    await tester.pumpWidget(const BooktaleApp(key: Key('listen')));
+    await tester.pumpAndSettle();
+    await tester.tap(find.text('Two Bells').last);
+    await tester.pumpAndSettle();
+    await tester.tapAt(tester.getCenter(find.byType(Scrollable).first));
+    await tester.pumpAndSettle();
+    await tester.tap(find.byKey(const Key('reader-listen')));
+    for (var i = 0; i < 40 && find.byKey(const Key('listen-open')).evaluate().isEmpty; i++) {
+      await tester.pump(const Duration(milliseconds: 250));
+    }
+    await tester.tap(find.byKey(const Key('listen-open')));
+    await tester.pumpAndSettle();
+    expect(find.text('Listening'), findsOneWidget);
+    expect(find.text('Two Bells'), findsWidgets);
+    await tester.tap(find.byKey(const Key('now-playing-speed')));
+    await tester.pumpAndSettle();
+    await tester.tap(find.byKey(const Key('speed-1.5')));
+    await tester.pump(const Duration(milliseconds: 500));
+    expect(find.text('1.5×'), findsOneWidget);
+    expect((await listenSettings()).speed, 1.5);
+    await tester.tap(find.byKey(const Key('now-playing-play')));
+    await tester.pump(const Duration(milliseconds: 800));
+    expect((await tts.invokeMapMethod<String, Object?>('state'))?['playing'], isFalse);
+    await tester.tap(find.byKey(const Key('now-playing-close')));
+    await tester.pumpAndSettle();
+    await tester.tap(find.byKey(const Key('reader-listen')));
+    await tester.pumpAndSettle();
+    expect(find.byKey(const Key('listen-open')), findsNothing);
   });
 
   testWidgets('Extensions: uninstall, install again, invalid repository link', (tester) async {

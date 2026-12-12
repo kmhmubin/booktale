@@ -72,6 +72,33 @@ impl Queue {
         self.next = index.min(self.segments.len());
     }
 
+    /// The segment about `chars` characters before (negative) or after the one playing, for ±15 s.
+    pub fn seek_index(&self, chars: i64) -> usize {
+        let mut i = self.playing.unwrap_or(0);
+        let mut left = chars.unsigned_abs() as usize;
+        while left > 0 {
+            if chars < 0 {
+                if i == 0 {
+                    break;
+                }
+                i -= 1;
+            } else if i + 1 >= self.segments.len() {
+                break;
+            } else {
+                i += 1;
+            }
+            left = left.saturating_sub(self.segments[i].text.chars().count());
+        }
+        i
+    }
+
+    /// Paragraphs of `chapter` in the queue, and the place of `block` among them (1-based).
+    pub fn paragraph_of(&self, chapter: i64, block: u32) -> (usize, usize) {
+        let mut blocks: Vec<u32> = self.segments.iter().filter(|s| s.chapter == chapter).map(|s| s.block).collect();
+        blocks.dedup();
+        (blocks.iter().position(|&b| b == block).map_or(0, |p| p + 1), blocks.len())
+    }
+
     /// Segments not yet handed to the player.
     pub fn remaining(&self) -> usize {
         self.segments.len() - self.next
@@ -133,6 +160,19 @@ mod tests {
         assert_eq!(q.next_segment(), None);
         assert_eq!(q.load(""), 0);
         assert_eq!(q.progress(), (None, 0));
+    }
+
+    #[test]
+    fn seek_moves_by_characters_and_paragraphs_count() {
+        let mut q = Queue::default();
+        for (i, t) in ["Aaaaaaaaaa. Bbbbbbbbbb.", "Cccccccccc.", "Dddddddddd."].iter().enumerate() {
+            q.append(7, i as u32 * 2, t);
+        }
+        q.set_playing(2);
+        assert_eq!(q.seek_index(-15), 0);
+        assert_eq!(q.seek_index(-5), 1);
+        assert_eq!(q.seek_index(100), 3);
+        assert_eq!(q.paragraph_of(7, 2), (2, 3));
     }
 
     #[test]

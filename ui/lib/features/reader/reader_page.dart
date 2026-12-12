@@ -7,7 +7,8 @@ import 'package:flutter/services.dart';
 import 'package:material_ui/material_ui.dart';
 
 import '../../src/rust/api/library.dart';
-import '../../src/rust/api/tts.dart';
+import '../listen/listen.dart';
+import '../listen/now_playing.dart';
 import '../library/library_page.dart' show BookCover;
 import '../../theme/components.dart';
 import '../../theme/paper.dart';
@@ -93,10 +94,9 @@ class _ReaderPageState extends State<ReaderPage> with SingleTickerProviderStateM
   Duration? _lastTick;
 
   // Listen (3.36, 3.37): the Android read-aloud service speaks blocks from where you are.
-  bool _listening = false, _speaking = false;
+  bool get _listening => listening.book?.id == widget.book.id;
+  bool get _speaking => listening.playing;
   _Item? _spokenNow;
-  Timer? _ttsPoll;
-  static const _tts = MethodChannel('booktale/tts');
   static const _screen = MethodChannel('booktale/screen');
 
   static const _prefetch = 8; // load the next chapter when this many blocks are left
@@ -104,6 +104,7 @@ class _ReaderPageState extends State<ReaderPage> with SingleTickerProviderStateM
   @override
   void initState() {
     super.initState();
+    listening.addListener(_pollListen);
     _init();
   }
 
@@ -115,7 +116,9 @@ class _ReaderPageState extends State<ReaderPage> with SingleTickerProviderStateM
     _railTimer?.cancel();
     _ticker.dispose();
     _scroll.dispose();
-    if (_listening) _stopListen();
+    listening.removeListener(_pollListen);
+    // ponytail: leaving the reader stops read-aloud; a Library mini player would let it keep going.
+    if (_listening) listening.stop();
     _exclude(null);
     SystemChrome.setEnabledSystemUIMode(SystemUiMode.edgeToEdge);
     super.dispose();
@@ -519,36 +522,23 @@ class _ReaderPageState extends State<ReaderPage> with SingleTickerProviderStateM
     final t = _top;
     if (t == null) return;
     // Rust queues this chapter from the top paragraph and walks into the next ones (Keep Playing).
-    final settings = await listenSettings();
-    await ttsStart(bookId: widget.book.id, chapterId: _chapters[t.chapter].id, block: t.block);
-    try {
-      await _tts.invokeMethod<void>('start', {'speed': settings.speed, 'voice': settings.voice});
-    } on Object {
-      ttsEnd();
-      return; // no read-aloud service on this platform
-    }
-    if (!mounted) return;
-    setState(() {
-      _listening = _speaking = true;
-      _spokenNow = t;
-    });
-    _ttsPoll = Timer.periodic(const Duration(milliseconds: 300), (_) => _pollListen());
+    if (!await listening.start(widget.book, _chapters[t.chapter].id, t.block) || !mounted) return;
+    setState(() => _spokenNow = t);
   }
 
+  /// Follow the voice: highlight the paragraph being read and keep it in view.
   void _pollListen() {
-    // Lock screen / headset may pause; the service stops itself at the end.
-    _tts.invokeMapMethod<String, Object?>('state').then((m) {
-      if (!mounted || !_listening) return;
-      if (m == null || m['finished'] == true) return _stopListen();
-      final on = m['playing'] == true;
-      if (on != _speaking) setState(() => _speaking = on);
-    }).catchError((_) {});
-    final st = ttsState();
-    if (st == null) return;
+    if (!mounted) return;
+    if (!_listening) {
+      if (_spokenNow != null) setState(() => _spokenNow = null);
+      return;
+    }
+    final st = listening.state;
+    if (st == null) return setState(() {});
     final c = _chapters.indexWhere((ch) => ch.id == st.chapterId);
     final now = [..._before, ..._after].where((i) => i.chapter == c && i.block == st.block).firstOrNull;
     // ponytail: a chapter the reader hasn't laid out yet keeps the last highlight until it scrolls in.
-    if (now == null || identical(now, _spokenNow) || !mounted) return;
+    if (now == null || identical(now, _spokenNow)) return setState(() {});
     setState(() => _spokenNow = now);
     WidgetsBinding.instance.addPostFrameCallback((_) => _follow());
   }
@@ -575,22 +565,7 @@ class _ReaderPageState extends State<ReaderPage> with SingleTickerProviderStateM
         .whenComplete(() => _following = false);
   }
 
-  void _playPause() {
-    _tts.invokeMethod<void>(_speaking ? 'pause' : 'play');
-    setState(() => _speaking = !_speaking);
-  }
-
-  void _stopListen() {
-    _ttsPoll?.cancel();
-    _tts.invokeMethod<void>('stop').catchError((_) {});
-    ttsEnd();
-    if (mounted) {
-      setState(() {
-        _listening = _speaking = false;
-        _spokenNow = null;
-      });
-    }
-  }
+  void _stopListen() => listening.stop();
 
   Future<void> _loadHl() async {
     final hl = await bookMarks(bookId: widget.book.id);
@@ -1386,8 +1361,8 @@ class _ReaderPageState extends State<ReaderPage> with SingleTickerProviderStateM
                       chapter: (_spokenNow ?? _top)?.chapter ?? current,
                       title: _chapters[(_spokenNow ?? _top)?.chapter ?? current].title,
                       speaking: _speaking,
-                      onPlayPause: _playPause,
-                      onSkip: () => _tts.invokeMethod<void>('next'),
+                      onPlayPause: listening.playPause,
+                      onOpen: () => NowPlayingPage.open(context),
                     ),
                   ),
                 ),
@@ -1566,14 +1541,14 @@ class _NowPlaying extends StatelessWidget {
     required this.title,
     required this.speaking,
     required this.onPlayPause,
-    required this.onSkip,
+    required this.onOpen,
   });
 
   final BookItem book;
   final int chapter;
   final String title;
   final bool speaking;
-  final VoidCallback onPlayPause, onSkip;
+  final VoidCallback onPlayPause, onOpen;
 
   @override
   Widget build(BuildContext context) {
@@ -1617,7 +1592,13 @@ class _NowPlaying extends StatelessWidget {
                 iconColor: speaking ? null : p.fg,
                 onTap: onPlayPause,
               ),
-              _PillButton(icon: 'chev-right', size: 22, label: 'Skip Ahead', onTap: onSkip),
+              _PillButton(
+                key: const Key('listen-open'),
+                icon: 'chev-right',
+                size: 22,
+                label: 'Now Playing',
+                onTap: onOpen,
+              ),
             ],
           ),
         ),

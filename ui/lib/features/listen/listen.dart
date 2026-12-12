@@ -1,0 +1,166 @@
+import 'dart:async';
+import 'package:flutter/services.dart';
+import 'package:material_ui/material_ui.dart';
+import '../../src/rust/api/library.dart';
+import '../../src/rust/api/tts.dart';
+
+/// Read-aloud for the whole app (Phase 3): Rust queues the text, the Android service speaks it. Screens watch
+/// [listening]; it polls while a book is being read aloud.
+final listening = Listening();
+
+class Listening extends ChangeNotifier {
+  static const channel = MethodChannel('booktale/tts');
+
+  BookItem? book;
+  ListenState? state;
+  bool playing = false;
+  double speed = 1;
+  String voice = '';
+
+  /// Sleep timer: time left, or at the end of the chapter.
+  Duration? sleepLeft;
+  bool sleepAtChapterEnd = false;
+  Timer? _poll;
+
+  bool get active => book != null;
+
+  /// Read [book] aloud from [chapterId], paragraph [block]. False where there is no read-aloud service.
+  Future<bool> start(BookItem book, int chapterId, int block) async {
+    final s = await listenSettings();
+    await ttsStart(bookId: book.id, chapterId: chapterId, block: block);
+    try {
+      await channel.invokeMethod<void>('start', {'speed': s.speed, 'voice': s.voice});
+    } on Object {
+      ttsEnd();
+      return false;
+    }
+    this.book = book;
+    speed = s.speed;
+    voice = s.voice;
+    playing = true;
+    sleepLeft = null;
+    sleepAtChapterEnd = false;
+    _poll ??= Timer.periodic(const Duration(milliseconds: 300), (_) => _refresh());
+    notifyListeners();
+    return true;
+  }
+
+  Future<void> stop() async {
+    _poll?.cancel();
+    _poll = null;
+    await channel.invokeMethod<void>('stop').catchError((_) {});
+    ttsEnd();
+    book = null;
+    state = null;
+    playing = false;
+    notifyListeners();
+  }
+
+  void playPause() {
+    channel.invokeMethod<void>(playing ? 'pause' : 'play');
+    playing = !playing;
+    notifyListeners();
+  }
+
+  /// ±15 s (Figma 3.38).
+  void seek(double seconds) {
+    ttsSeek(seconds: seconds * speed);
+    channel.invokeMethod<void>('restart');
+  }
+
+  Future<void> playChapter(int chapterId) async {
+    await ttsPlayChapter(chapterId: chapterId);
+    await channel.invokeMethod<void>('restart');
+  }
+
+  Future<void> setSpeed(double x) async {
+    speed = x;
+    notifyListeners();
+    await channel.invokeMethod<void>('speed', x);
+    final s = await listenSettings();
+    await setListenSettings(settings: s.copyWith(speed: x));
+  }
+
+  Future<void> setVoice(String name) async {
+    voice = name;
+    notifyListeners();
+    await channel.invokeMethod<void>('voice', name);
+    final s = await listenSettings();
+    await setListenSettings(settings: s.copyWith(voice: name));
+  }
+
+  /// Minutes; -1 = at the end of the chapter; 0 = off.
+  void sleep(int minutes) {
+    channel.invokeMethod<void>('sleep', minutes);
+    sleepLeft = minutes > 0 ? Duration(minutes: minutes) : null;
+    sleepAtChapterEnd = minutes == -1;
+    notifyListeners();
+  }
+
+  /// Installed device voices: (name, language tag, needs network).
+  Future<List<({String name, String lang, bool network})>> voices() async {
+    final list = await channel.invokeListMethod<Map<Object?, Object?>>('voices').catchError((_) => null) ?? [];
+    return [
+      for (final v in list) (name: v['name'] as String, lang: v['lang'] as String, network: v['network'] == true),
+    ];
+  }
+
+  Future<void> _refresh() async {
+    final m = await channel.invokeMapMethod<String, Object?>('state').catchError((_) => null);
+    if (!active) return;
+    // The service stops itself at the end of the book (or when Keep Playing is off).
+    if (m == null || m['finished'] == true) return stop();
+    playing = m['playing'] == true;
+    speed = (m['speed'] as num?)?.toDouble() ?? speed;
+    final ms = m['sleep_ms'] as int?;
+    sleepLeft = ms == null ? null : Duration(milliseconds: ms);
+    sleepAtChapterEnd = m['sleep_chapter'] == true;
+    state = ttsState() ?? state;
+    notifyListeners();
+  }
+}
+
+extension on ListenSettings {
+  ListenSettings copyWith({double? speed, String? voice}) => ListenSettings(
+    speed: speed ?? this.speed,
+    voice: voice ?? this.voice,
+    keepPlaying: keepPlaying,
+    readTitles: readTitles,
+  );
+}
+
+/// "3:40"
+String clock(double seconds) {
+  final s = seconds.round().clamp(0, 359999);
+  return '${s ~/ 60}:${(s % 60).toString().padLeft(2, '0')}';
+}
+
+/// "1.2×"
+String speedLabel(double x) => '${x == x.roundToDouble() ? x.toInt() : x}×';
+
+/// "English (US) · On device" for a voice's language tag.
+String voiceDetail(String lang, bool network) {
+  final region = lang.contains('-') ? lang.split('-').last.toUpperCase() : '';
+  final name = switch (lang.split('-').first) {
+    'en' => 'English',
+    'bn' => 'Bengali',
+    'hi' => 'Hindi',
+    'es' => 'Spanish',
+    'fr' => 'French',
+    'de' => 'German',
+    'ja' => 'Japanese',
+    'zh' => 'Chinese',
+    'ko' => 'Korean',
+    final l => l,
+  };
+  return '$name${region.isEmpty ? '' : ' (${region == 'GB' ? 'UK' : region})'} · ${network ? 'Online' : 'On device'}';
+}
+
+/// A short name for a device voice: "en-us-x-tpf-local" → "Tpf".
+// ponytail: engines only give codes; friendly names (Aria, Ryan) would need a per-engine table.
+String voiceName(String name) {
+  if (name.isEmpty) return 'System Voice';
+  final parts = name.split('-');
+  final code = parts.length >= 4 && parts[2] == 'x' ? parts[3] : name;
+  return code.isEmpty ? name : code[0].toUpperCase() + code.substring(1);
+}

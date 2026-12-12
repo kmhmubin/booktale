@@ -34,6 +34,15 @@ Future<void> ttsStart({
 /// Stop: forget the session (the player is stopped by the caller).
 void ttsEnd() => RustLib.instance.api.crateApiTtsTtsEnd();
 
+/// Back or forward about `seconds` (Figma 3.38 ±15): the player restarts from there (`restart` on the channel).
+void ttsSeek({required double seconds}) =>
+    RustLib.instance.api.crateApiTtsTtsSeek(seconds: seconds);
+
+/// Listen from the top of another chapter of the session's book (previous / next, Chapters sheet 3.38c);
+/// then `restart` the player.
+Future<void> ttsPlayChapter({required PlatformInt64 chapterId}) =>
+    RustLib.instance.api.crateApiTtsTtsPlayChapter(chapterId: chapterId);
+
 /// What is being read now (Now Playing, mini player, reader highlight); None when not listening.
 ListenState? ttsState() => RustLib.instance.api.crateApiTtsTtsState();
 
@@ -80,8 +89,13 @@ class ListenState {
   final PlatformInt64 chapterId;
   final String chapterTitle;
 
-  /// Paragraph (reader block) being read.
+  /// Paragraph (reader block) being read, and its place among the chapter's paragraphs ("3 of 24").
   final int block;
+  final int paragraph;
+  final int paragraphs;
+
+  /// Position of the chapter in the book (0-based).
+  final int chapterIndex;
 
   /// Seconds into / left in the chapter at 1× (divide by the speed).
   final double elapsed;
@@ -95,6 +109,9 @@ class ListenState {
     required this.chapterId,
     required this.chapterTitle,
     required this.block,
+    required this.paragraph,
+    required this.paragraphs,
+    required this.chapterIndex,
     required this.elapsed,
     required this.remaining,
     this.nextTitle,
@@ -106,6 +123,9 @@ class ListenState {
       chapterId.hashCode ^
       chapterTitle.hashCode ^
       block.hashCode ^
+      paragraph.hashCode ^
+      paragraphs.hashCode ^
+      chapterIndex.hashCode ^
       elapsed.hashCode ^
       remaining.hashCode ^
       nextTitle.hashCode;
@@ -119,6 +139,9 @@ class ListenState {
           chapterId == other.chapterId &&
           chapterTitle == other.chapterTitle &&
           block == other.block &&
+          paragraph == other.paragraph &&
+          paragraphs == other.paragraphs &&
+          chapterIndex == other.chapterIndex &&
           elapsed == other.elapsed &&
           remaining == other.remaining &&
           nextTitle == other.nextTitle;
