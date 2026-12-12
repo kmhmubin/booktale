@@ -217,6 +217,9 @@ CREATE TABLE chapter_reads(
     day TEXT NOT NULL
 );
 CREATE INDEX chapter_reads_day ON chapter_reads(day);
+", r"
+-- Chapter bookmarks (Figma 2.20b, 2.22).
+ALTER TABLE chapters ADD COLUMN bookmarked INTEGER NOT NULL DEFAULT 0;
 "];
 
 pub struct Store {
@@ -381,7 +384,9 @@ impl Store {
 
     pub fn chapters(&self, book_id: i64) -> Result<Vec<Chapter>> {
         let mut st = self.conn.prepare(
-            "SELECT id, book_id, chapter_index, title, word_count, is_read, content_rel_path IS NOT NULL FROM chapters WHERE book_id = ?1 ORDER BY chapter_index",
+            "SELECT id, book_id, chapter_index, title, word_count, is_read, content_rel_path IS NOT NULL, bookmarked,
+                    COALESCE(first_seen_at, fetched_at), remote_url
+             FROM chapters WHERE book_id = ?1 ORDER BY chapter_index",
         )?;
         let rows = st.query_map([book_id], |r| {
             Ok(Chapter {
@@ -392,9 +397,22 @@ impl Store {
                 word_count: r.get(4)?,
                 is_read: r.get(5)?,
                 downloaded: r.get(6)?,
+                bookmarked: r.get(7)?,
+                date: r.get(8)?,
+                url: r.get(9)?,
             })
         })?;
         Ok(rows.collect::<rusqlite::Result<_>>()?)
+    }
+
+    /// Bookmark or unbookmark chapters (Figma 2.21, 2.22).
+    pub fn set_chapters_bookmarked(&self, ids: &[i64], on: bool) -> Result<()> {
+        let tx = self.conn.unchecked_transaction()?;
+        for id in ids {
+            tx.execute("UPDATE chapters SET bookmarked = ?2 WHERE id = ?1", params![id, on])?;
+        }
+        tx.commit()?;
+        Ok(())
     }
 
     /// The chapter's blocks from its zstd file. `NotFound` if the chapter has no stored content.

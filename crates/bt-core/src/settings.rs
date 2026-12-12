@@ -142,6 +142,8 @@ impl LibrarySettings {
 pub struct SourcePrefs {
     pub pinned: Vec<String>,
     pub last_used: std::collections::HashMap<String, i64>,
+    /// Browse a source as a list instead of a cover grid (Figma 5.40).
+    pub list_view: bool,
 }
 
 impl Store {
@@ -241,6 +243,12 @@ impl Store {
         if on {
             p.pinned.push(id.to_owned());
         }
+        self.set_group("sources", &p)
+    }
+
+    pub fn set_browse_list_view(&self, on: bool) -> Result<(), Error> {
+        let mut p = self.source_prefs()?;
+        p.list_view = on;
         self.set_group("sources", &p)
     }
 

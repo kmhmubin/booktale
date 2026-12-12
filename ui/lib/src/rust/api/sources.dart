@@ -15,6 +15,11 @@ import 'package:flutter_rust_bridge/flutter_rust_bridge_for_generated.dart';
 Future<void> saveClearance({required String url, required String cookie, required String userAgent}) =>
     RustLib.instance.api.crateApiSourcesSaveClearance(url: url, cookie: cookie, userAgent: userAgent);
 
+/// Browse a source as a list (Figma 5.40); kept across runs.
+Future<bool> browseListView() => RustLib.instance.api.crateApiSourcesBrowseListView();
+
+Future<void> setBrowseListView({required bool on_}) => RustLib.instance.api.crateApiSourcesSetBrowseListView(on_: on_);
+
 /// Installed sources; pinned ones in pin order first, then the rest by name.
 Future<List<SourceInfo>> sourcesList() => RustLib.instance.api.crateApiSourcesSourcesList();
 

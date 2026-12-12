@@ -60,6 +60,55 @@ pub struct Chapter {
     pub is_read: bool,
     /// Text is on the device (always, for imported books).
     pub downloaded: bool,
+    pub bookmarked: bool,
+    /// The chapter's page on the source site (online books), for Share (Figma 2.21).
+    pub url: Option<String>,
+    /// When the chapter was found by an update check, or downloaded (unix s); none for older ones.
+    pub date: Option<i64>,
+}
+
+/// Chapters the numbering skips ("1,322 Chapters · 3 missing", Figma 2.1): gaps between the first and last
+/// chapter number in the titles. 0 when too few titles carry a number or the numbers jump around.
+// ponytail: first number in each title; a "Volume 2 Chapter 5" naming scheme reads as 2 and gives 0 here.
+pub fn missing_chapters<'a>(titles: impl IntoIterator<Item = &'a str>) -> u32 {
+    let nums: Vec<u64> = titles
+        .into_iter()
+        .filter_map(|t| {
+            let d: String = t.chars().skip_while(|c| !c.is_ascii_digit()).take_while(char::is_ascii_digit).collect();
+            d.parse().ok()
+        })
+        .collect();
+    if nums.len() < 10 {
+        return 0;
+    }
+    let back = nums.windows(2).filter(|w| w[1] < w[0]).count();
+    if back * 10 > nums.len() {
+        return 0;
+    }
+    let mut seen = nums.clone();
+    seen.sort_unstable();
+    seen.dedup();
+    let span = seen[seen.len() - 1] - seen[0] + 1;
+    let gaps = span - seen.len() as u64;
+    if gaps > seen.len() as u64 / 4 { 0 } else { gaps as u32 }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::missing_chapters;
+
+    #[test]
+    fn missing_counts_gaps() {
+        let mut t: Vec<String> = (1..=20).filter(|n| ![5, 9].contains(n)).map(|n| format!("Chapter {n}")).collect();
+        assert_eq!(missing_chapters(t.iter().map(String::as_str)), 2);
+        t.push("21 · Sea of Despair (1)".into());
+        t.push("21 · Sea of Despair (2)".into());
+        assert_eq!(missing_chapters(t.iter().map(String::as_str)), 2, "parts share a number");
+        let words: Vec<String> = (0..20).map(|i| format!("Prologue {}", ["a", "b"][i % 2])).collect();
+        assert_eq!(missing_chapters(words.iter().map(String::as_str)), 0);
+        let wild: Vec<String> = [1, 500, 3, 900, 2, 7, 8, 1000, 4, 6, 11].iter().map(|n| format!("Ch {n}")).collect();
+        assert_eq!(missing_chapters(wild.iter().map(String::as_str)), 0);
+    }
 }
 
 #[derive(Debug, Clone, PartialEq)]

@@ -18,8 +18,8 @@ import '../../src/rust/api/extensions.dart' show ExtensionsView, extensionsView,
 import 'extensions.dart';
 import 'novel_page.dart';
 
-// ponytail: grid or list (5.40) lasts for the app run; save it in settings when asked.
-var _listView = false;
+/// Grid or list (5.40), kept in settings; read once per run.
+bool? _listView;
 
 /// Browse tab (Figma 5.22): For You | Sources.
 // ponytail: For You (5.1–5.21) needs reading history and recommendations.
@@ -354,6 +354,16 @@ class _SourcePageState extends State<SourcePage> {
   void initState() {
     super.initState();
     sourceOpened(sourceId: widget.source.id).ignore(); // "Last used today" on Sources
+    if (_listView == null) {
+      browseListView().then(
+        (on) {
+          if (mounted) setState(() => _listView = on);
+        },
+        onError: (_) {
+          _listView = false;
+        },
+      );
+    }
     if (widget.query case final q?) {
       _field.text = q;
       _query = q;
@@ -545,8 +555,8 @@ class _SourcePageState extends State<SourcePage> {
       items: (context) => [
         MenuRow(
           key: const Key('source-menu-view'),
-          label: _listView ? 'Show as Grid' : 'Show as List',
-          icon: _listView ? 'grid' : 'list',
+          label: _listView == true ? 'Show as Grid' : 'Show as List',
+          icon: _listView == true ? 'grid' : 'list',
           onTap: () => Navigator.of(context).pop('view'),
         ),
         MenuRow(
@@ -558,7 +568,10 @@ class _SourcePageState extends State<SourcePage> {
         MenuRow(label: 'Open Website', icon: 'globe', onTap: () => Navigator.of(context).pop('web')),
       ],
     );
-    if (v == 'view') setState(() => _listView = !_listView);
+    if (v == 'view') {
+      setState(() => _listView = !(_listView ?? false));
+      setBrowseListView(on_: _listView!).ignore();
+    }
     if (v == 'pin') {
       await sourcePin(sourceId: widget.source.id, pinned: !_pinned);
       if (!mounted) return;
@@ -691,7 +704,7 @@ class _SourcePageState extends State<SourcePage> {
                         itemCount: 9,
                         itemBuilder: (_, i) => _SkeletonCell(key: i == 0 ? const Key('source-skeleton') : null),
                       )
-                    : _listView
+                    : _listView == true
                     // List View (5.40).
                     ? SliverList.separated(
                         itemCount: _novels.length,

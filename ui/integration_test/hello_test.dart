@@ -705,6 +705,52 @@ void main() {
     now = await bookChapters(bookId: id);
     expect(now[1].downloaded, isFalse, reason: 'Delete Download');
     expect(now[2].downloaded, isTrue);
+    // Dates on downloaded rows (2.1), bookmark from the hold menu (2.21), Bookmarked filter (2.18).
+    expect(
+      find.descendant(of: find.byKey(const Key('chapter-2')), matching: find.text('just now · Downloaded')),
+      findsOneWidget,
+    );
+    await tester.longPress(find.byKey(const Key('chapter-2')));
+    await tester.pumpAndSettle();
+    await tester.tap(find.byKey(const Key('chapter-menu-bookmark')));
+    await until(find.text('Bookmarked'));
+    Toast.hide();
+    expect((await bookChapters(bookId: id))[2].bookmarked, isTrue);
+    await tester.scrollUntilVisible(
+      find.byKey(const Key('chapter-filter')),
+      -200,
+      scrollable: find.byType(Scrollable).first,
+    );
+    await tester.pumpAndSettle();
+    await tester.tap(find.byKey(const Key('chapter-filter')));
+    await tester.pumpAndSettle();
+    await tester.tap(find.byKey(const Key('chapters-bookmarked')));
+    await tester.pumpAndSettle();
+    expect(find.byKey(const Key('chapter-2')), findsOneWidget);
+    expect(find.byKey(const Key('chapter-3')), findsNothing);
+    await tester.tap(find.byKey(const Key('chapter-filter')));
+    await tester.pumpAndSettle();
+    await tester.tap(find.byKey(const Key('chapters-all')));
+    await tester.pumpAndSettle();
+    // Download Custom Amount (2.47): 1 more after +/- steps; then cancel the queue it starts.
+    await tester.tap(find.byKey(const Key('novel-more')));
+    await tester.pumpAndSettle();
+    await tester.tap(find.byKey(const Key('novel-menu-download')));
+    await tester.pumpAndSettle();
+    await tester.tap(find.byKey(const Key('download-2')));
+    await tester.pumpAndSettle();
+    expect(find.byKey(const Key('custom-count')), findsOneWidget);
+    for (var i = 0; i < 20; i++) {
+      await tester.tap(find.byKey(const Key('custom-less')));
+    }
+    await tester.pump();
+    expect(tester.widget<Text>(find.byKey(const Key('custom-count'))).data, '1');
+    await tester.tap(find.byKey(const Key('custom-download')));
+    await until(find.text('Downloading 1 Chapter'));
+    Toast.hide();
+    for (var i = 0; i < 60 && (await downloadQueue()).isNotEmpty; i++) {
+      await tester.pump(const Duration(milliseconds: 500));
+    }
     // ponytail: cover menu (5.50) checked by hand; after a hold the test device drops taps on the grid, the phone doesn't.
 
     // Recent (Figma 4.1–4.8, 4.19): opening the tab checks the library; a first check only sets the baseline, so

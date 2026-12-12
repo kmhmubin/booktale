@@ -119,6 +119,15 @@ pub struct FilterPick {
     pub values: Vec<String>,
 }
 
+/// Browse a source as a list (Figma 5.40); kept across runs.
+pub fn browse_list_view() -> Result<bool, String> {
+    Ok(with(|s| s.source_prefs())?.list_view)
+}
+
+pub fn set_browse_list_view(on: bool) -> Result<(), String> {
+    with(|s| s.set_browse_list_view(on))
+}
+
 /// Installed sources; pinned ones in pin order first, then the rest by name.
 pub fn sources_list() -> Result<Vec<SourceInfo>, String> {
     let prefs = with(|s| s.source_prefs())?;

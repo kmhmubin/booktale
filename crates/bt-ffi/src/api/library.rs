@@ -169,6 +169,21 @@ pub struct ChapterItem {
     pub downloaded: bool,
     /// 0 until the text is on the device.
     pub words: u32,
+    pub bookmarked: bool,
+    /// Found by an update check or downloaded (unix s), for "9h ago" (Figma 2.1).
+    pub date: Option<i64>,
+    pub url: Option<String>,
+}
+
+/// Chapters the numbering skips ("· 3 missing", Figma 2.1).
+pub fn missing_chapters(book_id: i64) -> Result<u32, String> {
+    let chapters = with(|s| s.chapters(book_id))?;
+    Ok(bt_core::model::missing_chapters(chapters.iter().map(|c| c.title.as_str())))
+}
+
+/// Bookmark chapters (Figma 2.21, 2.22, Bookmarked filter 2.18).
+pub fn set_chapters_bookmarked(chapter_ids: Vec<i64>, on: bool) -> Result<(), String> {
+    with(|s| s.set_chapters_bookmarked(&chapter_ids, on))
 }
 
 pub fn book_chapters(book_id: i64) -> Result<Vec<ChapterItem>, String> {
@@ -182,6 +197,9 @@ pub fn book_chapters(book_id: i64) -> Result<Vec<ChapterItem>, String> {
                 is_read: c.is_read,
                 downloaded: c.downloaded,
                 words: c.word_count,
+                bookmarked: c.bookmarked,
+                date: c.date,
+                url: c.url,
             })
             .collect()
     })

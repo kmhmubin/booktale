@@ -4,6 +4,7 @@ import 'dart:math' as math;
 import 'dart:ui' show ImageFilter;
 
 import 'package:flutter_rust_bridge/flutter_rust_bridge_for_generated.dart' show Int64List;
+import 'package:flutter/services.dart';
 import 'package:material_ui/material_ui.dart';
 
 import '../../src/rust/api/library.dart';
@@ -14,7 +15,7 @@ import '../../theme/paper.dart';
 import '../library/library_page.dart' show BookCover, libraryChanged;
 import '../library/shelves.dart' show showNewShelfDialog;
 import '../more/downloads_page.dart' show startDownloads;
-import '../../src/rust/api/downloads.dart' show downloadQueue;
+import '../../src/rust/api/downloads.dart' show DownloadedChapter, bookDownloads, downloadQueue;
 import '../reader/marks.dart' show markInk;
 import '../reader/reader_page.dart';
 import 'browse.dart' show FailureView, NovelCell, failureText, openInBrowser;
@@ -49,6 +50,8 @@ class _NovelPageState extends State<NovelPage> {
   ChapterPattern? _pattern; // New Chapter Pattern (2.52), once a few checks have found chapters
   var _more = false; // synopsis expanded (2.9)
   var _loadingMore = false; // later chapter pages
+  var _restFailed = false; // a later chapter page failed (Try Again)
+  var _missing = 0; // "· 3 missing" (2.1)
   var _newestFirst = false; // 2.18 Sort
   var _show = 'all'; // 2.18 Show: all, unread, downloaded
   String? _query; // chapter search; null while closed
@@ -131,8 +134,13 @@ class _NovelPageState extends State<NovelPage> {
   }
 
   /// The rest of a long chapter list, a page at a time, while the page is open (spec §9.1 progressive TOC).
+  int _restFrom = 0;
   Future<void> _loadRest(int bookId, int from) async {
-    setState(() => _loadingMore = true);
+    _restFrom = from;
+    setState(() {
+      _loadingMore = true;
+      _restFailed = false;
+    });
     try {
       for (var page = 2; mounted; page++) {
         final more = await sourceChapterPage(
@@ -143,11 +151,13 @@ class _NovelPageState extends State<NovelPage> {
           from: from,
         );
         from += more.added;
+        _restFrom = from;
         await _refreshBook();
         if (!more.hasNext) break;
       }
+      if (mounted) setState(() => _restFailed = false);
     } catch (_) {
-      // ponytail: the list stays partial; the next visit tries again. Inline retry comes with 2.4.
+      if (mounted) setState(() => _restFailed = true); // the list stays partial; Try Again under it
     } finally {
       if (mounted) setState(() => _loadingMore = false);
     }
@@ -159,6 +169,7 @@ class _NovelPageState extends State<NovelPage> {
     final chapters = await bookChapters(bookId: id);
     final shelves = await libraryShelves();
     final on = await bookShelfIds(bookId: id);
+    final missing = await missingChapters(bookId: id).catchError((_) => 0);
     final pattern = await chapterPattern(
       bookId: id,
       tzOffset: DateTime.now().timeZoneOffset.inSeconds,
@@ -166,6 +177,7 @@ class _NovelPageState extends State<NovelPage> {
     if (!mounted) return;
     setState(() {
       _pattern = pattern;
+      _missing = missing;
       _book = book;
       _chapters = chapters;
       _shelves = shelves;
@@ -193,6 +205,7 @@ class _NovelPageState extends State<NovelPage> {
         if (switch (_show) {
               'unread' => !_chapters[i].isRead,
               'downloaded' => _chapters[i].downloaded,
+              'bookmarked' => _chapters[i].bookmarked,
               _ => true,
             } &&
             (q.isEmpty || _chapters[i].title.toLowerCase().contains(q)))
@@ -201,7 +214,7 @@ class _NovelPageState extends State<NovelPage> {
     return _newestFirst ? out.reversed.toList() : out;
   }
 
-  /// Sort & Filter (Figma 2.18). ponytail: Select Chapters (2.20) and Bookmarked come with chapter bookmarks.
+  /// Sort & Filter (Figma 2.18).
   Future<void> _filterMenu(Rect anchor) async {
     final v = await showPopover<String>(
       context,
@@ -230,6 +243,7 @@ class _NovelPageState extends State<NovelPage> {
           choice('all', 'All Chapters', _show == 'all'),
           choice('unread', 'Unread', _show == 'unread'),
           choice('downloaded', 'Downloaded', _show == 'downloaded'),
+          choice('bookmarked', 'Bookmarked', _show == 'bookmarked'),
         ];
       },
     );
@@ -314,7 +328,24 @@ class _NovelPageState extends State<NovelPage> {
     Toast.show(context, ids.length == 1 ? 'Deleted Download' : 'Deleted ${ids.length} Downloads', icon: 'delete');
   }
 
-  /// Touch and hold a chapter (Figma 2.21). ponytail: Share waits for chapter links to be worth sharing.
+  /// Bookmark chapters (2.21, 2.22, 2.20b); Bookmarked in Sort & Filter lists them.
+  Future<void> _bookmark(Iterable<ChapterItem> chapters, bool on) async {
+    final ids = [for (final c in chapters) c.id];
+    if (ids.isEmpty) return;
+    await setChaptersBookmarked(chapterIds: Int64List.fromList(ids), on_: on);
+    await _refreshBook();
+    if (!mounted) return;
+    Toast.show(context, on ? 'Bookmarked' : 'Removed Bookmark', icon: 'bookmark');
+  }
+
+  void _share(ChapterItem c) {
+    final title = _info?.title ?? widget.title;
+    const MethodChannel('booktale/screen')
+        .invokeMethod<void>('share', '$title · ${c.title}${c.url == null ? '' : '\n${c.url}'}')
+        .catchError((_) {});
+  }
+
+  /// Touch and hold a chapter (Figma 2.21).
   Future<void> _chapterMenu(ChapterItem c, Rect anchor) async {
     final v = await showPopover<String>(
       context,
@@ -342,10 +373,26 @@ class _NovelPageState extends State<NovelPage> {
             icon: 'tick-double',
             onTap: () => Navigator.of(context).pop('previous'),
           ),
+        MenuRow(
+          key: const Key('chapter-menu-bookmark'),
+          label: c.bookmarked ? 'Remove Bookmark' : 'Bookmark',
+          icon: 'bookmark',
+          onTap: () => Navigator.of(context).pop('bookmark'),
+        ),
+        MenuRow(
+          key: const Key('chapter-menu-share'),
+          label: 'Share',
+          icon: 'share',
+          onTap: () => Navigator.of(context).pop('share'),
+        ),
       ],
     );
     if (!mounted) return;
     switch (v) {
+      case 'bookmark':
+        await _bookmark([c], !c.bookmarked);
+      case 'share':
+        _share(c);
       case 'delete':
         await _deleteDownloads([c]);
       case 'read':
@@ -376,7 +423,7 @@ class _NovelPageState extends State<NovelPage> {
     }
   }
 
-  /// Select-mode More (Figma 2.20b). ponytail: Bookmark comes with chapter bookmarks.
+  /// Select-mode More (Figma 2.20b).
   Future<void> _selectMore(BuildContext button) async {
     final chosen = _selected;
     final v = await showPopover<String>(
@@ -391,6 +438,12 @@ class _NovelPageState extends State<NovelPage> {
           icon: 'tick-double',
           onTap: () => Navigator.of(context).pop('previous'),
         ),
+        MenuRow(
+          key: const Key('select-menu-bookmark'),
+          label: chosen.every((c) => c.bookmarked) ? 'Remove Bookmark' : 'Bookmark',
+          icon: 'bookmark',
+          onTap: () => Navigator.of(context).pop('bookmark'),
+        ),
         if (chosen.any((c) => c.downloaded))
           MenuRow(
             key: const Key('select-menu-delete'),
@@ -404,21 +457,36 @@ class _NovelPageState extends State<NovelPage> {
     setState(() => _sel = null);
     if (v == 'previous') await _mark(_before(chosen), true);
     if (v == 'delete') await _deleteDownloads(chosen);
+    if (v == 'bookmark') await _bookmark(chosen, !chosen.every((c) => c.bookmarked));
   }
 
-  /// Download sheet (Figma 2.23). ponytail: sizes, Custom Amount and Choose Chapters come later.
+  /// Download sheet (Figma 2.23): sizes from this novel's downloaded chapters, Custom Amount (2.47), Choose
+  /// Chapters (select mode, 2.20).
   Future<void> _downloadSheet() async {
     final from = _book?.currentChapterIndex ?? 0;
     List<ChapterItem> missing(Iterable<ChapterItem> cs) => cs.where((c) => !c.downloaded).toList();
     final ahead = missing(_chapters.skip(from));
+    final have = _bookId == null
+        ? const <DownloadedChapter>[]
+        : await bookDownloads(bookId: _bookId!).catchError((_) => <DownloadedChapter>[]);
+    final avg = have.isEmpty ? null : have.fold<int>(0, (a, d) => a + d.bytes.toInt()) / have.length;
+    String size(int n) {
+      if (avg == null) return '';
+      final mb = avg * n / 1e6;
+      return mb < 1 ? '${(avg * n / 1e3).round()} KB' : '${mb.round()} MB';
+    }
+
     final options = [
       ('Next 5 Chapters', ahead.take(5).toList()),
       ('Next 10 Chapters', ahead.take(10).toList()),
+      ('Custom Amount…', null),
       ('All Unread', missing(_chapters.where((c) => !c.isRead))),
       ('All Chapters', missing(_chapters)),
+      ('Choose Chapters…', null),
     ];
+    if (!mounted) return;
     final title = _info?.title ?? widget.title;
-    final pick = await showBtSheet<List<ChapterItem>>(
+    final pick = await showBtSheet<Object>(
       context,
       title: 'Download',
       builder: (context, _) => Column(
@@ -434,25 +502,111 @@ class _NovelPageState extends State<NovelPage> {
                 MenuRow(
                   key: Key('download-$i'),
                   label: label,
-                  color: chapters.isEmpty ? Paper.fg2 : null,
-                  trailing: Text(
-                    chapters.isEmpty
-                        ? 'Downloaded'
-                        : i < 2 && chapters.length == (i + 1) * 5
-                        ? ''
-                        : '${chapters.length} chapter${chapters.length == 1 ? '' : 's'}',
-                    style: Txt.body.copyWith(color: Paper.fg2),
-                  ),
-                  onTap: chapters.isEmpty ? null : () => Navigator.of(context).pop(chapters),
+                  color: chapters != null && chapters.isEmpty ? Paper.fg2 : null,
+                  trailing: chapters == null
+                      ? null
+                      : Text(
+                          chapters.isEmpty
+                              ? 'Downloaded'
+                              : [
+                                  if (i > 2) '${chapters.length} chapter${chapters.length == 1 ? '' : 's'}',
+                                  if (size(chapters.length).isNotEmpty) size(chapters.length),
+                                ].join(' · '),
+                          style: Txt.body.copyWith(color: Paper.fg2),
+                        ),
+                  onTap: chapters != null && chapters.isEmpty
+                      ? null
+                      : () => Navigator.of(context).pop(chapters ?? (i == 2 ? 'custom' : 'choose')),
                 ),
             ],
           ),
           const SizedBox(height: 10),
-          Text('Downloads keep going in the background. See them in More › Downloads.', style: Txt.footnote),
+          Text('Downloads keep going in the background. Manage them in More › Downloads.', style: Txt.footnote),
         ],
       ),
     );
-    if (pick != null && mounted) _download(pick);
+    if (!mounted) return;
+    if (pick is List<ChapterItem>) _download(pick);
+    if (pick == 'choose') setState(() => _sel = {});
+    if (pick == 'custom') await _customAmount(ahead, size);
+  }
+
+  /// Download Custom Amount (Figma 2.47): a count from where you are, with quick picks.
+  Future<void> _customAmount(List<ChapterItem> ahead, String Function(int) size) async {
+    if (ahead.isEmpty) return;
+    var n = math.min(50, ahead.length);
+    final unread = ahead.where((c) => !c.isRead).length;
+    final ok = await showBtSheet<bool>(
+      context,
+      title: 'Download',
+      confirmKey: const Key('custom-download'),
+      onConfirm: (context) async => Navigator.of(context).pop(true),
+      builder: (context, setState) {
+        Widget round(String t, int by, Key key) => GestureDetector(
+          key: key,
+          onTap: () => setState(() => n = (n + by).clamp(1, ahead.length)),
+          child: Container(
+            width: 44,
+            height: 44,
+            decoration: const BoxDecoration(color: Paper.selected, shape: BoxShape.circle),
+            child: Center(child: Text(t, style: Txt.section)),
+          ),
+        );
+        Widget chip(String label, int value) => GestureDetector(
+          onTap: () => setState(() => n = value.clamp(1, ahead.length)),
+          child: Container(
+            height: 36,
+            padding: const EdgeInsets.symmetric(horizontal: 14),
+            decoration: BoxDecoration(
+              color: n == value ? Paper.inverse : Paper.panel,
+              borderRadius: BorderRadius.circular(18),
+            ),
+            child: Center(
+              child: Text(label, style: Txt.subhead.copyWith(color: n == value ? Paper.onInverse : Paper.fg)),
+            ),
+          ),
+        );
+        final first = ahead.first.index + 1, last = ahead[n - 1].index + 1;
+        return Column(
+          mainAxisSize: MainAxisSize.min,
+          children: [
+            const SizedBox(height: 16),
+            Row(
+              mainAxisAlignment: MainAxisAlignment.center,
+              children: [
+                round('–', -5, const Key('custom-less')),
+                const SizedBox(width: 28),
+                Column(
+                  children: [
+                    Text('$n', key: const Key('custom-count'), style: Txt.largeTitle.copyWith(fontSize: 40)),
+                    Text('chapters', style: Txt.footnote),
+                  ],
+                ),
+                const SizedBox(width: 28),
+                round('+', 5, const Key('custom-more')),
+              ],
+            ),
+            const SizedBox(height: 18),
+            Wrap(
+              spacing: 8,
+              alignment: WrapAlignment.center,
+              children: [
+                for (final v in const [25, 50, 100])
+                  if (v < ahead.length) chip('$v', v),
+                if (unread > 0) chip('All $unread unread', unread),
+              ],
+            ),
+            const SizedBox(height: 14),
+            Text(
+              'Chapters $first – $last, starting after where you are.${size(n).isEmpty ? '' : ' About ${size(n)}.'}',
+              textAlign: TextAlign.center,
+              style: Txt.footnote,
+            ),
+          ],
+        );
+      },
+    );
+    if (ok == true && mounted) _download(ahead.take(n).toList());
   }
 
   /// Queue the chapters; the download worker fetches them, also with the app closed (Figma 7.16).
@@ -838,6 +992,14 @@ class _NovelPageState extends State<NovelPage> {
                                         key: const Key('novel-chapter-count'),
                                         style: Txt.headline,
                                       ),
+                                      if (_missing > 0 && _downloading == 0) ...[
+                                        const SizedBox(width: 8),
+                                        Text(
+                                          '· $_missing missing',
+                                          key: const Key('novel-missing'),
+                                          style: Txt.footnote,
+                                        ),
+                                      ],
                                       if (_downloading > 0) ...[
                                         const SizedBox(width: 8),
                                         Flexible(
@@ -883,6 +1045,22 @@ class _NovelPageState extends State<NovelPage> {
                                 child: Text(patternLine(p), style: Txt.footnote.copyWith(color: Paper.accent)),
                               ),
                             ),
+                          if (_error != null && _chapters.isEmpty)
+                            Padding(
+                              key: const Key('novel-unavailable'),
+                              padding: const EdgeInsets.symmetric(vertical: 28),
+                              child: Column(
+                                children: [
+                                  const BtIcon('wifi-off', size: 26, color: Paper.fg2),
+                                  const SizedBox(height: 10),
+                                  Text('${widget.source.name} isn’t working', style: Txt.headline),
+                                  const SizedBox(height: 4),
+                                  Text('Chapters you’ve downloaded can still be read.', style: Txt.footnote),
+                                  const SizedBox(height: 14),
+                                  SoftButton(label: 'Try Again', onTap: _load),
+                                ],
+                              ),
+                            ),
                           if (visible.isEmpty && _chapters.isNotEmpty)
                             Padding(
                               padding: const EdgeInsets.symmetric(vertical: 24),
@@ -915,7 +1093,7 @@ class _NovelPageState extends State<NovelPage> {
                       itemBuilder: (context, n) {
                         final i = visible[n];
                         final c = _chapters[i];
-                        return _ChapterRow(
+                        final row = _ChapterRow(
                           key: Key('chapter-$i'),
                           chapter: c,
                           current: i == reading,
@@ -923,7 +1101,38 @@ class _NovelPageState extends State<NovelPage> {
                           onTap: () => _sel != null ? _toggle(c) : _read(i),
                           onHold: (r) => _sel != null ? _toggle(c) : _chapterMenu(c, r),
                         );
+                        if (_sel != null) return row;
+                        // Swipe Actions (Figma 2.22): right for Download (or Bookmark once downloaded), left for Read.
+                        return Swipe(
+                          id: 'novel-chapter-${c.id}',
+                          start: c.downloaded
+                              ? SwipeAction(
+                                  c.bookmarked ? 'Unmark' : 'Bookmark',
+                                  'bookmark',
+                                  () => _bookmark([c], !c.bookmarked),
+                                )
+                              : SwipeAction('Download', 'download', () => _download([c]), dark: true),
+                          end: SwipeAction(
+                            c.isRead ? 'Unread' : 'Read',
+                            c.isRead ? 'eye' : 'tick',
+                            () => _mark([c], !c.isRead),
+                          ),
+                          child: row,
+                        );
                       },
+                    ),
+                  ),
+                if (_tab == 0 && _restFailed && _sel == null)
+                  SliverToBoxAdapter(
+                    child: Padding(
+                      padding: EdgeInsets.fromLTRB(16, 0, 16, pad.bottom + 40),
+                      child: Row(
+                        key: const Key('novel-rest-failed'),
+                        children: [
+                          Expanded(child: Text('Couldn’t load the rest of the chapters.', style: Txt.footnote)),
+                          LinkButton(label: 'Try Again', onTap: () => _loadRest(_bookId!, _restFrom)),
+                        ],
+                      ),
                     ),
                   ),
               ],
@@ -1163,7 +1372,9 @@ class _ChapterRow extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final card = current && checked == null; // the chapter being read: accent-tint card (Figma 2.1)
-    final sub = current ? 'Reading' : (chapter.downloaded ? 'Downloaded' : null);
+    final date = chapter.date == null ? null : _when(chapter.date!);
+    final state = current ? 'Reading' : (chapter.downloaded ? 'Downloaded' : null);
+    final sub = [?date, ?state].join(' · ');
     return GestureDetector(
       behavior: HitTestBehavior.opaque,
       onTap: onTap,
@@ -1188,17 +1399,28 @@ class _ChapterRow extends StatelessWidget {
                 mainAxisAlignment: MainAxisAlignment.center,
                 crossAxisAlignment: CrossAxisAlignment.start,
                 children: [
-                  Text(
-                    chapter.title,
-                    style: Txt.body.copyWith(
-                      fontSize: 15,
-                      fontWeight: FontWeight.w500,
-                      color: chapter.isRead && !current ? Paper.fg2 : Paper.fg,
-                    ),
-                    maxLines: 1,
-                    overflow: TextOverflow.ellipsis,
+                  Row(
+                    children: [
+                      if (chapter.bookmarked)
+                        const Padding(
+                          padding: EdgeInsets.only(right: 4),
+                          child: BtIcon('bookmark', size: 14, color: Paper.accent),
+                        ),
+                      Flexible(
+                        child: Text(
+                          chapter.title,
+                          style: Txt.body.copyWith(
+                            fontSize: 15,
+                            fontWeight: FontWeight.w500,
+                            color: chapter.isRead && !current ? Paper.fg2 : Paper.fg,
+                          ),
+                          maxLines: 1,
+                          overflow: TextOverflow.ellipsis,
+                        ),
+                      ),
+                    ],
                   ),
-                  if (sub != null) ...[
+                  if (sub.isNotEmpty) ...[
                     const SizedBox(height: 1),
                     Text(
                       sub,
@@ -1240,6 +1462,15 @@ class _ChapterRow extends StatelessWidget {
       ),
     );
   }
+}
+
+/// "9h ago" within a day, then "Yesterday", "3 days ago", "Nov 11" (Figma 2.1 rows).
+String _when(int secs) {
+  final d = DateTime.now().difference(DateTime.fromMillisecondsSinceEpoch(secs * 1000));
+  if (d.inMinutes < 1) return 'just now';
+  if (d.inHours < 1) return '${d.inMinutes} min ago';
+  if (d.inDays < 1) return '${d.inHours}h ago';
+  return dayLabel(secs);
 }
 
 /// Synopsis (Figma 2.1, 2.9): four lines of Newsreader with an inline accent "More"; tap to expand.

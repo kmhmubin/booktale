@@ -66,6 +66,14 @@ Future<Int64List> bookShelfIds({required PlatformInt64 bookId}) =>
 Future<void> setBookShelves({required PlatformInt64 bookId, required Int64List shelfIds}) =>
     RustLib.instance.api.crateApiLibrarySetBookShelves(bookId: bookId, shelfIds: shelfIds);
 
+/// Chapters the numbering skips ("· 3 missing", Figma 2.1).
+Future<int> missingChapters({required PlatformInt64 bookId}) =>
+    RustLib.instance.api.crateApiLibraryMissingChapters(bookId: bookId);
+
+/// Bookmark chapters (Figma 2.21, 2.22, Bookmarked filter 2.18).
+Future<void> setChaptersBookmarked({required Int64List chapterIds, required bool on_}) =>
+    RustLib.instance.api.crateApiLibrarySetChaptersBookmarked(chapterIds: chapterIds, on_: on_);
+
 Future<List<ChapterItem>> bookChapters({required PlatformInt64 bookId}) =>
     RustLib.instance.api.crateApiLibraryBookChapters(bookId: bookId);
 
@@ -317,6 +325,11 @@ class ChapterItem {
 
   /// 0 until the text is on the device.
   final int words;
+  final bool bookmarked;
+
+  /// Found by an update check or downloaded (unix s), for "9h ago" (Figma 2.1).
+  final PlatformInt64? date;
+  final String? url;
 
   const ChapterItem({
     required this.id,
@@ -325,11 +338,22 @@ class ChapterItem {
     required this.isRead,
     required this.downloaded,
     required this.words,
+    required this.bookmarked,
+    this.date,
+    this.url,
   });
 
   @override
   int get hashCode =>
-      id.hashCode ^ index.hashCode ^ title.hashCode ^ isRead.hashCode ^ downloaded.hashCode ^ words.hashCode;
+      id.hashCode ^
+      index.hashCode ^
+      title.hashCode ^
+      isRead.hashCode ^
+      downloaded.hashCode ^
+      words.hashCode ^
+      bookmarked.hashCode ^
+      date.hashCode ^
+      url.hashCode;
 
   @override
   bool operator ==(Object other) =>
@@ -341,7 +365,10 @@ class ChapterItem {
           title == other.title &&
           isRead == other.isRead &&
           downloaded == other.downloaded &&
-          words == other.words;
+          words == other.words &&
+          bookmarked == other.bookmarked &&
+          date == other.date &&
+          url == other.url;
 }
 
 class LibrarySettings {
