@@ -33,6 +33,9 @@ class RecentPageState extends State<RecentPage> {
   var _tab = 0;
   List<NewGroup>? _new;
   List<HistoryItem>? _history;
+  var _paused = false; // Pause History (4.25)
+  String? _historyQuery; // Search History (4.21); null = not searching
+  final _historyField = TextEditingController();
   int? _checked;
   int _targets = 0;
   (int, int)? _progress; // checking i of n
@@ -73,6 +76,7 @@ class RecentPageState extends State<RecentPage> {
       updatesChecked(),
       updateTargets(),
       updateProblems(),
+      historyPaused(),
     ]);
     if (!mounted) return;
     setState(() {
@@ -81,6 +85,7 @@ class RecentPageState extends State<RecentPage> {
       _checked = (results[2] as int?);
       _targets = (results[3] as List<UpdateTarget>).length;
       _problems = results[4] as List<UpdateProblemItem>;
+      _paused = results[5] as bool;
       if (_open.isEmpty && _new!.isNotEmpty) _open.add(_new!.first.book.id); // newest card starts open (4.1)
     });
     recentBadge.value = [for (final g in _new!) ...g.chapters].where((c) => !c.isRead).length;
@@ -120,7 +125,140 @@ class RecentPageState extends State<RecentPage> {
     await _reload();
   }
 
+  /// History's More menu (Figma 4.20).
+  Future<void> _historyMenu(Rect anchor) async {
+    final v = await showPopover<String>(
+      context,
+      anchor: anchor,
+      width: 240,
+      items: (context) => [
+        MenuRow(
+          key: const Key('history-search'),
+          label: 'Search History',
+          icon: 'search',
+          onTap: () => Navigator.of(context).pop('search'),
+        ),
+        MenuRow(
+          key: const Key('history-pause'),
+          label: _paused ? 'Resume History' : 'Pause History',
+          icon: _paused ? 'play' : 'pause',
+          onTap: () => Navigator.of(context).pop('pause'),
+        ),
+        const MenuGap(),
+        MenuRow(
+          key: const Key('history-clear'),
+          label: 'Clear History…',
+          icon: 'delete',
+          color: Paper.danger,
+          onTap: () => Navigator.of(context).pop('clear'),
+        ),
+      ],
+    );
+    if (!mounted) return;
+    switch (v) {
+      case 'search':
+        _historyField.clear();
+        setState(() => _historyQuery = '');
+      case 'pause':
+        await setHistoryPaused(on_: !_paused);
+        _reload();
+      case 'clear':
+        final ok = await showDialog<bool>(
+          context: context,
+          barrierColor: Paper.dim,
+          builder: (context) => BtAlert(
+            title: 'Clear Reading History?',
+            message: 'Your place in each novel is kept. Only this list is cleared.',
+            action: 'Clear',
+            actionKey: const Key('history-clear-confirm'),
+            destructive: true,
+            onAction: () => Navigator.of(context).pop(true),
+          ),
+        );
+        if (ok != true) return;
+        await historyRemove();
+        _reload();
+    }
+  }
+
+  /// Remove from History with Undo (Figma 4.24).
+  Future<void> _removeHistory(HistoryItem h) async {
+    final marks = await historyRemove(bookId: h.book.id);
+    await _reload();
+    if (!mounted) return;
+    Toast.show(
+      context,
+      'Removed from History',
+      icon: 'delete',
+      undo: () async {
+        await historyRestore(marks: marks);
+        _reload();
+      },
+    );
+  }
+
+  Future<void> _historyUnread(HistoryItem h) async {
+    final id = await historyMarkUnread(bookId: h.book.id);
+    libraryChanged.value++;
+    if (!mounted || id == null) return;
+    Toast.show(
+      context,
+      'Chapter ${h.chapterIndex + 1} marked as unread',
+      icon: 'eye',
+      undo: () async {
+        await setChaptersRead(chapterIds: Int64List.fromList([id]), read: true);
+        libraryChanged.value++;
+      },
+    );
+  }
+
+  /// Touch and hold a History row (Figma 4.22).
+  Future<void> _historyRowMenu(HistoryItem h, Rect anchor, Widget preview) async {
+    final v = await showPopover<String>(
+      context,
+      anchor: anchor,
+      dim: true,
+      lifted: preview,
+      items: (context) => [
+        MenuRow(
+          key: const Key('history-menu-continue'),
+          label: 'Continue Reading',
+          icon: 'book-open',
+          onTap: () => Navigator.of(context).pop('read'),
+        ),
+        MenuRow(label: 'Open Novel', icon: 'book', onTap: () => Navigator.of(context).pop('open')),
+        MenuRow(
+          key: const Key('history-menu-unread'),
+          label: 'Mark as Unread',
+          icon: 'eye',
+          onTap: () => Navigator.of(context).pop('unread'),
+        ),
+        const MenuGap(),
+        MenuRow(
+          key: const Key('history-menu-remove'),
+          label: 'Remove from History',
+          icon: 'delete',
+          color: Paper.danger,
+          onTap: () => Navigator.of(context).pop('remove'),
+        ),
+      ],
+    );
+    if (!mounted) return;
+    switch (v) {
+      case 'read':
+        await _read(h.book);
+      case 'open':
+        await openBook(context, h.book);
+        libraryChanged.value++;
+      case 'unread':
+        await _historyUnread(h);
+      case 'remove':
+        await _removeHistory(h);
+    }
+  }
+
   Future<void> _menu(Rect anchor) async {
+    if (_tab == 1) return _historyMenu(anchor);
     final v = await showPopover<String>(
       context,
       anchor: anchor,
@@ -441,7 +579,50 @@ class RecentPageState extends State<RecentPage> {
                   ),
                 ),
                 const SizedBox(height: 11),
-                Segments(labels: const ['New', 'History'], index: _tab, onChanged: (i) => setState(() => _tab = i)),
+                if (_tab == 1 && _historyQuery != null)
+                  // Search History (4.21)
+                  Row(
+                    children: [
+                      Expanded(
+                        child: Container(
+                          height: 38,
+                          padding: const EdgeInsets.symmetric(horizontal: 12),
+                          decoration: BoxDecoration(color: Paper.selected, borderRadius: BorderRadius.circular(19)),
+                          child: Row(
+                            children: [
+                              const BtIcon('search', size: 17, color: Paper.fg2),
+                              const SizedBox(width: 8),
+                              Expanded(
+                                child: TextField(
+                                  key: const Key('history-search-field'),
+                                  controller: _historyField,
+                                  autofocus: true,
+                                  onChanged: (q) => setState(() => _historyQuery = q),
+                                  style: Txt.body,
+                                  decoration: InputDecoration.collapsed(
+                                    hintText: 'Search History',
+                                    hintStyle: Txt.body.copyWith(color: Paper.fg2),
+                                  ),
+                                ),
+                              ),
+                              if (_historyQuery!.isNotEmpty)
+                                GestureDetector(
+                                  onTap: () => setState(() {
+                                    _historyField.clear();
+                                    _historyQuery = '';
+                                  }),
+                                  child: const BtIcon('close', size: 16, color: Paper.fg2),
+                                ),
+                            ],
+                          ),
+                        ),
+                      ),
+                      const SizedBox(width: 12),
+                      LinkButton(label: 'Cancel', onTap: () => setState(() => _historyQuery = null)),
+                    ],
+                  )
+                else
+                  Segments(labels: const ['New', 'History'], index: _tab, onChanged: (i) => setState(() => _tab = i)),
                 const SizedBox(height: 14),
                 ...list,
               ],
@@ -539,15 +720,68 @@ class RecentPageState extends State<RecentPage> {
         ),
       ];
     }
+    final q = _historyQuery?.toLowerCase() ?? '';
+    final shown = [
+      for (final h in history)
+        if (h.book.title.toLowerCase().contains(q)) h,
+    ];
     return [
-      for (final (day, items) in _byDay(history, (h) => h.readAt)) ...[
+      if (_paused && _historyQuery == null)
+        // 4.25
+        Container(
+          key: const Key('history-paused'),
+          margin: const EdgeInsets.only(bottom: 14),
+          padding: const EdgeInsets.fromLTRB(14, 10, 10, 10),
+          decoration: BoxDecoration(color: Paper.selected, borderRadius: BorderRadius.circular(16)),
+          child: Row(
+            children: [
+              const BtIcon('eye-off', size: 20, color: Paper.fg2),
+              const SizedBox(width: 12),
+              Expanded(
+                child: Column(
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  children: [
+                    Text('History is paused', style: Txt.subhead),
+                    Text(
+                      'Chapters you read now won’t be saved',
+                      style: Txt.caption.copyWith(fontWeight: FontWeight.w400),
+                    ),
+                  ],
+                ),
+              ),
+              TintButton(
+                key: const Key('history-resume'),
+                label: 'Resume',
+                onTap: () async {
+                  await setHistoryPaused(on_: false);
+                  _reload();
+                },
+              ),
+            ],
+          ),
+        ),
+      for (final (day, items) in _byDay(shown, (h) => h.readAt)) ...[
         _DayLabel(day),
         Padding(
           padding: const EdgeInsets.only(bottom: 12),
-          child: _Card(
-            children: [
-              for (final h in items) _HistoryRow(key: Key('history-${h.book.id}'), item: h, onTap: () => _read(h.book)),
-            ],
+          child: ClipRRect(
+            borderRadius: BorderRadius.circular(16),
+            child: _Card(
+              children: [
+                for (final h in items)
+                  Swipe(
+                    id: 'history-${h.book.id}',
+                    start: SwipeAction('Remove', 'delete', () => _removeHistory(h), danger: true),
+                    end: SwipeAction('Unread', 'eye', () => _historyUnread(h)),
+                    child: _HistoryRow(
+                      key: Key('history-${h.book.id}'),
+                      item: h,
+                      onTap: () => _read(h.book),
+                      onHold: (anchor, row) => _historyRowMenu(h, anchor, _NewCard._lifted(row, 16)),
+                    ),
+                  ),
+              ],
+            ),
           ),
         ),
       ],
@@ -776,40 +1010,45 @@ class _NewCard extends StatelessWidget {
 
 /// History row (Figma 4.19): cover, title, "Chapter 508 · 22%", time read.
 class _HistoryRow extends StatelessWidget {
-  const _HistoryRow({super.key, required this.item, required this.onTap});
+  const _HistoryRow({super.key, required this.item, required this.onTap, required this.onHold});
 
   final HistoryItem item;
   final VoidCallback onTap;
+  final void Function(Rect anchor, Widget row) onHold;
 
   @override
   Widget build(BuildContext context) {
     final pct = (item.fraction * 100).round();
-    return GestureDetector(
-      behavior: HitTestBehavior.opaque,
-      onTap: onTap,
-      child: Padding(
-        padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 10),
-        child: Row(
-          children: [
-            SizedBox(
-              width: 34,
-              height: 51,
-              child: BookCover(title: item.book.title, path: item.book.coverPath, url: item.book.coverUrl, radius: 4),
+    final row = Padding(
+      padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 10),
+      child: Row(
+        children: [
+          SizedBox(
+            width: 34,
+            height: 51,
+            child: BookCover(title: item.book.title, path: item.book.coverPath, url: item.book.coverUrl, radius: 4),
+          ),
+          const SizedBox(width: 12),
+          Expanded(
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                Text(item.book.title, style: Txt.novelTitleS, maxLines: 1, overflow: TextOverflow.ellipsis),
+                const SizedBox(height: 2),
+                Text('Chapter ${item.chapterIndex + 1}${pct > 0 ? ' · $pct%' : ''}', style: Txt.footnote),
+              ],
             ),
-            const SizedBox(width: 12),
-            Expanded(
-              child: Column(
-                crossAxisAlignment: CrossAxisAlignment.start,
-                children: [
-                  Text(item.book.title, style: Txt.novelTitleS, maxLines: 1, overflow: TextOverflow.ellipsis),
-                  const SizedBox(height: 2),
-                  Text('Chapter ${item.chapterIndex + 1}${pct > 0 ? ' · $pct%' : ''}', style: Txt.footnote),
-                ],
-              ),
-            ),
-            Text(_clock(item.readAt), style: Txt.footnote),
-          ],
-        ),
+          ),
+          Text(_clock(item.readAt), style: Txt.footnote),
+        ],
+      ),
+    );
+    return Builder(
+      builder: (cx) => GestureDetector(
+        behavior: HitTestBehavior.opaque,
+        onTap: onTap,
+        onLongPress: () => onHold(rectOf(cx), row),
+        child: ColoredBox(color: Paper.panel, child: row),
       ),
     );
   }

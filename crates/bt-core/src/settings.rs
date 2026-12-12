@@ -171,6 +171,15 @@ impl Store {
         self.set_group("clearances", &all)
     }
 
+    /// Pause History (Figma 4.25).
+    pub fn history_paused(&self) -> Result<bool, Error> {
+        self.group("history_paused")
+    }
+
+    pub fn set_history_paused(&self, on: bool) -> Result<(), Error> {
+        self.set_group("history_paused", &on)
+    }
+
     /// Pinned sources and when each source was last opened (Figma 5.22).
     pub fn source_prefs(&self) -> Result<SourcePrefs, Error> {
         self.group("sources")

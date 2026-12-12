@@ -1133,13 +1133,16 @@ class SelectBar extends StatelessWidget {
 
 /// One side of a [Swipe] row: a coloured panel with an icon over a label (Figma 2.22, 4.13, 4.14).
 class SwipeAction {
-  const SwipeAction(this.label, this.icon, this.onSwipe, {this.dark = false});
+  const SwipeAction(this.label, this.icon, this.onSwipe, {this.dark = false, this.danger = false});
 
   final String label, icon;
   final VoidCallback onSwipe;
 
   /// Ink panel (Download); otherwise accent (Read).
   final bool dark;
+
+  /// Red panel (Remove, Figma 4.23).
+  final bool danger;
 }
 
 /// Swipe a row to act (Figma 2.22, 4.13, 4.14): [start] shows on the left when swiping right, [end] on the right
@@ -1153,7 +1156,7 @@ class Swipe extends StatelessWidget {
   final Widget child;
 
   Widget _panel(SwipeAction a, bool left) => ColoredBox(
-    color: a.dark ? Paper.inverse : Paper.accent,
+    color: a.danger ? Paper.danger : (a.dark ? Paper.inverse : Paper.accent),
     child: Align(
       alignment: left ? Alignment.centerLeft : Alignment.centerRight,
       child: SizedBox(
@@ -1206,7 +1209,12 @@ class Panel extends StatelessWidget {
     child: Column(
       children: [
         for (var i = 0; i < children.length; i++) ...[
-          if (i > 0) Container(height: 1, margin: EdgeInsets.only(left: indent), color: Paper.sep),
+          if (i > 0)
+            Container(
+              height: 1,
+              margin: EdgeInsets.only(left: indent),
+              color: Paper.sep,
+            ),
           children[i],
         ],
       ],
@@ -1230,7 +1238,10 @@ class TintButton extends StatelessWidget {
       child: Container(
         height: 30,
         padding: const EdgeInsets.symmetric(horizontal: 12),
-        decoration: BoxDecoration(color: icon == null ? Paper.accentTint : Paper.selected, borderRadius: BorderRadius.circular(15)),
+        decoration: BoxDecoration(
+          color: icon == null ? Paper.accentTint : Paper.selected,
+          borderRadius: BorderRadius.circular(15),
+        ),
         child: Row(
           mainAxisSize: MainAxisSize.min,
           children: [
@@ -1261,10 +1272,8 @@ class LetterTile extends StatelessWidget {
       color: tint ? Paper.accentTint : Paper.selected,
       borderRadius: BorderRadius.circular(size / 4),
     ),
-    child: child ??
-        Text(
-          name.characters.firstOrNull?.toUpperCase() ?? '?',
-          style: size > 48 ? Txt.largeTitle : Txt.headline,
-        ),
+    child:
+        child ??
+        Text(name.characters.firstOrNull?.toUpperCase() ?? '?', style: size > 48 ? Txt.largeTitle : Txt.headline),
   );
 }

@@ -157,6 +157,25 @@ impl Store {
         Ok(rows.collect::<rusqlite::Result<_>>()?)
     }
 
+    /// Remove from History (Figma 4.22–4.24), or every book when `book_id` is None (Clear History, 4.26). Returns
+    /// the old marks for Undo.
+    pub fn clear_history(&self, book_id: Option<i64>) -> Result<Vec<(i64, Option<i64>)>> {
+        let mut st = self.conn.prepare("SELECT id, history_cleared_at FROM books WHERE ?1 IS NULL OR id = ?1")?;
+        let old = st.query_map([book_id], |r| Ok((r.get(0)?, r.get(1)?)))?.collect::<rusqlite::Result<Vec<_>>>()?;
+        self.conn.execute("UPDATE books SET history_cleared_at = ?2 WHERE ?1 IS NULL OR id = ?1", params![book_id, now()])?;
+        Ok(old)
+    }
+
+    /// Undo of [`Store::clear_history`].
+    pub fn restore_history(&self, marks: &[(i64, Option<i64>)]) -> Result<()> {
+        let tx = self.conn.unchecked_transaction()?;
+        for (id, at) in marks {
+            tx.execute("UPDATE books SET history_cleared_at = ?2 WHERE id = ?1", params![id, at])?;
+        }
+        tx.commit()?;
+        Ok(())
+    }
+
     /// When each of the book's chapters was first found by a check (unix s), since `from`.
     pub fn release_times(&self, book_id: i64, from: i64) -> Result<Vec<i64>> {
         let mut st = self.conn.prepare(
@@ -171,7 +190,7 @@ impl Store {
         let mut st = self.conn.prepare(
             "SELECT b.id, c.chapter_index, p.fraction, b.last_read_at
              FROM books b JOIN reading_progress p ON p.book_id = b.id JOIN chapters c ON c.id = p.chapter_id
-             WHERE b.last_read_at IS NOT NULL AND b.hidden_at IS NULL AND b.deleted_at IS NULL
+             WHERE b.last_read_at > COALESCE(b.history_cleared_at, 0) AND b.hidden_at IS NULL AND b.deleted_at IS NULL
              ORDER BY b.last_read_at DESC LIMIT ?1",
         )?;
         let rows = st.query_map([limit], |r| {
@@ -264,6 +283,31 @@ mod tests {
             cover_url: None,
             chapters: (1..=chapters).map(|i| (format!("Chapter {i}"), format!("https://x.example/n/{i}"))).collect(),
         }
+    }
+
+    #[test]
+    fn history_remove_undo_clear_and_pause() {
+        let dir = tempfile::tempdir().unwrap();
+        let store = Store::open(dir.path()).unwrap();
+        let id = store.save_remote(&novel(3)).unwrap();
+        let ch: i64 = store.conn.query_row("SELECT id FROM chapters WHERE book_id = ?1 LIMIT 1", [id], |r| r.get(0)).unwrap();
+        store.save_progress(id, ch, 0, 0, 0.2).unwrap();
+        assert_eq!(store.history(10).unwrap().len(), 1);
+        let undo = store.clear_history(Some(id)).unwrap();
+        assert!(store.history(10).unwrap().is_empty(), "removed");
+        assert!(store.progress(id).unwrap().is_some(), "place kept");
+        store.restore_history(&undo).unwrap();
+        assert_eq!(store.history(10).unwrap().len(), 1, "undo");
+        store.clear_history(None).unwrap();
+        assert!(store.history(10).unwrap().is_empty(), "cleared");
+        store.set_history_paused(true).unwrap();
+        std::thread::sleep(std::time::Duration::from_millis(1100));
+        store.save_progress(id, ch, 1, 0, 0.5).unwrap();
+        assert!(store.history(10).unwrap().is_empty(), "paused reads aren't listed");
+        assert_eq!(store.progress(id).unwrap().unwrap().fraction, 0.5);
+        store.set_history_paused(false).unwrap();
+        store.save_progress(id, ch, 1, 0, 0.6).unwrap();
+        assert_eq!(store.history(10).unwrap().len(), 1, "listed again after Resume");
     }
 
     #[test]

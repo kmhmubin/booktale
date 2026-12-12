@@ -83,6 +83,26 @@ Future<List<NewGroup>> recentNew({required PlatformInt64 since}) =>
 Future<List<HistoryItem>> recentHistory({required int limit}) =>
     RustLib.instance.api.crateApiUpdatesRecentHistory(limit: limit);
 
+/// Remove from History (Figma 4.22–4.24); every book when `book_id` is None (Clear History, 4.26). The place
+/// in each novel is kept.
+Future<List<HistoryMark>> historyRemove({PlatformInt64? bookId}) =>
+    RustLib.instance.api.crateApiUpdatesHistoryRemove(bookId: bookId);
+
+/// Undo of [history_remove].
+Future<void> historyRestore({required List<HistoryMark> marks}) =>
+    RustLib.instance.api.crateApiUpdatesHistoryRestore(marks: marks);
+
+/// Pause History (Figma 4.20, 4.25): reading still saves the place, but isn't listed.
+Future<bool> historyPaused() =>
+    RustLib.instance.api.crateApiUpdatesHistoryPaused();
+
+Future<void> setHistoryPaused({required bool on_}) =>
+    RustLib.instance.api.crateApiUpdatesSetHistoryPaused(on_: on_);
+
+/// Mark as Unread (Figma 4.22–4.23): the chapter History shows for the book; returns its id for Undo.
+Future<PlatformInt64?> historyMarkUnread({required PlatformInt64 bookId}) =>
+    RustLib.instance.api.crateApiUpdatesHistoryMarkUnread(bookId: bookId);
+
 /// New Chapter Pattern (Figma 2.52). Days are local day numbers (days since 1970-01-01 in the user's zone).
 class ChapterPattern {
   /// Usual weekdays, 0 = Monday; empty when releases don't follow the week.
@@ -161,6 +181,25 @@ class HistoryItem {
           chapterIndex == other.chapterIndex &&
           fraction == other.fraction &&
           readAt == other.readAt;
+}
+
+/// A book's History mark before Remove / Clear, for Undo.
+class HistoryMark {
+  final PlatformInt64 bookId;
+  final PlatformInt64? at;
+
+  const HistoryMark({required this.bookId, this.at});
+
+  @override
+  int get hashCode => bookId.hashCode ^ at.hashCode;
+
+  @override
+  bool operator ==(Object other) =>
+      identical(this, other) ||
+      other is HistoryMark &&
+          runtimeType == other.runtimeType &&
+          bookId == other.bookId &&
+          at == other.at;
 }
 
 class NewChapterItem {

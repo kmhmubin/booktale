@@ -371,3 +371,38 @@ pub fn recent_history(limit: u32) -> Result<Vec<HistoryItem>, String> {
         Ok(out)
     })
 }
+
+/// A book's History mark before Remove / Clear, for Undo.
+pub struct HistoryMark {
+    pub book_id: i64,
+    pub at: Option<i64>,
+}
+
+/// Remove from History (Figma 4.22–4.24); every book when `book_id` is None (Clear History, 4.26). The place
+/// in each novel is kept.
+pub fn history_remove(book_id: Option<i64>) -> Result<Vec<HistoryMark>, String> {
+    Ok(with(|s| s.clear_history(book_id))?.into_iter().map(|(book_id, at)| HistoryMark { book_id, at }).collect())
+}
+
+/// Undo of [history_remove].
+pub fn history_restore(marks: Vec<HistoryMark>) -> Result<(), String> {
+    with(|s| s.restore_history(&marks.iter().map(|m| (m.book_id, m.at)).collect::<Vec<_>>()))
+}
+
+/// Pause History (Figma 4.20, 4.25): reading still saves the place, but isn't listed.
+pub fn history_paused() -> Result<bool, String> {
+    with(|s| s.history_paused())
+}
+
+pub fn set_history_paused(on: bool) -> Result<(), String> {
+    with(|s| s.set_history_paused(on))
+}
+
+/// Mark as Unread (Figma 4.22–4.23): the chapter History shows for the book; returns its id for Undo.
+pub fn history_mark_unread(book_id: i64) -> Result<Option<i64>, String> {
+    with(|s| {
+        let Some(p) = s.progress(book_id)? else { return Ok(None) };
+        s.set_chapters_read(&[p.chapter_id], false)?;
+        Ok(Some(p.chapter_id))
+    })
+}

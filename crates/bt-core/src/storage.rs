@@ -188,6 +188,9 @@ CREATE TABLE update_problems(
 ", r"
 -- Hide from Recent (Figma 4.11): chapters found up to this time stay off Recent > New; later ones show again.
 ALTER TABLE books ADD COLUMN recent_hidden_at INTEGER;
+", r"
+-- Remove from History / Clear History (Figma 4.22, 4.26): reads up to this time stay off Recent > History.
+ALTER TABLE books ADD COLUMN history_cleared_at INTEGER;
 "];
 
 pub struct Store {
@@ -385,7 +388,10 @@ impl Store {
         if n == 0 {
             return Err(Error::NotFound);
         }
-        self.conn.execute("UPDATE books SET last_read_at = ?1 WHERE id = ?2", params![t, book_id])?;
+        // Pause History (Figma 4.25): the place is still saved, the read isn't listed.
+        if !self.history_paused()? {
+            self.conn.execute("UPDATE books SET last_read_at = ?1 WHERE id = ?2", params![t, book_id])?;
+        }
         Ok(())
     }
 

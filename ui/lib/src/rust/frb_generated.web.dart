@@ -106,6 +106,9 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
   HistoryItem dco_decode_history_item(dynamic raw);
 
   @protected
+  HistoryMark dco_decode_history_mark(dynamic raw);
+
+  @protected
   int dco_decode_i_32(dynamic raw);
 
   @protected
@@ -143,6 +146,9 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
 
   @protected
   List<HistoryItem> dco_decode_list_history_item(dynamic raw);
+
+  @protected
+  List<HistoryMark> dco_decode_list_history_mark(dynamic raw);
 
   @protected
   List<MarkItem> dco_decode_list_mark_item(dynamic raw);
@@ -370,6 +376,9 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
   HistoryItem sse_decode_history_item(SseDeserializer deserializer);
 
   @protected
+  HistoryMark sse_decode_history_mark(SseDeserializer deserializer);
+
+  @protected
   int sse_decode_i_32(SseDeserializer deserializer);
 
   @protected
@@ -413,6 +422,9 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
 
   @protected
   List<HistoryItem> sse_decode_list_history_item(SseDeserializer deserializer);
+
+  @protected
+  List<HistoryMark> sse_decode_list_history_mark(SseDeserializer deserializer);
 
   @protected
   List<MarkItem> sse_decode_list_mark_item(SseDeserializer deserializer);
@@ -678,6 +690,9 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
   void sse_encode_history_item(HistoryItem self, SseSerializer serializer);
 
   @protected
+  void sse_encode_history_mark(HistoryMark self, SseSerializer serializer);
+
+  @protected
   void sse_encode_i_32(int self, SseSerializer serializer);
 
   @protected
@@ -737,6 +752,12 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
   @protected
   void sse_encode_list_history_item(
     List<HistoryItem> self,
+    SseSerializer serializer,
+  );
+
+  @protected
+  void sse_encode_list_history_mark(
+    List<HistoryMark> self,
     SseSerializer serializer,
   );
 
