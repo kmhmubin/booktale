@@ -132,26 +132,29 @@ class RecentPageState extends State<RecentPage> {
       anchor: anchor,
       width: 240,
       items: (context) => [
-        MenuRow(
-          key: const Key('history-search'),
-          label: 'Search History',
-          icon: 'search',
-          onTap: () => Navigator.of(context).pop('search'),
-        ),
+        if (_history?.isNotEmpty ?? false)
+          MenuRow(
+            key: const Key('history-search'),
+            label: 'Search History',
+            icon: 'search',
+            onTap: () => Navigator.of(context).pop('search'),
+          ),
         MenuRow(
           key: const Key('history-pause'),
           label: _paused ? 'Resume History' : 'Pause History',
           icon: _paused ? 'play' : 'pause',
           onTap: () => Navigator.of(context).pop('pause'),
         ),
-        const MenuGap(),
-        MenuRow(
-          key: const Key('history-clear'),
-          label: 'Clear History…',
-          icon: 'delete',
-          color: Paper.danger,
-          onTap: () => Navigator.of(context).pop('clear'),
-        ),
+        if (_history?.isNotEmpty ?? false) ...[
+          const MenuGap(),
+          MenuRow(
+            key: const Key('history-clear'),
+            label: 'Clear History…',
+            icon: 'delete',
+            color: Paper.danger,
+            onTap: () => Navigator.of(context).pop('clear'),
+          ),
+        ],
       ],
     );
     if (!mounted) return;

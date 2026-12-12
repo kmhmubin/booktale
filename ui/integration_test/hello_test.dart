@@ -710,6 +710,29 @@ void main() {
     expect(find.descendant(of: find.byType(ListView).first, matching: find.text(title)), findsOneWidget);
     expect(find.text('Today'), findsOneWidget);
 
+    // History actions (Figma 4.20–4.25): pause shows the banner, Resume ends it; hold a row, Remove, Undo.
+    await tester.tap(find.byKey(const Key('recent-more')));
+    await tester.pumpAndSettle();
+    await tester.tap(find.byKey(const Key('history-pause')));
+    await until(find.byKey(const Key('history-paused')));
+    await tester.tap(find.byKey(const Key('history-resume')));
+    for (var i = 0; i < 20 && find.byKey(const Key('history-paused')).evaluate().isNotEmpty; i++) {
+      await Future<void>.delayed(const Duration(milliseconds: 300));
+      await tester.pump();
+    }
+    expect(find.byKey(const Key('history-paused')), findsNothing);
+    await tester.longPress(find.byKey(Key('history-$id')));
+    await tester.pumpAndSettle();
+    await tester.tap(find.byKey(const Key('history-menu-remove')));
+    await until(find.text('Removed from History'));
+    expect(find.byKey(Key('history-$id')), findsNothing);
+    await tester.tap(find.text('Undo'));
+    await until(find.byKey(Key('history-$id')));
+    Toast.hide();
+    await tester.pumpAndSettle();
+    await tester.tap(find.text('New'));
+    await tester.pumpAndSettle();
+
     // Update Settings (Figma 4.10): counts follow the draft; ✓ saves.
     await tester.tap(find.byKey(const Key('recent-more')));
     await tester.pumpAndSettle();
