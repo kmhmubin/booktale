@@ -31,6 +31,10 @@ class UpdateWorker(context: Context, params: WorkerParameters) : Worker(context,
         if (json.has("error")) return Result.retry()
         if (json.optBoolean("notify", true)) notify(applicationContext, json)
         if (json.optBoolean("notify_problems", true)) notifyProblems(applicationContext, json)
+        if (json.optInt("queued") > 0) {
+            val wifi = applicationContext.getSharedPreferences("downloads", Context.MODE_PRIVATE).getBoolean("wifi", true)
+            DownloadWorker.start(applicationContext, wifi)
+        }
         return Result.success()
     }
 
@@ -68,13 +72,13 @@ class UpdateWorker(context: Context, params: WorkerParameters) : Worker(context,
             schedule(context)
         }
 
-        private fun allowed(context: Context) = Build.VERSION.SDK_INT < 33 ||
+        internal fun allowed(context: Context) = Build.VERSION.SDK_INT < 33 ||
             context.checkSelfPermission(Manifest.permission.POST_NOTIFICATIONS) == PackageManager.PERMISSION_GRANTED
 
         private fun channel(context: Context) = context.getSystemService(NotificationManager::class.java)
             .createNotificationChannel(NotificationChannel(CHANNEL, "New Chapters", NotificationManager.IMPORTANCE_DEFAULT))
 
-        private fun open(context: Context, tab: String, code: Int) = PendingIntent.getActivity(
+        internal fun open(context: Context, tab: String, code: Int) = PendingIntent.getActivity(
             context, code,
             Intent(context, MainActivity::class.java).putExtra(MainActivity.EXTRA_TAB, tab)
                 .addFlags(Intent.FLAG_ACTIVITY_SINGLE_TOP),

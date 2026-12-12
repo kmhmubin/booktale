@@ -191,6 +191,17 @@ ALTER TABLE books ADD COLUMN recent_hidden_at INTEGER;
 ", r"
 -- Remove from History / Clear History (Figma 4.22, 4.26): reads up to this time stay off Recent > History.
 ALTER TABLE books ADD COLUMN history_cleared_at INTEGER;
+", r"
+-- Download queue (Figma 7.16): online chapters waiting to be fetched; survives restarts.
+CREATE TABLE downloads(
+    chapter_id INTEGER PRIMARY KEY REFERENCES chapters(id) ON DELETE CASCADE,
+    book_id INTEGER NOT NULL REFERENCES books(id) ON DELETE CASCADE,
+    added_at INTEGER NOT NULL,
+    state TEXT NOT NULL DEFAULT 'queued',
+    attempts INTEGER NOT NULL DEFAULT 0,
+    error TEXT
+);
+CREATE INDEX downloads_book ON downloads(book_id, state);
 "];
 
 pub struct Store {

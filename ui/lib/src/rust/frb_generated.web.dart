@@ -6,6 +6,7 @@
 // Static analysis wrongly picks the IO variant, thus ignore this
 // ignore_for_file: argument_type_not_assignable
 
+import 'api/downloads.dart';
 import 'api/extensions.dart';
 import 'api/hello.dart';
 import 'api/library.dart';
@@ -52,6 +53,9 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
   ChapterPattern dco_decode_box_autoadd_chapter_pattern(dynamic raw);
 
   @protected
+  DownloadPrefs dco_decode_box_autoadd_download_prefs(dynamic raw);
+
+  @protected
   PlatformInt64 dco_decode_box_autoadd_i_64(dynamic raw);
 
   @protected
@@ -86,6 +90,15 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
 
   @protected
   ChapterPattern dco_decode_chapter_pattern(dynamic raw);
+
+  @protected
+  DeviceBook dco_decode_device_book(dynamic raw);
+
+  @protected
+  DownloadPrefs dco_decode_download_prefs(dynamic raw);
+
+  @protected
+  DownloadedChapter dco_decode_downloaded_chapter(dynamic raw);
 
   @protected
   ExtensionDetail dco_decode_extension_detail(dynamic raw);
@@ -142,6 +155,12 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
   List<ChapterItem> dco_decode_list_chapter_item(dynamic raw);
 
   @protected
+  List<DeviceBook> dco_decode_list_device_book(dynamic raw);
+
+  @protected
+  List<DownloadedChapter> dco_decode_list_downloaded_chapter(dynamic raw);
+
+  @protected
   List<ExtensionRow> dco_decode_list_extension_row(dynamic raw);
 
   @protected
@@ -182,6 +201,9 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
 
   @protected
   Uint8List dco_decode_list_prim_u_8_strict(dynamic raw);
+
+  @protected
+  List<QueueRow> dco_decode_list_queue_row(dynamic raw);
 
   @protected
   List<RepoRow> dco_decode_list_repo_row(dynamic raw);
@@ -251,6 +273,9 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
 
   @protected
   int? dco_decode_opt_box_autoadd_u_32(dynamic raw);
+
+  @protected
+  QueueRow dco_decode_queue_row(dynamic raw);
 
   @protected
   ReaderSettings dco_decode_reader_settings(dynamic raw);
@@ -328,6 +353,9 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
   ChapterPattern sse_decode_box_autoadd_chapter_pattern(SseDeserializer deserializer);
 
   @protected
+  DownloadPrefs sse_decode_box_autoadd_download_prefs(SseDeserializer deserializer);
+
+  @protected
   PlatformInt64 sse_decode_box_autoadd_i_64(SseDeserializer deserializer);
 
   @protected
@@ -362,6 +390,15 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
 
   @protected
   ChapterPattern sse_decode_chapter_pattern(SseDeserializer deserializer);
+
+  @protected
+  DeviceBook sse_decode_device_book(SseDeserializer deserializer);
+
+  @protected
+  DownloadPrefs sse_decode_download_prefs(SseDeserializer deserializer);
+
+  @protected
+  DownloadedChapter sse_decode_downloaded_chapter(SseDeserializer deserializer);
 
   @protected
   ExtensionDetail sse_decode_extension_detail(SseDeserializer deserializer);
@@ -418,6 +455,12 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
   List<ChapterItem> sse_decode_list_chapter_item(SseDeserializer deserializer);
 
   @protected
+  List<DeviceBook> sse_decode_list_device_book(SseDeserializer deserializer);
+
+  @protected
+  List<DownloadedChapter> sse_decode_list_downloaded_chapter(SseDeserializer deserializer);
+
+  @protected
   List<ExtensionRow> sse_decode_list_extension_row(SseDeserializer deserializer);
 
   @protected
@@ -458,6 +501,9 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
 
   @protected
   Uint8List sse_decode_list_prim_u_8_strict(SseDeserializer deserializer);
+
+  @protected
+  List<QueueRow> sse_decode_list_queue_row(SseDeserializer deserializer);
 
   @protected
   List<RepoRow> sse_decode_list_repo_row(SseDeserializer deserializer);
@@ -527,6 +573,9 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
 
   @protected
   int? sse_decode_opt_box_autoadd_u_32(SseDeserializer deserializer);
+
+  @protected
+  QueueRow sse_decode_queue_row(SseDeserializer deserializer);
 
   @protected
   ReaderSettings sse_decode_reader_settings(SseDeserializer deserializer);
@@ -604,6 +653,9 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
   void sse_encode_box_autoadd_chapter_pattern(ChapterPattern self, SseSerializer serializer);
 
   @protected
+  void sse_encode_box_autoadd_download_prefs(DownloadPrefs self, SseSerializer serializer);
+
+  @protected
   void sse_encode_box_autoadd_i_64(PlatformInt64 self, SseSerializer serializer);
 
   @protected
@@ -638,6 +690,15 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
 
   @protected
   void sse_encode_chapter_pattern(ChapterPattern self, SseSerializer serializer);
+
+  @protected
+  void sse_encode_device_book(DeviceBook self, SseSerializer serializer);
+
+  @protected
+  void sse_encode_download_prefs(DownloadPrefs self, SseSerializer serializer);
+
+  @protected
+  void sse_encode_downloaded_chapter(DownloadedChapter self, SseSerializer serializer);
 
   @protected
   void sse_encode_extension_detail(ExtensionDetail self, SseSerializer serializer);
@@ -694,6 +755,12 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
   void sse_encode_list_chapter_item(List<ChapterItem> self, SseSerializer serializer);
 
   @protected
+  void sse_encode_list_device_book(List<DeviceBook> self, SseSerializer serializer);
+
+  @protected
+  void sse_encode_list_downloaded_chapter(List<DownloadedChapter> self, SseSerializer serializer);
+
+  @protected
   void sse_encode_list_extension_row(List<ExtensionRow> self, SseSerializer serializer);
 
   @protected
@@ -734,6 +801,9 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
 
   @protected
   void sse_encode_list_prim_u_8_strict(Uint8List self, SseSerializer serializer);
+
+  @protected
+  void sse_encode_list_queue_row(List<QueueRow> self, SseSerializer serializer);
 
   @protected
   void sse_encode_list_repo_row(List<RepoRow> self, SseSerializer serializer);
@@ -803,6 +873,9 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
 
   @protected
   void sse_encode_opt_box_autoadd_u_32(int? self, SseSerializer serializer);
+
+  @protected
+  void sse_encode_queue_row(QueueRow self, SseSerializer serializer);
 
   @protected
   void sse_encode_reader_settings(ReaderSettings self, SseSerializer serializer);

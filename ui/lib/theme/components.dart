@@ -1204,7 +1204,8 @@ class Panel extends StatelessWidget {
   final double indent, radius;
 
   @override
-  Widget build(BuildContext context) => DecoratedBox(
+  Widget build(BuildContext context) => Container(
+    clipBehavior: Clip.antiAlias, // swipe rows paint to the edge
     decoration: BoxDecoration(color: Paper.panel, borderRadius: BorderRadius.circular(radius)),
     child: Column(
       children: [

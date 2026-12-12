@@ -17,14 +17,15 @@ The core pages (More, Settings, Search, About) are built first; each item below 
 
 ## More / Settings rows not built yet
 Each opens a "Coming in a later update" page today.
-- Settings › Notifications (7.51): Finished downloads, Backup problems, Reading reminder, Quiet hours (each with
-  its feature: download manager, backup, a daily reminder worker, a quiet-hours check in UpdateWorker).
+- Settings › Notifications (7.51): Backup problems, Reading reminder, Quiet hours (each with
+  its feature: backup, a daily reminder worker, a quiet-hours check in UpdateWorker).
 - Reader Customize (3.66): Mode (Scroll/Pages) and Page Turn wait for the paged reader.
 - Settings › Hidden Shelf; Cached Pages size + Clear (7.42, 7.43); Erase All Data (7.44).
 - About › Help Translate (no translation site yet); real build number and App Updates check.
 - Reading stats card on More, Statistics, Awards, Daily Goal, Reading Recap (7.3–7.10).
 - Streaks (7.11–7.15).
-- Downloads manager (7.16–7.21) and Settings › Downloads (7.50).
+- Downloads: foreground "Downloading…" notification for long queues; Save to SD card (7.50 Storage); undo after
+  Delete (7.21); "Showing 5 of 42" paging on a novel's downloads (7.19).
 - Notes & Highlights across books (7.22–7.29).
 - Backup & Sync, Restore & Import, Kothagolp import (7.30–7.41) — Phase 5.
 - Settings › Appearance (7.45), App Icon (7.46), E-ink mode (7.47–7.48), Language (7.49).
@@ -49,7 +50,7 @@ Each opens a "Coming in a later update" page today.
 - Notes and Similar tabs (2.16, 2.17), rating, tracker chips, AI ✦, chapter dates, volumes, "N missing".
 - Edit Novel, Novel Settings, Export as EPUB, Share (2.19).
 - Chapter bookmarks (2.20b), Bookmarked filter, chapter swipe (2.22).
-- Download sheet sizes, Custom Amount, Choose Chapters (2.23) — with the download manager.
+- Download sheet sizes, Custom Amount, Choose Chapters (2.23) (the queue is in; the sheet still offers fixed amounts).
 - Move to New Source, Find on Other Sources (2.11–2.14).
 - Inline retry when the chapter list fails (2.4).
 

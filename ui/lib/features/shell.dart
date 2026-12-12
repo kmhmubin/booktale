@@ -1,3 +1,4 @@
+import 'more/downloads_page.dart';
 import 'more/more_page.dart';
 import 'search/search_page.dart';
 
@@ -46,6 +47,14 @@ class _HomeShellState extends State<HomeShell> {
       // "didn't update" notification > Review (Figma 4.35 → 4.31).
       _openTab('recent');
       WidgetsBinding.instance.addPostFrameCallback((_) => _recent.currentState?.openProblems());
+      return;
+    }
+    if (name == 'downloads') {
+      // Finished downloads notification (Figma 7.16).
+      _openTab('more');
+      WidgetsBinding.instance.addPostFrameCallback(
+        (_) => Navigator.of(context).push(MaterialPageRoute<void>(builder: (_) => const DownloadsPage())),
+      );
       return;
     }
     final i = _tabs.indexWhere((t) => t.$1.toLowerCase() == name);

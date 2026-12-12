@@ -188,6 +188,8 @@ pub struct CheckSummary {
     pub problem_text: Option<String>,
     pub novels: Vec<NovelNews>,
     pub failed: u32,
+    /// New chapters queued for download (Settings › Download new chapters): the worker starts downloads.
+    pub queued: u32,
 }
 
 #[flutter_rust_bridge::frb(ignore)]
@@ -214,7 +216,11 @@ pub(crate) fn check_all() -> Result<CheckSummary, String> {
     }
     with(|s| s.set_updates_checked(bt_core::storage::now()))?;
     let mut novels: Vec<NovelNews> = Vec::new();
-    for g in recent_new(started)?.into_iter().filter(|g| !prefs.muted.contains(&g.book.id)) {
+    let groups = recent_new(started)?;
+    let fresh_chapters: Vec<(i64, i64)> =
+        groups.iter().flat_map(|g| g.chapters.iter().map(|c| (g.book.id, c.chapter_id))).collect();
+    let queued = super::downloads::queue_new(&fresh_chapters)?;
+    for g in groups.into_iter().filter(|g| !prefs.muted.contains(&g.book.id)) {
         let idx: Vec<u32> = g.chapters.iter().map(|c| c.chapter_index + 1).collect();
         novels.push(NovelNews {
             title: g.book.title,
@@ -235,6 +241,7 @@ pub(crate) fn check_all() -> Result<CheckSummary, String> {
         new_problems: fresh.len() as u32, problem_text,
         novels,
         failed,
+        queued,
     })
 }
 

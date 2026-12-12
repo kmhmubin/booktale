@@ -6,6 +6,7 @@ import 'package:booktale/features/browse/novel_page.dart';
 import 'package:booktale/features/library/library_page.dart' show LibraryPage;
 import 'package:booktale/features/reader/appearance.dart' show ReaderSettingsCopy;
 import 'package:booktale/main.dart';
+import 'package:booktale/src/rust/api/downloads.dart';
 import 'package:booktale/src/rust/api/hello.dart';
 import 'package:booktale/src/rust/api/library.dart';
 import 'package:booktale/src/rust/api/sources.dart';
@@ -647,8 +648,15 @@ void main() {
     await tester.tap(find.byKey(const Key('novel-menu-download')));
     await tester.pumpAndSettle();
     await tester.tap(find.byKey(const Key('download-0')));
-    await until(find.textContaining('Downloaded 5'), tries: 120);
+    // The Android download worker fetches them (Figma 7.16); the queue empties when the batch is done.
+    await until(find.text('Downloading 5 Chapters'));
+    expect((await downloadQueue()).single.total, 5);
+    for (var i = 0; i < 120 && (await downloadQueue()).isNotEmpty; i++) {
+      await tester.pump(const Duration(milliseconds: 500));
+    }
+    expect(await downloadQueue(), isEmpty, reason: 'worker finished the batch');
     final id = (await libraryBooks(hidden: false, shelfId: null)).firstWhere((b) => b.title == title).id;
+    expect((await deviceBooks()).singleWhere((b) => b.bookId == id).chapters, greaterThanOrEqualTo(6));
     final chapters = await bookChapters(bookId: id);
     expect(chapters.take(6).where((c) => c.downloaded).length, 6, reason: 'chapter 1 (read) + next 5');
 
@@ -993,6 +1001,69 @@ void main() {
     await tester.tap(find.byKey(const Key('search-close')));
     await tester.pumpAndSettle();
     expect(find.byKey(const Key('search-page')), findsNothing);
+  });
+
+  testWidgets('Downloads page and Settings › Downloads', (tester) async {
+    await downloadsCancel();
+    await tester.pumpWidget(const BooktaleApp(key: Key('downloads')));
+    await tester.pumpAndSettle();
+    await tester.tap(find.byKey(const Key('tab-more')));
+    await tester.pumpAndSettle();
+
+    // More › Downloads (7.16).
+    await tester.tap(find.byKey(const Key('more-downloads')));
+    await tester.pumpAndSettle();
+    expect(find.byKey(const Key('downloads-page')), findsOneWidget);
+    // Empty alone; after the live-site test its novel is On This Device (7.16).
+    final device = await deviceBooks();
+    if (device.isEmpty) {
+      expect(find.byKey(const Key('downloads-empty')), findsOneWidget);
+    } else {
+      expect(find.byKey(Key('downloads-book-${device.first.bookId}')), findsOneWidget);
+    }
+    await tester.binding.handlePopRoute();
+    await tester.pumpAndSettle();
+
+    // Settings › Downloads (7.50).
+    await tester.tap(find.byKey(const Key('more-settings')));
+    await tester.pumpAndSettle();
+    await tester.tap(find.byKey(const Key('settings-downloads')));
+    await tester.pumpAndSettle();
+    expect(find.byKey(const Key('download-settings-page')), findsOneWidget);
+    expect(find.byKey(const Key('downloads-auto-shelf')), findsNothing);
+    await tester.tap(find.byKey(const Key('downloads-wifi')));
+    await eventually(() async => (await downloadPrefs()).wifiOnly, false);
+    await tester.pumpAndSettle();
+    await tester.tap(find.byKey(const Key('downloads-auto-new')));
+    await eventually(() async => (await downloadPrefs()).autoNew, true);
+    await tester.pumpAndSettle();
+    expect(find.byKey(const Key('downloads-auto-shelf')), findsOneWidget);
+    await tester.tap(find.byKey(const Key('downloads-parallel')));
+    await tester.pumpAndSettle();
+    await tester.tap(find.text('3 novels'));
+    await eventually(() async => (await downloadPrefs()).parallel, 3);
+    await tester.pumpAndSettle();
+    expect(find.text('3 novels'), findsOneWidget);
+    await tester.binding.handlePopRoute();
+    await tester.pumpAndSettle();
+    expect(find.text('Any network'), findsOneWidget);
+
+    // Notifications › Finished downloads (7.51).
+    await tester.tap(find.byKey(const Key('settings-notifications')));
+    await tester.pumpAndSettle();
+    await tester.tap(find.byKey(const Key('notify-downloads')));
+    await eventually(() async => (await downloadPrefs()).notifyDone, false);
+    await setDownloadPrefs(
+      prefs: DownloadPrefs(
+        pausedAll: false,
+        paused: Int64List(0),
+        wifiOnly: true,
+        parallel: 2,
+        deleteRead: false,
+        autoNew: false,
+        notifyDone: true,
+      ),
+    );
   });
 
   testWidgets('Reader settings: tap edges and volume keys move a screen', (tester) async {

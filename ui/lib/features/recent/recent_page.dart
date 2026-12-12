@@ -6,6 +6,7 @@ import 'package:material_ui/material_ui.dart';
 import '../../src/rust/api/library.dart';
 import '../../src/rust/api/updates.dart';
 import '../../theme/components.dart';
+import '../more/downloads_page.dart' show startDownloads;
 import '../../theme/paper.dart';
 import '../../src/rust/api/sources.dart' show SourceFailure, SourceProblem;
 import '../library/library_page.dart' show BookCover, libraryChanged, openBook;
@@ -487,30 +488,13 @@ class RecentPageState extends State<RecentPage> {
     );
   }
 
-  /// Download chapters one at a time; stops at the first failure (likely offline or blocked).
+  /// Queue chapters; the download worker fetches them (Figma 7.16).
   Future<void> _download(List<NewChapterItem> chapters) async {
-    final todo = chapters.where((c) => !c.downloaded).toList();
+    final todo = chapters.where((c) => !c.downloaded).map((c) => c.chapterId).toList();
     if (todo.isEmpty) return;
-    final n = todo.length;
-    Toast.show(context, 'Downloading $n Chapter${n == 1 ? '' : 's'}', icon: 'download');
-    var done = 0;
-    var failed = false;
-    for (final c in todo) {
-      try {
-        await downloadChapter(chapterId: c.chapterId);
-        done++;
-      } catch (_) {
-        failed = true;
-        break;
-      }
-    }
-    libraryChanged.value++;
+    await startDownloads(todo);
     if (!mounted) return;
-    Toast.show(
-      context,
-      failed ? 'Download stopped: couldn’t reach the site' : 'Downloaded $done Chapter${done == 1 ? '' : 's'}',
-      icon: failed ? 'close' : 'tick',
-    );
+    Toast.show(context, 'Downloading ${todo.length} Chapter${todo.length == 1 ? '' : 's'}', icon: 'download');
   }
 
   Future<void> _read(BookItem book, [int? chapter]) async {

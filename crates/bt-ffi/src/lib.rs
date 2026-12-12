@@ -1,6 +1,8 @@
 pub mod api;
 mod frb_generated;
 #[cfg(target_os = "android")]
+mod jni_downloads;
+#[cfg(target_os = "android")]
 mod jni_tts;
 #[cfg(target_os = "android")]
 mod jni_updates;

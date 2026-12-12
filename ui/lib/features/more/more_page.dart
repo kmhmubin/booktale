@@ -1,6 +1,7 @@
 import 'package:material_ui/material_ui.dart';
 import 'package:flutter_svg/flutter_svg.dart';
 
+import '../../src/rust/api/downloads.dart';
 import '../../src/rust/api/extensions.dart';
 import '../../src/rust/api/library.dart';
 import '../../src/rust/api/tts.dart';
@@ -12,6 +13,7 @@ import '../browse/extensions.dart';
 import '../listen/listen.dart';
 import '../listen/voice_page.dart';
 import '../recent/update_settings.dart';
+import 'downloads_page.dart';
 import 'settings_pages.dart';
 
 const appVersion = '0.1'; // ponytail: kept by hand next to pubspec's version; package_info when builds get numbered.
@@ -33,6 +35,7 @@ class MorePage extends StatefulWidget {
 class _MorePageState extends State<MorePage> {
   bool _incognito = false;
   int _extUpdates = 0;
+  int _downloading = 0;
 
   @override
   void initState() {
@@ -48,11 +51,13 @@ class _MorePageState extends State<MorePage> {
 
   Future<void> _load() async {
     final paused = await historyPaused();
+    final queue = await downloadQueue();
     final ext = await extensionsView().then<ExtensionsView?>((v) => v, onError: (_) => null);
     if (!mounted) return;
     setState(() {
       _incognito = paused;
       _extUpdates = ext?.updates.length ?? 0;
+      _downloading = queue.length;
     });
   }
 
@@ -94,7 +99,16 @@ class _MorePageState extends State<MorePage> {
           indent: 56,
           radius: 20,
           children: [
-            IconRow(icon: 'download', label: 'Downloads', onTap: () => _open(const SoonPage('Downloads'))),
+            IconRow(
+              key: const Key('more-downloads'),
+              icon: 'download',
+              label: 'Downloads',
+              badge: _downloading,
+              onTap: () async {
+                await Navigator.of(context).push(MaterialPageRoute<void>(builder: (_) => const DownloadsPage()));
+                _load();
+              },
+            ),
             IconRow(
               icon: 'note',
               label: 'Notes & Highlights',
@@ -158,6 +172,7 @@ class _SettingsPageState extends State<SettingsPage> {
   UpdateSettings? _updates;
   ReaderSettings? _reader;
   ListenSettings? _listen;
+  DownloadPrefs? _downloads;
 
   @override
   void initState() {
@@ -169,8 +184,10 @@ class _SettingsPageState extends State<SettingsPage> {
     final u = await updateSettings();
     final r = await readerSettings();
     final l = await listenSettings();
+    final d = await downloadPrefs();
     if (!mounted) return;
     setState(() {
+      _downloads = d;
       _updates = u;
       _reader = r;
       _listen = l;
@@ -217,7 +234,13 @@ class _SettingsPageState extends State<SettingsPage> {
                 _load();
               },
             ),
-            _soon('download', 'Downloads'),
+            IconRow(
+              key: const Key('settings-downloads'),
+              icon: 'download',
+              label: 'Downloads',
+              value: _downloads == null ? null : (_downloads!.wifiOnly ? 'Wi-Fi only' : 'Any network'),
+              onTap: () => _open(const DownloadSettingsPage()),
+            ),
             IconRow(
               key: const Key('settings-notifications'),
               icon: 'notify',

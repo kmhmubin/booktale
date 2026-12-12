@@ -155,6 +155,13 @@ class MainActivity : FlutterActivity() {
                         result.success(null)
                     }
                     // Source Menu > Open in Browser (Figma 2.11).
+                    "freeSpace" -> result.success(android.os.StatFs(filesDir.path).availableBytes)
+                    "startDownloads" -> {
+                        val wifi = call.arguments as Boolean
+                        getSharedPreferences("downloads", MODE_PRIVATE).edit().putBoolean("wifi", wifi).apply()
+                        DownloadWorker.start(this, wifi)
+                        result.success(null)
+                    }
                     "volumeKeys" -> {
                         volumeKeys = call.arguments as Boolean
                         result.success(null)

@@ -1,3 +1,4 @@
+import 'dart:async';
 import 'dart:io' show File;
 import 'dart:math' as math;
 import 'dart:ui' show ImageFilter;
@@ -12,6 +13,8 @@ import '../../theme/components.dart';
 import '../../theme/paper.dart';
 import '../library/library_page.dart' show BookCover, libraryChanged;
 import '../library/shelves.dart' show showNewShelfDialog;
+import '../more/downloads_page.dart' show startDownloads;
+import '../../src/rust/api/downloads.dart' show downloadQueue;
 import '../reader/marks.dart' show markInk;
 import '../reader/reader_page.dart';
 import 'browse.dart' show FailureView, NovelCell, failureText, openInBrowser;
@@ -61,6 +64,7 @@ class _NovelPageState extends State<NovelPage> {
 
   @override
   void dispose() {
+    _watch?.cancel();
     _scroll.dispose();
     super.dispose();
   }
@@ -71,6 +75,32 @@ class _NovelPageState extends State<NovelPage> {
     _book = widget.book;
     if (_bookId != null) _refreshBook();
     _load();
+    _watchDownloads();
+  }
+
+  /// While this novel is in the download queue (the Android worker fetches it), count down and refresh rows.
+  Timer? _watch;
+  void _watchDownloads() {
+    _watch?.cancel();
+    var lastDone = -1;
+    _watch = Timer.periodic(const Duration(milliseconds: 1500), (t) async {
+      final row = (await downloadQueue()).where((r) => r.bookId == _bookId).firstOrNull;
+      if (!mounted) return;
+      if (row == null) {
+        t.cancel();
+        if (_downloading > 0) {
+          setState(() => _downloading = 0);
+          await _refreshBook();
+          libraryChanged.value++;
+        }
+        return;
+      }
+      setState(() => _downloading = row.total - row.done);
+      if (row.done != lastDone) {
+        lastDone = row.done;
+        _refreshBook();
+      }
+    });
   }
 
   Future<void> _load() async {
@@ -376,7 +406,7 @@ class _NovelPageState extends State<NovelPage> {
     if (v == 'delete') await _deleteDownloads(chosen);
   }
 
-  /// Download sheet (Figma 2.23). ponytail: sizes, Custom Amount and Choose Chapters wait for a download manager.
+  /// Download sheet (Figma 2.23). ponytail: sizes, Custom Amount and Choose Chapters come later.
   Future<void> _downloadSheet() async {
     final from = _book?.currentChapterIndex ?? 0;
     List<ChapterItem> missing(Iterable<ChapterItem> cs) => cs.where((c) => !c.downloaded).toList();
@@ -418,40 +448,21 @@ class _NovelPageState extends State<NovelPage> {
             ],
           ),
           const SizedBox(height: 10),
-          Text('Downloads keep going while Booktale is open.', style: Txt.footnote),
+          Text('Downloads keep going in the background. See them in More › Downloads.', style: Txt.footnote),
         ],
       ),
     );
     if (pick != null && mounted) _download(pick);
   }
 
-  /// Fetch chapters one at a time; stops at the first failure (likely offline or blocked).
+  /// Queue the chapters; the download worker fetches them, also with the app closed (Figma 7.16).
   Future<void> _download(List<ChapterItem> chapters) async {
-    setState(() => _downloading += chapters.length);
-    Toast.show(context, 'Downloading ${chapters.length} Chapters', icon: 'download');
-    String? error;
-    var done = 0;
-    for (final c in chapters) {
-      try {
-        await downloadChapter(chapterId: c.id);
-      } catch (e) {
-        error = '$e';
-        break;
-      }
-      done++;
-      if (mounted) setState(() => _downloading--);
-      if (mounted && (done % 5 == 0 || done == chapters.length)) await _refreshBook();
-    }
-    libraryChanged.value++;
+    if (chapters.isEmpty) return;
+    await startDownloads(chapters.map((c) => c.id));
     if (!mounted) return;
-    setState(() => _downloading -= chapters.length - done);
-    await _refreshBook();
-    if (!mounted) return;
-    Toast.show(
-      context,
-      error == null ? 'Downloaded $done Chapters' : 'Download stopped: couldn’t reach ${widget.source.name}',
-      icon: error == null ? 'tick' : 'close',
-    );
+    Toast.show(context, 'Downloading ${chapters.length} Chapter${chapters.length == 1 ? '' : 's'}', icon: 'download');
+    setState(() => _downloading = chapters.length);
+    _watchDownloads();
   }
 
   void _setTab(int i) {

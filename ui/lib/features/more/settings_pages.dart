@@ -1,12 +1,14 @@
 import 'package:flutter/services.dart';
 import 'package:material_ui/material_ui.dart';
 
+import '../../src/rust/api/downloads.dart';
 import '../../src/rust/api/library.dart';
 import '../../src/rust/api/updates.dart';
 import '../../theme/components.dart';
 import '../../theme/paper.dart';
 import '../reader/appearance.dart' show ReaderSettingsCopy;
 import '../recent/update_settings.dart';
+import 'downloads_page.dart' show kickDownloads, sizeOf;
 
 /// Label (+ one line under it) and a switch; the whole row toggles.
 class _SwitchRow extends StatelessWidget {
@@ -168,6 +170,7 @@ class NotificationsPage extends StatefulWidget {
 class _NotificationsPageState extends State<NotificationsPage> with WidgetsBindingObserver {
   static const _screen = MethodChannel('booktale/screen');
   UpdateSettings? _s;
+  DownloadPrefs? _d;
   bool _systemOn = true;
 
   @override
@@ -191,10 +194,12 @@ class _NotificationsPageState extends State<NotificationsPage> with WidgetsBindi
 
   Future<void> _load() async {
     final s = await updateSettings();
+    final d = await downloadPrefs();
     final on = await _screen.invokeMethod<bool>('notificationsOn').catchError((_) => true) ?? true;
     if (mounted) {
       setState(() {
         _s = s;
+        _d = d;
         _systemOn = on;
       });
     }
@@ -233,6 +238,26 @@ class _NotificationsPageState extends State<NotificationsPage> with WidgetsBindi
                 on: s.notify,
                 onTap: () => _save(s.copy(notify: !s.notify)),
               ),
+              if (_d case final d?)
+                _SwitchRow(
+                  key: const Key('notify-downloads'),
+                  label: 'Finished downloads',
+                  on: d.notifyDone,
+                  onTap: () async {
+                    final n = DownloadPrefs(
+                      pausedAll: d.pausedAll,
+                      paused: d.paused,
+                      wifiOnly: d.wifiOnly,
+                      parallel: d.parallel,
+                      deleteRead: d.deleteRead,
+                      autoNew: d.autoNew,
+                      autoShelf: d.autoShelf,
+                      notifyDone: !d.notifyDone,
+                    );
+                    setState(() => _d = n);
+                    await setDownloadPrefs(prefs: n);
+                  },
+                ),
               _SwitchRow(
                 key: const Key('notify-problems'),
                 label: 'Update problems',
@@ -243,6 +268,180 @@ class _NotificationsPageState extends State<NotificationsPage> with WidgetsBindi
             ],
           ),
           pageNote('Everything also waits in Recent, whether or not it notifies you.'),
+        ],
+      ],
+    );
+  }
+}
+
+/// Settings › Downloads (Figma 7.50).
+class DownloadSettingsPage extends StatefulWidget {
+  const DownloadSettingsPage({super.key});
+
+  @override
+  State<DownloadSettingsPage> createState() => _DownloadSettingsPageState();
+}
+
+class _DownloadSettingsPageState extends State<DownloadSettingsPage> {
+  DownloadPrefs? _p;
+  List<ShelfItem> _shelves = const [];
+  String _using = '';
+
+  @override
+  void initState() {
+    super.initState();
+    _load();
+  }
+
+  Future<void> _load() async {
+    final p = await downloadPrefs();
+    final shelves = await libraryShelves();
+    final books = await deviceBooks();
+    if (!mounted) return;
+    setState(() {
+      _p = p;
+      _shelves = shelves;
+      _using = sizeOf(books.fold(0, (n, b) => n + b.bytes.toInt()));
+    });
+  }
+
+  Future<void> _save(DownloadPrefs p) async {
+    setState(() => _p = p);
+    await setDownloadPrefs(prefs: p);
+    await kickDownloads();
+  }
+
+  DownloadPrefs _copy({bool? wifiOnly, int? parallel, bool? deleteRead, bool? autoNew, int? Function()? autoShelf}) {
+    final p = _p!;
+    return DownloadPrefs(
+      pausedAll: p.pausedAll,
+      paused: p.paused,
+      wifiOnly: wifiOnly ?? p.wifiOnly,
+      parallel: parallel ?? p.parallel,
+      deleteRead: deleteRead ?? p.deleteRead,
+      autoNew: autoNew ?? p.autoNew,
+      autoShelf: autoShelf != null ? autoShelf() : p.autoShelf,
+      notifyDone: p.notifyDone,
+    );
+  }
+
+  Future<T?> _menu<T>(BuildContext row, List<(T, String)> options, T current) => showPopover<T>(
+    context,
+    anchor: rectOf(row),
+    width: 220,
+    items: (context) => [
+      for (final (v, label) in options)
+        MenuRow(
+          label: label,
+          trailing: v == current ? const BtIcon('tick', size: 18, color: Paper.accent) : null,
+          onTap: () => Navigator.of(context).pop(v),
+        ),
+    ],
+  );
+
+  Widget _value(String text) => Row(
+    mainAxisSize: MainAxisSize.min,
+    children: [
+      Text(text, style: Txt.body.copyWith(color: Paper.fg2)),
+      const SizedBox(width: 6),
+      const BtIcon('chev-right', size: 15, color: Paper.fg2),
+    ],
+  );
+
+  @override
+  Widget build(BuildContext context) {
+    final p = _p;
+    final shelfName = p?.autoShelf == null
+        ? 'All Novels'
+        : _shelves.where((s) => s.id == p!.autoShelf).firstOrNull?.name ?? 'All Novels';
+    return TitlePage(
+      key: const Key('download-settings-page'),
+      children: [
+        pageTitle('Downloads'),
+        if (p != null) ...[
+          pageLabel('New chapters'),
+          Panel(
+            indent: 16,
+            children: [
+              _SwitchRow(
+                key: const Key('downloads-auto-new'),
+                label: 'Download new chapters',
+                detail: 'Only for novels on the shelves you pick',
+                on: p.autoNew,
+                onTap: () => _save(_copy(autoNew: !p.autoNew)),
+              ),
+              if (p.autoNew)
+                Builder(
+                  builder: (row) => OptionRow(
+                    key: const Key('downloads-auto-shelf'),
+                    label: 'Shelves',
+                    trailing: _value(shelfName),
+                    onTap: () async {
+                      final v = await _menu<int>(row, [
+                        (-1, 'All Novels'),
+                        for (final s in _shelves) (s.id, s.name),
+                      ], p.autoShelf ?? -1);
+                      if (v != null) _save(_copy(autoShelf: () => v < 0 ? null : v));
+                    },
+                  ),
+                ),
+            ],
+          ),
+          pageNote('Off by default. Downloads stay manual unless you turn this on.'),
+          pageLabel('While downloading'),
+          Panel(
+            indent: 16,
+            children: [
+              _SwitchRow(
+                key: const Key('downloads-wifi'),
+                label: 'Only on Wi-Fi',
+                on: p.wifiOnly,
+                onTap: () => _save(_copy(wifiOnly: !p.wifiOnly)),
+              ),
+              Builder(
+                builder: (row) => OptionRow(
+                  key: const Key('downloads-parallel'),
+                  label: 'At the same time',
+                  trailing: _value('${p.parallel} novel${p.parallel == 1 ? '' : 's'}'),
+                  onTap: () async {
+                    final v = await _menu<int>(row, [(1, '1 novel'), (2, '2 novels'), (3, '3 novels')], p.parallel);
+                    if (v != null) _save(_copy(parallel: v));
+                  },
+                ),
+              ),
+            ],
+          ),
+          pageLabel('After reading'),
+          Panel(
+            indent: 16,
+            children: [
+              Builder(
+                builder: (row) => OptionRow(
+                  key: const Key('downloads-delete-read'),
+                  label: 'Delete read chapters',
+                  trailing: _value(p.deleteRead ? 'After Reading' : 'Never'),
+                  onTap: () async {
+                    final v = await _menu<bool>(row, [(false, 'Never'), (true, 'After Reading')], p.deleteRead);
+                    if (v != null) _save(_copy(deleteRead: v));
+                  },
+                ),
+              ),
+            ],
+          ),
+          pageLabel('Storage'),
+          Panel(
+            indent: 16,
+            children: [
+              OptionRow(
+                label: 'Save to',
+                trailing: Text('Phone storage', style: Txt.body.copyWith(color: Paper.fg2)),
+              ),
+              OptionRow(
+                label: 'Using',
+                trailing: Text(_using, style: Txt.body.copyWith(color: Paper.fg2)),
+              ),
+            ],
+          ),
         ],
       ],
     );
