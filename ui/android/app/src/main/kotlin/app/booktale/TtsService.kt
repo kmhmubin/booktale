@@ -35,6 +35,11 @@ class TtsService : MediaSessionService() {
     private val main = Handler(Looper.getMainLooper())
     private val dir by lazy { File(cacheDir, "tts") }
     private val texts = HashMap<String, String>()
+    private val chapters = HashMap<String, Long>() // media id -> chapter id
+    private var voiceName = "" // chosen device voice ("" = default for the language)
+    private var sleepAtChapterEnd = false
+    private var sleepAt = 0L // elapsedRealtime when the sleep timer pauses; 0 = off
+    private val sleep = Runnable { player.pause(); sleepAt = 0 }
     private val defaultLocale = Locale.US
     private var voiceLang = "" // language of the voice currently set ("" = default)
     private var ttsReady = false
@@ -66,6 +71,12 @@ class TtsService : MediaSessionService() {
             .build()
         player.addListener(object : Player.Listener {
             override fun onMediaItemTransition(item: MediaItem?, reason: Int) {
+                // Sleep timer "At End of Chapter" (Figma 3.41): pause as the next chapter begins.
+                val prev = player.getMediaItemAt(maxOf(0, player.currentMediaItemIndex - 1)).mediaId
+                if (sleepAtChapterEnd && item != null && chapters[item.mediaId] != chapters[prev]) {
+                    sleepAtChapterEnd = false
+                    player.pause()
+                }
                 item?.let { RustTts.setPlaying(indexOf(it.mediaId)) }
                 dropPlayed()
                 fill()
@@ -122,7 +133,12 @@ class TtsService : MediaSessionService() {
     }
 
     override fun onStartCommand(intent: Intent?, flags: Int, startId: Int): Int {
-        if (intent?.action == ACTION_START) reset()
+        if (intent?.action == ACTION_START) {
+            intent.getFloatExtra("speed", 0f).takeIf { it > 0 }?.let { player.setPlaybackSpeed(it) }
+            voiceName = intent.getStringExtra("voice").orEmpty()
+            voiceLang = "\u0000" // re-pick the voice for the first segment
+            reset()
+        }
         return super.onStartCommand(intent, flags, startId)
     }
 
@@ -130,6 +146,8 @@ class TtsService : MediaSessionService() {
 
     override fun onDestroy() {
         instance = null
+        main.removeCallbacks(sleep)
+        main.removeCallbacks(retry)
         session.release()
         player.release()
         tts.shutdown()
@@ -143,10 +161,40 @@ class TtsService : MediaSessionService() {
                 fill() // faster playback needs more segments ready
             }
             "next" -> player.seekToNextMediaItem()
+            "previous" -> player.seekToPreviousMediaItem()
             "pause" -> player.pause()
             "play" -> player.play()
+            "voice" -> { // applies from the next synthesized sentence
+                voiceName = arg as String
+                voiceLang = "\u0000"
+            }
+            "sleep" -> { // minutes; -1 = at end of chapter; 0 = off
+                main.removeCallbacks(sleep)
+                sleepAt = 0
+                val m = (arg as Number).toInt()
+                sleepAtChapterEnd = m == -1
+                if (m > 0) {
+                    sleepAt = SystemClock.elapsedRealtime() + m * 60_000L
+                    main.postAtTime(sleep, sleepAt)
+                }
+            }
         }
     }
+
+    /** For the UI: playing, speed, sleep timer. */
+    fun state(): Map<String, Any?> = mapOf(
+        "playing" to (player.isPlaying || player.playWhenReady),
+        "speed" to player.playbackParameters.speed.toDouble(),
+        "sleep_ms" to if (sleepAt > 0) sleepAt - SystemClock.elapsedRealtime() else null,
+        "sleep_chapter" to sleepAtChapterEnd,
+        "finished" to (finished && inFlight == 0 && player.playbackState == Player.STATE_ENDED),
+    )
+
+    /** Installed device voices (Figma 3.39, 7.53): name, language tag, needs network. */
+    fun voices(): List<Map<String, Any>> = if (!ttsReady) emptyList() else tts.voices.orEmpty()
+        .filter { !it.features.contains(TextToSpeech.Engine.KEY_FEATURE_NOT_INSTALLED) }
+        .sortedWith(compareBy({ it.locale.toLanguageTag() }, { it.name }))
+        .map { mapOf("name" to it.name, "lang" to it.locale.toLanguageTag(), "network" to it.isNetworkConnectionRequired) }
 
     fun stats(): Map<String, Any?> {
         val files = dir.listFiles().orEmpty()
@@ -180,6 +228,8 @@ class TtsService : MediaSessionService() {
         tts.stop()
         player.clearMediaItems()
         texts.clear()
+        chapters.clear()
+        main.removeCallbacks(retry)
         produced = 0
         inFlight = 0
         synthStart.clear()
@@ -216,21 +266,36 @@ class TtsService : MediaSessionService() {
                 finished = true
                 break
             }
-            val lang = next.substringBefore(':')
+            if (next == "~") { // next chapter still loading in Rust: ask again shortly
+                main.removeCallbacks(retry)
+                main.postDelayed(retry, 400)
+                break
+            }
+            val chapter = next.substringBefore('|').toLong()
+            val lang = next.substringAfter('|').substringBefore(':')
             val text = next.substringAfter(':')
             useVoice(lang)
             val id = "$generation-${produced++}"
             texts[id] = text
+            chapters[id] = chapter
             maxChars = maxOf(maxChars, text.length)
             inFlight++
             tts.synthesizeToFile(text, null, File(dir, "$id.wav"), id)
         }
     }
 
-    /** Switch voice when the segment's language changes; report (once) when no voice exists. */
+    private val retry = Runnable { fill() }
+
+    /** Switch voice when the segment's language changes; report (once) when no voice exists. The chosen voice
+     *  is used for segments in its language (book default ""); other scripts get the language's default voice. */
     private fun useVoice(lang: String) {
         if (lang == voiceLang) return
         voiceLang = lang
+        val chosen = tts.voices.orEmpty().firstOrNull { it.name == voiceName }
+        if (chosen != null && (lang.isEmpty() || chosen.locale.language == Locale.forLanguageTag(lang).language)) {
+            tts.voice = chosen
+            return
+        }
         val result = tts.setLanguage(if (lang.isEmpty()) defaultLocale else Locale.forLanguageTag(lang))
         if (result < TextToSpeech.LANG_AVAILABLE) {
             errors += "no voice for '$lang' ($result), using default"

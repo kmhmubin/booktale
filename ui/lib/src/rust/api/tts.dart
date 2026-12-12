@@ -7,6 +7,9 @@ import '../frb_generated.dart';
 
 import 'package:flutter_rust_bridge/flutter_rust_bridge_for_generated.dart';
 
+// These functions are ignored because they are not marked as `pub`: `next_for_player`, `on_playing`, `queue_chapter`, `session`
+// These types are ignored because they are neither used by any `pub` functions nor (for structs and enums) marked `#[frb(unignore)]`: `Session`
+
 /// Load text into the read-aloud queue. Returns the number of segments (sentences).
 int ttsLoad({required String text}) =>
     RustLib.instance.api.crateApiTtsTtsLoad(text: text);
@@ -16,6 +19,110 @@ Uint32List ttsLoadBlocks({required List<String> blocks}) =>
     RustLib.instance.api.crateApiTtsTtsLoadBlocks(blocks: blocks);
 
 TtsProgress ttsProgress() => RustLib.instance.api.crateApiTtsTtsProgress();
+
+/// Start reading `book_id` aloud at `chapter_id`, paragraph `block`. Call before starting the player.
+Future<void> ttsStart({
+  required PlatformInt64 bookId,
+  required PlatformInt64 chapterId,
+  required int block,
+}) => RustLib.instance.api.crateApiTtsTtsStart(
+  bookId: bookId,
+  chapterId: chapterId,
+  block: block,
+);
+
+/// Stop: forget the session (the player is stopped by the caller).
+void ttsEnd() => RustLib.instance.api.crateApiTtsTtsEnd();
+
+/// What is being read now (Now Playing, mini player, reader highlight); None when not listening.
+ListenState? ttsState() => RustLib.instance.api.crateApiTtsTtsState();
+
+Future<ListenSettings> listenSettings() =>
+    RustLib.instance.api.crateApiTtsListenSettings();
+
+/// Save read-aloud choices; a running session picks up Keep Playing and Read Chapter Titles.
+Future<void> setListenSettings({required ListenSettings settings}) =>
+    RustLib.instance.api.crateApiTtsSetListenSettings(settings: settings);
+
+class ListenSettings {
+  final double speed;
+  final String voice;
+  final bool keepPlaying;
+  final bool readTitles;
+
+  const ListenSettings({
+    required this.speed,
+    required this.voice,
+    required this.keepPlaying,
+    required this.readTitles,
+  });
+
+  @override
+  int get hashCode =>
+      speed.hashCode ^
+      voice.hashCode ^
+      keepPlaying.hashCode ^
+      readTitles.hashCode;
+
+  @override
+  bool operator ==(Object other) =>
+      identical(this, other) ||
+      other is ListenSettings &&
+          runtimeType == other.runtimeType &&
+          speed == other.speed &&
+          voice == other.voice &&
+          keepPlaying == other.keepPlaying &&
+          readTitles == other.readTitles;
+}
+
+class ListenState {
+  final PlatformInt64 bookId;
+  final PlatformInt64 chapterId;
+  final String chapterTitle;
+
+  /// Paragraph (reader block) being read.
+  final int block;
+
+  /// Seconds into / left in the chapter at 1× (divide by the speed).
+  final double elapsed;
+  final double remaining;
+
+  /// The chapter listening moves on to, if Keep Playing is on and there is one.
+  final String? nextTitle;
+
+  const ListenState({
+    required this.bookId,
+    required this.chapterId,
+    required this.chapterTitle,
+    required this.block,
+    required this.elapsed,
+    required this.remaining,
+    this.nextTitle,
+  });
+
+  @override
+  int get hashCode =>
+      bookId.hashCode ^
+      chapterId.hashCode ^
+      chapterTitle.hashCode ^
+      block.hashCode ^
+      elapsed.hashCode ^
+      remaining.hashCode ^
+      nextTitle.hashCode;
+
+  @override
+  bool operator ==(Object other) =>
+      identical(this, other) ||
+      other is ListenState &&
+          runtimeType == other.runtimeType &&
+          bookId == other.bookId &&
+          chapterId == other.chapterId &&
+          chapterTitle == other.chapterTitle &&
+          block == other.block &&
+          elapsed == other.elapsed &&
+          remaining == other.remaining &&
+          nextTitle == other.nextTitle;
+}
 
 class TtsProgress {
   /// Segment audible now, if playback started.

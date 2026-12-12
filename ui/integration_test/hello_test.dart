@@ -1,3 +1,4 @@
+import 'dart:convert';
 import 'dart:io';
 
 import 'package:booktale/features/browse/browse.dart' show NovelCell;
@@ -7,6 +8,7 @@ import 'package:booktale/main.dart';
 import 'package:booktale/src/rust/api/hello.dart';
 import 'package:booktale/src/rust/api/library.dart';
 import 'package:booktale/src/rust/api/sources.dart';
+import 'package:booktale/src/rust/api/tts.dart';
 import 'package:booktale/src/rust/api/updates.dart';
 import 'package:booktale/src/rust/frb_generated.dart';
 import 'package:booktale/theme/components.dart';
@@ -748,6 +750,37 @@ void main() {
     await tester.pumpAndSettle();
     expect((await updateSettings()).notify, false);
     expect((await updateSettings()).intervalHours, 12);
+  });
+
+  testWidgets('Listen: keeps playing into the next chapter and saves the place', (tester) async {
+    const text = 'Chapter 1\n\nThe bell rang once.\n\nShe looked up.\n\n'
+        'Chapter 2\n\nThe road was long.\n\nNobody spoke on the way home that night.';
+    final id = await importBook(fileName: 'Two Bells.txt', bytes: Uint8List.fromList(utf8.encode(text)));
+    final chapters = await bookChapters(bookId: id);
+    expect(chapters.length, 2);
+    await setListenSettings(
+      settings: const ListenSettings(speed: 2, voice: '', keepPlaying: true, readTitles: false),
+    );
+    await ttsStart(bookId: id, chapterId: chapters[0].id, block: 0);
+    const tts = MethodChannel('booktale/tts');
+    await tts.invokeMethod<void>('start', {'speed': 2.0, 'voice': ''});
+    // Chapter 2 is queued by Rust while chapter 1 plays; the place follows the voice.
+    for (var i = 0; i < 120 && ttsState()?.chapterId != chapters[1].id; i++) {
+      await Future<void>.delayed(const Duration(milliseconds: 250));
+    }
+    expect(ttsState()?.chapterId, chapters[1].id, reason: 'walked into Chapter 2');
+    expect(ttsState()?.chapterTitle, 'Chapter 2');
+    for (var i = 0; i < 20 && (await readingPosition(bookId: id))?.chapterId != chapters[1].id; i++) {
+      await Future<void>.delayed(const Duration(milliseconds: 250));
+    }
+    expect((await readingPosition(bookId: id))?.chapterId, chapters[1].id);
+    expect((await bookChapters(bookId: id))[0].isRead, isTrue, reason: 'chapter 1 listened through');
+    // The service stops itself at the end.
+    for (var i = 0; i < 80 && await tts.invokeMapMethod<String, Object?>('state') != null; i++) {
+      await Future<void>.delayed(const Duration(milliseconds: 250));
+    }
+    expect(await tts.invokeMapMethod<String, Object?>('state'), isNull);
+    ttsEnd();
   });
 
   testWidgets('Extensions: uninstall, install again, invalid repository link', (tester) async {

@@ -94,8 +94,6 @@ class _ReaderPageState extends State<ReaderPage> with SingleTickerProviderStateM
 
   // Listen (3.36, 3.37): the Android read-aloud service speaks blocks from where you are.
   bool _listening = false, _speaking = false;
-  List<_Item> _spoken = const [];
-  List<int> _segStarts = const [];
   _Item? _spokenNow;
   Timer? _ttsPoll;
   static const _tts = MethodChannel('booktale/tts');
@@ -520,34 +518,37 @@ class _ReaderPageState extends State<ReaderPage> with SingleTickerProviderStateM
     if (_listening) return _stopListen();
     final t = _top;
     if (t == null) return;
-    // ponytail: reads to the end of this chapter; chapter-to-chapter listening, voices and the
-    // Now Playing screen (Figma 3.38–3.41) come with Phase 3 read-aloud.
-    final items = [..._before.reversed, ..._after].where((i) => i.chapter == t.chapter && i.block >= t.block).toList();
-    final starts = ttsLoadBlocks(blocks: [for (final i in items) i.data.text]);
+    // Rust queues this chapter from the top paragraph and walks into the next ones (Keep Playing).
+    final settings = await listenSettings();
+    await ttsStart(bookId: widget.book.id, chapterId: _chapters[t.chapter].id, block: t.block);
     try {
-      await _tts.invokeMethod<void>('start');
+      await _tts.invokeMethod<void>('start', {'speed': settings.speed, 'voice': settings.voice});
     } on Object {
+      ttsEnd();
       return; // no read-aloud service on this platform
     }
     if (!mounted) return;
     setState(() {
       _listening = _speaking = true;
-      _spoken = items;
-      _segStarts = starts.toList();
-      _spokenNow = items.firstOrNull;
+      _spokenNow = t;
     });
     _ttsPoll = Timer.periodic(const Duration(milliseconds: 300), (_) => _pollListen());
   }
 
   void _pollListen() {
-    final seg = ttsProgress().playing;
-    if (seg == null || _spoken.isEmpty) return;
-    var k = 0;
-    for (var i = 0; i < _segStarts.length; i++) {
-      if (_segStarts[i] <= seg) k = i;
-    }
-    final now = _spoken[k];
-    if (identical(now, _spokenNow) || !mounted) return;
+    // Lock screen / headset may pause; the service stops itself at the end.
+    _tts.invokeMapMethod<String, Object?>('state').then((m) {
+      if (!mounted || !_listening) return;
+      if (m == null || m['finished'] == true) return _stopListen();
+      final on = m['playing'] == true;
+      if (on != _speaking) setState(() => _speaking = on);
+    }).catchError((_) {});
+    final st = ttsState();
+    if (st == null) return;
+    final c = _chapters.indexWhere((ch) => ch.id == st.chapterId);
+    final now = [..._before, ..._after].where((i) => i.chapter == c && i.block == st.block).firstOrNull;
+    // ponytail: a chapter the reader hasn't laid out yet keeps the last highlight until it scrolls in.
+    if (now == null || identical(now, _spokenNow) || !mounted) return;
     setState(() => _spokenNow = now);
     WidgetsBinding.instance.addPostFrameCallback((_) => _follow());
   }
@@ -582,6 +583,7 @@ class _ReaderPageState extends State<ReaderPage> with SingleTickerProviderStateM
   void _stopListen() {
     _ttsPoll?.cancel();
     _tts.invokeMethod<void>('stop').catchError((_) {});
+    ttsEnd();
     if (mounted) {
       setState(() {
         _listening = _speaking = false;

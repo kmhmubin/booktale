@@ -4,16 +4,13 @@ use jni::objects::{JClass, JString};
 use jni::sys::jint;
 use jni::EnvUnowned;
 
-/// Next segment as `"<lang>:<text>"` (lang may be empty, e.g. `":Hello."`), or "" when finished.
+/// Next segment: see `api::tts::next_for_player`.
 #[unsafe(no_mangle)]
 pub extern "system" fn Java_app_booktale_RustTts_nextSegment<'caller>(
     mut env: EnvUnowned<'caller>,
     _class: JClass<'caller>,
 ) -> JString<'caller> {
-    let next = crate::tts()
-        .next_segment()
-        .map(|(_, s)| format!("{}:{}", s.lang, s.text))
-        .unwrap_or_default();
+    let next = crate::api::tts::next_for_player();
     env.with_env(|env| JString::from_str(env, next))
         .resolve::<jni::errors::ThrowRuntimeExAndDefault>()
 }
@@ -26,6 +23,6 @@ pub extern "system" fn Java_app_booktale_RustTts_setPlaying<'caller>(
     index: jint,
 ) {
     if let Ok(i) = usize::try_from(index) {
-        crate::tts().set_playing(i);
+        crate::api::tts::on_playing(i);
     }
 }

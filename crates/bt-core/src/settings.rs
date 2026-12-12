@@ -171,6 +171,15 @@ impl Store {
         self.set_group("clearances", &all)
     }
 
+    /// Read-aloud choices (Figma 3.39–3.41, 7.53).
+    pub fn listen_settings(&self) -> Result<ListenSettings, Error> {
+        self.group("listen")
+    }
+
+    pub fn set_listen_settings(&self, s: &ListenSettings) -> Result<(), Error> {
+        self.set_group("listen", s)
+    }
+
     /// Pause History (Figma 4.25).
     pub fn history_paused(&self) -> Result<bool, Error> {
         self.group("history_paused")
@@ -335,5 +344,23 @@ mod tests {
             .unwrap();
         assert_eq!((saved.layout.as_str(), saved.sort.as_str()), ("list", "last_read"));
         assert_eq!(store.library_settings().unwrap(), saved);
+    }
+}
+
+/// Read-aloud choices (Figma 3.39–3.41, 7.53).
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+#[serde(default)]
+pub struct ListenSettings {
+    pub speed: f32,
+    /// Device voice name; empty = the phone's default.
+    pub voice: String,
+    /// Keep Playing Next Chapters.
+    pub keep_playing: bool,
+    pub read_titles: bool,
+}
+
+impl Default for ListenSettings {
+    fn default() -> Self {
+        ListenSettings { speed: 1.0, voice: String::new(), keep_playing: true, read_titles: false }
     }
 }

@@ -49,10 +49,15 @@ class MainActivity : FlutterActivity() {
             .setMethodCallHandler { call, result ->
                 when (call.method) {
                     "start" -> {
-                        startService(Intent(this, TtsService::class.java).setAction(TtsService.ACTION_START))
+                        val i = Intent(this, TtsService::class.java).setAction(TtsService.ACTION_START)
+                        call.argument<Double>("speed")?.let { i.putExtra("speed", it.toFloat()) }
+                        call.argument<String>("voice")?.let { i.putExtra("voice", it) }
+                        startService(i)
                         result.success(null)
                     }
-                    "speed", "next", "pause", "play" -> {
+                    "state" -> result.success(TtsService.instance?.state())
+                    "voices" -> result.success(TtsService.instance?.voices())
+                    "speed", "next", "previous", "pause", "play", "voice", "sleep" -> {
                         TtsService.instance?.control(call.method, call.arguments)
                         result.success(null)
                     }

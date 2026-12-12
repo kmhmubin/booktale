@@ -11,6 +11,9 @@ pub struct Segment {
     pub text: String,
     /// BCP 47 language for the voice; empty = book default.
     pub lang: &'static str,
+    /// Chapter id and reader block (paragraph) the text comes from; 0 for plain text.
+    pub chapter: i64,
+    pub block: u32,
 }
 
 /// Sentences of the loaded text, handed out in order to the audio engine.
@@ -30,7 +33,7 @@ impl Queue {
                 sentences(p)
                     .into_iter()
                     .flat_map(|s| split_long(s, MAX_SEGMENT_CHARS))
-                    .map(|s| Segment { text: s.to_owned(), lang: script_language(s) })
+                    .map(|s| Segment { text: s.to_owned(), lang: script_language(s), chapter: 0, block: 0 })
                     .collect::<Vec<_>>()
             })
             .collect();
@@ -42,19 +45,54 @@ impl Queue {
     /// Replace the queue with the sentences of reader blocks (one paragraph each). Returns, per block,
     /// the index of its first segment, so the reader can highlight the block being spoken.
     pub fn load_blocks<S: AsRef<str>>(&mut self, blocks: &[S]) -> Vec<usize> {
-        let mut starts = Vec::with_capacity(blocks.len());
+        self.clear();
+        blocks.iter().enumerate().map(|(i, b)| self.append(0, i as u32, b.as_ref())).collect()
+    }
+
+    pub fn clear(&mut self) {
         self.segments.clear();
-        for b in blocks {
-            starts.push(self.segments.len());
-            for s in sentences(b.as_ref()) {
-                for piece in split_long(s, MAX_SEGMENT_CHARS) {
-                    self.segments.push(Segment { text: piece.to_owned(), lang: script_language(piece) });
-                }
-            }
-        }
         self.next = 0;
         self.playing = None;
-        starts
+    }
+
+    /// Add one reader block's sentences to the end. Returns the index of its first segment.
+    // ponytail: listened chapters stay in memory (~50 KB each); drop old ones if hours-long sessions matter.
+    pub fn append(&mut self, chapter: i64, block: u32, text: &str) -> usize {
+        let first = self.segments.len();
+        for s in sentences(text) {
+            for piece in split_long(s, MAX_SEGMENT_CHARS) {
+                self.segments.push(Segment { text: piece.to_owned(), lang: script_language(piece), chapter, block });
+            }
+        }
+        first
+    }
+
+    /// Start handing out from segment `index` (listening begins mid-chapter).
+    pub fn skip_to(&mut self, index: usize) {
+        self.next = index.min(self.segments.len());
+    }
+
+    /// Segments not yet handed to the player.
+    pub fn remaining(&self) -> usize {
+        self.segments.len() - self.next
+    }
+
+    pub fn segment(&self, index: usize) -> Option<&Segment> {
+        self.segments.get(index)
+    }
+
+    /// Characters of `chapter` before the segment playing now, and in all (for time estimates).
+    pub fn chapter_chars(&self, chapter: i64) -> (usize, usize) {
+        let at = self.playing.unwrap_or(0);
+        let (mut before, mut all) = (0, 0);
+        for (i, s) in self.segments.iter().enumerate().filter(|(_, s)| s.chapter == chapter) {
+            let n = s.text.chars().count();
+            all += n;
+            if i < at {
+                before += n;
+            }
+        }
+        (before, all)
     }
 
     /// Next segment to synthesize, with its index.

@@ -21,3 +21,200 @@ pub fn tts_progress() -> TtsProgress {
     let (playing, total) = crate::tts().progress();
     TtsProgress { playing: playing.map(|i| i as u32), total: total as u32 }
 }
+
+// --- Listening session (Phase 3): a book's chapters read aloud, walking into the next chapter. ---
+
+use super::library::{chapter_blocks, with};
+pub use bt_core::settings::ListenSettings;
+use std::sync::{LazyLock, Mutex};
+
+/// Speech rate at 1× used for time estimates (characters per second).
+const CHARS_PER_SECOND: f64 = 15.0;
+/// Load the next chapter once fewer segments than this are left.
+#[cfg_attr(not(target_os = "android"), allow(dead_code))] // used by jni_tts
+const LOAD_AHEAD: usize = 25;
+
+#[cfg_attr(not(target_os = "android"), allow(dead_code))] // used by jni_tts
+struct Session {
+    book_id: i64,
+    /// (chapter id, title) in reading order.
+    chapters: Vec<(i64, String)>,
+    /// Index into `chapters` of the last chapter queued.
+    queued: usize,
+    loading: bool,
+    /// Couldn't load the next chapter: stop there.
+    failed: bool,
+    settings: ListenSettings,
+    /// Last (chapter, block) saved as the reading position.
+    saved: Option<(i64, u32)>,
+}
+
+static SESSION: LazyLock<Mutex<Option<Session>>> = LazyLock::new(Default::default);
+
+fn session() -> std::sync::MutexGuard<'static, Option<Session>> {
+    SESSION.lock().unwrap_or_else(|p| p.into_inner())
+}
+
+/// Queue a chapter's blocks (from `from_block` when starting). Fetches an online chapter first.
+fn queue_chapter(chapter_id: i64, from_block: Option<u32>, read_titles: bool) -> Result<(), String> {
+    let blocks = chapter_blocks(chapter_id)?;
+    let mut q = crate::tts();
+    let mut start = None;
+    for (i, b) in blocks.iter().enumerate() {
+        if b.heading && !read_titles {
+            continue;
+        }
+        let first = q.append(chapter_id, i as u32, &b.text);
+        if start.is_none() && from_block.is_some_and(|f| i as u32 >= f) {
+            start = Some(first);
+        }
+    }
+    if from_block.is_some() {
+        let end = q.progress().1;
+        q.skip_to(start.unwrap_or(end));
+    }
+    Ok(())
+}
+
+/// Start reading `book_id` aloud at `chapter_id`, paragraph `block`. Call before starting the player.
+pub fn tts_start(book_id: i64, chapter_id: i64, block: u32) -> Result<(), String> {
+    let settings = with(|s| s.listen_settings())?;
+    let chapters: Vec<(i64, String)> = with(|s| s.chapters(book_id))?.into_iter().map(|c| (c.id, c.title)).collect();
+    let at = chapters.iter().position(|c| c.0 == chapter_id).ok_or("chapter not found")?;
+    crate::tts().clear();
+    queue_chapter(chapter_id, Some(block), settings.read_titles)?;
+    *session() = Some(Session {
+        book_id,
+        chapters,
+        queued: at,
+        loading: false,
+        failed: false,
+        settings,
+        saved: None,
+    });
+    Ok(())
+}
+
+/// Stop: forget the session (the player is stopped by the caller).
+#[flutter_rust_bridge::frb(sync)]
+pub fn tts_end() {
+    *session() = None;
+    crate::tts().clear();
+}
+
+/// Next segment for the player (JNI): `"<chapter id>|<lang>:<text>"`, `"~"` while the next chapter is
+/// loading, or `""` when there is nothing more to read.
+#[cfg_attr(not(target_os = "android"), allow(dead_code))] // used by jni_tts
+pub(crate) fn next_for_player() -> String {
+    let (seg, remaining) = {
+        let mut q = crate::tts();
+        let seg = q.next_segment().map(|(_, s)| format!("{}|{}:{}", s.chapter, s.lang, s.text));
+        (seg, q.remaining())
+    };
+    let mut guard = session();
+    let Some(sess) = guard.as_mut() else { return seg.unwrap_or_default() };
+    let more = sess.settings.keep_playing && !sess.failed && sess.queued + 1 < sess.chapters.len();
+    if more && !sess.loading && remaining < LOAD_AHEAD {
+        sess.loading = true;
+        let (id, read_titles) = (sess.chapters[sess.queued + 1].0, sess.settings.read_titles);
+        std::thread::spawn(move || {
+            let ok = queue_chapter(id, None, read_titles).is_ok();
+            if let Some(s) = session().as_mut() {
+                s.loading = false;
+                if ok {
+                    s.queued += 1;
+                } else {
+                    s.failed = true;
+                }
+            }
+        });
+    }
+    match seg {
+        Some(s) => s,
+        None if sess.loading => "~".into(),
+        None => String::new(),
+    }
+}
+
+/// The player reports the segment audible now (JNI). Saves the reading position per paragraph and marks a
+/// chapter read when listening moves past it.
+#[cfg_attr(not(target_os = "android"), allow(dead_code))] // used by jni_tts
+pub(crate) fn on_playing(index: usize) {
+    let now = {
+        let mut q = crate::tts();
+        q.set_playing(index);
+        q.segment(index).map(|s| (s.chapter, s.block))
+    };
+    let Some((chapter, block)) = now else { return };
+    let (book, prev) = {
+        let mut g = session();
+        let Some(sess) = g.as_mut() else { return };
+        if sess.saved == Some((chapter, block)) {
+            return;
+        }
+        (sess.book_id, sess.saved.replace((chapter, block)))
+    };
+    let _ = with(|s| {
+        if let Some((p, _)) = prev.filter(|p| p.0 != chapter) {
+            s.set_chapters_read(&[p], true)?;
+        }
+        s.save_progress(book, chapter, block, 0, 0.0)
+    });
+}
+
+pub struct ListenState {
+    pub book_id: i64,
+    pub chapter_id: i64,
+    pub chapter_title: String,
+    /// Paragraph (reader block) being read.
+    pub block: u32,
+    /// Seconds into / left in the chapter at 1× (divide by the speed).
+    pub elapsed: f64,
+    pub remaining: f64,
+    /// The chapter listening moves on to, if Keep Playing is on and there is one.
+    pub next_title: Option<String>,
+}
+
+/// What is being read now (Now Playing, mini player, reader highlight); None when not listening.
+#[flutter_rust_bridge::frb(sync)]
+pub fn tts_state() -> Option<ListenState> {
+    let (chapter, block, (before, all)) = {
+        let q = crate::tts();
+        let (playing, _) = q.progress();
+        let s = q.segment(playing.unwrap_or(0))?;
+        (s.chapter, s.block, q.chapter_chars(s.chapter))
+    };
+    let g = session();
+    let sess = g.as_ref()?;
+    let at = sess.chapters.iter().position(|c| c.0 == chapter)?;
+    Some(ListenState {
+        book_id: sess.book_id,
+        chapter_id: chapter,
+        chapter_title: sess.chapters[at].1.clone(),
+        block,
+        elapsed: before as f64 / CHARS_PER_SECOND,
+        remaining: (all - before) as f64 / CHARS_PER_SECOND,
+        next_title: sess.chapters.get(at + 1).filter(|_| sess.settings.keep_playing).map(|c| c.1.clone()),
+    })
+}
+
+pub fn listen_settings() -> Result<ListenSettings, String> {
+    with(|s| s.listen_settings())
+}
+
+/// Save read-aloud choices; a running session picks up Keep Playing and Read Chapter Titles.
+pub fn set_listen_settings(settings: ListenSettings) -> Result<(), String> {
+    with(|s| s.set_listen_settings(&settings))?;
+    if let Some(sess) = session().as_mut() {
+        sess.settings = settings;
+    }
+    Ok(())
+}
+
+#[flutter_rust_bridge::frb(mirror(ListenSettings))]
+pub struct _ListenSettings {
+    pub speed: f32,
+    pub voice: String,
+    pub keep_playing: bool,
+    pub read_titles: bool,
+}

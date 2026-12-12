@@ -56,6 +56,12 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
   LibrarySettings dco_decode_box_autoadd_library_settings(dynamic raw);
 
   @protected
+  ListenSettings dco_decode_box_autoadd_listen_settings(dynamic raw);
+
+  @protected
+  ListenState dco_decode_box_autoadd_listen_state(dynamic raw);
+
+  @protected
   NovelInfo dco_decode_box_autoadd_novel_info(dynamic raw);
 
   @protected
@@ -87,6 +93,9 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
 
   @protected
   ExtensionsView dco_decode_extensions_view(dynamic raw);
+
+  @protected
+  double dco_decode_f_32(dynamic raw);
 
   @protected
   double dco_decode_f_64(dynamic raw);
@@ -191,6 +200,12 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
   List<UpdateTarget> dco_decode_list_update_target(dynamic raw);
 
   @protected
+  ListenSettings dco_decode_listen_settings(dynamic raw);
+
+  @protected
+  ListenState dco_decode_listen_state(dynamic raw);
+
+  @protected
   Margins dco_decode_margins(dynamic raw);
 
   @protected
@@ -222,6 +237,9 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
 
   @protected
   PlatformInt64? dco_decode_opt_box_autoadd_i_64(dynamic raw);
+
+  @protected
+  ListenState? dco_decode_opt_box_autoadd_listen_state(dynamic raw);
 
   @protected
   NovelInfo? dco_decode_opt_box_autoadd_novel_info(dynamic raw);
@@ -318,6 +336,14 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
   );
 
   @protected
+  ListenSettings sse_decode_box_autoadd_listen_settings(
+    SseDeserializer deserializer,
+  );
+
+  @protected
+  ListenState sse_decode_box_autoadd_listen_state(SseDeserializer deserializer);
+
+  @protected
   NovelInfo sse_decode_box_autoadd_novel_info(SseDeserializer deserializer);
 
   @protected
@@ -357,6 +383,9 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
 
   @protected
   ExtensionsView sse_decode_extensions_view(SseDeserializer deserializer);
+
+  @protected
+  double sse_decode_f_32(SseDeserializer deserializer);
 
   @protected
   double sse_decode_f_64(SseDeserializer deserializer);
@@ -473,6 +502,12 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
   );
 
   @protected
+  ListenSettings sse_decode_listen_settings(SseDeserializer deserializer);
+
+  @protected
+  ListenState sse_decode_listen_state(SseDeserializer deserializer);
+
+  @protected
   Margins sse_decode_margins(SseDeserializer deserializer);
 
   @protected
@@ -506,6 +541,11 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
 
   @protected
   PlatformInt64? sse_decode_opt_box_autoadd_i_64(SseDeserializer deserializer);
+
+  @protected
+  ListenState? sse_decode_opt_box_autoadd_listen_state(
+    SseDeserializer deserializer,
+  );
 
   @protected
   NovelInfo? sse_decode_opt_box_autoadd_novel_info(
@@ -616,6 +656,18 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
   );
 
   @protected
+  void sse_encode_box_autoadd_listen_settings(
+    ListenSettings self,
+    SseSerializer serializer,
+  );
+
+  @protected
+  void sse_encode_box_autoadd_listen_state(
+    ListenState self,
+    SseSerializer serializer,
+  );
+
+  @protected
   void sse_encode_box_autoadd_novel_info(
     NovelInfo self,
     SseSerializer serializer,
@@ -671,6 +723,9 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
     ExtensionsView self,
     SseSerializer serializer,
   );
+
+  @protected
+  void sse_encode_f_32(double self, SseSerializer serializer);
 
   @protected
   void sse_encode_f_64(double self, SseSerializer serializer);
@@ -832,6 +887,15 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
   );
 
   @protected
+  void sse_encode_listen_settings(
+    ListenSettings self,
+    SseSerializer serializer,
+  );
+
+  @protected
+  void sse_encode_listen_state(ListenState self, SseSerializer serializer);
+
+  @protected
   void sse_encode_margins(Margins self, SseSerializer serializer);
 
   @protected
@@ -873,6 +937,12 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
   @protected
   void sse_encode_opt_box_autoadd_i_64(
     PlatformInt64? self,
+    SseSerializer serializer,
+  );
+
+  @protected
+  void sse_encode_opt_box_autoadd_listen_state(
+    ListenState? self,
     SseSerializer serializer,
   );
 
