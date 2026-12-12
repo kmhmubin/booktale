@@ -24,7 +24,6 @@ import java.util.concurrent.TimeUnit
  * Background update check (spec §9.8) on the Update Settings schedule (Figma 4.10), then one
  * "New Chapters" notification (Figma 4.35). Runs Rust over JNI, no Flutter engine.
  */
-// ponytail: Mark Read/Download and "Turn Off for <source>" actions come with their slices.
 class UpdateWorker(context: Context, params: WorkerParameters) : Worker(context, params) {
     override fun doWork(): Result {
         val json = JSONObject(RustUpdates.check(applicationContext.filesDir.path))
@@ -100,6 +99,13 @@ class UpdateWorker(context: Context, params: WorkerParameters) : Worker(context,
                 .setStyle(NotificationCompat.BigTextStyle().bigText(text))
                 .setContentIntent(review)
                 .addAction(0, "Review", review)
+                .apply {
+                    val source = summary.optString("problem_source")
+                    val name = summary.optString("problem_source_name")
+                    if (source.isNotEmpty() && summary.isNull("problem_source").not()) {
+                        addAction(0, "Turn Off for $name", NotificationActions.intent(context, "off", source, PROBLEMS_ID, 12))
+                    }
+                }
                 .setAutoCancel(true)
                 .build()
                 .let { NotificationManagerCompat.from(context).notify(PROBLEMS_ID, it) }
@@ -131,6 +137,16 @@ class UpdateWorker(context: Context, params: WorkerParameters) : Worker(context,
                 .setContentText((0 until novels.length()).joinToString(", ") { novels.getJSONObject(it).getString("title") })
                 .setStyle(inbox.setBigContentTitle(title))
                 .setContentIntent(open)
+                .apply {
+                    val ids = summary.optJSONArray("chapter_ids")
+                    val arg = (0 until (ids?.length() ?: 0)).joinToString(",") { ids!!.getLong(it).toString() }
+                    if (arg.isNotEmpty()) {
+                        addAction(0, "Mark Read", NotificationActions.intent(context, "read", arg, ID, 10))
+                        if (summary.optInt("queued") == 0) {
+                            addAction(0, "Download", NotificationActions.intent(context, "download", arg, ID, 11))
+                        }
+                    }
+                }
                 .addAction(0, "Open Recent", open)
                 .setAutoCancel(true)
                 .build()

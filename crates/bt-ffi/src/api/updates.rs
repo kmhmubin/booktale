@@ -187,6 +187,11 @@ pub struct CheckSummary {
     pub new_problems: u32,
     pub problem_text: Option<String>,
     pub novels: Vec<NovelNews>,
+    /// The notified chapters, for the notification's Mark Read and Download (Figma 4.35).
+    pub chapter_ids: Vec<i64>,
+    /// Source of the first new problem, for "Turn Off for Novel Bin"; with its name.
+    pub problem_source: Option<String>,
+    pub problem_source_name: Option<String>,
     pub failed: u32,
     /// New chapters queued for download (Settings › Download new chapters): the worker starts downloads.
     pub queued: u32,
@@ -216,12 +221,14 @@ pub(crate) fn check_all() -> Result<CheckSummary, String> {
     }
     with(|s| s.set_updates_checked(bt_core::storage::now()))?;
     let mut novels: Vec<NovelNews> = Vec::new();
+    let mut chapter_ids = Vec::new();
     let groups = recent_new(started)?;
     let fresh_chapters: Vec<(i64, i64)> =
         groups.iter().flat_map(|g| g.chapters.iter().map(|c| (g.book.id, c.chapter_id))).collect();
     let queued = super::downloads::queue_new(&fresh_chapters)?;
     for g in groups.into_iter().filter(|g| !prefs.muted.contains(&g.book.id)) {
         let idx: Vec<u32> = g.chapters.iter().map(|c| c.chapter_index + 1).collect();
+        chapter_ids.extend(g.chapters.iter().map(|c| c.chapter_id));
         novels.push(NovelNews {
             title: g.book.title,
             count: idx.len() as u32,
@@ -240,9 +247,37 @@ pub(crate) fn check_all() -> Result<CheckSummary, String> {
         notify_problems: prefs.notify_problems,
         new_problems: fresh.len() as u32, problem_text,
         novels,
+        chapter_ids,
+        problem_source: fresh.first().and_then(|p| p.book.source_id.clone()),
+        problem_source_name: fresh.first().map(|p| p.source_name.clone()),
         failed,
         queued,
     })
+}
+
+/// A notification button (Figma 4.35), run without the Flutter engine: `read` or `download` the chapters
+/// (comma-separated ids), or `off`: stop checking every library novel from the source `arg`. Returns how many
+/// chapters were queued.
+#[cfg_attr(not(target_os = "android"), allow(dead_code))] // jni_updates only
+pub(crate) fn notification_action(action: &str, arg: &str) -> Result<u32, String> {
+    let ids: Vec<i64> = arg.split(',').filter_map(|x| x.parse().ok()).collect();
+    match action {
+        "read" => with(|s| s.set_chapters_read(&ids, true)).map(|_| 0),
+        "download" => super::downloads::downloads_enqueue(ids),
+        "off" => {
+            let mut books = super::library::library_books(false, None)?;
+            books.extend(super::library::library_books(true, None)?);
+            with(|s| {
+                for b in books.iter().filter(|b| b.source_id.as_deref() == Some(arg)) {
+                    let mut p = s.novel_prefs(b.id)?;
+                    p.skip_updates = true;
+                    s.set_novel_prefs(b.id, &p)?;
+                }
+                Ok(0)
+            })
+        }
+        _ => Err(format!("unknown action {action}")),
+    }
 }
 
 /// New Chapter Pattern (Figma 2.52). Days are local day numbers (days since 1970-01-01 in the user's zone).

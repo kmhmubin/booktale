@@ -41,6 +41,7 @@
             android:exported="false"
             android:process=":web"
             android:theme="@style/ChallengeTheme" />
+        <receiver android:name=".NotificationActions" android:exported="false" />
         <service
             android:name=".TtsService"
             android:exported="true"

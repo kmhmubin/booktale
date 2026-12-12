@@ -21,3 +21,23 @@ pub extern "system" fn Java_app_booktale_RustUpdates_check<'caller>(
     })
     .resolve::<jni::errors::ThrowRuntimeExAndDefault>()
 }
+
+/// A notification button (`read`, `download`, `off`); returns chapters queued, or -1 on error.
+#[unsafe(no_mangle)]
+pub extern "system" fn Java_app_booktale_RustUpdates_act<'caller>(
+    mut env: EnvUnowned<'caller>,
+    _class: JClass<'caller>,
+    data_dir: JString<'caller>,
+    action: JString<'caller>,
+    arg: JString<'caller>,
+) -> jni::sys::jint {
+    env.with_env(|env| -> jni::errors::Result<jni::sys::jint> {
+        let dir = data_dir.try_to_string(env)?;
+        let action = action.try_to_string(env)?;
+        let arg = arg.try_to_string(env)?;
+        Ok(crate::api::library::ensure_open(dir)
+            .and_then(|_| crate::api::updates::notification_action(&action, &arg))
+            .map_or(-1, |n| n as jni::sys::jint))
+    })
+    .resolve::<jni::errors::ThrowRuntimeExAndDefault>()
+}
