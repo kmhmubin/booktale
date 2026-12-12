@@ -279,6 +279,11 @@ pub struct _ReaderSettings {
     pub margins: Margins,
     pub justify: bool,
     pub bold: bool,
+    pub keep_screen_on: bool,
+    pub volume_keys: bool,
+    pub tap_edges: bool,
+    pub show_progress: bool,
+    pub hide_status_bar: bool,
 }
 
 pub use bt_core::settings::LibrarySettings;

@@ -128,15 +128,15 @@ class _AppearanceSheetState extends State<_AppearanceSheet> {
     Margins? margins,
     bool? justify,
     bool? bold,
-  }) => ReaderSettings(
-    theme: theme ?? _s.theme,
-    nightInDarkMode: nightInDarkMode ?? _s.nightInDarkMode,
-    font: font ?? _s.font,
-    textScale: textScale ?? _s.textScale,
-    lineSpacing: lineSpacing ?? _s.lineSpacing,
-    margins: margins ?? _s.margins,
-    justify: justify ?? _s.justify,
-    bold: bold ?? _s.bold,
+  }) => _s.copy(
+    theme: theme,
+    nightInDarkMode: nightInDarkMode,
+    font: font,
+    textScale: textScale,
+    lineSpacing: lineSpacing,
+    margins: margins,
+    justify: justify,
+    bold: bold,
   );
 
   void _size(int steps) {
@@ -379,8 +379,7 @@ class _AppearanceSheetState extends State<_AppearanceSheet> {
     if (font != null && font != _s.font) _set(_with(font: font));
   }
 
-  // ponytail: Customize shows the Text group only. The Reading group (Pages mode, page-turn taps and
-  // volume keys, Keep Screen On) and Create Theme come with the paged reader.
+  // ponytail: no Mode (Scroll/Pages) or Page Turn rows until the paged reader; Create Theme later too.
   Widget _customizePage(Palette p) => Column(
     key: const ValueKey('customize'),
     mainAxisSize: MainAxisSize.min,
@@ -413,6 +412,32 @@ class _AppearanceSheetState extends State<_AppearanceSheet> {
             ),
           ),
         ),
+      ),
+      const SizedBox(height: 14),
+      Padding(
+        padding: const EdgeInsets.symmetric(horizontal: 16),
+        child: Text('Reading', style: Txt.footnote.copyWith(color: p.fg2)),
+      ),
+      const SizedBox(height: 14),
+      _Options(
+        children: [
+          OptionRow(
+            key: const Key('customize-tap-edges'),
+            label: 'Tap Edges to Turn Page',
+            onTap: () => _set(_s.copy(tapEdges: !_s.tapEdges)),
+            trailing: BtSwitch(on: _s.tapEdges),
+          ),
+          OptionRow(
+            label: 'Volume Buttons Turn Page',
+            onTap: () => _set(_s.copy(volumeKeys: !_s.volumeKeys)),
+            trailing: BtSwitch(on: _s.volumeKeys),
+          ),
+          OptionRow(
+            label: 'Keep Screen On',
+            onTap: () => _set(_s.copy(keepScreenOn: !_s.keepScreenOn)),
+            trailing: BtSwitch(on: _s.keepScreenOn),
+          ),
+        ],
       ),
       const SizedBox(height: 14),
       Padding(
@@ -607,4 +632,36 @@ class _Segmented extends StatelessWidget {
       ),
     );
   }
+}
+
+extension ReaderSettingsCopy on ReaderSettings {
+  ReaderSettings copy({
+    String? theme,
+    bool? nightInDarkMode,
+    String? font,
+    double? textScale,
+    Spacing? lineSpacing,
+    Margins? margins,
+    bool? justify,
+    bool? bold,
+    bool? keepScreenOn,
+    bool? volumeKeys,
+    bool? tapEdges,
+    bool? showProgress,
+    bool? hideStatusBar,
+  }) => ReaderSettings(
+    theme: theme ?? this.theme,
+    nightInDarkMode: nightInDarkMode ?? this.nightInDarkMode,
+    font: font ?? this.font,
+    textScale: textScale ?? this.textScale,
+    lineSpacing: lineSpacing ?? this.lineSpacing,
+    margins: margins ?? this.margins,
+    justify: justify ?? this.justify,
+    bold: bold ?? this.bold,
+    keepScreenOn: keepScreenOn ?? this.keepScreenOn,
+    volumeKeys: volumeKeys ?? this.volumeKeys,
+    tapEdges: tapEdges ?? this.tapEdges,
+    showProgress: showProgress ?? this.showProgress,
+    hideStatusBar: hideStatusBar ?? this.hideStatusBar,
+  );
 }

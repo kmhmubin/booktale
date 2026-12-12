@@ -3044,7 +3044,7 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
   ReaderSettings dco_decode_reader_settings(dynamic raw) {
     // Codec=Dco (DartCObject based), see doc to use other codecs
     final arr = raw as List<dynamic>;
-    if (arr.length != 8) throw Exception('unexpected arr length: expect 8 but see ${arr.length}');
+    if (arr.length != 13) throw Exception('unexpected arr length: expect 13 but see ${arr.length}');
     return ReaderSettings(
       theme: dco_decode_String(arr[0]),
       nightInDarkMode: dco_decode_bool(arr[1]),
@@ -3054,6 +3054,11 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
       margins: dco_decode_margins(arr[5]),
       justify: dco_decode_bool(arr[6]),
       bold: dco_decode_bool(arr[7]),
+      keepScreenOn: dco_decode_bool(arr[8]),
+      volumeKeys: dco_decode_bool(arr[9]),
+      tapEdges: dco_decode_bool(arr[10]),
+      showProgress: dco_decode_bool(arr[11]),
+      hideStatusBar: dco_decode_bool(arr[12]),
     );
   }
 
@@ -3207,7 +3212,7 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
   UpdateSettings dco_decode_update_settings(dynamic raw) {
     // Codec=Dco (DartCObject based), see doc to use other codecs
     final arr = raw as List<dynamic>;
-    if (arr.length != 7) throw Exception('unexpected arr length: expect 7 but see ${arr.length}');
+    if (arr.length != 8) throw Exception('unexpected arr length: expect 8 but see ${arr.length}');
     return UpdateSettings(
       intervalHours: dco_decode_u_32(arr[0]),
       wifiOnly: dco_decode_bool(arr[1]),
@@ -3216,6 +3221,7 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
       skipCompleted: dco_decode_bool(arr[4]),
       skipUnstarted: dco_decode_bool(arr[5]),
       notify: dco_decode_bool(arr[6]),
+      notifyProblems: dco_decode_bool(arr[7]),
     );
   }
 
@@ -4115,6 +4121,11 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
     var var_margins = sse_decode_margins(deserializer);
     var var_justify = sse_decode_bool(deserializer);
     var var_bold = sse_decode_bool(deserializer);
+    var var_keepScreenOn = sse_decode_bool(deserializer);
+    var var_volumeKeys = sse_decode_bool(deserializer);
+    var var_tapEdges = sse_decode_bool(deserializer);
+    var var_showProgress = sse_decode_bool(deserializer);
+    var var_hideStatusBar = sse_decode_bool(deserializer);
     return ReaderSettings(
       theme: var_theme,
       nightInDarkMode: var_nightInDarkMode,
@@ -4124,6 +4135,11 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
       margins: var_margins,
       justify: var_justify,
       bold: var_bold,
+      keepScreenOn: var_keepScreenOn,
+      volumeKeys: var_volumeKeys,
+      tapEdges: var_tapEdges,
+      showProgress: var_showProgress,
+      hideStatusBar: var_hideStatusBar,
     );
   }
 
@@ -4287,6 +4303,7 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
     var var_skipCompleted = sse_decode_bool(deserializer);
     var var_skipUnstarted = sse_decode_bool(deserializer);
     var var_notify = sse_decode_bool(deserializer);
+    var var_notifyProblems = sse_decode_bool(deserializer);
     return UpdateSettings(
       intervalHours: var_intervalHours,
       wifiOnly: var_wifiOnly,
@@ -4295,6 +4312,7 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
       skipCompleted: var_skipCompleted,
       skipUnstarted: var_skipUnstarted,
       notify: var_notify,
+      notifyProblems: var_notifyProblems,
     );
   }
 
@@ -4975,6 +4993,11 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
     sse_encode_margins(self.margins, serializer);
     sse_encode_bool(self.justify, serializer);
     sse_encode_bool(self.bold, serializer);
+    sse_encode_bool(self.keepScreenOn, serializer);
+    sse_encode_bool(self.volumeKeys, serializer);
+    sse_encode_bool(self.tapEdges, serializer);
+    sse_encode_bool(self.showProgress, serializer);
+    sse_encode_bool(self.hideStatusBar, serializer);
   }
 
   @protected
@@ -5104,6 +5127,7 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
     sse_encode_bool(self.skipCompleted, serializer);
     sse_encode_bool(self.skipUnstarted, serializer);
     sse_encode_bool(self.notify, serializer);
+    sse_encode_bool(self.notifyProblems, serializer);
   }
 
   @protected

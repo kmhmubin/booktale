@@ -29,10 +29,8 @@ class UpdateWorker(context: Context, params: WorkerParameters) : Worker(context,
     override fun doWork(): Result {
         val json = JSONObject(RustUpdates.check(applicationContext.filesDir.path))
         if (json.has("error")) return Result.retry()
-        if (json.optBoolean("notify", true)) {
-            notify(applicationContext, json)
-            notifyProblems(applicationContext, json)
-        }
+        if (json.optBoolean("notify", true)) notify(applicationContext, json)
+        if (json.optBoolean("notify_problems", true)) notifyProblems(applicationContext, json)
         return Result.success()
     }
 

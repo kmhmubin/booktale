@@ -442,6 +442,11 @@ class ReaderSettings {
   final Margins margins;
   final bool justify;
   final bool bold;
+  final bool keepScreenOn;
+  final bool volumeKeys;
+  final bool tapEdges;
+  final bool showProgress;
+  final bool hideStatusBar;
 
   const ReaderSettings({
     required this.theme,
@@ -452,6 +457,11 @@ class ReaderSettings {
     required this.margins,
     required this.justify,
     required this.bold,
+    required this.keepScreenOn,
+    required this.volumeKeys,
+    required this.tapEdges,
+    required this.showProgress,
+    required this.hideStatusBar,
   });
 
   @override
@@ -463,7 +473,12 @@ class ReaderSettings {
       lineSpacing.hashCode ^
       margins.hashCode ^
       justify.hashCode ^
-      bold.hashCode;
+      bold.hashCode ^
+      keepScreenOn.hashCode ^
+      volumeKeys.hashCode ^
+      tapEdges.hashCode ^
+      showProgress.hashCode ^
+      hideStatusBar.hashCode;
 
   @override
   bool operator ==(Object other) =>
@@ -477,7 +492,12 @@ class ReaderSettings {
           lineSpacing == other.lineSpacing &&
           margins == other.margins &&
           justify == other.justify &&
-          bold == other.bold;
+          bold == other.bold &&
+          keepScreenOn == other.keepScreenOn &&
+          volumeKeys == other.volumeKeys &&
+          tapEdges == other.tapEdges &&
+          showProgress == other.showProgress &&
+          hideStatusBar == other.hideStatusBar;
 }
 
 class ReadingPosition {

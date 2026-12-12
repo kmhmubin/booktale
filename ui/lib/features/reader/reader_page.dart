@@ -99,12 +99,19 @@ class _ReaderPageState extends State<ReaderPage> with SingleTickerProviderStateM
   _Item? _spokenNow;
   static const _screen = MethodChannel('booktale/screen');
 
+  Offset? _down; // where the last finger went down: Tap Edges (Figma 7.52) needs the side of the page
+  bool _keepOn = false, _volumeKeys = false;
+  static const _keys = MethodChannel('booktale/keys'); // Android sends volume keys here while they turn pages
+
   static const _prefetch = 8; // load the next chapter when this many blocks are left
 
   @override
   void initState() {
     super.initState();
     listening.addListener(_pollListen);
+    _keys.setMethodCallHandler((c) async {
+      if (c.method == 'turn' && ModalRoute.of(context)?.isCurrent == true) _turn(c.arguments as int);
+    });
     _init();
   }
 
@@ -117,6 +124,9 @@ class _ReaderPageState extends State<ReaderPage> with SingleTickerProviderStateM
     _ticker.dispose();
     _scroll.dispose();
     listening.removeListener(_pollListen);
+    _keys.setMethodCallHandler(null);
+    if (_volumeKeys) _screen.invokeMethod<void>('volumeKeys', false).ignore();
+    if (_keepOn) _screen.invokeMethod<void>('keepOn', false).ignore();
     // ponytail: leaving the reader stops read-aloud; a Library mini player would let it keep going.
     if (_listening) listening.stop();
     _exclude(null);
@@ -130,7 +140,8 @@ class _ReaderPageState extends State<ReaderPage> with SingleTickerProviderStateM
     final settings = await readerSettings();
     if (!mounted || chapters.isEmpty) return;
     _chapters = chapters;
-    _settings = ValueNotifier(settings)..addListener(() => setState(() {}));
+    _settings = ValueNotifier(settings)..addListener(_settingsChanged);
+    _settingsChanged();
     _loadMarks();
     _loadHl();
     final start = widget.startChapter;
@@ -139,7 +150,7 @@ class _ReaderPageState extends State<ReaderPage> with SingleTickerProviderStateM
         : pos == null
         ? 0
         : max(0, chapters.indexWhere((ch) => ch.id == pos.chapterId));
-    SystemChrome.setEnabledSystemUIMode(SystemUiMode.immersiveSticky);
+    _immersive();
     await _open(c, start != null ? 0 : pos?.paragraphIndex ?? 0);
     // Figma 3.2: say where reading resumed, with a way back to the chapter start.
     if (mounted && _ready && start == null && pos != null && pos.paragraphIndex > 0) {
@@ -158,7 +169,34 @@ class _ReaderPageState extends State<ReaderPage> with SingleTickerProviderStateM
   void _setChrome(bool on) {
     if (on == _chrome) return;
     setState(() => _chrome = on);
-    SystemChrome.setEnabledSystemUIMode(on ? SystemUiMode.edgeToEdge : SystemUiMode.immersiveSticky);
+    on ? SystemChrome.setEnabledSystemUIMode(SystemUiMode.edgeToEdge) : _immersive();
+  }
+
+  /// Reading view: no system bars, or the status bar kept when Hide Status Bar is off (Figma 7.52).
+  void _immersive() => _settings?.value.hideStatusBar ?? true
+      ? SystemChrome.setEnabledSystemUIMode(SystemUiMode.immersiveSticky)
+      : SystemChrome.setEnabledSystemUIMode(SystemUiMode.manual, overlays: [SystemUiOverlay.top]);
+
+  void _settingsChanged() {
+    final s = _settings!.value;
+    if (s.keepScreenOn != _keepOn) {
+      _keepOn = s.keepScreenOn;
+      _screen.invokeMethod<void>('keepOn', _keepOn).ignore();
+    }
+    if (s.volumeKeys != _volumeKeys) {
+      _volumeKeys = s.volumeKeys;
+      _screen.invokeMethod<void>('volumeKeys', _volumeKeys).ignore();
+    }
+    if (!_chrome && _ready) _immersive();
+    setState(() {});
+  }
+
+  /// Move a screen on (1) or back (-1), keeping a couple of lines for context.
+  void _turn(int dir) {
+    if (!_scroll.hasClients) return;
+    final pos = _scroll.position;
+    final to = (pos.pixels + dir * pos.viewportDimension * 0.85).clamp(pos.minScrollExtent, pos.maxScrollExtent);
+    _scroll.animateTo(to, duration: const Duration(milliseconds: 250), curve: Curves.easeOutCubic);
   }
 
   List<_Item> _items(int c, List<Block> blocks) => [
@@ -672,11 +710,19 @@ class _ReaderPageState extends State<ReaderPage> with SingleTickerProviderStateM
   }
 
   /// A tap on the page that hit no mark: closes what is open, otherwise toggles the controls.
+  /// Tap Edges: the outer quarter on each side turns; the middle shows the controls.
+  int _edge(double x) {
+    final w = MediaQuery.sizeOf(context).width;
+    return x < w * 0.25 ? -1 : (x > w * 0.75 ? 1 : 0);
+  }
+
   void _pageTap() {
     Toast.hide();
     if (_sel != null || _openMark != null) return _clearSel();
     if (_auto) {
       setState(() => _autoPaused = !_autoPaused); // Figma 3.35: tap pauses Auto-Scroll
+    } else if (!_chrome && (_settings?.value.tapEdges ?? false) && _down != null && _edge(_down!.dx) != 0) {
+      _turn(_edge(_down!.dx));
     } else {
       _setChrome(!_chrome);
     }
@@ -1029,40 +1075,44 @@ class _ReaderPageState extends State<ReaderPage> with SingleTickerProviderStateM
           backgroundColor: look.bg,
           body: Stack(
             children: [
-              GestureDetector(
-                onTap: _pageTap,
-                child: NotificationListener<ScrollNotification>(
-                  onNotification: _onScroll,
-                  child: LayoutBuilder(
-                    builder: (context, box) => CustomScrollView(
-                      key: _listKey,
-                      controller: _scroll,
-                      center: ValueKey(_anchorGen),
-                      // The anchor block starts at the Figma text top; blocks before it fill upwards with no gap.
-                      anchor: (_anchorY / box.maxHeight).clamp(0.0, 0.5),
-                      slivers: [
-                        SliverPadding(
-                          padding: EdgeInsets.symmetric(horizontal: side),
-                          sliver: SliverList.builder(
-                            itemCount: _before.length,
-                            itemBuilder: (context, i) {
-                              if (i >= _before.length - _prefetch) _wantPrev();
-                              return block(_before[i]);
-                            },
+              Listener(
+                onPointerDown: (e) => _down = e.position,
+                behavior: HitTestBehavior.translucent,
+                child: GestureDetector(
+                  onTap: _pageTap,
+                  child: NotificationListener<ScrollNotification>(
+                    onNotification: _onScroll,
+                    child: LayoutBuilder(
+                      builder: (context, box) => CustomScrollView(
+                        key: _listKey,
+                        controller: _scroll,
+                        center: ValueKey(_anchorGen),
+                        // The anchor block starts at the Figma text top; blocks before it fill upwards with no gap.
+                        anchor: (_anchorY / box.maxHeight).clamp(0.0, 0.5),
+                        slivers: [
+                          SliverPadding(
+                            padding: EdgeInsets.symmetric(horizontal: side),
+                            sliver: SliverList.builder(
+                              itemCount: _before.length,
+                              itemBuilder: (context, i) {
+                                if (i >= _before.length - _prefetch) _wantPrev();
+                                return block(_before[i]);
+                              },
+                            ),
                           ),
-                        ),
-                        SliverPadding(
-                          key: ValueKey(_anchorGen),
-                          padding: EdgeInsets.fromLTRB(side, 0, side, insets.bottom + 96),
-                          sliver: SliverList.builder(
-                            itemCount: _after.length,
-                            itemBuilder: (context, i) {
-                              if (i >= _after.length - _prefetch) _wantNext();
-                              return block(_after[i]);
-                            },
+                          SliverPadding(
+                            key: ValueKey(_anchorGen),
+                            padding: EdgeInsets.fromLTRB(side, 0, side, insets.bottom + 96),
+                            sliver: SliverList.builder(
+                              itemCount: _after.length,
+                              itemBuilder: (context, i) {
+                                if (i >= _after.length - _prefetch) _wantNext();
+                                return block(_after[i]);
+                              },
+                            ),
                           ),
-                        ),
-                      ],
+                        ],
+                      ),
                     ),
                   ),
                 ),
@@ -1076,7 +1126,15 @@ class _ReaderPageState extends State<ReaderPage> with SingleTickerProviderStateM
                 bottom: 17,
                 child: IgnorePointer(
                   child: AnimatedOpacity(
-                    opacity: _chrome || _auto || _listening || _sel != null || _search != null ? 0 : 1,
+                    opacity:
+                        _chrome ||
+                            _auto ||
+                            _listening ||
+                            _sel != null ||
+                            _search != null ||
+                            !(_settings?.value.showProgress ?? true)
+                        ? 0
+                        : 1,
                     duration: const Duration(milliseconds: 200),
                     child: Text(
                       '$_minutesLeft min left in chapter',

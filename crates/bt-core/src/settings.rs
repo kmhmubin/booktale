@@ -36,6 +36,14 @@ pub struct ReaderSettings {
     pub margins: Margins,
     pub justify: bool,
     pub bold: bool,
+    /// Reading behaviour (Figma 7.52 Settings › Reader, 3.66 Customize › Reading).
+    pub keep_screen_on: bool,
+    pub volume_keys: bool,
+    /// Tap the left or right edge to move a screen back or on (Tap Zones "Left · Right").
+    pub tap_edges: bool,
+    /// "9 min left in chapter" under the page.
+    pub show_progress: bool,
+    pub hide_status_bar: bool,
 }
 
 impl Default for ReaderSettings {
@@ -49,6 +57,11 @@ impl Default for ReaderSettings {
             margins: Margins::Normal,
             justify: false,
             bold: false,
+            keep_screen_on: true,
+            volume_keys: false,
+            tap_edges: false,
+            show_progress: true,
+            hide_status_bar: true,
         }
     }
 }
@@ -299,6 +312,8 @@ pub struct UpdatePrefs {
     pub skip_completed: bool,
     pub skip_unstarted: bool,
     pub notify: bool,
+    /// Update Problems notification (Figma 7.51).
+    pub notify_problems: bool,
     /// Novels left out of the New Chapters notification (2.52 "Notify me when it arrives" off).
     #[serde(default)]
     pub muted: Vec<i64>,
@@ -315,6 +330,7 @@ impl Default for UpdatePrefs {
             skip_completed: true,
             skip_unstarted: false,
             notify: true,
+            notify_problems: true,
             muted: Vec::new(),
         }
     }

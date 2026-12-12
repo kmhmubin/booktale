@@ -29,6 +29,7 @@ pub struct UpdateSettings {
     pub skip_completed: bool,
     pub skip_unstarted: bool,
     pub notify: bool,
+    pub notify_problems: bool,
 }
 
 impl From<UpdatePrefs> for UpdateSettings {
@@ -41,6 +42,7 @@ impl From<UpdatePrefs> for UpdateSettings {
             skip_completed: p.skip_completed,
             skip_unstarted: p.skip_unstarted,
             notify: p.notify,
+            notify_problems: p.notify_problems,
         }
     }
 }
@@ -56,6 +58,7 @@ impl From<&UpdateSettings> for UpdatePrefs {
             skip_completed: s.skip_completed,
             skip_unstarted: s.skip_unstarted,
             notify: s.notify,
+            notify_problems: s.notify_problems,
             muted: Vec::new(),
         }
     }
@@ -178,6 +181,8 @@ fn fetch_updates(book_id: i64) -> Result<u32, SourceFailure> {
 pub struct CheckSummary {
     /// Notify About New Chapters is on.
     pub notify: bool,
+    /// Update Problems notification is on.
+    pub notify_problems: bool,
     /// Novels that started failing in this check, and why the first one did ("Novel Bin isn't answering").
     pub new_problems: u32,
     pub problem_text: Option<String>,
@@ -224,7 +229,13 @@ pub(crate) fn check_all() -> Result<CheckSummary, String> {
         SourceProblem::NotResponding => format!("{} isn’t answering", p.source_name),
         _ => format!("{} couldn’t be read", p.source_name),
     });
-    Ok(CheckSummary { notify: prefs.notify, new_problems: fresh.len() as u32, problem_text, novels, failed })
+    Ok(CheckSummary {
+        notify: prefs.notify,
+        notify_problems: prefs.notify_problems,
+        new_problems: fresh.len() as u32, problem_text,
+        novels,
+        failed,
+    })
 }
 
 /// New Chapter Pattern (Figma 2.52). Days are local day numbers (days since 1970-01-01 in the user's zone).

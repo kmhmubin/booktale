@@ -285,6 +285,7 @@ class UpdateSettings {
   final bool skipCompleted;
   final bool skipUnstarted;
   final bool notify;
+  final bool notifyProblems;
 
   const UpdateSettings({
     required this.intervalHours,
@@ -294,6 +295,7 @@ class UpdateSettings {
     required this.skipCompleted,
     required this.skipUnstarted,
     required this.notify,
+    required this.notifyProblems,
   });
 
   @override
@@ -304,7 +306,8 @@ class UpdateSettings {
       shelf.hashCode ^
       skipCompleted.hashCode ^
       skipUnstarted.hashCode ^
-      notify.hashCode;
+      notify.hashCode ^
+      notifyProblems.hashCode;
 
   @override
   bool operator ==(Object other) =>
@@ -317,7 +320,8 @@ class UpdateSettings {
           shelf == other.shelf &&
           skipCompleted == other.skipCompleted &&
           skipUnstarted == other.skipUnstarted &&
-          notify == other.notify;
+          notify == other.notify &&
+          notifyProblems == other.notifyProblems;
 }
 
 /// A library novel to check, so the app can say "Checking 12 of 86…".

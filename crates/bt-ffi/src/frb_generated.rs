@@ -3430,6 +3430,11 @@ const _: fn() = || {
         let _: crate::api::library::Margins = ReaderSettings.margins;
         let _: bool = ReaderSettings.justify;
         let _: bool = ReaderSettings.bold;
+        let _: bool = ReaderSettings.keep_screen_on;
+        let _: bool = ReaderSettings.volume_keys;
+        let _: bool = ReaderSettings.tap_edges;
+        let _: bool = ReaderSettings.show_progress;
+        let _: bool = ReaderSettings.hide_status_bar;
     }
 };
 
@@ -4356,6 +4361,11 @@ impl SseDecode for crate::api::library::ReaderSettings {
         let mut var_margins = <crate::api::library::Margins>::sse_decode(deserializer);
         let mut var_justify = <bool>::sse_decode(deserializer);
         let mut var_bold = <bool>::sse_decode(deserializer);
+        let mut var_keepScreenOn = <bool>::sse_decode(deserializer);
+        let mut var_volumeKeys = <bool>::sse_decode(deserializer);
+        let mut var_tapEdges = <bool>::sse_decode(deserializer);
+        let mut var_showProgress = <bool>::sse_decode(deserializer);
+        let mut var_hideStatusBar = <bool>::sse_decode(deserializer);
         return crate::api::library::ReaderSettings {
             theme: var_theme,
             night_in_dark_mode: var_nightInDarkMode,
@@ -4365,6 +4375,11 @@ impl SseDecode for crate::api::library::ReaderSettings {
             margins: var_margins,
             justify: var_justify,
             bold: var_bold,
+            keep_screen_on: var_keepScreenOn,
+            volume_keys: var_volumeKeys,
+            tap_edges: var_tapEdges,
+            show_progress: var_showProgress,
+            hide_status_bar: var_hideStatusBar,
         };
     }
 }
@@ -4575,6 +4590,7 @@ impl SseDecode for crate::api::updates::UpdateSettings {
         let mut var_skipCompleted = <bool>::sse_decode(deserializer);
         let mut var_skipUnstarted = <bool>::sse_decode(deserializer);
         let mut var_notify = <bool>::sse_decode(deserializer);
+        let mut var_notifyProblems = <bool>::sse_decode(deserializer);
         return crate::api::updates::UpdateSettings {
             interval_hours: var_intervalHours,
             wifi_only: var_wifiOnly,
@@ -4583,6 +4599,7 @@ impl SseDecode for crate::api::updates::UpdateSettings {
             skip_completed: var_skipCompleted,
             skip_unstarted: var_skipUnstarted,
             notify: var_notify,
+            notify_problems: var_notifyProblems,
         };
     }
 }
@@ -5358,6 +5375,11 @@ impl flutter_rust_bridge::IntoDart for FrbWrapper<crate::api::library::ReaderSet
             self.0.margins.into_into_dart().into_dart(),
             self.0.justify.into_into_dart().into_dart(),
             self.0.bold.into_into_dart().into_dart(),
+            self.0.keep_screen_on.into_into_dart().into_dart(),
+            self.0.volume_keys.into_into_dart().into_dart(),
+            self.0.tap_edges.into_into_dart().into_dart(),
+            self.0.show_progress.into_into_dart().into_dart(),
+            self.0.hide_status_bar.into_into_dart().into_dart(),
         ]
         .into_dart()
     }
@@ -5613,6 +5635,7 @@ impl flutter_rust_bridge::IntoDart for crate::api::updates::UpdateSettings {
             self.skip_completed.into_into_dart().into_dart(),
             self.skip_unstarted.into_into_dart().into_dart(),
             self.notify.into_into_dart().into_dart(),
+            self.notify_problems.into_into_dart().into_dart(),
         ]
         .into_dart()
     }
@@ -6316,6 +6339,11 @@ impl SseEncode for crate::api::library::ReaderSettings {
         <crate::api::library::Margins>::sse_encode(self.margins, serializer);
         <bool>::sse_encode(self.justify, serializer);
         <bool>::sse_encode(self.bold, serializer);
+        <bool>::sse_encode(self.keep_screen_on, serializer);
+        <bool>::sse_encode(self.volume_keys, serializer);
+        <bool>::sse_encode(self.tap_edges, serializer);
+        <bool>::sse_encode(self.show_progress, serializer);
+        <bool>::sse_encode(self.hide_status_bar, serializer);
     }
 }
 
@@ -6481,6 +6509,7 @@ impl SseEncode for crate::api::updates::UpdateSettings {
         <bool>::sse_encode(self.skip_completed, serializer);
         <bool>::sse_encode(self.skip_unstarted, serializer);
         <bool>::sse_encode(self.notify, serializer);
+        <bool>::sse_encode(self.notify_problems, serializer);
     }
 }
 

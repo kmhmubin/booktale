@@ -35,14 +35,14 @@ Future<void> showUpdateSettings(BuildContext context, {int? checkedAt}) async {
     bool? skipCompleted,
     bool? skipUnstarted,
     bool? notify,
-  }) => UpdateSettings(
-    intervalHours: interval ?? s.intervalHours,
-    wifiOnly: wifi ?? s.wifiOnly,
-    chargingOnly: charging ?? s.chargingOnly,
-    shelf: shelf != null ? shelf() : s.shelf,
-    skipCompleted: skipCompleted ?? s.skipCompleted,
-    skipUnstarted: skipUnstarted ?? s.skipUnstarted,
-    notify: notify ?? s.notify,
+  }) => s.copy(
+    interval: interval,
+    wifi: wifi,
+    charging: charging,
+    shelf: shelf,
+    skipCompleted: skipCompleted,
+    skipUnstarted: skipUnstarted,
+    notify: notify,
   );
 
   await showBtSheet<void>(
@@ -107,7 +107,7 @@ Future<void> showUpdateSettings(BuildContext context, {int? checkedAt}) async {
           crossAxisAlignment: CrossAxisAlignment.stretch,
           children: [
             if (s.notify && !notificationsOn) ...[
-              _NotificationsOff(
+              NotificationsOff(
                 onTurnOn: () async {
                   await _screen.invokeMethod<void>('notificationSettings').catchError((_) {});
                   // ponytail: re-read when the sheet is touched next; no lifecycle listener for one card.
@@ -184,8 +184,8 @@ String _ago(int secs) {
 }
 
 /// Figma 4.30: the app checks but Android won't show the notification.
-class _NotificationsOff extends StatelessWidget {
-  const _NotificationsOff({required this.onTurnOn});
+class NotificationsOff extends StatelessWidget {
+  const NotificationsOff({super.key, required this.onTurnOn});
 
   final VoidCallback onTurnOn;
 
@@ -219,4 +219,26 @@ class _NotificationsOff extends StatelessWidget {
       ),
     );
   }
+}
+
+extension UpdateSettingsCopy on UpdateSettings {
+  UpdateSettings copy({
+    int? interval,
+    bool? wifi,
+    bool? charging,
+    int? Function()? shelf,
+    bool? skipCompleted,
+    bool? skipUnstarted,
+    bool? notify,
+    bool? notifyProblems,
+  }) => UpdateSettings(
+    intervalHours: interval ?? intervalHours,
+    wifiOnly: wifi ?? wifiOnly,
+    chargingOnly: charging ?? chargingOnly,
+    shelf: shelf != null ? shelf() : this.shelf,
+    skipCompleted: skipCompleted ?? this.skipCompleted,
+    skipUnstarted: skipUnstarted ?? this.skipUnstarted,
+    notify: notify ?? this.notify,
+    notifyProblems: notifyProblems ?? this.notifyProblems,
+  );
 }

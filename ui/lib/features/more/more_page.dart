@@ -12,6 +12,7 @@ import '../browse/extensions.dart';
 import '../listen/listen.dart';
 import '../listen/voice_page.dart';
 import '../recent/update_settings.dart';
+import 'settings_pages.dart';
 
 const appVersion = '0.1'; // ponytail: kept by hand next to pubspec's version; package_info when builds get numbered.
 const _repo = 'https://github.com/kmhmubin/booktale';
@@ -217,7 +218,13 @@ class _SettingsPageState extends State<SettingsPage> {
               },
             ),
             _soon('download', 'Downloads'),
-            _soon('notify', 'Notifications', value: u == null ? null : (u.notify ? 'On' : 'Off')),
+            IconRow(
+              key: const Key('settings-notifications'),
+              icon: 'notify',
+              label: 'Notifications',
+              value: u == null ? null : (u.notify || u.notifyProblems ? 'On' : 'Off'),
+              onTap: () => _open(const NotificationsPage()),
+            ),
             _soon('eye-off', 'Hidden Shelf'),
           ],
         ),
@@ -226,7 +233,13 @@ class _SettingsPageState extends State<SettingsPage> {
           indent: 56,
           radius: 20,
           children: [
-            _soon('book-open', 'Reader', value: r == null ? null : '${cap(r.theme)} · ${r.font}'),
+            IconRow(
+              key: const Key('settings-reader'),
+              icon: 'book-open',
+              label: 'Reader',
+              value: r == null ? null : '${cap(r.theme)} · ${r.font}',
+              onTap: () => _open(const ReaderSettingsPage()),
+            ),
             IconRow(
               key: const Key('settings-voice'),
               icon: 'headphones',

@@ -6,6 +6,7 @@ import android.graphics.Rect
 import android.os.Build
 import android.os.Bundle
 import android.provider.Settings
+import android.view.KeyEvent
 import android.view.View
 import android.view.WindowManager
 import android.view.WindowInsetsController
@@ -16,6 +17,21 @@ import io.flutter.plugin.common.MethodChannel
 class MainActivity : FlutterActivity() {
     private var pendingChallenge: MethodChannel.Result? = null
     private var screen: MethodChannel? = null
+
+    /** Reader with Volume Buttons Turn Page on (Figma 7.52): the keys go to it, not to the volume. */
+    private var volumeKeys = false
+    private var keys: MethodChannel? = null
+
+    override fun dispatchKeyEvent(event: KeyEvent): Boolean {
+        val dir = when (event.keyCode) {
+            KeyEvent.KEYCODE_VOLUME_DOWN -> 1
+            KeyEvent.KEYCODE_VOLUME_UP -> -1
+            else -> 0
+        }
+        if (!volumeKeys || dir == 0) return super.dispatchKeyEvent(event)
+        if (event.action == KeyEvent.ACTION_DOWN) keys?.invokeMethod("turn", dir)
+        return true
+    }
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
@@ -80,6 +96,7 @@ class MainActivity : FlutterActivity() {
                 }
             }
         // Reader brightness (Figma 3.22): a window override, so leaving the reader (-1) restores the system level.
+        keys = MethodChannel(flutterEngine.dartExecutor.binaryMessenger, "booktale/keys")
         screen = MethodChannel(flutterEngine.dartExecutor.binaryMessenger, "booktale/screen")
         screen!!.setMethodCallHandler { call, result ->
                 when (call.method) {
@@ -138,6 +155,15 @@ class MainActivity : FlutterActivity() {
                         result.success(null)
                     }
                     // Source Menu > Open in Browser (Figma 2.11).
+                    "volumeKeys" -> {
+                        volumeKeys = call.arguments as Boolean
+                        result.success(null)
+                    }
+                    "keepOn" -> {
+                        val flag = android.view.WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON
+                        if (call.arguments as Boolean) window.addFlags(flag) else window.clearFlags(flag)
+                        result.success(null)
+                    }
                     "openUrl" -> {
                         startActivity(Intent(Intent.ACTION_VIEW, android.net.Uri.parse(call.arguments as String)))
                         result.success(null)

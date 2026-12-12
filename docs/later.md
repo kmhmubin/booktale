@@ -17,8 +17,9 @@ The core pages (More, Settings, Search, About) are built first; each item below 
 
 ## More / Settings rows not built yet
 Each opens a "Coming in a later update" page today.
-- Settings › Reader (7.52): Keep Screen On, Volume Keys Turn Pages, Tap Zones, Show Progress, Hide Status Bar.
-- Settings › Notifications (7.51): finished downloads, update problems, backup problems, reading reminder, quiet hours.
+- Settings › Notifications (7.51): Finished downloads, Backup problems, Reading reminder, Quiet hours (each with
+  its feature: download manager, backup, a daily reminder worker, a quiet-hours check in UpdateWorker).
+- Reader Customize (3.66): Mode (Scroll/Pages) and Page Turn wait for the paged reader.
 - Settings › Hidden Shelf; Cached Pages size + Clear (7.42, 7.43); Erase All Data (7.44).
 - About › Help Translate (no translation site yet); real build number and App Updates check.
 - Reading stats card on More, Statistics, Awards, Daily Goal, Reading Recap (7.3–7.10).

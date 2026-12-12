@@ -4,6 +4,7 @@ import 'dart:io';
 import 'package:booktale/features/browse/browse.dart' show NovelCell;
 import 'package:booktale/features/browse/novel_page.dart';
 import 'package:booktale/features/library/library_page.dart' show LibraryPage;
+import 'package:booktale/features/reader/appearance.dart' show ReaderSettingsCopy;
 import 'package:booktale/main.dart';
 import 'package:booktale/src/rust/api/hello.dart';
 import 'package:booktale/src/rust/api/library.dart';
@@ -753,14 +754,13 @@ void main() {
   });
 
   testWidgets('Listen: keeps playing into the next chapter and saves the place', (tester) async {
-    const text = 'Chapter 1\n\nThe bell rang once.\n\nShe looked up.\n\n'
+    const text =
+        'Chapter 1\n\nThe bell rang once.\n\nShe looked up.\n\n'
         'Chapter 2\n\nThe road was long.\n\nNobody spoke on the way home that night.';
     final id = await importBook(fileName: 'Two Bells.txt', bytes: Uint8List.fromList(utf8.encode(text)));
     final chapters = await bookChapters(bookId: id);
     expect(chapters.length, 2);
-    await setListenSettings(
-      settings: const ListenSettings(speed: 2, voice: '', keepPlaying: true, readTitles: false),
-    );
+    await setListenSettings(settings: const ListenSettings(speed: 2, voice: '', keepPlaying: true, readTitles: false));
     await ttsStart(bookId: id, chapterId: chapters[0].id, block: 0);
     const tts = MethodChannel('booktale/tts');
     await tts.invokeMethod<void>('start', {'speed': 2.0, 'voice': ''});
@@ -790,9 +790,7 @@ void main() {
     ttsEnd();
 
     // From the reader: Listen, mini player › Now Playing (Figma 3.36, 3.38), Speed (3.40), pause, close.
-    await setListenSettings(
-      settings: const ListenSettings(speed: 1, voice: '', keepPlaying: true, readTitles: false),
-    );
+    await setListenSettings(settings: const ListenSettings(speed: 1, voice: '', keepPlaying: true, readTitles: false));
     await saveReadingPosition(bookId: id, chapterId: chapters[0].id, paragraphIndex: 0, charOffset: 0, fraction: 0);
     await tester.pumpWidget(const BooktaleApp(key: Key('listen')));
     await tester.pumpAndSettle();
@@ -928,6 +926,39 @@ void main() {
     expect(find.byKey(const Key('voice-page')), findsOneWidget);
     await tester.binding.handlePopRoute();
     await tester.pumpAndSettle();
+    // Settings › Reader (7.52) and Notifications (7.51).
+    await tester.tap(find.byKey(const Key('settings-reader')));
+    await tester.pumpAndSettle();
+    await tester.tap(find.byKey(const Key('reader-show-progress')));
+    await eventually(() async => (await readerSettings()).showProgress, false);
+    await tester.pumpAndSettle();
+    await tester.tap(find.byKey(const Key('reader-show-progress')));
+    await eventually(() async => (await readerSettings()).showProgress, true);
+    await tester.tap(find.byKey(const Key('reader-tap-zones')));
+    await tester.pumpAndSettle();
+    await tester.tap(find.text('Left · Right').last);
+    await eventually(() async => (await readerSettings()).tapEdges, true);
+    await tester.binding.handlePopRoute();
+    await tester.pumpAndSettle();
+    await tester.tap(find.byKey(const Key('settings-notifications')));
+    await tester.pumpAndSettle();
+    await tester.tap(find.byKey(const Key('notify-problems')));
+    await eventually(() async => (await updateSettings()).notifyProblems, false);
+    final u = await updateSettings();
+    await setUpdateSettings(
+      settings: UpdateSettings(
+        intervalHours: u.intervalHours,
+        wifiOnly: u.wifiOnly,
+        chargingOnly: u.chargingOnly,
+        shelf: u.shelf,
+        skipCompleted: u.skipCompleted,
+        skipUnstarted: u.skipUnstarted,
+        notify: u.notify,
+        notifyProblems: true,
+      ),
+    );
+    await tester.binding.handlePopRoute();
+    await tester.pumpAndSettle();
     await tester.ensureVisible(find.text('Tracking'));
     await tester.pumpAndSettle();
     await tester.tap(find.text('Tracking'));
@@ -962,6 +993,40 @@ void main() {
     await tester.tap(find.byKey(const Key('search-close')));
     await tester.pumpAndSettle();
     expect(find.byKey(const Key('search-page')), findsNothing);
+  });
+
+  testWidgets('Reader settings: tap edges and volume keys move a screen', (tester) async {
+    await tester.pumpWidget(const BooktaleApp(key: Key('reader-settings-open')));
+    await tester.pumpAndSettle();
+    final text = StringBuffer('Chapter 1\n\n');
+    for (var i = 0; i < 120; i++) {
+      text.write('Paragraph $i of the long walk, with enough words to fill a line or two on a phone.\n\n');
+    }
+    await importBook(fileName: 'Long Walk.txt', bytes: Uint8List.fromList(utf8.encode(text.toString())));
+    final s = await readerSettings();
+    await setReaderSettings(settings: s.copy(tapEdges: true, volumeKeys: true));
+    await tester.pumpWidget(const BooktaleApp(key: Key('reader-settings')));
+    await tester.pumpAndSettle();
+    await tester.tap(find.text('Long Walk').last);
+    await tester.pumpAndSettle();
+    double at() => tester.state<ScrollableState>(find.byType(Scrollable).first).position.pixels;
+    final size = tester.view.physicalSize / tester.view.devicePixelRatio;
+    final start = at();
+    await tester.tapAt(Offset(size.width * 0.9, size.height / 2));
+    await tester.pumpAndSettle();
+    expect(at(), greaterThan(start + 100), reason: 'right edge moves on');
+    final mid = at();
+    // Android sends the volume key over booktale/keys (MainActivity.dispatchKeyEvent).
+    await tester.binding.defaultBinaryMessenger.handlePlatformMessage(
+      'booktale/keys',
+      const StandardMethodCodec().encodeMethodCall(const MethodCall('turn', -1)),
+      (_) {},
+    );
+    await tester.pumpAndSettle();
+    expect(at(), lessThan(mid - 100), reason: 'volume up goes back');
+    await setReaderSettings(settings: s.copy(tapEdges: false, volumeKeys: false));
+    await tester.binding.handlePopRoute();
+    await tester.pumpAndSettle();
   });
 }
 
