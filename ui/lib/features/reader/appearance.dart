@@ -69,7 +69,7 @@ void resetBrightness() => _screen.invokeMethod<void>('setBrightness', -1.0).catc
 
 /// Themes & Text sheet (Figma 3.22, 3.26) and its Customize page (3.30).
 /// Changes apply live to the reader behind it through [settings] and are saved right away.
-Future<void> showAppearanceSheet(BuildContext context, ValueNotifier<ReaderSettings> settings) {
+Future<void> showAppearanceSheet(BuildContext context, ValueNotifier<ReaderSettings> settings, {int? bookId}) {
   Toast.hide();
   return showModalBottomSheet<void>(
     context: context,
@@ -78,14 +78,15 @@ Future<void> showAppearanceSheet(BuildContext context, ValueNotifier<ReaderSetti
     backgroundColor: const Color(0x00000000),
     barrierColor: const Color(0x00000000), // the text behind stays visible while adjusting it
     elevation: 0,
-    builder: (context) => _AppearanceSheet(settings),
+    builder: (context) => _AppearanceSheet(settings, bookId),
   );
 }
 
 class _AppearanceSheet extends StatefulWidget {
-  const _AppearanceSheet(this.settings);
+  const _AppearanceSheet(this.settings, this.bookId);
 
   final ValueNotifier<ReaderSettings> settings;
+  final int? bookId;
 
   @override
   State<_AppearanceSheet> createState() => _AppearanceSheetState();
@@ -116,7 +117,8 @@ class _AppearanceSheetState extends State<_AppearanceSheet> {
 
   void _set(ReaderSettings s) {
     widget.settings.value = s;
-    setReaderSettings(settings: s); // Rust clamps the same way; the UI value is already in range
+    // Rust clamps the same way; the UI value is already in range. A novel with its own look keeps it.
+    setReaderSettings(bookId: widget.bookId, settings: s);
   }
 
   ReaderSettings _with({

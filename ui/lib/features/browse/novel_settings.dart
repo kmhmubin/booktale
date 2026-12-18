@@ -254,7 +254,7 @@ class _NovelSettingsPageState extends State<NovelSettingsPage> {
     await setNovelSettings(bookId: widget.bookId, settings: s);
   }
 
-  NovelSettings _copy({bool? check, bool? notify, bool? auto, bool? delete, bool? numbers, bool? newest}) {
+  NovelSettings _copy({bool? check, bool? notify, bool? auto, bool? delete, bool? numbers, bool? newest, bool? own}) {
     final s = _s!;
     return NovelSettings(
       checkUpdates: check ?? s.checkUpdates,
@@ -263,6 +263,7 @@ class _NovelSettingsPageState extends State<NovelSettingsPage> {
       deleteRead: delete ?? s.deleteRead,
       numbersOnly: numbers ?? s.numbersOnly,
       newestFirst: newest ?? s.newestFirst,
+      ownReader: own ?? s.ownReader,
     );
   }
 
@@ -332,6 +333,26 @@ class _NovelSettingsPageState extends State<NovelSettingsPage> {
                   onTap: () => _set(_copy(auto: !s.autoDownload)),
                 ),
               ],
+            ],
+          ),
+          pageLabel('Reader'),
+          Panel(
+            indent: 48,
+            children: [
+              radio(
+                'Same as my other novels',
+                !s.ownReader,
+                () => _set(_copy(own: false)),
+                detail: 'Font, theme and spacing from Settings',
+                key: const Key('ns-reader-same'),
+              ),
+              radio(
+                'Just for this novel',
+                s.ownReader,
+                () => _set(_copy(own: true)),
+                detail: 'Changes in the reader stay with this novel',
+                key: const Key('ns-reader-own'),
+              ),
             ],
           ),
           pageLabel('Chapter list'),

@@ -54,20 +54,22 @@ impl Store {
     }
 
     /// Move `from` onto `to` (already saved with its chapter list): library state, shelves, place, read and
-    /// bookmarked chapters, highlights, bookmarks, reading time, novel settings. Chapters are matched by
-    /// position. The chapters `from` had downloaded are queued on `to`; `from` leaves the library and its text
-    /// is deleted.
-    // ponytail: matched by position; sources that number or split chapters differently drift (match by the
-    // number in the title if that bites).
+    /// bookmarked chapters, highlights, bookmarks, reading time, novel settings. Chapters are matched by the
+    /// number in their title, or by position where a title has none. The chapters `from` had downloaded are
+    /// queued on `to`; `from` leaves the library and its text is deleted.
     pub fn move_book(&self, from: i64, to: i64) -> Result<Moved> {
         if from == to {
             return Ok(Moved { queued: 0, continue_at: None });
         }
         let old = self.chapters(from)?;
         let new = self.chapters(to)?;
+        let pairs = match_chapters(
+            &old.iter().map(|c| c.title.as_str()).collect::<Vec<_>>(),
+            &new.iter().map(|c| c.title.as_str()).collect::<Vec<_>>(),
+        );
         let map = |id: i64| -> Option<i64> {
             let i = old.iter().position(|c| c.id == id)?;
-            new.get(i).map(|c| c.id)
+            pairs[i].map(|j| new[j].id)
         };
         let tx = self.conn.unchecked_transaction()?;
         tx.execute(
@@ -85,7 +87,7 @@ impl Store {
         tx.execute("DELETE FROM book_shelves WHERE book_id = ?1", [from])?;
 
         for (i, c) in old.iter().enumerate() {
-            let Some(n) = new.get(i) else { break };
+            let Some(n) = pairs[i].map(|j| &new[j]) else { continue };
             tx.execute(
                 "UPDATE chapters SET is_read = ?2, bookmarked = ?3, read_at = (SELECT read_at FROM chapters WHERE id = ?4)
                  WHERE id = ?1",
@@ -159,12 +161,52 @@ impl Store {
 
         // Downloads come again from the new source; the old text goes.
         let had: Vec<usize> = old.iter().enumerate().filter(|(_, c)| c.downloaded).map(|(i, _)| i).collect();
-        let want: Vec<i64> = had.iter().filter_map(|&i| new.get(i)).filter(|c| !c.downloaded).map(|c| c.id).collect();
+        let want: Vec<i64> =
+            had.iter().filter_map(|&i| pairs[i].map(|j| &new[j])).filter(|c| !c.downloaded).map(|c| c.id).collect();
         let queued = self.enqueue_downloads(&want)?;
         let old_ids: Vec<i64> = old.iter().filter(|c| c.downloaded).map(|c| c.id).collect();
         self.delete_chapter_text(&old_ids)?;
         Ok(Moved { queued, continue_at })
     }
+}
+
+/// The chapter number in a title: after "Chapter", "Ch.", "Episode" or "Ep.", or leading the title
+/// ("12 - Title", "12.5"). None for titles like "Prologue".
+fn title_number(title: &str) -> Option<f64> {
+    let low = title.to_lowercase();
+    let after = ["chapter", "ch.", "ch ", "episode", "ep.", "ep "]
+        .iter()
+        .find_map(|k| low.find(k).map(|i| &low[i + k.len()..]))
+        .unwrap_or(&low)
+        .trim_start_matches([' ', '#', ':', '-']);
+    let end = after.find(|c: char| !(c.is_ascii_digit() || c == '.')).unwrap_or(after.len());
+    after[..end].trim_end_matches('.').parse().ok()
+}
+
+/// For each old chapter, the new chapter it becomes. By title number when both lists number their chapters
+/// uniquely (so a source that skips or splits chapters doesn't shift everything after); else by position.
+fn match_chapters(old: &[&str], new: &[&str]) -> Vec<Option<usize>> {
+    let numbers = |titles: &[&str]| -> Option<std::collections::HashMap<u64, usize>> {
+        let mut m = std::collections::HashMap::new();
+        for (i, t) in titles.iter().enumerate() {
+            if let Some(n) = title_number(t)
+                && m.insert(n.to_bits(), i).is_some()
+            {
+                return None; // repeats (volumes restart at 1): numbers can't be trusted
+            }
+        }
+        Some(m)
+    };
+    let by_number = numbers(old).zip(numbers(new)).filter(|(o, n)| !o.is_empty() && !n.is_empty());
+    (0..old.len())
+        .map(|i| match &by_number {
+            Some((_, new_n)) => match title_number(old[i]) {
+                Some(n) => new_n.get(&n.to_bits()).copied(),
+                None => (i < new.len()).then_some(i),
+            },
+            None => (i < new.len()).then_some(i),
+        })
+        .collect()
 }
 
 #[cfg(test)]
@@ -185,6 +227,22 @@ mod tests {
                 chapters: (1..=n).map(|i| (format!("Chapter {i}"), format!("https://{source}.example/n/{i}"))).collect(),
             })
             .unwrap()
+    }
+
+    #[test]
+    fn chapters_match_by_number() {
+        use super::{match_chapters, title_number};
+        assert_eq!(title_number("Chapter 12: Raid"), Some(12.0));
+        assert_eq!(title_number("Ch. 7.5 - Extra"), Some(7.5));
+        assert_eq!(title_number("3 - The Strings of Fate"), Some(3.0));
+        assert_eq!(title_number("Prologue"), None);
+        // The new source skips chapter 2: 3 still lands on 3.
+        let old = ["Prologue", "Chapter 1", "Chapter 2", "Chapter 3"];
+        let new = ["Prologue", "Chapter 1", "Chapter 3"];
+        assert_eq!(match_chapters(&old, &new), [Some(0), Some(1), None, Some(2)]);
+        // Repeated numbers (volumes) fall back to position.
+        let vols = ["Chapter 1", "Chapter 2", "Chapter 1"];
+        assert_eq!(match_chapters(&vols, &new), [Some(0), Some(1), Some(2)]);
     }
 
     #[test]

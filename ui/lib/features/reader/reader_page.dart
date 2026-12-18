@@ -185,7 +185,7 @@ class _ReaderPageState extends State<ReaderPage> with SingleTickerProviderStateM
   Future<void> _init() async {
     final chapters = await bookChapters(bookId: widget.book.id);
     final pos = await readingPosition(bookId: widget.book.id);
-    final settings = await readerSettings();
+    final settings = await readerSettings(bookId: widget.book.id);
     if (!mounted || chapters.isEmpty) return;
     _chapters = chapters;
     _settings = ValueNotifier(settings)..addListener(_settingsChanged);
@@ -1682,7 +1682,7 @@ class _ReaderPageState extends State<ReaderPage> with SingleTickerProviderStateM
     }
     if (pick != 'themes' || !mounted) return;
     _setChrome(false); // Figma 3.22: the sheet replaces the controls
-    await showAppearanceSheet(context, _settings!);
+    await showAppearanceSheet(context, _settings!, bookId: widget.book.id);
     if (mounted) _setChrome(true);
   }
 }

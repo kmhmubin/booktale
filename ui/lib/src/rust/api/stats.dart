@@ -12,17 +12,32 @@ import 'package:flutter_rust_bridge/flutter_rust_bridge_for_generated.dart';
 
 /// Add reading time (the reader sends it every half minute of active reading and when it closes). Returns the
 /// streak when this met today's goal, for Day Complete (7.13).
-Future<int?> statsRecord({required PlatformInt64 bookId, required int seconds, required int offsetMinutes}) =>
-    RustLib.instance.api.crateApiStatsStatsRecord(bookId: bookId, seconds: seconds, offsetMinutes: offsetMinutes);
+Future<int?> statsRecord({
+  required PlatformInt64 bookId,
+  required int seconds,
+  required int offsetMinutes,
+}) => RustLib.instance.api.crateApiStatsStatsRecord(
+  bookId: bookId,
+  seconds: seconds,
+  offsetMinutes: offsetMinutes,
+);
 
-Future<RestNotice?> restDayNotice({required int offsetMinutes}) =>
-    RustLib.instance.api.crateApiStatsRestDayNotice(offsetMinutes: offsetMinutes);
+Future<RestNotice?> restDayNotice({required int offsetMinutes}) => RustLib
+    .instance
+    .api
+    .crateApiStatsRestDayNotice(offsetMinutes: offsetMinutes);
 
 /// The reader passed the end of a chapter.
-Future<void> statsChapterRead({required PlatformInt64 chapterId, required int offsetMinutes}) =>
-    RustLib.instance.api.crateApiStatsStatsChapterRead(chapterId: chapterId, offsetMinutes: offsetMinutes);
+Future<void> statsChapterRead({
+  required PlatformInt64 chapterId,
+  required int offsetMinutes,
+}) => RustLib.instance.api.crateApiStatsStatsChapterRead(
+  chapterId: chapterId,
+  offsetMinutes: offsetMinutes,
+);
 
-Future<StatsPrefs> statsPrefs() => RustLib.instance.api.crateApiStatsStatsPrefs();
+Future<StatsPrefs> statsPrefs() =>
+    RustLib.instance.api.crateApiStatsStatsPrefs();
 
 Future<void> setStatsPrefs({required StatsPrefs prefs}) =>
     RustLib.instance.api.crateApiStatsSetStatsPrefs(prefs: prefs);
@@ -31,8 +46,13 @@ Future<void> setStatsPrefs({required StatsPrefs prefs}) =>
 Future<List<StreakDay>> streakDays({required int offsetMinutes}) =>
     RustLib.instance.api.crateApiStatsStreakDays(offsetMinutes: offsetMinutes);
 
-Future<StatsView> statsView({required StatsRange range, required int offsetMinutes}) =>
-    RustLib.instance.api.crateApiStatsStatsView(range: range, offsetMinutes: offsetMinutes);
+Future<StatsView> statsView({
+  required StatsRange range,
+  required int offsetMinutes,
+}) => RustLib.instance.api.crateApiStatsStatsView(
+  range: range,
+  offsetMinutes: offsetMinutes,
+);
 
 class AwardItem {
   final String id;
@@ -50,7 +70,12 @@ class AwardItem {
   });
 
   @override
-  int get hashCode => id.hashCode ^ title.hashCode ^ goal.hashCode ^ progress.hashCode ^ target.hashCode;
+  int get hashCode =>
+      id.hashCode ^
+      title.hashCode ^
+      goal.hashCode ^
+      progress.hashCode ^
+      target.hashCode;
 
   @override
   bool operator ==(Object other) =>
@@ -76,7 +101,10 @@ class MostRead {
   @override
   bool operator ==(Object other) =>
       identical(this, other) ||
-      other is MostRead && runtimeType == other.runtimeType && book == other.book && seconds == other.seconds;
+      other is MostRead &&
+          runtimeType == other.runtimeType &&
+          book == other.book &&
+          seconds == other.seconds;
 }
 
 /// "Yesterday was a rest day" (7.15): shown once, on the first open of the day after a rest day.
@@ -92,7 +120,10 @@ class RestNotice {
   @override
   bool operator ==(Object other) =>
       identical(this, other) ||
-      other is RestNotice && runtimeType == other.runtimeType && streak == other.streak && restLeft == other.restLeft;
+      other is RestNotice &&
+          runtimeType == other.runtimeType &&
+          streak == other.streak &&
+          restLeft == other.restLeft;
 }
 
 class StatsBar {
@@ -108,7 +139,10 @@ class StatsBar {
   @override
   bool operator ==(Object other) =>
       identical(this, other) ||
-      other is StatsBar && runtimeType == other.runtimeType && label == other.label && seconds == other.seconds;
+      other is StatsBar &&
+          runtimeType == other.runtimeType &&
+          label == other.label &&
+          seconds == other.seconds;
 }
 
 class StatsPrefs {
@@ -116,10 +150,15 @@ class StatsPrefs {
   final int streakGoal;
   final PlatformInt64? restNoticeDay;
 
-  const StatsPrefs({required this.goalMinutes, required this.streakGoal, this.restNoticeDay});
+  const StatsPrefs({
+    required this.goalMinutes,
+    required this.streakGoal,
+    this.restNoticeDay,
+  });
 
   @override
-  int get hashCode => goalMinutes.hashCode ^ streakGoal.hashCode ^ restNoticeDay.hashCode;
+  int get hashCode =>
+      goalMinutes.hashCode ^ streakGoal.hashCode ^ restNoticeDay.hashCode;
 
   @override
   bool operator ==(Object other) =>
@@ -242,5 +281,8 @@ class StreakDay {
   @override
   bool operator ==(Object other) =>
       identical(this, other) ||
-      other is StreakDay && runtimeType == other.runtimeType && day == other.day && mark == other.mark;
+      other is StreakDay &&
+          runtimeType == other.runtimeType &&
+          day == other.day &&
+          mark == other.mark;
 }

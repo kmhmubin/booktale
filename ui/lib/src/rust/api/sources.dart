@@ -12,20 +12,33 @@ import 'package:flutter_rust_bridge/flutter_rust_bridge_for_generated.dart';
 
 /// Keep the cookie and User-Agent from a passed browser check (Verify Site, Figma 5.24) for `url`'s host;
 /// every later request to that host replays them.
-Future<void> saveClearance({required String url, required String cookie, required String userAgent}) =>
-    RustLib.instance.api.crateApiSourcesSaveClearance(url: url, cookie: cookie, userAgent: userAgent);
+Future<void> saveClearance({
+  required String url,
+  required String cookie,
+  required String userAgent,
+}) => RustLib.instance.api.crateApiSourcesSaveClearance(
+  url: url,
+  cookie: cookie,
+  userAgent: userAgent,
+);
 
 /// Browse a source as a list (Figma 5.40); kept across runs.
-Future<bool> browseListView() => RustLib.instance.api.crateApiSourcesBrowseListView();
+Future<bool> browseListView() =>
+    RustLib.instance.api.crateApiSourcesBrowseListView();
 
-Future<void> setBrowseListView({required bool on_}) => RustLib.instance.api.crateApiSourcesSetBrowseListView(on_: on_);
+Future<void> setBrowseListView({required bool on_}) =>
+    RustLib.instance.api.crateApiSourcesSetBrowseListView(on_: on_);
 
 /// Installed sources; pinned ones in pin order first, then the rest by name.
-Future<List<SourceInfo>> sourcesList() => RustLib.instance.api.crateApiSourcesSourcesList();
+Future<List<SourceInfo>> sourcesList() =>
+    RustLib.instance.api.crateApiSourcesSourcesList();
 
 /// Pin or unpin a source (Figma 5.23).
 Future<void> sourcePin({required String sourceId, required bool pinned}) =>
-    RustLib.instance.api.crateApiSourcesSourcePin(sourceId: sourceId, pinned: pinned);
+    RustLib.instance.api.crateApiSourcesSourcePin(
+      sourceId: sourceId,
+      pinned: pinned,
+    );
 
 /// Note that the source was opened now ("Last used today").
 Future<void> sourceOpened({required String sourceId}) =>
@@ -38,12 +51,22 @@ Future<NovelCards> sourceNovels({
   String? query,
   required List<FilterPick> picked,
   required int page,
-}) => RustLib.instance.api.crateApiSourcesSourceNovels(sourceId: sourceId, query: query, picked: picked, page: page);
+}) => RustLib.instance.api.crateApiSourcesSourceNovels(
+  sourceId: sourceId,
+  query: query,
+  picked: picked,
+  page: page,
+);
 
 /// The novel page as the device last saw it, shown at once while `source_novel` refreshes it. None if the novel
 /// was never opened.
-Future<NovelInfo?> sourceNovelSaved({required String sourceId, required String url}) =>
-    RustLib.instance.api.crateApiSourcesSourceNovelSaved(sourceId: sourceId, url: url);
+Future<NovelInfo?> sourceNovelSaved({
+  required String sourceId,
+  required String url,
+}) => RustLib.instance.api.crateApiSourcesSourceNovelSaved(
+  sourceId: sourceId,
+  url: url,
+);
 
 /// Edit Novel (Figma 2.42): the user's details; updates from the source never overwrite them.
 Future<void> editNovel({
@@ -69,8 +92,13 @@ Future<void> novelResetInfo({required PlatformInt64 bookId}) =>
     RustLib.instance.api.crateApiSourcesNovelResetInfo(bookId: bookId);
 
 /// Choose a Photo: a picture file the user picked becomes the cover.
-Future<void> novelSetCover({required PlatformInt64 bookId, required String path}) =>
-    RustLib.instance.api.crateApiSourcesNovelSetCover(bookId: bookId, path: path);
+Future<void> novelSetCover({
+  required PlatformInt64 bookId,
+  required String path,
+}) => RustLib.instance.api.crateApiSourcesNovelSetCover(
+  bookId: bookId,
+  path: path,
+);
 
 /// Use Source Cover: fetch the source's cover again.
 Future<void> novelUseSourceCover({required PlatformInt64 bookId}) =>
@@ -78,23 +106,40 @@ Future<void> novelUseSourceCover({required PlatformInt64 bookId}) =>
 
 /// Move to New Source (Figma 2.14): `to` is the same novel saved from the other source with its whole chapter
 /// list. Returns the downloads queued again and the chapter to continue at.
-Future<MoveResult> moveNovel({required PlatformInt64 from, required PlatformInt64 to}) =>
-    RustLib.instance.api.crateApiSourcesMoveNovel(from: from, to: to);
+Future<MoveResult> moveNovel({
+  required PlatformInt64 from,
+  required PlatformInt64 to,
+}) => RustLib.instance.api.crateApiSourcesMoveNovel(from: from, to: to);
 
-Future<LibraryMatch?> libraryMatch({required String title, required String sourceId}) =>
-    RustLib.instance.api.crateApiSourcesLibraryMatch(title: title, sourceId: sourceId);
+Future<LibraryMatch?> libraryMatch({
+  required String title,
+  required String sourceId,
+}) => RustLib.instance.api.crateApiSourcesLibraryMatch(
+  title: title,
+  sourceId: sourceId,
+);
 
 /// Download a library novel's cover once, so the shelf shows it offline. Call after adding to the library.
 Future<void> sourceKeepCover({required PlatformInt64 bookId}) =>
     RustLib.instance.api.crateApiSourcesSourceKeepCover(bookId: bookId);
 
 /// The saved book of a source novel, if it was ever opened or added.
-Future<PlatformInt64?> sourceBookId({required String sourceId, required String url}) =>
-    RustLib.instance.api.crateApiSourcesSourceBookId(sourceId: sourceId, url: url);
+Future<PlatformInt64?> sourceBookId({
+  required String sourceId,
+  required String url,
+}) => RustLib.instance.api.crateApiSourcesSourceBookId(
+  sourceId: sourceId,
+  url: url,
+);
 
 /// Load a novel page from its source and save it (outside the library), so its chapters can be read.
-Future<NovelInfo> sourceNovel({required String sourceId, required String url}) =>
-    RustLib.instance.api.crateApiSourcesSourceNovel(sourceId: sourceId, url: url);
+Future<NovelInfo> sourceNovel({
+  required String sourceId,
+  required String url,
+}) => RustLib.instance.api.crateApiSourcesSourceNovel(
+  sourceId: sourceId,
+  url: url,
+);
 
 /// Load page `page` of the chapter list and save it from chapter `from` on (the chapters on earlier pages).
 Future<ChapterPageResult> sourceChapterPage({
@@ -141,7 +186,10 @@ class FilterChoice {
   @override
   bool operator ==(Object other) =>
       identical(this, other) ||
-      other is FilterChoice && runtimeType == other.runtimeType && id == other.id && label == other.label;
+      other is FilterChoice &&
+          runtimeType == other.runtimeType &&
+          id == other.id &&
+          label == other.label;
 }
 
 class FilterGroup {
@@ -169,7 +217,12 @@ class FilterGroup {
 
   @override
   int get hashCode =>
-      id.hashCode ^ label.hashCode ^ kind.hashCode ^ optional.hashCode ^ disabledBy.hashCode ^ options.hashCode;
+      id.hashCode ^
+      label.hashCode ^
+      kind.hashCode ^
+      optional.hashCode ^
+      disabledBy.hashCode ^
+      options.hashCode;
 
   @override
   bool operator ==(Object other) =>
@@ -197,7 +250,10 @@ class FilterPick {
   @override
   bool operator ==(Object other) =>
       identical(this, other) ||
-      other is FilterPick && runtimeType == other.runtimeType && id == other.id && values == other.values;
+      other is FilterPick &&
+          runtimeType == other.runtimeType &&
+          id == other.id &&
+          values == other.values;
 }
 
 /// A library novel with this title from another source (Already in Your Library, Figma 5.52).
@@ -207,10 +263,16 @@ class LibraryMatch {
   final String url;
   final String sourceName;
 
-  const LibraryMatch({required this.bookId, required this.sourceId, required this.url, required this.sourceName});
+  const LibraryMatch({
+    required this.bookId,
+    required this.sourceId,
+    required this.url,
+    required this.sourceName,
+  });
 
   @override
-  int get hashCode => bookId.hashCode ^ sourceId.hashCode ^ url.hashCode ^ sourceName.hashCode;
+  int get hashCode =>
+      bookId.hashCode ^ sourceId.hashCode ^ url.hashCode ^ sourceName.hashCode;
 
   @override
   bool operator ==(Object other) =>
@@ -260,7 +322,12 @@ class NovelCard {
 
   @override
   int get hashCode =>
-      title.hashCode ^ url.hashCode ^ cover.hashCode ^ inLibrary.hashCode ^ chapters.hashCode ^ genre.hashCode;
+      title.hashCode ^
+      url.hashCode ^
+      cover.hashCode ^
+      inLibrary.hashCode ^
+      chapters.hashCode ^
+      genre.hashCode;
 
   @override
   bool operator ==(Object other) =>
@@ -287,7 +354,10 @@ class NovelCards {
   @override
   bool operator ==(Object other) =>
       identical(this, other) ||
-      other is NovelCards && runtimeType == other.runtimeType && novels == other.novels && hasNext == other.hasNext;
+      other is NovelCards &&
+          runtimeType == other.runtimeType &&
+          novels == other.novels &&
+          hasNext == other.hasNext;
 }
 
 class NovelInfo {

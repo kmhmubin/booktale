@@ -8,7 +8,8 @@ import '../frb_generated.dart';
 import 'package:flutter_rust_bridge/flutter_rust_bridge_for_generated.dart';
 
 /// Greeting from the Rust core (sync: cheap, no I/O).
-String greet({required String name}) => RustLib.instance.api.crateApiHelloGreet(name: name);
+String greet({required String name}) =>
+    RustLib.instance.api.crateApiHelloGreet(name: name);
 
 /// Runs a line of JS in the plugin sandbox (async: off the UI thread).
 Future<String> jsHello() => RustLib.instance.api.crateApiHelloJsHello();

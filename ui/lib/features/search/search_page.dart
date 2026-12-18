@@ -1,3 +1,5 @@
+import 'dart:async';
+
 import 'package:material_ui/material_ui.dart';
 
 import '../../src/rust/api/library.dart';
@@ -31,7 +33,9 @@ class _SearchPageState extends State<SearchPage> {
   List<SourceInfo> _sources = const [];
   final _results = <String, _Result>{};
   int _gen = 0;
-  Set<String>? _scope; // Search In (6.11): source ids; null = all
+  Set<String>? _scope = _savedScope(); // Search In (6.11): source ids; null = all. Kept between searches.
+  Timer? _suggestTimer;
+  ({String query, List<String> titles}) _remote = (query: '', titles: const []); // source titles for the typed text
   List<LibraryTag> _tags = const [];
   List<BookItem> _all = const []; // the library, for suggestions (6.6)
   var _incognito = false;
@@ -46,8 +50,38 @@ class _SearchPageState extends State<SearchPage> {
     if (widget.query case final q?) WidgetsBinding.instance.addPostFrameCallback((_) => _search(q));
   }
 
+  static Set<String>? _savedScope() {
+    final v = appPref(key: 'search_in');
+    return v == null || v.isEmpty ? null : v.split(',').toSet();
+  }
+
+  /// Source titles for what is being typed (6.6 "From Sources"), once typing stops.
+  // ponytail: one page-1 search per source per pause, results not reused by the real search; a source
+  // suggestion endpoint or a short cache if this ever hits rate limits.
+  void _typed(String v) {
+    setState(() {});
+    _suggestTimer?.cancel();
+    final q = v.trim();
+    if (q.length < 3 || q == _query) return;
+    _suggestTimer = Timer(const Duration(milliseconds: 600), () async {
+      final titles = <String>{};
+      final sources = [
+        for (final s in await sourcesList().catchError((_) => <SourceInfo>[]))
+          if (_scope?.contains(s.id) ?? true) s,
+      ];
+      // Each source's titles show as they arrive; a slow site doesn't hold up the rest.
+      for (final s in sources) {
+        sourceNovels(sourceId: s.id, query: q, picked: const [], page: 1).then((r) {
+          titles.addAll(r.novels.take(3).map((n) => n.title));
+          if (mounted && _field.text.trim() == q) setState(() => _remote = (query: q, titles: titles.take(5).toList()));
+        }, onError: (_) {});
+      }
+    });
+  }
+
   @override
   void dispose() {
+    _suggestTimer?.cancel();
     _field.dispose();
     super.dispose();
   }
@@ -140,6 +174,7 @@ class _SearchPageState extends State<SearchPage> {
         _scope = next.isEmpty || next.length == all.length ? null : next;
       }
     });
+    setAppPref(key: 'search_in', value: _scope?.join(',') ?? '').ignore();
     if (_query case final q?) _search(q);
   }
 
@@ -175,6 +210,7 @@ class _SearchPageState extends State<SearchPage> {
         if (t.tag.toLowerCase().contains(low)) t.tag.toLowerCase(),
     }.take(5);
     final books = _all.where((b) => b.title.toLowerCase().contains(low)).take(3).toList();
+    final remote = _remote.query.toLowerCase() == low ? _remote.titles : const <String>[];
     return [
       if (words.isNotEmpty) ...[
         pageLabel('Suggested'),
@@ -192,6 +228,28 @@ class _SearchPageState extends State<SearchPage> {
                   const SizedBox(width: 14),
                   Expanded(
                     child: Text(w, style: Txt.body, maxLines: 1, overflow: TextOverflow.ellipsis),
+                  ),
+                ],
+              ),
+            ),
+          ),
+      ],
+      if (remote.isNotEmpty) ...[
+        pageLabel('From Sources'),
+        for (final t in remote)
+          GestureDetector(
+            key: Key('search-remote-$t'),
+            behavior: HitTestBehavior.opaque,
+            onTap: () => _search(t),
+            child: SizedBox(
+              height: 44,
+              child: Row(
+                children: [
+                  const SizedBox(width: 4),
+                  BtIcon('browse', size: 18, color: Paper.fg2),
+                  const SizedBox(width: 14),
+                  Expanded(
+                    child: Text(t, style: Txt.body, maxLines: 1, overflow: TextOverflow.ellipsis),
                   ),
                 ],
               ),
@@ -260,7 +318,7 @@ class _SearchPageState extends State<SearchPage> {
                                 hintText: 'Novels, authors',
                                 hintStyle: Txt.body.copyWith(color: Paper.fg2),
                               ),
-                              onChanged: (v) => setState(() {}),
+                              onChanged: _typed,
                               onSubmitted: _search,
                             ),
                           ),
@@ -412,7 +470,7 @@ class _SearchPageState extends State<SearchPage> {
               child: Padding(
                 padding: const EdgeInsets.only(left: 4),
                 child: Text(
-                  done ? '$found novels from $sourcesWithHits sources' : 'Searching…',
+                  done ? '$found novel${found == 1 ? '' : 's'} from $sourcesWithHits source${sourcesWithHits == 1 ? '' : 's'}' : 'Searching…',
                   key: const Key('search-summary'),
                   style: Txt.footnote,
                 ),

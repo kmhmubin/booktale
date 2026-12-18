@@ -330,6 +330,8 @@ pub struct NovelSettings {
     pub delete_read: bool,
     pub numbers_only: bool,
     pub newest_first: bool,
+    /// Reader "Just for this novel".
+    pub own_reader: bool,
 }
 
 pub fn novel_settings(book_id: i64) -> Result<NovelSettings, String> {
@@ -343,6 +345,7 @@ pub fn novel_settings(book_id: i64) -> Result<NovelSettings, String> {
             delete_read: p.delete_read.unwrap_or(d.delete_read),
             numbers_only: p.numbers_only,
             newest_first: p.newest_first.map_or_else(|| s.novels_newest_first(), Ok)?,
+            own_reader: p.reader.is_some(),
         })
     })
 }
@@ -362,6 +365,10 @@ pub fn set_novel_settings(book_id: i64, settings: NovelSettings) -> Result<(), S
         }
         if settings.newest_first != now.newest_first {
             p.newest_first = Some(settings.newest_first);
+        }
+        if settings.own_reader != now.own_reader {
+            // Starts from the look every novel has now.
+            p.reader = if settings.own_reader { Some(s.reader_settings()?) } else { None };
         }
         s.set_novel_prefs(book_id, &p)
     })?;

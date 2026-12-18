@@ -42,10 +42,6 @@ Each opens a "Coming in a later update" page today.
 - Onboarding (0.1–0.21).
 - Home-screen widgets (section 8).
 
-## Search
-- Suggestions from the sources themselves while typing (6.6 shows recents, tags and library titles only).
-- Search In choice saved across runs (it lasts while the page is open).
-
 ## Library
 - Optional biometric lock.
 
@@ -53,8 +49,6 @@ Each opens a "Coming in a later update" page today.
 - Rating, tracker chips (Tracking 7.55–7.59), AI ✦ (7.60–7.64).
 - Volumes (sources give no volume data yet).
 - Export as EPUB (2.19).
-- Novel Settings › Reader: same as other novels / just for this novel (2.51); per-novel reader settings.
-- Move to New Source matches chapters by position; match by chapter number if sources number differently.
 
 ## Reader
 - Pages mode and page-turn settings in Customize (3.32, 3.33, 3.66).

@@ -2146,10 +2146,11 @@ fn wire__crate__api__library__reader_settings_impl(
             };
             let mut deserializer =
                 flutter_rust_bridge::for_generated::SseDeserializer::new(message);
+            let api_book_id = <Option<i64>>::sse_decode(&mut deserializer);
             deserializer.end();
             move |context| {
                 transform_result_sse::<_, String>((move || {
-                    let output_ok = crate::api::library::reader_settings()?;
+                    let output_ok = crate::api::library::reader_settings(api_book_id)?;
                     std::result::Result::Ok(output_ok)
                 })())
             }
@@ -3393,11 +3394,13 @@ fn wire__crate__api__library__set_reader_settings_impl(
             };
             let mut deserializer =
                 flutter_rust_bridge::for_generated::SseDeserializer::new(message);
+            let api_book_id = <Option<i64>>::sse_decode(&mut deserializer);
             let api_settings = <crate::api::library::ReaderSettings>::sse_decode(&mut deserializer);
             deserializer.end();
             move |context| {
                 transform_result_sse::<_, String>((move || {
-                    let output_ok = crate::api::library::set_reader_settings(api_settings)?;
+                    let output_ok =
+                        crate::api::library::set_reader_settings(api_book_id, api_settings)?;
                     std::result::Result::Ok(output_ok)
                 })())
             }
@@ -5724,6 +5727,7 @@ impl SseDecode for crate::api::updates::NovelSettings {
         let mut var_deleteRead = <bool>::sse_decode(deserializer);
         let mut var_numbersOnly = <bool>::sse_decode(deserializer);
         let mut var_newestFirst = <bool>::sse_decode(deserializer);
+        let mut var_ownReader = <bool>::sse_decode(deserializer);
         return crate::api::updates::NovelSettings {
             check_updates: var_checkUpdates,
             notify: var_notify,
@@ -5731,6 +5735,7 @@ impl SseDecode for crate::api::updates::NovelSettings {
             delete_read: var_deleteRead,
             numbers_only: var_numbersOnly,
             newest_first: var_newestFirst,
+            own_reader: var_ownReader,
         };
     }
 }
@@ -7257,6 +7262,7 @@ impl flutter_rust_bridge::IntoDart for crate::api::updates::NovelSettings {
             self.delete_read.into_into_dart().into_dart(),
             self.numbers_only.into_into_dart().into_dart(),
             self.newest_first.into_into_dart().into_dart(),
+            self.own_reader.into_into_dart().into_dart(),
         ]
         .into_dart()
     }
@@ -8492,6 +8498,7 @@ impl SseEncode for crate::api::updates::NovelSettings {
         <bool>::sse_encode(self.delete_read, serializer);
         <bool>::sse_encode(self.numbers_only, serializer);
         <bool>::sse_encode(self.newest_first, serializer);
+        <bool>::sse_encode(self.own_reader, serializer);
     }
 }
 

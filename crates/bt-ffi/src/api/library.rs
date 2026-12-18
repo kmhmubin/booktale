@@ -361,13 +361,21 @@ pub fn set_app_pref(key: String, value: String) -> Result<(), String> {
     with(|s| s.set_app_pref(&key, &value))
 }
 
-pub fn reader_settings() -> Result<ReaderSettings, String> {
-    with(|s| s.reader_settings())
+/// The app's reader settings, or those a novel opens with (its own look, Figma 2.51).
+pub fn reader_settings(book_id: Option<i64>) -> Result<ReaderSettings, String> {
+    with(|s| match book_id {
+        Some(b) => s.book_reader_settings(b),
+        None => s.reader_settings(),
+    })
 }
 
-/// Save; returns the stored value (theme checked, text size clamped by Rust).
-pub fn set_reader_settings(settings: ReaderSettings) -> Result<ReaderSettings, String> {
-    with(|s| s.set_reader_settings(settings))
+/// Save; returns the stored value (theme checked, text size clamped by Rust). With `book_id`, a novel with its
+/// own look keeps the change to itself.
+pub fn set_reader_settings(book_id: Option<i64>, settings: ReaderSettings) -> Result<ReaderSettings, String> {
+    with(|s| match book_id {
+        Some(b) => s.set_book_reader_settings(b, settings),
+        None => s.set_reader_settings(settings),
+    })
 }
 
 pub struct BookmarkItem {

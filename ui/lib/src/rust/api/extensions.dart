@@ -10,21 +10,26 @@ import 'package:flutter_rust_bridge/flutter_rust_bridge_for_generated.dart';
 // These functions are ignored because they are not marked as `pub`: `fetch`, `key`, `latest`, `load_index`, `plugin_code`, `repo_name`, `repo_row`, `resolve`, `save`, `short`, `snapshot`, `state`
 
 /// Extensions (Figma 5.27): Updates, Installed, Available, from the saved indexes (no network).
-Future<ExtensionsView> extensionsView() => RustLib.instance.api.crateApiExtensionsExtensionsView();
+Future<ExtensionsView> extensionsView() =>
+    RustLib.instance.api.crateApiExtensionsExtensionsView();
 
 /// Fetch every repository's index; a repository that fails keeps its last copy. Returns how many failed.
-Future<int> extensionsRefresh() => RustLib.instance.api.crateApiExtensionsExtensionsRefresh();
+Future<int> extensionsRefresh() =>
+    RustLib.instance.api.crateApiExtensionsExtensionsRefresh();
 
 /// Install `id` from the first repository listing it (Figma 5.27 Install → 5.28). Off until reviewed when the
 /// repository isn't trusted.
-Future<void> extensionInstall({required String id}) => RustLib.instance.api.crateApiExtensionsExtensionInstall(id: id);
+Future<void> extensionInstall({required String id}) =>
+    RustLib.instance.api.crateApiExtensionsExtensionInstall(id: id);
 
 /// Update every extension with a newer version (Figma 5.34 → 5.35); returns how many were updated. An update
 /// that reaches a new domain turns the extension off until reviewed.
-Future<int> extensionsUpdateAll() => RustLib.instance.api.crateApiExtensionsExtensionsUpdateAll();
+Future<int> extensionsUpdateAll() =>
+    RustLib.instance.api.crateApiExtensionsExtensionsUpdateAll();
 
 /// Trust and Turn On (Figma 5.36).
-Future<void> extensionTrust({required String id}) => RustLib.instance.api.crateApiExtensionsExtensionTrust(id: id);
+Future<void> extensionTrust({required String id}) =>
+    RustLib.instance.api.crateApiExtensionsExtensionTrust(id: id);
 
 /// Uninstall / Remove Extension (Figma 5.33, 5.36). Library novels stay.
 Future<void> extensionUninstall({required String id}) =>
@@ -43,27 +48,33 @@ Future<BigInt> sourceClearSaved({required String id}) =>
     RustLib.instance.api.crateApiExtensionsSourceClearSaved(id: id);
 
 /// Repositories (Figma 5.55).
-Future<List<RepoRow>> reposList() => RustLib.instance.api.crateApiExtensionsReposList();
+Future<List<RepoRow>> reposList() =>
+    RustLib.instance.api.crateApiExtensionsReposList();
 
 /// Short link shown for a repository (5.56 "Link").
-Future<String> repoLink({required String url}) => RustLib.instance.api.crateApiExtensionsRepoLink(url: url);
+Future<String> repoLink({required String url}) =>
+    RustLib.instance.api.crateApiExtensionsRepoLink(url: url);
 
 /// Add Repository (Figma 5.57): fetch the pasted link's index; it joins as Not Trusted. Err = "That link isn't a
 /// repository" (5.58).
-Future<RepoRow> repoAdd({required String link}) => RustLib.instance.api.crateApiExtensionsRepoAdd(link: link);
+Future<RepoRow> repoAdd({required String link}) =>
+    RustLib.instance.api.crateApiExtensionsRepoAdd(link: link);
 
 /// Trust Repository (Figma 5.59): its extensions install and update like official ones.
-Future<void> repoTrust({required String url}) => RustLib.instance.api.crateApiExtensionsRepoTrust(url: url);
+Future<void> repoTrust({required String url}) =>
+    RustLib.instance.api.crateApiExtensionsRepoTrust(url: url);
 
 /// Remove Repository (Figma 5.56, 5.59). Installed extensions stay, without updates from it.
-Future<void> repoRemove({required String url}) => RustLib.instance.api.crateApiExtensionsRepoRemove(url: url);
+Future<void> repoRemove({required String url}) =>
+    RustLib.instance.api.crateApiExtensionsRepoRemove(url: url);
 
 /// The extensions a repository lists, for Repository Detail (Figma 5.56).
 Future<List<ExtensionRow>> repoExtensions({required String url}) =>
     RustLib.instance.api.crateApiExtensionsRepoExtensions(url: url);
 
 /// Installed ids, for marking rows "Installed" (5.56).
-Future<List<String>> installedIds() => RustLib.instance.api.crateApiExtensionsInstalledIds();
+Future<List<String>> installedIds() =>
+    RustLib.instance.api.crateApiExtensionsInstalledIds();
 
 class ExtensionDetail {
   final String id;
@@ -186,10 +197,15 @@ class ExtensionsView {
   final List<ExtensionRow> installed;
   final List<ExtensionRow> available;
 
-  const ExtensionsView({required this.updates, required this.installed, required this.available});
+  const ExtensionsView({
+    required this.updates,
+    required this.installed,
+    required this.available,
+  });
 
   @override
-  int get hashCode => updates.hashCode ^ installed.hashCode ^ available.hashCode;
+  int get hashCode =>
+      updates.hashCode ^ installed.hashCode ^ available.hashCode;
 
   @override
   bool operator ==(Object other) =>
@@ -217,7 +233,12 @@ class RepoRow {
   });
 
   @override
-  int get hashCode => url.hashCode ^ name.hashCode ^ count.hashCode ^ trusted.hashCode ^ official.hashCode;
+  int get hashCode =>
+      url.hashCode ^
+      name.hashCode ^
+      count.hashCode ^
+      trusted.hashCode ^
+      official.hashCode;
 
   @override
   bool operator ==(Object other) =>

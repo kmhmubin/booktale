@@ -70,6 +70,18 @@ pub const THEMES: [&str; 6] = ["paper", "sepia", "focus", "quiet", "night", "bla
 pub const TEXT_SCALE: (f64, f64) = (0.7, 2.0);
 
 impl ReaderSettings {
+    /// This look with `from`'s reading behaviour.
+    fn with_behaviour(self, from: &Self) -> Self {
+        Self {
+            keep_screen_on: from.keep_screen_on,
+            volume_keys: from.volume_keys,
+            tap_edges: from.tap_edges,
+            show_progress: from.show_progress,
+            hide_status_bar: from.hide_status_bar,
+            ..self
+        }
+    }
+
     /// Unknown themes fall back to Paper; text size is clamped and rounded to 5% steps.
     fn sanitized(mut self) -> Self {
         if !THEMES.contains(&self.theme.as_str()) {
@@ -304,6 +316,29 @@ impl Store {
         Ok(s)
     }
 
+    /// The reader settings a novel opens with: its own look when it has one (Figma 2.51 "Just for this
+    /// novel"); reading behaviour (keep screen on, volume keys…) is always the app's.
+    pub fn book_reader_settings(&self, book_id: i64) -> Result<ReaderSettings, Error> {
+        let app = self.reader_settings()?;
+        Ok(match self.novel_prefs(book_id)?.reader {
+            Some(own) => own.sanitized().with_behaviour(&app),
+            None => app,
+        })
+    }
+
+    /// Save from the reader: into the novel's own look when it has one, else for every novel.
+    pub fn set_book_reader_settings(&self, book_id: i64, s: ReaderSettings) -> Result<ReaderSettings, Error> {
+        let mut p = self.novel_prefs(book_id)?;
+        if p.reader.is_none() {
+            return self.set_reader_settings(s);
+        }
+        let s = s.sanitized();
+        self.set_reader_settings(self.reader_settings()?.with_behaviour(&s))?;
+        p.reader = Some(s.clone());
+        self.set_novel_prefs(book_id, &p)?;
+        Ok(s)
+    }
+
     pub fn library_settings(&self) -> Result<LibrarySettings, Error> {
         Ok(self.group::<LibrarySettings>(LIBRARY)?.sanitized())
     }
@@ -332,6 +367,8 @@ pub struct NovelPrefs {
     pub numbers_only: bool,
     /// Chapter list order; `None` = the order picked for all novels.
     pub newest_first: Option<bool>,
+    /// Reader "Just for this novel": its own font, theme and spacing; `None` = same as other novels.
+    pub reader: Option<ReaderSettings>,
 }
 
 impl Store {
@@ -426,6 +463,26 @@ mod tests {
         assert_eq!(store.search_recents().unwrap()[0], "10");
         store.search_forget(None).unwrap();
         assert!(store.search_recents().unwrap().is_empty());
+    }
+
+    #[test]
+    fn reader_settings_just_for_one_novel() {
+        let dir = tempfile::tempdir().unwrap();
+        let store = Store::open(dir.path()).unwrap();
+        let mut p = store.novel_prefs(7).unwrap();
+        p.reader = Some(ReaderSettings { theme: "sepia".into(), ..Default::default() });
+        store.set_novel_prefs(7, &p).unwrap();
+        // The novel keeps its look; behaviour saved from it goes to every novel.
+        let saved = ReaderSettings { theme: "night".into(), volume_keys: true, ..Default::default() };
+        store.set_book_reader_settings(7, saved).unwrap();
+        assert_eq!(store.book_reader_settings(7).unwrap().theme, "night");
+        assert_eq!(store.reader_settings().unwrap().theme, "paper");
+        assert!(store.reader_settings().unwrap().volume_keys);
+        assert!(store.book_reader_settings(8).unwrap().volume_keys);
+        // Others follow the app setting.
+        store.set_book_reader_settings(8, ReaderSettings { theme: "focus".into(), ..Default::default() }).unwrap();
+        assert_eq!(store.reader_settings().unwrap().theme, "focus");
+        assert_eq!(store.book_reader_settings(7).unwrap().theme, "night");
     }
 
     #[test]
