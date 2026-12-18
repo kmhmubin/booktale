@@ -319,6 +319,16 @@ impl Store {
     /// Importing the same bytes again returns the existing book; a removed book comes back on the same
     /// rows, so its notes, bookmarks, shelves and reading progress return with it.
     pub fn import_bytes(&mut self, file_name: &str, bytes: &[u8]) -> Result<i64> {
+        self.import_with(file_name, bytes, None)
+    }
+
+    /// A TXT file cut the way Find Chapters (Figma 1.52) shows it, under the title given there.
+    pub fn import_txt(&mut self, file_name: &str, bytes: &[u8], title: &str, chapters: Vec<formats::ParsedChapter>) -> Result<i64> {
+        let book = formats::ParsedBook { title: Some(title.to_owned()), author: None, language: None, cover: None, images: Vec::new(), chapters };
+        self.import_with(file_name, bytes, Some(book))
+    }
+
+    fn import_with(&mut self, file_name: &str, bytes: &[u8], parsed: Option<formats::ParsedBook>) -> Result<i64> {
         let sha = hex(&Sha256::digest(bytes));
         let key = format!("local:{}", &sha[..16]);
         let existing: Option<(i64, bool)> =
@@ -329,7 +339,9 @@ impl Store {
         // Keep only the last path part so a crafted name can't write outside books/<id>/.
         let file_name = Path::new(file_name).file_name().map_or("book".into(), |n| n.to_string_lossy().into_owned());
         let name_title = Path::new(&file_name).file_stem().map_or("Untitled".into(), |s| s.to_string_lossy().replace(['_', '-'], " "));
-        let book = if bytes.starts_with(b"PK\x03\x04") {
+        let book = if let Some(book) = parsed {
+            book
+        } else if bytes.starts_with(b"PK\x03\x04") {
             formats::parse_epub(bytes).map_err(|e| Error::Format(e.to_string()))?
         } else {
             formats::ParsedBook {
@@ -351,7 +363,12 @@ impl Store {
         // ponytail: files are written inside the transaction; a crash leaves orphan files, never dangling rows.
         let tx = self.conn.unchecked_transaction()?;
         let book_id = if let Some((id, _)) = existing {
-            tx.execute("UPDATE books SET in_library = 1, hidden_at = NULL, added_at = ?2, updated_at = ?2 WHERE id = ?1", params![id, t])?;
+            tx.execute(
+                "UPDATE books SET in_library = 1, hidden_at = NULL, added_at = ?2, updated_at = ?2, total_chapters = ?3 WHERE id = ?1",
+                params![id, t, chapters.len() as i64],
+            )?;
+            // Cut another way this time (Find Chapters): chapters past the new end go.
+            tx.execute("DELETE FROM chapters WHERE book_id = ?1 AND chapter_index >= ?2", params![id, chapters.len() as i64])?;
             id
         } else {
             tx.execute(

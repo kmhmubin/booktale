@@ -1,0 +1,134 @@
+import 'dart:convert';
+import 'dart:io';
+import 'dart:typed_data';
+
+import 'package:booktale/features/browse/move_many.dart';
+import 'package:booktale/features/library/find_chapters.dart';
+import 'package:booktale/features/library/hidden_shelf.dart';
+import 'package:booktale/main.dart';
+import 'package:booktale/src/rust/api/library.dart';
+import 'package:booktale/src/rust/api/sources.dart';
+import 'package:booktale/src/rust/frb_generated.dart';
+import 'package:booktale/theme/paper.dart';
+import 'package:flutter_rust_bridge/flutter_rust_bridge_for_generated.dart' show Int64List;
+import 'package:flutter_test/flutter_test.dart';
+import 'package:integration_test/integration_test.dart';
+import 'package:material_ui/material_ui.dart';
+
+/// Library gaps: empty shelf (1.11), Hidden Shelf settings (1.42), Move N Novels (1.45), Find Chapters (1.52).
+void main() {
+  IntegrationTestWidgetsFlutterBinding.ensureInitialized();
+  setUpAll(() async {
+    await RustLib.init();
+    await libraryOpen(dataDir: (await Directory.systemTemp.createTemp('bt-gaps')).path);
+  });
+
+  /// --dart-define=SHOTS=true holds each screen so `adb exec-out screencap` can catch it.
+  Future<void> shot() => Future<void>.delayed(Duration(seconds: const bool.fromEnvironment('SHOTS') ? 4 : 0));
+
+  Future<void> pump(WidgetTester tester) async {
+    await Future<void>.delayed(const Duration(milliseconds: 150));
+    await tester.pumpAndSettle();
+  }
+
+  /// A page with one button that runs [open] with a context under the app's theme.
+  Widget host(Future<void> Function(BuildContext) open) => MaterialApp(
+    key: UniqueKey(),
+    theme: Paper.theme(),
+    home: Builder(
+      builder: (context) => Center(
+        child: GestureDetector(key: const Key('open'), onTap: () => open(context), child: const Text('Open')),
+      ),
+    ),
+  );
+
+  const twoChapters = 'Chapter 1: The Lantern Road\n\nShe walked.\n\nChapter 2: A Debt of Salt\n\nHe paid.\n';
+
+  testWidgets('Find Chapters: split choices, title, Add (Figma 1.52)', (tester) async {
+    int? added;
+    await tester.pumpWidget(
+      host(
+        (c) async =>
+            added = await showFindChapters(c, 'moonlit-sword.txt', Uint8List.fromList(utf8.encode(twoChapters))),
+      ),
+    );
+    await pump(tester);
+    await tester.tap(find.byKey(const Key('open')));
+    await pump(tester);
+    expect(find.text('Found 2 chapters by their “Chapter 1” headings'), findsOneWidget);
+    expect(find.text('Chapter 1: The Lantern Road'), findsOneWidget);
+    expect(find.text('UTF-8 (found)'), findsOneWidget);
+    await shot();
+
+    await tester.tap(find.byKey(const Key('find-chapters-split')));
+    await pump(tester);
+    await tester.tap(find.text('One long chapter').last);
+    await pump(tester);
+    expect(find.byKey(const Key('find-chapters-found')), findsOneWidget);
+    expect(find.text('One long chapter'), findsNWidgets(2)); // banner + row value
+
+    await tester.tap(find.byKey(const Key('find-chapters-title')));
+    await pump(tester);
+    await tester.enterText(find.byKey(const Key('shelf-name')), 'Moonlit Sword');
+    await tester.tap(find.byKey(const Key('shelf-name-save')));
+    await pump(tester);
+    await tester.tap(find.byKey(const Key('find-chapters-add')));
+    await pump(tester);
+    final book = (await libraryBooks(hidden: false, shelfId: null)).singleWhere((b) => b.id.toInt() == added);
+    expect((book.title, book.totalChapters), ('Moonlit Sword', 1));
+  });
+
+  testWidgets('Empty shelf names the shelf (Figma 1.11)', (tester) async {
+    await createShelf(name: 'Completed');
+    await tester.pumpWidget(const BooktaleApp(key: Key('empty-shelf')));
+    await pump(tester);
+    await tester.tap(find.text('Completed'));
+    await pump(tester);
+    expect(find.text('No Novels in Completed'), findsOneWidget);
+    expect(find.text('Touch and hold a novel in your library, then choose Move to Shelf.'), findsOneWidget);
+    await shot();
+  });
+
+  testWidgets('Hidden Shelf settings: turning it off puts hidden novels back (Figma 1.42)', (tester) async {
+    final id = await importBook(fileName: 'Hidden Tale.txt', bytes: utf8.encode(twoChapters));
+    await setHidden(bookIds: Int64List.fromList([id]), hidden: true);
+    await tester.pumpWidget(
+      host((c) => Navigator.of(c).push(MaterialPageRoute<void>(builder: (_) => const HiddenShelfPage()))),
+    );
+    await pump(tester);
+    await tester.tap(find.byKey(const Key('open')));
+    await pump(tester);
+    expect(find.text('Use Hidden Shelf'), findsOneWidget);
+    expect(find.text('Require Unlock'), findsOneWidget);
+    expect(hiddenShelfOn(), isTrue);
+    await shot();
+
+    await tester.tap(find.byKey(const Key('hidden-use')));
+    await pump(tester);
+    expect(find.text('Turn Off Hidden Shelf?'), findsOneWidget);
+    await tester.tap(find.byKey(const Key('hidden-off-confirm')));
+    await pump(tester);
+    expect(hiddenShelfOn(), isFalse);
+    expect(find.text('Require Unlock'), findsNothing);
+    expect(await hiddenCount(), 0);
+
+    await tester.tap(find.byKey(const Key('hidden-use')));
+    await pump(tester);
+    expect(hiddenShelfOn(), isTrue);
+  });
+
+  testWidgets('Move N Novels opens with the reason line (Figma 1.45)', (tester) async {
+    final books = await libraryBooks(hidden: false, shelfId: null);
+    const from = SourceInfo(id: 'gone-source', name: 'Novel Bin', baseUrl: '', lang: 'en', filters: [], pinned: false);
+    await tester.pumpWidget(
+      host((c) => openMoveMany(c, from: from, books: books, why: 'Novel Bin hasn’t answered since Monday.')),
+    );
+    await pump(tester);
+    await tester.tap(find.byKey(const Key('open')));
+    await pump(tester);
+    expect(find.text(books.length == 1 ? 'Move 1 Novel' : 'Move ${books.length} Novels'), findsOneWidget);
+    await shot();
+    expect(find.text('Novel Bin hasn’t answered since Monday.'), findsOneWidget);
+    expect(find.byKey(const Key('find-matches')), findsOneWidget);
+  });
+}

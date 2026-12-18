@@ -389,6 +389,9 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
   TtsProgress dco_decode_tts_progress(dynamic raw);
 
   @protected
+  TxtPreview dco_decode_txt_preview(dynamic raw);
+
+  @protected
   int dco_decode_u_32(dynamic raw);
 
   @protected
@@ -811,6 +814,9 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
 
   @protected
   TtsProgress sse_decode_tts_progress(SseDeserializer deserializer);
+
+  @protected
+  TxtPreview sse_decode_txt_preview(SseDeserializer deserializer);
 
   @protected
   int sse_decode_u_32(SseDeserializer deserializer);
@@ -1362,6 +1368,9 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
 
   @protected
   void sse_encode_tts_progress(TtsProgress self, SseSerializer serializer);
+
+  @protected
+  void sse_encode_txt_preview(TxtPreview self, SseSerializer serializer);
 
   @protected
   void sse_encode_u_32(int self, SseSerializer serializer);

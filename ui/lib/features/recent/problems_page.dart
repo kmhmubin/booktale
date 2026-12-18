@@ -9,6 +9,7 @@ import '../browse/browse.dart' show verifySite;
 import 'package:flutter_rust_bridge/flutter_rust_bridge_for_generated.dart' show Int64List;
 
 import '../../src/rust/api/library.dart' show removeBooks;
+import '../browse/move_many.dart' show openMoveMany;
 import '../browse/move_source.dart' show showMoveSource;
 import '../library/library_page.dart' show BookCover, libraryChanged, openBook;
 
@@ -37,9 +38,15 @@ class _ProblemsPageState extends State<ProblemsPage> {
       setState(() => _sel!.contains(p.book.id) ? _sel!.remove(p.book.id) : _sel!.add(p.book.id));
 
   /// Move to New Source (2.12), one novel after another.
-  // ponytail: one sheet per novel; an automatic best-match move for a whole source if lists get long.
   Future<void> _move(List<UpdateProblemItem> items) async {
     final sources = await sourcesList();
+    // Several from one source: find matches for all of them at once (Figma 1.45).
+    final from = sources.where((s) => s.id == items.first.book.sourceId).firstOrNull;
+    if (items.length > 1 && from != null && items.every((p) => p.book.sourceId == from.id)) {
+      if (!mounted) return;
+      await openMoveMany(context, from: from, books: [for (final p in items) p.book], why: moveWhy(items));
+      return _reload();
+    }
     for (final p in items) {
       final current = sources.where((s) => s.id == p.book.sourceId).firstOrNull;
       if (current == null || !mounted) continue;
@@ -310,6 +317,33 @@ class _ProblemsPageState extends State<ProblemsPage> {
   }
 }
 
+const _weekdays = ['Monday', 'Tuesday', 'Wednesday', 'Thursday', 'Friday', 'Saturday', 'Sunday'];
+
+/// "today", "yesterday", "Monday", "12 days".
+String sinceDay(int secs) {
+  final at = DateTime.fromMillisecondsSinceEpoch(secs * 1000);
+  final now = DateTime.now();
+  final days = DateTime(now.year, now.month, now.day).difference(DateTime(at.year, at.month, at.day)).inDays;
+  return switch (days) {
+    <= 0 => 'today',
+    1 => 'yesterday',
+    < 7 => _weekdays[at.weekday - 1],
+    _ => '$days days',
+  };
+}
+
+/// The line under Move N Novels (Figma 1.45) for one source's problems.
+String moveWhy(List<UpdateProblemItem> items) {
+  final p = items.first;
+  final what = switch (p.problem) {
+    SourceProblem.notResponding =>
+      '${p.sourceName} hasn’t answered since ${sinceDay(items.map((i) => i.since).reduce((a, b) => a < b ? a : b))}.',
+    SourceProblem.gone => 'These novels are gone from ${p.sourceName}.',
+    _ => '${p.sourceName} changed its pages.',
+  };
+  return '$what Choose where ${items.length == 1 ? 'this novel' : 'these novels'} should read from.';
+}
+
 /// Figma 4.31 row: cover, title, "Novel Bin · since Monday" ("Checking…" while retrying).
 class _ProblemRow extends StatelessWidget {
   const _ProblemRow({
@@ -328,27 +362,13 @@ class _ProblemRow extends StatelessWidget {
   final bool? checked;
   final VoidCallback onTap, onHold;
 
-  static const _weekdays = ['Monday', 'Tuesday', 'Wednesday', 'Thursday', 'Friday', 'Saturday', 'Sunday'];
-
   String get _why {
     if (checking) return 'Checking…';
     return switch (problem.problem) {
       SourceProblem.check => 'asks for a quick check',
-      SourceProblem.notResponding => 'since ${_since(problem.since)}',
+      SourceProblem.notResponding => 'since ${sinceDay(problem.since)}',
       SourceProblem.gone => 'page removed',
       _ => 'changed its page',
-    };
-  }
-
-  static String _since(int secs) {
-    final at = DateTime.fromMillisecondsSinceEpoch(secs * 1000);
-    final now = DateTime.now();
-    final days = DateTime(now.year, now.month, now.day).difference(DateTime(at.year, at.month, at.day)).inDays;
-    return switch (days) {
-      <= 0 => 'today',
-      1 => 'yesterday',
-      < 7 => _weekdays[at.weekday - 1],
-      _ => '$days days',
     };
   }
 

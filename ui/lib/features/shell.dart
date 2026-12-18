@@ -9,6 +9,7 @@ import 'package:material_ui/material_ui.dart';
 import '../theme/components.dart';
 import '../theme/paper.dart';
 import 'browse/browse.dart';
+import 'library/hidden_shelf.dart';
 import 'library/library_page.dart';
 import 'recent/recent_page.dart';
 
@@ -65,8 +66,14 @@ class _HomeShellState extends State<HomeShell> {
     final i = _tabs.indexWhere((t) => t.$1.toLowerCase() == name);
     if (i >= 0 && mounted) {
       Navigator.of(context).popUntil((r) => r.isFirst);
-      setState(() => _tab = i);
+      _goTab(i);
     }
+  }
+
+  /// Hidden novels hide again when you leave Library (Figma 1.42).
+  void _goTab(int i) {
+    if (i != 0) _hiddenShelf.value = false;
+    setState(() => _tab = i);
   }
 
   @override
@@ -77,6 +84,7 @@ class _HomeShellState extends State<HomeShell> {
   }
 
   Future<void> _libraryHold(BuildContext tabContext) async {
+    if (!hiddenShelfOn()) return; // Settings › Hidden Shelf › Use Hidden Shelf off
     final show = await showPopover<bool>(
       context,
       anchor: rectOf(tabContext),
@@ -92,6 +100,7 @@ class _HomeShellState extends State<HomeShell> {
       ],
     );
     if (show == null) return;
+    if (show && !await unlockHiddenShelf()) return; // Figma 1.38
     setState(() => _tab = 0);
     _hiddenShelf.value = show;
   }
@@ -106,12 +115,7 @@ class _HomeShellState extends State<HomeShell> {
             index: _tab,
             children: [
               LibraryPage(hiddenShelf: _hiddenShelf, selecting: _selecting),
-              RecentPage(
-                key: _recent,
-                visible: _tab == 1,
-                onBrowse: () => setState(() => _tab = 2),
-                selecting: _selecting,
-              ),
+              RecentPage(key: _recent, visible: _tab == 1, onBrowse: () => _goTab(2), selecting: _selecting),
               const BrowsePage(),
               MorePage(visible: _tab == 3),
             ],
@@ -156,7 +160,7 @@ class _HomeShellState extends State<HomeShell> {
                                         icon: _tabs[i].$2,
                                         selected: _tab == i,
                                         badge: i == 1 ? badge : 0,
-                                        onTap: () => setState(() => _tab = i),
+                                        onTap: () => _goTab(i),
                                         onLongPress: i == 0 ? () => _libraryHold(tabContext) : null,
                                       ),
                                     ),

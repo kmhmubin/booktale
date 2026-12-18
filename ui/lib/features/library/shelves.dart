@@ -4,6 +4,7 @@ import 'package:material_ui/material_ui.dart';
 import '../../src/rust/api/library.dart';
 import '../../theme/components.dart';
 import '../../theme/paper.dart';
+import 'hidden_shelf.dart';
 import 'library_page.dart' show BookCover;
 
 String _novels(int n) => n == 1 ? '1 novel' : '$n novels';
@@ -128,17 +129,19 @@ Future<bool> showMoveToShelfSheet(BuildContext context, List<BookItem> books) as
                 ),
             ],
           ),
-        const SizedBox(height: 14),
-        Group(
-          children: [
-            MenuRow(
-              label: 'Hidden',
-              leading: BtIcon('eye-off', size: 18, color: Paper.accent),
-              trailing: tick(hide),
-              onTap: () => setState(() => hide = !hide),
-            ),
-          ],
-        ),
+        if (hiddenShelfOn()) ...[
+          const SizedBox(height: 14),
+          Group(
+            children: [
+              MenuRow(
+                label: 'Hidden',
+                leading: BtIcon('eye-off', size: 18, color: Paper.accent),
+                trailing: tick(hide),
+                onTap: () => setState(() => hide = !hide),
+              ),
+            ],
+          ),
+        ],
         const SizedBox(height: 14),
         Group(
           children: [
@@ -262,18 +265,20 @@ Future<bool> showEditShelvesSheet(BuildContext context) async {
               ],
             ),
           ),
-          const SizedBox(height: 14),
-          Group(
-            children: [
-              MenuRow(
-                key: const Key('edit-shelves-hidden'),
-                label: 'Hidden · ${_novels(hiddenTotal)}',
-                leading: BtIcon('eye-off', size: 18, color: Paper.accent),
-                trailing: BtIcon('chev-right', size: 15, color: Paper.fg2),
-                onTap: () => Navigator.of(context).pop(true),
-              ),
-            ],
-          ),
+          if (hiddenShelfOn()) ...[
+            const SizedBox(height: 14),
+            Group(
+              children: [
+                MenuRow(
+                  key: const Key('edit-shelves-hidden'),
+                  label: 'Hidden · ${_novels(hiddenTotal)}',
+                  leading: BtIcon('eye-off', size: 18, color: Paper.accent),
+                  trailing: BtIcon('chev-right', size: 15, color: Paper.fg2),
+                  onTap: () => Navigator.of(context).pop(true),
+                ),
+              ],
+            ),
+          ],
           const SizedBox(height: 14),
           Group(
             children: [

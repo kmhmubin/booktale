@@ -48,6 +48,54 @@ pub fn import_book(file_name: String, bytes: Vec<u8>) -> Result<i64, String> {
     with(|s| s.import_bytes(&file_name, &bytes))
 }
 
+/// Text File — Find Chapters (Figma 1.52): how a TXT file splits with the chosen options.
+pub struct TxtPreview {
+    pub count: u32,
+    /// The first few chapter titles.
+    pub first: Vec<String>,
+    /// "Chapter 1" when split by headings and some were found.
+    pub heading: Option<String>,
+    /// The encoding used, and the one detection picks.
+    pub encoding: String,
+    pub found_encoding: String,
+    /// From the file name: "moonlit-sword-v1.txt" → "moonlit sword v1".
+    pub title: String,
+}
+
+/// `split`: "headings", "blank", "lines" or "whole". `encoding`: a label such as "gbk"; None = detect.
+fn txt_split(split: &str) -> bt_core::formats::TxtSplit {
+    use bt_core::formats::TxtSplit;
+    match split {
+        "blank" => TxtSplit::BlankLines,
+        // ponytail: fixed N; a number field when someone needs another size.
+        "lines" => TxtSplit::Lines(TXT_LINES),
+        "whole" => TxtSplit::Whole,
+        _ => TxtSplit::Headings,
+    }
+}
+
+/// Lines per chapter for "Every N lines".
+const TXT_LINES: u32 = 200;
+
+pub fn txt_preview(file_name: String, bytes: Vec<u8>, split: String, encoding: Option<String>) -> TxtPreview {
+    let p = bt_core::formats::parse_txt_with(&bytes, txt_split(&split), encoding.as_deref());
+    let stem = std::path::Path::new(&file_name).file_stem().map_or_else(|| "Untitled".into(), |s| s.to_string_lossy().replace(['_', '-'], " "));
+    TxtPreview {
+        count: p.chapters.len() as u32,
+        first: p.chapters.iter().take(3).map(|c| c.title.clone()).collect(),
+        heading: p.heading,
+        encoding: p.encoding.to_owned(),
+        found_encoding: bt_core::text::detect_encoding(&bytes).name().to_owned(),
+        title: stem.trim().to_owned(),
+    }
+}
+
+/// Add a TXT file as Find Chapters shows it. Returns the book id.
+pub fn import_txt(file_name: String, bytes: Vec<u8>, title: String, split: String, encoding: Option<String>) -> Result<i64, String> {
+    let p = bt_core::formats::parse_txt_with(&bytes, txt_split(&split), encoding.as_deref());
+    with(|s| s.import_txt(&file_name, &bytes, &title, p.chapters))
+}
+
 pub struct BookItem {
     pub id: i64,
     pub title: String,

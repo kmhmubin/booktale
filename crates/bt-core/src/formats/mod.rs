@@ -14,7 +14,7 @@ use std::sync::LazyLock;
 use regex::Regex;
 
 use crate::model::ReaderBlock;
-use crate::text::{chunk_ranges, decode, paragraphs};
+use crate::text::{chunk_ranges, decode_as, paragraphs};
 
 /// Starts a paragraph that is an image, not text: the rest is its address (U+FFFC, Unicode's object replacement
 /// character). Lets images ride the `(is_heading, text)` paragraphs of every format and source.
@@ -34,7 +34,6 @@ pub struct ParsedChapter {
 
 /// Lines that start a chapter: "Chapter 12", "CHAPTER XII", "Ch. 5: Title", "Chapter One",
 /// "Prologue", "第12章", "অধ্যায় ১২", "প্রথম পরিচ্ছেদ", "২".
-// ponytail: fixed patterns; the Figma "Find Chapters" sheet (user pattern) comes with the TXT import UI.
 static HEADING: LazyLock<Regex> = LazyLock::new(|| {
     Regex::new(concat!(
         r"(?i)^(?:",
@@ -45,7 +44,7 @@ static HEADING: LazyLock<Regex> = LazyLock::new(|| {
         r"|(?:অধ্যায়|পর্ব|পরিচ্ছেদ)\s*[০-৯0-9]+",
         r"|\S+\s+(?:অধ্যায়|পর্ব|পরিচ্ছেদ)$",
         // A line that is only a number ("২", "12."): Tagore-era Bengali and many web novels.
-        // ponytail: page numbers in PDF-to-TXT dumps would match too; the Find Chapters sheet fixes those.
+        // Page numbers in PDF-to-TXT dumps match too; Find Chapters (Figma 1.52) can split another way.
         r"|[০-৯0-9]{1,4}\.?$",
         r")"
     ))
@@ -56,9 +55,88 @@ fn is_heading(p: &str) -> bool {
     p.chars().count() <= 80 && HEADING.is_match(p)
 }
 
+/// How a TXT file is cut into chapters (Figma 1.52 Split chapters by).
+#[derive(Debug, Clone, Copy, PartialEq)]
+pub enum TxtSplit {
+    /// "Chapter 1", "第12章"…; parts of about 20,000 characters when there are none.
+    Headings,
+    /// Two or more blank lines in a row end a chapter.
+    BlankLines,
+    /// Every N lines.
+    Lines(u32),
+    /// One long chapter.
+    Whole,
+}
+
+/// A TXT file cut one way: its chapters, the encoding used, and the first heading's match ("Chapter 1").
+pub struct ParsedTxt {
+    pub chapters: Vec<ParsedChapter>,
+    pub encoding: &'static str,
+    pub heading: Option<String>,
+}
+
 /// Parse a TXT file into chapters. Never returns an empty list for non-empty text.
 pub fn parse_txt(bytes: &[u8]) -> Vec<ParsedChapter> {
-    let paras = paragraphs(&decode(bytes));
+    parse_txt_with(bytes, TxtSplit::Headings, None).chapters
+}
+
+/// [parse_txt] with the Find Chapters choices: how to split, and an encoding label (None = detect).
+pub fn parse_txt_with(bytes: &[u8], split: TxtSplit, encoding: Option<&str>) -> ParsedTxt {
+    let (text, enc) = decode_as(bytes, encoding);
+    let encoding = enc.name();
+    let parts = |chunks: Vec<String>, titled: bool| -> Vec<ParsedChapter> {
+        chunks
+            .iter()
+            .map(|c| paragraphs(c))
+            .filter(|p| !p.is_empty())
+            .enumerate()
+            .map(|(i, mut paras)| {
+                // A short first line names the chapter (blank-line breaks); else "Part n".
+                if titled && paras[0].chars().count() <= 80 {
+                    let t = paras.remove(0);
+                    chapter(t.clone(), std::iter::once((true, t)).chain(paras.into_iter().map(|p| (false, p))))
+                } else {
+                    chapter(format!("Part {}", i + 1), paras.into_iter().map(|p| (false, p)))
+                }
+            })
+            .collect()
+    };
+    let chapters = match split {
+        TxtSplit::Headings => return ParsedTxt { heading: first_heading(&text), chapters: by_headings(&text), encoding },
+        TxtSplit::BlankLines => {
+            let mut chunks = vec![String::new()];
+            let mut blanks = 0;
+            for line in text.lines() {
+                if line.trim().is_empty() {
+                    blanks += 1;
+                } else {
+                    if blanks >= 2 && !chunks.last().unwrap().trim().is_empty() {
+                        chunks.push(String::new());
+                    }
+                    blanks = 0;
+                }
+                let c = chunks.last_mut().unwrap();
+                c.push_str(line);
+                c.push('\n');
+            }
+            parts(chunks, true)
+        }
+        TxtSplit::Lines(n) => {
+            let lines: Vec<&str> = text.lines().collect();
+            parts(lines.chunks(n.max(1) as usize).map(|c| c.join("\n")).collect(), false)
+        }
+        TxtSplit::Whole => parts(vec![text], false),
+    };
+    ParsedTxt { chapters, encoding, heading: None }
+}
+
+/// The first heading's matched words ("Chapter 1" of "Chapter 1: The Road"), for "by their “Chapter 1” headings".
+fn first_heading(text: &str) -> Option<String> {
+    paragraphs(text).into_iter().find(|p| is_heading(p)).and_then(|p| HEADING.find(&p).map(|m| m.as_str().trim().to_owned()))
+}
+
+fn by_headings(text: &str) -> Vec<ParsedChapter> {
+    let paras = paragraphs(text);
     // (title, body paragraphs); a heading with no body before the next heading is a
     // table-of-contents line and is dropped.
     let mut groups: Vec<(Option<String>, Vec<String>)> = Vec::new();
@@ -173,6 +251,20 @@ mod tests {
         assert_eq!(titles(&ch), ["Part 1", "Part 2", "Part 3"]);
         assert!(parse_txt(b"").is_empty());
         assert_eq!(titles(&parse_txt(b"Just a note.")), ["Part 1"]);
+    }
+
+    #[test]
+    fn find_chapters_choices() {
+        let txt = "Chapter 1: The Road\n\nThey walked.\n\n\nInterlude Two\n\nRain.\n\nMore rain.\n";
+        let p = parse_txt_with(txt.as_bytes(), TxtSplit::Headings, None);
+        assert_eq!((p.encoding, p.heading.as_deref()), ("UTF-8", Some("Chapter 1")));
+        assert_eq!(titles(&parse_txt_with(txt.as_bytes(), TxtSplit::BlankLines, None).chapters), ["Chapter 1: The Road", "Interlude Two"]);
+        assert_eq!(parse_txt_with(txt.as_bytes(), TxtSplit::Lines(4), None).chapters.len(), 3);
+        assert_eq!(titles(&parse_txt_with(txt.as_bytes(), TxtSplit::Whole, None).chapters), ["Part 1"]);
+        // A forced encoding wins over detection.
+        let gbk = b"\xb5\xda1\xd5\xc2\n\n\xc4\xe3\xba\xc3";
+        let p = parse_txt_with(gbk, TxtSplit::Headings, Some("gbk"));
+        assert_eq!((p.encoding, p.chapters[0].title.as_str()), ("GBK", "第1章"));
     }
 
     #[test]

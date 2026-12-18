@@ -15,11 +15,11 @@ class _Match {
   NovelInfo? info;
 }
 
-String _norm(String t) => t.toLowerCase().replaceAll(RegExp(r'[^a-z0-9]+'), ' ').trim();
+String normTitle(String t) => t.toLowerCase().replaceAll(RegExp(r'[^a-z0-9]+'), ' ').trim();
 
 /// The result that is this novel: same title first, else the first one.
-NovelCard? _best(List<NovelCard> cards, String title) =>
-    cards.where((c) => _norm(c.title) == _norm(title)).firstOrNull ?? cards.firstOrNull;
+NovelCard? bestMatch(List<NovelCard> cards, String title) =>
+    cards.where((c) => normTitle(c.title) == normTitle(title)).firstOrNull ?? cards.firstOrNull;
 
 /// Move to New Source (Figma 2.12–2.14): the best match on each other source; pick one, confirm, move.
 /// Returns the new novel's source and URL once moved.
@@ -47,7 +47,7 @@ Future<(SourceInfo, String)?> showMoveSource(
             _Match? m;
             try {
               final cards = (await sourceNovels(sourceId: s.id, query: title, picked: const [], page: 1)).novels;
-              final best = _best(cards, title);
+              final best = bestMatch(cards, title);
               if (best != null) {
                 m = _Match(s, best)..info = await sourceNovel(sourceId: s.id, url: best.url);
               }
@@ -285,9 +285,13 @@ class MoveSearchPage extends StatefulWidget {
     required this.current,
     required this.sources,
     required this.reading,
+    this.pick = false,
   });
 
   final int bookId, reading;
+
+  /// Search Manually (Figma 1.47d): Use returns the pick instead of moving.
+  final bool pick;
   final String title;
   final SourceInfo current;
   final List<SourceInfo> sources;
@@ -332,7 +336,7 @@ class _MoveSearchPageState extends State<MoveSearchPage> {
   Widget build(BuildContext context) => TitlePage(
     key: const Key('move-search-page'),
     children: [
-      pageTitle('Move to New Source'),
+      pageTitle(widget.pick ? 'Search Manually' : 'Move to New Source'),
       Container(
         padding: const EdgeInsets.symmetric(horizontal: 14),
         decoration: BoxDecoration(color: Paper.panel, borderRadius: BorderRadius.circular(16)),
@@ -349,7 +353,9 @@ class _MoveSearchPageState extends State<MoveSearchPage> {
                 textInputAction: TextInputAction.search,
                 decoration: InputDecoration(
                   border: InputBorder.none,
-                  helperText: 'Now on ${widget.current.name} · searching ${widget.sources.length} sources',
+                  helperText: widget.pick
+                      ? 'Searching all ${widget.sources.length} sources'
+                      : 'Now on ${widget.current.name} · searching ${widget.sources.length} sources',
                   helperStyle: Txt.caption,
                 ),
                 onSubmitted: (_) => _search(),
@@ -389,6 +395,7 @@ class _MoveSearchPageState extends State<MoveSearchPage> {
                       LinkButton(
                         label: 'Use',
                         onTap: () async {
+                          if (widget.pick) return Navigator.of(context).pop((s, c.url));
                           final to = await _confirmAndMove(context, widget.bookId, _Match(s, c), widget.reading);
                           if (to != null && context.mounted) Navigator.of(context).pop(to);
                         },

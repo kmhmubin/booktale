@@ -11,9 +11,14 @@ import '../../src/rust/api/library.dart';
 import '../../theme/components.dart';
 import '../../theme/paper.dart';
 import '../../src/rust/api/sources.dart';
+import '../../src/rust/api/updates.dart' show UpdateProblemItem, updateProblems;
+import '../browse/move_many.dart' show openMoveMany;
 import '../browse/move_source.dart' show showMoveSource;
+import '../recent/problems_page.dart' show moveWhy;
 import '../browse/novel_page.dart';
 import '../reader/reader_page.dart';
+import 'find_chapters.dart';
+import 'hidden_shelf.dart';
 import 'library_view.dart';
 import 'shelves.dart';
 
@@ -39,6 +44,9 @@ class LibraryPage extends StatefulWidget {
 
 class _LibraryPageState extends State<LibraryPage> {
   List<BookItem>? _books;
+
+  /// Library novels of the source that fails most (Figma 1.44); empty when nothing is broken.
+  List<UpdateProblemItem> _broken = const [];
   List<ShelfItem> _shelves = const [];
   int? _shelfId; // null = All
   bool _importing = false;
@@ -170,6 +178,14 @@ class _LibraryPageState extends State<LibraryPage> {
     await _refresh();
   }
 
+  /// Fix (Figma 1.44): move every novel of the failing source (1.45).
+  Future<void> _fixBroken() async {
+    final from = (await sourcesList()).where((s) => s.id == _broken.first.book.sourceId).firstOrNull;
+    if (from == null || !mounted) return;
+    await openMoveMany(context, from: from, books: [for (final p in _broken) p.book], why: moveWhy(_broken));
+    await _refresh();
+  }
+
   bool get _hidden => widget.hiddenShelf.value;
 
   @override
@@ -202,8 +218,16 @@ class _LibraryPageState extends State<LibraryPage> {
     final view = _view ?? await librarySettings();
     final shelfId = shelves.any((s) => s.id == _shelfId) ? _shelfId : null;
     final books = await libraryBooks(hidden: _hidden, shelfId: _hidden ? null : shelfId);
+    final bySource = <String, List<UpdateProblemItem>>{};
+    for (final p in await updateProblems().catchError((_) => <UpdateProblemItem>[])) {
+      // A site check or no internet aren't the source's fault; moving won't help.
+      if (p.problem == SourceProblem.check || p.problem == SourceProblem.offline) continue;
+      (bySource[p.book.sourceId ?? ''] ??= []).add(p);
+    }
+    final broken = bySource.values.fold(const <UpdateProblemItem>[], (a, b) => b.length > a.length ? b : a);
     if (mounted) {
       setState(() {
+        _broken = broken;
         _shelves = shelves;
         _view = view;
         _shelfId = shelfId;
@@ -227,7 +251,13 @@ class _LibraryPageState extends State<LibraryPage> {
     setState(() => _importing = true);
     for (final f in files) {
       try {
-        await importBook(fileName: f.name, bytes: await f.xFile.readAsBytes());
+        final bytes = await f.xFile.readAsBytes();
+        if (f.name.toLowerCase().endsWith('.txt')) {
+          // Text File — Find Chapters (Figma 1.52): check the split first.
+          if (!mounted || await showFindChapters(context, f.name, bytes) == null) continue;
+        } else {
+          await importBook(fileName: f.name, bytes: bytes);
+        }
         if (mounted) Toast.show(context, 'Added ${f.name}', icon: 'tick');
       } catch (e) {
         if (mounted) Toast.show(context, 'Couldn’t add ${f.name}: $e');
@@ -308,11 +338,12 @@ class _LibraryPageState extends State<LibraryPage> {
           icon: 'check-circle',
           onTap: () => Navigator.of(context).pop('select'),
         ),
-        MenuRow(
-          label: _hidden ? 'Remove from Hidden Shelf' : 'Move to Hidden Shelf',
-          icon: _hidden ? 'eye' : 'eye-off',
-          onTap: () => Navigator.of(context).pop('hide'),
-        ),
+        if (_hidden || hiddenShelfOn())
+          MenuRow(
+            label: _hidden ? 'Remove from Hidden Shelf' : 'Move to Hidden Shelf',
+            icon: _hidden ? 'eye' : 'eye-off',
+            onTap: () => Navigator.of(context).pop('hide'),
+          ),
         const MenuGap(),
         MenuRow(
           key: const Key('cover-remove'),
@@ -404,7 +435,7 @@ class _LibraryPageState extends State<LibraryPage> {
         await _addBookFile();
       case 'edit':
         final show = await showEditShelvesSheet(context);
-        if (show) widget.hiddenShelf.value = true;
+        if (show && await unlockHiddenShelf()) widget.hiddenShelf.value = true; // Figma 1.38
       case 'spikes':
         await Navigator.of(context).push(MaterialPageRoute<void>(builder: (_) => const SpikesPage()));
     }
@@ -542,7 +573,11 @@ class _LibraryPageState extends State<LibraryPage> {
         : _hidden
         ? ('Hidden Shelf Is Empty', 'Touch and hold a cover, then choose Move to Hidden Shelf.')
         : _shelfId != null
-        ? ('No Novels on This Shelf', 'Touch and hold a cover, then choose Move to Shelf.')
+        // Figma 1.11
+        ? (
+            'No Novels in ${_shelves.where((s) => s.id == _shelfId).firstOrNull?.name ?? 'This Shelf'}',
+            'Touch and hold a novel in your library, then choose Move to Shelf.',
+          )
         // Figma 1.8 also offers Browse and Restore; those buttons arrive with their phases.
         : ('Your Library Is Empty', 'Add an EPUB or TXT file from your device.');
     return Center(
@@ -713,6 +748,13 @@ class _LibraryPageState extends State<LibraryPage> {
                 ],
               ),
             ),
+          if (!_hidden && _sel == null && _broken.isNotEmpty)
+            Positioned(
+              left: 12,
+              right: 12,
+              bottom: bottom + 108,
+              child: _BrokenBanner(problems: _broken, onFix: _fixBroken),
+            ),
           if (_hidden && _sel == null)
             Positioned(
               left: 0,
@@ -745,6 +787,45 @@ class _Check extends StatelessWidget {
     ),
     child: on ? const Center(child: BtIcon('tick', size: 14, color: Color(0xFFFFFFFF))) : null,
   );
+}
+
+/// Figma 1.44: a source fails for some library novels; Fix moves them.
+class _BrokenBanner extends StatelessWidget {
+  const _BrokenBanner({required this.problems, required this.onFix});
+
+  final List<UpdateProblemItem> problems;
+  final VoidCallback onFix;
+
+  @override
+  Widget build(BuildContext context) {
+    final n = problems.length;
+    return Glass(
+      radius: 20,
+      color: Paper.raised,
+      child: Padding(
+        padding: const EdgeInsets.fromLTRB(16, 10, 10, 10),
+        child: Row(
+          children: [
+            BtIcon('alert', size: 20, color: Paper.danger),
+            const SizedBox(width: 12),
+            Expanded(
+              child: Column(
+                crossAxisAlignment: CrossAxisAlignment.start,
+                children: [
+                  Text('${problems.first.sourceName} isn’t working', style: Txt.headline, maxLines: 1),
+                  Text(
+                    n == 1 ? '1 novel can’t get new chapters' : '$n novels can’t get new chapters',
+                    style: Txt.footnote,
+                  ),
+                ],
+              ),
+            ),
+            PillButton(key: const Key('broken-fix'), label: 'Fix', onTap: onFix, height: 36, padding: 16),
+          ],
+        ),
+      ),
+    );
+  }
 }
 
 /// Figma 1.39 "Hidden pill": shown while the Hidden Shelf is open.

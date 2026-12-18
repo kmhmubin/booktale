@@ -8,16 +8,35 @@ use std::ops::Range;
 /// such as Windows-1252, GBK, Shift_JIS).
 // ponytail: UTF-16 without a BOM is decoded as a guess and will come out wrong; add a NUL-byte check if such files show up.
 pub fn decode(bytes: &[u8]) -> String {
-    let text = if let Some((enc, bom_len)) = encoding_rs::Encoding::for_bom(bytes) {
-        enc.decode_without_bom_handling(&bytes[bom_len..]).0.into_owned()
-    } else if let Ok(s) = std::str::from_utf8(bytes) {
-        s.to_owned()
+    decode_as(bytes, None).0
+}
+
+/// The encoding [decode] would use, by its WHATWG name ("UTF-8", "GBK", "EUC-KR", "windows-1251"…).
+pub fn detect_encoding(bytes: &[u8]) -> &'static encoding_rs::Encoding {
+    if let Some((enc, _)) = encoding_rs::Encoding::for_bom(bytes) {
+        enc
+    } else if std::str::from_utf8(bytes).is_ok() {
+        encoding_rs::UTF_8
     } else {
         let mut det = chardetng::EncodingDetector::new(chardetng::Iso2022JpDetection::Deny);
         det.feed(bytes, true);
-        det.guess(None, chardetng::Utf8Detection::Allow).decode_without_bom_handling(bytes).0.into_owned()
+        det.guess(None, chardetng::Utf8Detection::Allow)
+    }
+}
+
+/// Decode with the named encoding (Figma 1.52 Text encoding), or the detected one when `label` is None or
+/// unknown. Returns the text and the encoding used.
+pub fn decode_as(bytes: &[u8], label: Option<&str>) -> (String, &'static encoding_rs::Encoding) {
+    let (bytes, bom_enc) = match encoding_rs::Encoding::for_bom(bytes) {
+        Some((enc, len)) => (&bytes[len..], Some(enc)),
+        None => (bytes, None),
     };
-    text.replace("\r\n", "\n").replace('\r', "\n")
+    let enc = label
+        .and_then(|l| encoding_rs::Encoding::for_label(l.as_bytes()))
+        .or(bom_enc)
+        .unwrap_or_else(|| detect_encoding(bytes));
+    let text = enc.decode_without_bom_handling(bytes).0.into_owned();
+    (text.replace("\r\n", "\n").replace('\r', "\n"), enc)
 }
 
 /// Lines at most this long, three or more in a block, are kept as separate paragraphs

@@ -7,7 +7,7 @@ import '../frb_generated.dart';
 
 import 'package:flutter_rust_bridge/flutter_rust_bridge_for_generated.dart';
 
-// These functions are ignored because they are not marked as `pub`: `ensure_open`, `item`, `keep_images`, `store`, `with`
+// These functions are ignored because they are not marked as `pub`: `ensure_open`, `item`, `keep_images`, `store`, `txt_split`, `with`
 
 /// Open the library in the app data directory. Returns the path of a damaged database
 /// that was moved aside, so the UI can tell the user.
@@ -21,6 +21,33 @@ Future<PlatformInt64> importBook({
 }) => RustLib.instance.api.crateApiLibraryImportBook(
   fileName: fileName,
   bytes: bytes,
+);
+
+Future<TxtPreview> txtPreview({
+  required String fileName,
+  required List<int> bytes,
+  required String split,
+  String? encoding,
+}) => RustLib.instance.api.crateApiLibraryTxtPreview(
+  fileName: fileName,
+  bytes: bytes,
+  split: split,
+  encoding: encoding,
+);
+
+/// Add a TXT file as Find Chapters shows it. Returns the book id.
+Future<PlatformInt64> importTxt({
+  required String fileName,
+  required List<int> bytes,
+  required String title,
+  required String split,
+  String? encoding,
+}) => RustLib.instance.api.crateApiLibraryImportTxt(
+  fileName: fileName,
+  bytes: bytes,
+  title: title,
+  split: split,
+  encoding: encoding,
 );
 
 /// Books on the library page. `hidden` = the Hidden Shelf; `shelf_id` narrows to a shelf (None = All).
@@ -721,3 +748,51 @@ class ShelfItem {
 }
 
 enum Spacing { tight, normal, loose }
+
+/// Text File — Find Chapters (Figma 1.52): how a TXT file splits with the chosen options.
+class TxtPreview {
+  final int count;
+
+  /// The first few chapter titles.
+  final List<String> first;
+
+  /// "Chapter 1" when split by headings and some were found.
+  final String? heading;
+
+  /// The encoding used, and the one detection picks.
+  final String encoding;
+  final String foundEncoding;
+
+  /// From the file name: "moonlit-sword-v1.txt" → "moonlit sword v1".
+  final String title;
+
+  const TxtPreview({
+    required this.count,
+    required this.first,
+    this.heading,
+    required this.encoding,
+    required this.foundEncoding,
+    required this.title,
+  });
+
+  @override
+  int get hashCode =>
+      count.hashCode ^
+      first.hashCode ^
+      heading.hashCode ^
+      encoding.hashCode ^
+      foundEncoding.hashCode ^
+      title.hashCode;
+
+  @override
+  bool operator ==(Object other) =>
+      identical(this, other) ||
+      other is TxtPreview &&
+          runtimeType == other.runtimeType &&
+          count == other.count &&
+          first == other.first &&
+          heading == other.heading &&
+          encoding == other.encoding &&
+          foundEncoding == other.foundEncoding &&
+          title == other.title;
+}

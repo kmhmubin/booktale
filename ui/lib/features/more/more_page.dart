@@ -14,6 +14,7 @@ import '../../theme/look.dart';
 import '../../theme/paper.dart';
 import '../browse/browse.dart' show openInBrowser;
 import '../browse/extensions.dart';
+import '../library/hidden_shelf.dart';
 import '../listen/listen.dart';
 import '../listen/voice_page.dart';
 import '../recent/update_settings.dart';
@@ -297,7 +298,13 @@ class _SettingsPageState extends State<SettingsPage> {
               value: u == null ? null : (u.notify || u.notifyProblems ? 'On' : 'Off'),
               onTap: () => _open(const NotificationsPage()),
             ),
-            _soon('eye-off', 'Hidden Shelf'),
+            IconRow(
+              key: const Key('settings-hidden-shelf'),
+              icon: 'eye-off',
+              label: 'Hidden Shelf',
+              value: !hiddenShelfOn() ? 'Off' : (hiddenShelfLocked() ? 'Locked' : 'On'),
+              onTap: () => _open(const HiddenShelfPage()),
+            ),
           ],
         ),
         pageLabel('Reading & Listening'),

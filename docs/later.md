@@ -24,7 +24,7 @@ Each opens a "Coming in a later update" page today.
 - Settings › Notifications (7.51): Backup problems, Reading reminder, Quiet hours (each with
   its feature: backup, a daily reminder worker, a quiet-hours check in UpdateWorker).
 - Reader Customize (3.66): Mode (Scroll/Pages) and Page Turn wait for the paged reader.
-- Settings › Hidden Shelf; Cached Pages size + Clear (7.42, 7.43); Erase All Data (7.44).
+- Cached Pages size + Clear (7.42, 7.43); Erase All Data (7.44).
 - About › Help Translate (no translation site yet); real build number and App Updates check.
 - Statistics leftovers: Top Genres (7.6), Reading Recap (7.10) and its banner, award detail sheets (7.7, 7.8),
   Daily Goal page (7.9; the goal is set from Adjust Goal now), Milestone screen and theme/app-icon rewards (7.14,
@@ -46,7 +46,9 @@ Each opens a "Coming in a later update" page today.
 - Home-screen widgets (section 8).
 
 ## Library
-- Optional biometric lock.
+- Move Options page (1.45): everything comes along today, so there is nothing to choose yet.
+- Library-wide Move: Review lists every novel (Figma folds after 3 with "And 9 more"); search results show no author.
+- Hidden Shelf unlock on Android 6–8 is screen lock only (no fingerprint).
 
 ## Novel page
 - Rating, tracker chips (Tracking 7.55–7.59), AI ✦ (7.60–7.64).
@@ -62,7 +64,6 @@ Each opens a "Coming in a later update" page today.
 
 ## Recent
 - Per-chapter download percentage (4.18 shows "40%"); a chapter downloads in one request today.
-- Move All for many novels opens one Move sheet per novel; an automatic best-match move per source.
 
 ## Browse & sources
 - For You (5.1–5.21).
@@ -73,5 +74,5 @@ Each opens a "Coming in a later update" page today.
 ## Under the hood
 - Resized cover cache, image pipeline (Phase 4).
 - Per-source concurrency for update checks.
-- TXT "Find Chapters" sheet (user pattern), UTF-16 detection, sentence abbreviations ("Mr.").
+- TXT Find Chapters: own heading pattern, a number for "Every N lines" (fixed at 200); UTF-16 detection without a BOM; sentence abbreviations ("Mr.").
 - EPUB: SVG covers, several TOC chapters in one file.
