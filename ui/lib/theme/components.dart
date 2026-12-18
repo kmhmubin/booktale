@@ -23,7 +23,8 @@ class BtIcon extends StatelessWidget {
   );
 }
 
-/// Golpo illustration (assets/golpo): its Paper ink and rust are swapped for the current theme's.
+/// Golpo illustration (assets/golpo): its Paper ink and rust are swapped for the current palette's (the reader's
+/// inside reader sheets, else the app theme's).
 class GolpoArt extends StatelessWidget {
   const GolpoArt(this.name, {super.key, this.width, this.height, this.fit = BoxFit.contain});
 
@@ -32,13 +33,16 @@ class GolpoArt extends StatelessWidget {
   final BoxFit fit;
 
   @override
-  Widget build(BuildContext context) => SvgPicture.asset(
-    'assets/golpo/$name.svg',
-    width: width,
-    height: height,
-    fit: fit,
-    colorMapper: _GolpoInk(Paper.fg, Paper.accent),
-  );
+  Widget build(BuildContext context) {
+    final p = Palette.of(context);
+    return SvgPicture.asset(
+      'assets/golpo/$name.svg',
+      width: width,
+      height: height,
+      fit: fit,
+      colorMapper: _GolpoInk(p.fg, p.accent),
+    );
+  }
 }
 
 // Value equality: flutter_svg caches by mapper, so a theme change must give a different key.
