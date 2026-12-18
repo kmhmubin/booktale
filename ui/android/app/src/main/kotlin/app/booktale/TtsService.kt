@@ -9,6 +9,7 @@ import android.speech.tts.TextToSpeech
 import android.speech.tts.UtteranceProgressListener
 import androidx.media3.common.AudioAttributes
 import androidx.media3.common.C
+import androidx.media3.common.ForwardingPlayer
 import androidx.media3.common.MediaItem
 import androidx.media3.common.MediaMetadata
 import androidx.media3.common.PlaybackException
@@ -117,7 +118,17 @@ class TtsService : MediaSessionService() {
                 player.play()
             }
         })
-        session = MediaSession.Builder(this, player).build()
+        // Lock screen and headset ⏮ / ⏭ move by chapter; the queue itself is sentences.
+        val chapterSkips = object : ForwardingPlayer(player) {
+            override fun seekToNext() = skipChapter(1)
+            override fun seekToNextMediaItem() = skipChapter(1)
+            override fun seekToPrevious() = skipChapter(-1)
+            override fun seekToPreviousMediaItem() = skipChapter(-1)
+            override fun getAvailableCommands(): Player.Commands = super.getAvailableCommands().buildUpon()
+                .addAll(*SKIPS.toIntArray()).build()
+            override fun isCommandAvailable(command: Int) = command in SKIPS || super.isCommandAvailable(command)
+        }
+        session = MediaSession.Builder(this, chapterSkips).build()
         // Started by an Intent, not a MediaController, so attach the session ourselves:
         // Media3 then posts the media notification and keeps the service in the foreground.
         addSession(session)
@@ -172,6 +183,17 @@ class TtsService : MediaSessionService() {
         player.release()
         tts.shutdown()
         super.onDestroy()
+    }
+
+    private fun skipChapter(dir: Int) {
+        Thread {
+            if (RustTts.skipChapter(dir)) main.post {
+                // The 3 s countdown pauses the player; a skip during it still plays.
+                startPaused = !player.playWhenReady && countdownUntil == 0L
+                cancelCountdown()
+                reset()
+            }
+        }.start()
     }
 
     fun control(method: String, arg: Any?) {
@@ -382,6 +404,10 @@ class TtsService : MediaSessionService() {
         private const val COUNTDOWN_MS = 3000L
         private const val WAV_HEADER_BYTES = 44L
         private const val PRIME_CHARS = 150
+        private val SKIPS = listOf(
+            Player.COMMAND_SEEK_TO_NEXT, Player.COMMAND_SEEK_TO_NEXT_MEDIA_ITEM,
+            Player.COMMAND_SEEK_TO_PREVIOUS, Player.COMMAND_SEEK_TO_PREVIOUS_MEDIA_ITEM,
+        )
 
         fun voiceList(tts: TextToSpeech): List<Map<String, Any>> = tts.voices.orEmpty()
             .filter { !it.features.contains(TextToSpeech.Engine.KEY_FEATURE_NOT_INSTALLED) }

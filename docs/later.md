@@ -18,7 +18,6 @@ The core pages (More, Settings, Search, About) are built first; each item below 
 - Compressed audio cache (opus) so re-listening costs nothing.
 - Re-run the read-aloud stress suite (`mise run tts-stress`) against the new engine.
 - Countdown card shows the next chapter at 0:00 instead of "Chapter finished" (3.41b).
-- Lock-screen skip buttons move by sentence; make them move by chapter.
 
 ## More / Settings rows not built yet
 Each opens a "Coming in a later update" page today.
@@ -57,10 +56,7 @@ Each opens a "Coming in a later update" page today.
 - Move to New Source matches chapters by position; match by chapter number if sources number differently.
 
 ## Reader
-- Share Chapter, Reload Chapter, Open in Browser (3.5).
 - Pages mode and page-turn settings in Customize (3.32, 3.33, 3.66).
-- Chapter search in Contents.
-- Inline error when the next online chapter fails (3.62).
 - Voice notes, Scribble, Look Up, Translate in the selection bar (3.79–3.81).
 - Chapter images: resize/webp on save (spec §7.4); Save before Android 10 (needs storage permission); image
   alt text / captions from the book; images inside TXT imports.

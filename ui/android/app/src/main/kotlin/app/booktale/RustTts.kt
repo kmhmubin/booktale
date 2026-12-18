@@ -15,4 +15,7 @@ object RustTts {
 
     /** Title of a chapter of the book being read aloud ("" if unknown). */
     @JvmStatic external fun chapterTitle(chapterId: Long): String
+
+    /** Queue the chapter before (dir < 0) or after the one being spoken; false at the ends. Blocks on a fetch. */
+    @JvmStatic external fun skipChapter(dir: Int): Boolean
 }

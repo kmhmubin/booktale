@@ -186,6 +186,24 @@ pub fn tts_play_chapter(chapter_id: i64) -> Result<(), String> {
     Ok(())
 }
 
+/// Lock-screen ⏮ / ⏭ (JNI): queue the start of the chapter before (`dir` < 0) or after the one being
+/// spoken. False at either end of the book or when nothing is playing.
+#[cfg_attr(not(target_os = "android"), allow(dead_code))] // used by jni_tts
+pub(crate) fn skip_chapter(dir: i32) -> bool {
+    let target = {
+        let g = session();
+        let Some(s) = g.as_ref() else { return false };
+        let Some((now, _)) = s.saved else { return false };
+        let Some(i) = s.chapters.iter().position(|c| c.0 == now) else { return false };
+        let j = if dir < 0 { i.checked_sub(1) } else { Some(i + 1) };
+        match j.and_then(|j| s.chapters.get(j)) {
+            Some(c) => c.0,
+            None => return false,
+        }
+    };
+    tts_play_chapter(target).is_ok()
+}
+
 /// Title of a chapter of the book being read aloud (lock screen, JNI).
 #[cfg_attr(not(target_os = "android"), allow(dead_code))] // used by jni_tts
 pub(crate) fn chapter_title(chapter_id: i64) -> String {

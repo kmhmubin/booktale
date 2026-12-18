@@ -1,6 +1,8 @@
 import 'dart:async';
 import 'dart:math';
 
+import 'package:flutter_rust_bridge/flutter_rust_bridge_for_generated.dart' show Int64List;
+
 import 'package:flutter/rendering.dart';
 import 'package:flutter/scheduler.dart';
 import 'package:flutter/services.dart';
@@ -8,6 +10,7 @@ import 'package:material_ui/material_ui.dart';
 
 import '../../src/rust/api/library.dart';
 import '../../src/rust/api/stats.dart';
+import '../browse/browse.dart' show openInBrowser;
 import '../listen/listen.dart';
 import '../listen/now_playing.dart';
 import '../library/library_page.dart' show BookCover;
@@ -69,6 +72,7 @@ class _ReaderPageState extends State<ReaderPage> with SingleTickerProviderStateM
   int _anchorGen = 0; // key of the anchor sliver; changes only when a jump's blocks arrive
   bool _loadingPrev = false, _loadingNext = false, _ready = false;
   String? _error; // an online chapter could not be fetched
+  String? _nextError; // the next online chapter could not be fetched: shown inline at the end (Figma 3.62)
   bool _chrome = false; // opens immersive (Figma 3.1); a tap shows the controls (3.3)
   EdgeInsets _bars = EdgeInsets.zero; // largest system bar insets seen, so text never moves as bars hide
   _Item? _top;
@@ -270,6 +274,7 @@ class _ReaderPageState extends State<ReaderPage> with SingleTickerProviderStateM
         ..addAll(items.skip(at));
       _first = _last = c;
       _loadingPrev = _loadingNext = false;
+      _nextError = null;
       _top = _after.firstOrNull;
       _ready = true;
       _anchorGen = gen;
@@ -280,7 +285,7 @@ class _ReaderPageState extends State<ReaderPage> with SingleTickerProviderStateM
   }
 
   void _wantNext() {
-    if (_loadingNext || _last >= _chapters.length - 1) return;
+    if (_loadingNext || _nextError != null || _last >= _chapters.length - 1) return;
     _loadingNext = true;
     final gen = _gen;
     Future(() async {
@@ -288,9 +293,13 @@ class _ReaderPageState extends State<ReaderPage> with SingleTickerProviderStateM
       final List<_Item> items;
       try {
         items = _items(c, await chapterBlocks(chapterId: _chapters[c].id));
-      } catch (_) {
-        // ponytail: an online neighbour that fails to load is retried on the next scroll; no inline error yet.
-        if (gen == _gen && mounted) _loadingNext = false;
+      } catch (e) {
+        if (gen == _gen && mounted) {
+          setState(() {
+            _loadingNext = false;
+            _nextError = '$e';
+          });
+        }
         return;
       }
       if (gen != _gen || !mounted) return;
@@ -519,6 +528,36 @@ class _ReaderPageState extends State<ReaderPage> with SingleTickerProviderStateM
       ),
     );
   }
+
+  /// The next online chapter failed (Figma 3.62): say so where it would start, with Try Again.
+  Widget _nextFailed(Palette p, String err) => Column(
+    key: const Key('reader-next-error'),
+    children: [
+      BtIcon('wifi-off', size: 28, color: p.fg2),
+      const SizedBox(height: 10),
+      Text(
+        'Couldn’t Load Chapter ${_last + 2}',
+        textAlign: TextAlign.center,
+        style: Txt.headline.copyWith(color: p.fg),
+      ),
+      const SizedBox(height: 6),
+      Text(
+        err,
+        textAlign: TextAlign.center,
+        maxLines: 3,
+        style: Txt.footnote.copyWith(color: p.fg2),
+      ),
+      const SizedBox(height: 16),
+      PillButton(
+        key: const Key('reader-next-retry'),
+        label: 'Try Again',
+        onTap: () {
+          setState(() => _nextError = null);
+          _wantNext();
+        },
+      ),
+    ],
+  );
 
   /// Figma "9 min left in chapter": words after the top block at 230 words a minute.
   int get _minutesLeft {
@@ -902,13 +941,22 @@ class _ReaderPageState extends State<ReaderPage> with SingleTickerProviderStateM
 
   /// Contents (Figma 3.15, 3.16): Chapters (numbered, current tinted) and Bookmarks (newest first,
   /// swipe left to delete).
-  // ponytail: chapter search comes later.
   /// [context] must be under the reader's PaletteScope, so dark themes get a dark sheet.
   void _showContents(BuildContext context) {
     final current = _top?.chapter ?? _first;
     final pct = (_fraction * 100).round();
     final p = Palette.of(context);
     var tab = 0;
+    // Chapters filter: title words or a chapter number.
+    var query = '';
+    List<int> shown() {
+      final q = query.trim().toLowerCase();
+      return [
+        for (var i = 0; i < _chapters.length; i++)
+          if (q.isEmpty || '${i + 1}' == q || _chapters[i].title.toLowerCase().contains(q)) i,
+      ];
+    }
+
     showBtSheet<void>(
       context,
       title: 'Contents',
@@ -928,50 +976,106 @@ class _ReaderPageState extends State<ReaderPage> with SingleTickerProviderStateM
                   ? _bookmarkList(context, setSheet)
                   : tab == 2
                   ? _notesList(context)
-                  : ListView.builder(
-                      controller: ScrollController(initialScrollOffset: max(0, (current - 3) * 51.0)),
-                      itemExtent: 51,
-                      itemCount: _chapters.length,
-                      itemBuilder: (context, i) {
-                        final on = i == current;
-                        return GestureDetector(
-                          behavior: HitTestBehavior.opaque,
-                          onTap: () {
-                            Navigator.of(context).pop();
-                            _open(i, 0);
-                          },
-                          child: Container(
-                            padding: const EdgeInsets.symmetric(horizontal: 10),
-                            decoration: on
-                                ? BoxDecoration(
-                                    color: p.accent.withValues(alpha: 0.12),
-                                    borderRadius: BorderRadius.circular(14),
-                                  )
-                                : null,
-                            child: Row(
-                              children: [
-                                SizedBox(
-                                  width: 40,
-                                  child: Text('${i + 1}', style: Txt.footnote.copyWith(color: on ? p.accent : p.fg2)),
-                                ),
-                                Expanded(
-                                  child: Column(
-                                    mainAxisAlignment: MainAxisAlignment.center,
-                                    crossAxisAlignment: CrossAxisAlignment.start,
-                                    children: [
-                                      Text(
-                                        _chapters[i].title,
+                  : Builder(
+                      builder: (context) {
+                        final rows = shown();
+                        return Column(
+                          crossAxisAlignment: CrossAxisAlignment.stretch,
+                          children: [
+                            Material(
+                              type: MaterialType.transparency,
+                              child: Container(
+                                height: 40,
+                                margin: const EdgeInsets.only(bottom: 8),
+                                padding: const EdgeInsets.symmetric(horizontal: 12),
+                                decoration: BoxDecoration(color: p.fill, borderRadius: BorderRadius.circular(20)),
+                                child: Row(
+                                  children: [
+                                    BtIcon('search', size: 17, color: p.fg2),
+                                    const SizedBox(width: 8),
+                                    Expanded(
+                                      child: TextField(
+                                        key: const Key('contents-search'),
+                                        onChanged: (v) => setSheet(() => query = v),
+                                        cursorColor: p.accent,
                                         style: Txt.body.copyWith(color: p.fg),
-                                        maxLines: 1,
-                                        overflow: TextOverflow.ellipsis,
+                                        decoration: InputDecoration.collapsed(
+                                          hintText: 'Search Chapters',
+                                          hintStyle: Txt.body.copyWith(color: p.fg2),
+                                        ),
                                       ),
-                                      if (on) Text('$pct%', style: Txt.caption.copyWith(color: p.accent)),
-                                    ],
-                                  ),
+                                    ),
+                                  ],
                                 ),
-                              ],
+                              ),
                             ),
-                          ),
+                            Expanded(
+                              child: rows.isEmpty
+                                  ? Padding(
+                                      padding: const EdgeInsets.only(top: 24),
+                                      child: Text(
+                                        'No chapters match “${query.trim()}”',
+                                        textAlign: TextAlign.center,
+                                        style: Txt.footnote.copyWith(color: p.fg2),
+                                      ),
+                                    )
+                                  : ListView.builder(
+                                      key: ValueKey(query.isEmpty),
+                                      controller: ScrollController(
+                                        initialScrollOffset: query.isEmpty ? max(0, (current - 3) * 51.0) : 0,
+                                      ),
+                                      itemExtent: 51,
+                                      itemCount: rows.length,
+                                      itemBuilder: (context, r) {
+                                        final i = rows[r];
+                                        final on = i == current;
+                                        return GestureDetector(
+                                          behavior: HitTestBehavior.opaque,
+                                          onTap: () {
+                                            Navigator.of(context).pop();
+                                            _open(i, 0);
+                                          },
+                                          child: Container(
+                                            padding: const EdgeInsets.symmetric(horizontal: 10),
+                                            decoration: on
+                                                ? BoxDecoration(
+                                                    color: p.accent.withValues(alpha: 0.12),
+                                                    borderRadius: BorderRadius.circular(14),
+                                                  )
+                                                : null,
+                                            child: Row(
+                                              children: [
+                                                SizedBox(
+                                                  width: 40,
+                                                  child: Text(
+                                                    '${i + 1}',
+                                                    style: Txt.footnote.copyWith(color: on ? p.accent : p.fg2),
+                                                  ),
+                                                ),
+                                                Expanded(
+                                                  child: Column(
+                                                    mainAxisAlignment: MainAxisAlignment.center,
+                                                    crossAxisAlignment: CrossAxisAlignment.start,
+                                                    children: [
+                                                      Text(
+                                                        _chapters[i].title,
+                                                        style: Txt.body.copyWith(color: p.fg),
+                                                        maxLines: 1,
+                                                        overflow: TextOverflow.ellipsis,
+                                                      ),
+                                                      if (on)
+                                                        Text('$pct%', style: Txt.caption.copyWith(color: p.accent)),
+                                                    ],
+                                                  ),
+                                                ),
+                                              ],
+                                            ),
+                                          ),
+                                        );
+                                      },
+                                    ),
+                            ),
+                          ],
                         );
                       },
                     ),
@@ -1156,7 +1260,7 @@ class _ReaderPageState extends State<ReaderPage> with SingleTickerProviderStateM
                           ),
                           SliverPadding(
                             key: ValueKey(_anchorGen),
-                            padding: EdgeInsets.fromLTRB(side, 0, side, insets.bottom + 96),
+                            padding: EdgeInsets.fromLTRB(side, 0, side, _nextError != null ? 0 : insets.bottom + 96),
                             sliver: SliverList.builder(
                               itemCount: _after.length,
                               itemBuilder: (context, i) {
@@ -1165,6 +1269,11 @@ class _ReaderPageState extends State<ReaderPage> with SingleTickerProviderStateM
                               },
                             ),
                           ),
+                          if (_nextError case final err?)
+                            SliverPadding(
+                              padding: EdgeInsets.fromLTRB(side, 0, side, insets.bottom + 96),
+                              sliver: SliverToBoxAdapter(child: _nextFailed(p, err)),
+                            ),
                         ],
                       ),
                     ),
@@ -1506,6 +1615,8 @@ class _ReaderPageState extends State<ReaderPage> with SingleTickerProviderStateM
   /// More menu (Figma 3.5), above the pill.
   Future<void> _more(BuildContext anchor) async {
     final mark = _pageMark();
+    final c = _top?.chapter ?? _first;
+    final url = _chapters[c].url;
     final pick = await showPopover<String>(
       anchor,
       anchor: rectOf(anchor),
@@ -1524,7 +1635,28 @@ class _ReaderPageState extends State<ReaderPage> with SingleTickerProviderStateM
           icon: 'search',
           onTap: () => Navigator.of(context).pop('search'),
         ),
-        // ponytail: Share Chapter, Reload Chapter and Open in Browser (Figma 3.5) come with online sources.
+        // Online chapters only: own files have no page to share, reload or open.
+        if (url != null) ...[
+          const MenuGap(),
+          MenuRow(
+            key: const Key('menu-share'),
+            label: 'Share Chapter',
+            icon: 'share',
+            onTap: () => Navigator.of(context).pop('share'),
+          ),
+          MenuRow(
+            key: const Key('menu-reload'),
+            label: 'Reload Chapter',
+            icon: 'refresh',
+            onTap: () => Navigator.of(context).pop('reload'),
+          ),
+          MenuRow(
+            key: const Key('menu-web'),
+            label: 'Open in Browser',
+            icon: 'globe',
+            onTap: () => Navigator.of(context).pop('web'),
+          ),
+        ],
         const MenuGap(),
         MenuRow(
           key: const Key('menu-themes'),
@@ -1536,6 +1668,18 @@ class _ReaderPageState extends State<ReaderPage> with SingleTickerProviderStateM
     );
     if (pick == 'bookmark') return _toggleMark(mark);
     if (pick == 'search' && anchor.mounted) return _openSearch(anchor);
+    if (pick == 'share') {
+      return _screen
+          .invokeMethod<void>('share', '${widget.book.title} · ${_chapters[c].title}\n$url')
+          .catchError((_) {});
+    }
+    if (pick == 'web') return openInBrowser(url!);
+    if (pick == 'reload') {
+      // Drop the saved text and fetch it again, staying on the same paragraph.
+      final block = _top?.chapter == c ? _top!.block : 0;
+      await deleteChapterDownloads(chapterIds: Int64List.fromList([_chapters[c].id]));
+      return _open(c, block);
+    }
     if (pick != 'themes' || !mounted) return;
     _setChrome(false); // Figma 3.22: the sheet replaces the controls
     await showAppearanceSheet(context, _settings!);

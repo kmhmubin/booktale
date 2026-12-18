@@ -1,7 +1,7 @@
 //! JNI surface for the Kotlin TTS service (`app.booktale.RustTts`). Kept tiny on purpose.
 
 use jni::objects::{JClass, JString};
-use jni::sys::{jint, jlong};
+use jni::sys::{jboolean, jint, jlong};
 use jni::EnvUnowned;
 
 /// Next segment: see `api::tts::next_for_player`.
@@ -37,4 +37,14 @@ pub extern "system" fn Java_app_booktale_RustTts_chapterTitle<'caller>(
     let title = crate::api::tts::chapter_title(chapter_id);
     env.with_env(|env| JString::from_str(env, title))
         .resolve::<jni::errors::ThrowRuntimeExAndDefault>()
+}
+
+/// Lock-screen ⏮ / ⏭ move by chapter: see `api::tts::skip_chapter`. Blocks while an online chapter loads.
+#[unsafe(no_mangle)]
+pub extern "system" fn Java_app_booktale_RustTts_skipChapter<'caller>(
+    _env: EnvUnowned<'caller>,
+    _class: JClass<'caller>,
+    dir: jint,
+) -> jboolean {
+    crate::api::tts::skip_chapter(dir).into()
 }
