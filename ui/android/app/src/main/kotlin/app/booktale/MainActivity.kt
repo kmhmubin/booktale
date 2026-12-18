@@ -127,6 +127,28 @@ class MainActivity : FlutterActivity() {
                         )
                         result.success(null)
                     }
+                    // Figma 4.28: Android stops the background check. The user restricted the app's battery
+                    // use, or Android put it in the restricted standby bucket; a battery exemption lifts both.
+                    // ponytail: OEM task killers that leave neither trace go unseen.
+                    "updatesPaused" -> {
+                        val power = getSystemService(android.os.PowerManager::class.java)
+                        val am = getSystemService(android.app.ActivityManager::class.java)
+                        val usage = getSystemService(android.app.usage.UsageStatsManager::class.java)
+                        val restricted = (Build.VERSION.SDK_INT >= 28 && am.isBackgroundRestricted) ||
+                            (Build.VERSION.SDK_INT >= 30 && usage.appStandbyBucket >= android.app.usage.UsageStatsManager.STANDBY_BUCKET_RESTRICTED)
+                        result.success(restricted && !power.isIgnoringBatteryOptimizations(packageName))
+                    }
+                    // Figma 4.29 Allow in Android Settings: the system "run in background" prompt.
+                    "allowBackground" -> {
+                        val ask = Intent(Settings.ACTION_REQUEST_IGNORE_BATTERY_OPTIMIZATIONS)
+                            .setData(android.net.Uri.parse("package:$packageName"))
+                        try {
+                            startActivity(ask)
+                        } catch (_: android.content.ActivityNotFoundException) {
+                            startActivity(Intent(Settings.ACTION_IGNORE_BATTERY_OPTIMIZATION_SETTINGS))
+                        }
+                        result.success(null)
+                    }
                     // Android 13+: ask once there is something to notify about (library novels from sources).
                     "askNotifications" -> {
                         if (Build.VERSION.SDK_INT >= 33 &&

@@ -50,6 +50,10 @@ class RecentPageState extends State<RecentPage> {
   Set<int>? _sel; // selected chapter ids (4.17); null = not selecting
   Map<int, QueueRow> _queue = const {}; // download queue by book id (4.18)
   Timer? _poll; // reloads while chapters download
+  var _bgPaused = false; // Android stops the background check (4.28)
+  int _interval = 12;
+  static var _notNow = false; // 4.29 Not Now: hidden until the app restarts
+  late final _life = AppLifecycleListener(onResume: _checkPaused); // back from Android Settings
 
   static const _window = Duration(days: 30);
 
@@ -57,6 +61,7 @@ class RecentPageState extends State<RecentPage> {
   void initState() {
     super.initState();
     libraryChanged.addListener(_changed);
+    _life;
     if (widget.visible) _reload().then((_) => _autoCheck());
   }
 
@@ -75,6 +80,7 @@ class RecentPageState extends State<RecentPage> {
   void dispose() {
     libraryChanged.removeListener(_changed);
     _poll?.cancel();
+    _life.dispose();
     super.dispose();
   }
 
@@ -108,6 +114,44 @@ class RecentPageState extends State<RecentPage> {
       _poll ??= Timer.periodic(const Duration(seconds: 2), (_) => _reload());
     }
     recentBadge.value = [for (final g in _new!) ...g.chapters].where((c) => !c.isRead).length;
+    await _checkPaused();
+  }
+
+  Future<void> _checkPaused() async {
+    final s = await updateSettings();
+    final paused =
+        s.intervalHours > 0 &&
+        (await const MethodChannel('booktale/screen').invokeMethod<bool>('updatesPaused').catchError((_) => false) ??
+            false);
+    if (!mounted) return;
+    setState(() {
+      _bgPaused = paused;
+      _interval = s.intervalHours;
+    });
+  }
+
+  /// Keep Checking in the Background (Figma 4.29).
+  Future<void> _keepChecking() async {
+    final how = switch (_interval) {
+      24 => 'every day',
+      168 => 'every week',
+      final h => 'every $h hours',
+    };
+    final allow = await showModalBottomSheet<bool>(
+      context: context,
+      isScrollControlled: true,
+      useSafeArea: true,
+      backgroundColor: const Color(0x00000000),
+      barrierColor: Paper.dim,
+      elevation: 0,
+      builder: (context) => _KeepChecking(how: how),
+    );
+    if (allow == null) return;
+    if (allow) {
+      await const MethodChannel('booktale/screen').invokeMethod<void>('allowBackground').catchError((_) {});
+    } else {
+      setState(() => _notNow = true);
+    }
   }
 
   /// Check when the tab opens if the last check is over an hour old.
@@ -743,6 +787,14 @@ class RecentPageState extends State<RecentPage> {
                     ),
                   ),
           ),
+          if (_bgPaused && !_notNow && _sel == null && _tab == 0 && _targets > 0)
+            // 4.28: floats 8 above the tab bar (shell: 64 tall, 32 up).
+            Positioned(
+              left: 16,
+              right: 16,
+              bottom: pad.bottom + 104,
+              child: _PausedNotice(onFix: _keepChecking),
+            ),
           if (_sel != null) ...[
             Positioned(left: 0, right: 0, bottom: 0, height: 150 + pad.bottom, child: const BottomFade()),
             Positioned(
@@ -1295,4 +1347,128 @@ class _ProblemsBanner extends StatelessWidget {
       ),
     );
   }
+}
+
+/// Updates Paused by Android (Figma 4.28).
+class _PausedNotice extends StatelessWidget {
+  const _PausedNotice({required this.onFix});
+
+  final VoidCallback onFix;
+
+  @override
+  Widget build(BuildContext context) => Container(
+    key: const Key('updates-paused'),
+    padding: const EdgeInsets.fromLTRB(16, 12, 12, 12),
+    decoration: BoxDecoration(
+      color: Paper.panel,
+      borderRadius: BorderRadius.circular(22),
+      boxShadow: const [BoxShadow(color: Color(0x1F000000), offset: Offset(0, 6), blurRadius: 20)],
+    ),
+    child: Row(
+      children: [
+        BtIcon('alert', size: 20, color: Paper.danger),
+        const SizedBox(width: 12),
+        Expanded(
+          child: Column(
+            crossAxisAlignment: CrossAxisAlignment.start,
+            children: [
+              Text('Updates paused by Android', style: Txt.headline),
+              const SizedBox(height: 1),
+              Text('Android stopped Booktale in the background to save battery.', style: Txt.footnote),
+            ],
+          ),
+        ),
+        const SizedBox(width: 12),
+        PillButton(key: const Key('updates-paused-fix'), label: 'Fix', height: 36, padding: 16, onTap: onFix),
+      ],
+    ),
+  );
+}
+
+/// Keep Checking in the Background (Figma 4.29). Pops true for Allow, false for Not Now.
+class _KeepChecking extends StatelessWidget {
+  const _KeepChecking({required this.how});
+
+  final String how;
+
+  @override
+  Widget build(BuildContext context) {
+    final p = Palette.of(context);
+    final callout = Txt.button.copyWith(fontWeight: FontWeight.w500, fontVariations: const [FontVariation.weight(500)]);
+    Widget info(String icon, String text) => Row(
+      children: [
+        BtIcon(icon, size: 18, color: Paper.fg2),
+        const SizedBox(width: 10),
+        Expanded(child: Text(text, style: callout)),
+      ],
+    );
+    return Padding(
+      key: const Key('keep-checking'),
+      padding: EdgeInsets.fromLTRB(8, 0, 8, 8 + MediaQuery.paddingOf(context).bottom),
+      child: Glass(
+        radius: 36,
+        color: p.sheet,
+        child: Padding(
+          padding: const EdgeInsets.fromLTRB(20, 24, 20, 26),
+          child: Column(
+            mainAxisSize: MainAxisSize.min,
+            children: [
+              SvgPicture.asset('assets/golpo/rest.svg', width: 120, height: 120, colorMapper: const _Ink()),
+              const SizedBox(height: 14),
+              Text('Keep checking for new chapters?', textAlign: TextAlign.center, style: Txt.section),
+              const SizedBox(height: 14),
+              Text(
+                'Android pauses apps in the background to save battery. To check while you’re away, allow Booktale to run without battery limits.',
+                textAlign: TextAlign.center,
+                style: Txt.body.copyWith(color: Paper.fg2),
+              ),
+              const SizedBox(height: 14),
+              Container(
+                padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 14),
+                decoration: BoxDecoration(color: Paper.bg, borderRadius: BorderRadius.circular(18)),
+                child: Column(
+                  children: [
+                    info('timer', 'Checks $how, only for novels in your library'),
+                    const SizedBox(height: 12),
+                    info('wifi-off', 'Skips checks on mobile data if you ask it to'),
+                    const SizedBox(height: 12),
+                    info('settings', 'Change it any time in Settings › Updates'),
+                  ],
+                ),
+              ),
+              const SizedBox(height: 14),
+              SizedBox(
+                width: double.infinity,
+                child: PillButton(
+                  key: const Key('keep-checking-allow'),
+                  label: 'Allow in Android Settings',
+                  height: 50,
+                  onTap: () => Navigator.of(context).pop(true),
+                ),
+              ),
+              const SizedBox(height: 14),
+              GestureDetector(
+                key: const Key('keep-checking-not-now'),
+                behavior: HitTestBehavior.opaque,
+                onTap: () => Navigator.of(context).pop(false),
+                child: Text('Not Now', style: callout.copyWith(color: Paper.fg2)),
+              ),
+            ],
+          ),
+        ),
+      ),
+    );
+  }
+}
+
+/// Golpo's ink and accent from the theme: the SVG carries the light ones, unreadable on dark.
+class _Ink extends ColorMapper {
+  const _Ink();
+
+  @override
+  Color substitute(String? id, String elementName, String attributeName, Color color) => switch (color.toARGB32()) {
+    0xFF1E1A15 => Paper.fg,
+    0xFF9C4128 => Paper.accent,
+    _ => color,
+  };
 }
