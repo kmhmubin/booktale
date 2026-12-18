@@ -4,9 +4,9 @@ import 'package:flutter/foundation.dart' show listEquals, mapEquals;
 import 'package:flutter/services.dart' show MethodChannel;
 import 'package:material_ui/material_ui.dart';
 
-
 import '../../src/rust/api/sources.dart';
 import '../../theme/components.dart';
+import '../search/search_page.dart' show SearchPage;
 import '../../theme/paper.dart';
 
 import 'package:flutter_rust_bridge/flutter_rust_bridge_for_generated.dart' show Int64List;
@@ -609,41 +609,33 @@ class _SourcePageState extends State<SourcePage> {
               SliverPadding(
                 padding: EdgeInsets.fromLTRB(20, pad.top + 58, 20, 16),
                 sliver: SliverToBoxAdapter(
-                  child: _searching
-                      ? _SearchField(
-                          controller: _field,
-                          onSubmit: (q) => _search(q.trim().isEmpty ? null : q.trim()),
-                          onCancel: () {
-                            _field.clear();
-                            setState(() => _searching = false);
-                            if (_query != null) _search(null);
-                          },
+                  child: Column(
+                    crossAxisAlignment: CrossAxisAlignment.start,
+                    children: [
+                      Text(widget.source.name, style: Txt.largeTitle),
+                      const SizedBox(height: 4),
+                      if (_query == null && _active.isNotEmpty)
+                        // Filtered (5.43): what is picked, in accent.
+                        Text(
+                          _active
+                              .expand((g) => g.options.where((o) => _value(g).contains(o.id)))
+                              .map((o) => o.label)
+                              .join(' · '),
+                          key: const Key('source-subtitle'),
+                          style: Txt.subhead.copyWith(color: Paper.accent),
                         )
-                      : Column(
-                          crossAxisAlignment: CrossAxisAlignment.start,
-                          children: [
-                            Text(widget.source.name, style: Txt.largeTitle),
-                            const SizedBox(height: 4),
-                            if (_query == null && _active.isNotEmpty)
-                              // Filtered (5.43): what is picked, in accent.
-                              Text(
-                                _active
-                                    .expand((g) => g.options.where((o) => _value(g).contains(o.id)))
-                                    .map((o) => o.label)
-                                    .join(' · '),
-                                key: const Key('source-subtitle'),
-                                style: Txt.subhead.copyWith(color: Paper.accent),
-                              )
-                            else if (!blank)
-                              Text(
-                                _query == null
-                                    ? 'Sorted by Popular'
-                                    : '${_novels.length}${_hasNext ? '+' : ''} results for “$_query”',
-                                key: const Key('source-subtitle'),
-                                style: Txt.subhead.copyWith(color: Paper.fg2),
-                              ),
-                          ],
+                      else if (!blank)
+                        Text(
+                          _query == null
+                              ? 'Sorted by Popular'
+                              : _novels.isEmpty
+                              ? '' // still searching: no count yet
+                              : '${_novels.length}${_hasNext ? '+' : ''} results for “$_query”',
+                          key: const Key('source-subtitle'),
+                          style: Txt.subhead.copyWith(color: Paper.fg2),
                         ),
+                    ],
+                  ),
                 ),
               ),
               SliverPadding(
@@ -709,10 +701,13 @@ class _SourcePageState extends State<SourcePage> {
                               key: const Key('source-empty'),
                               art: GolpoArt('search', width: 150, height: 150),
                               title: _query == null ? 'Nothing Here Yet' : 'No Results for “$_query”',
-                              // ponytail: Search All Sources (5.49) arrives with a second source.
                               text: _query == null
                                   ? '${widget.source.name} has no novels to show.'
-                                  : 'Check the spelling, or try fewer words.',
+                                  : 'Check the spelling, or search all your sources.',
+                              action: _query == null ? null : 'Search All Sources',
+                              onAction: () =>
+                                  Navigator.of(context)
+                                      .push<void>(MaterialPageRoute(builder: (_) => SearchPage(query: _query))),
                             ),
                     ),
                   ),
@@ -746,20 +741,36 @@ class _SourcePageState extends State<SourcePage> {
             left: 16,
             child: GlassButton(icon: 'back', label: 'Back', onTap: () => Navigator.of(context).pop()),
           ),
-          if (!_searching)
-            Positioned(
-              top: pad.top + 6,
-              right: 16,
-              child: Builder(
-                builder: (b) => GlassButton(
-                  key: const Key('source-more'),
-                  icon: 'more',
-                  label: 'More',
-                  onTap: () => _moreMenu(rectOf(b)),
-                ),
+          Positioned(
+            top: pad.top + 6,
+            right: 16,
+            child: Builder(
+              builder: (b) => GlassButton(
+                key: const Key('source-more'),
+                icon: 'more',
+                label: 'More',
+                onTap: () => _moreMenu(rectOf(b)),
               ),
             ),
-          if (!_searching)
+          ),
+          if (_searching)
+            // Search (5.47–5.49): a glass bar at the bottom, 8 above the keyboard while typing.
+            Positioned(
+              left: 16,
+              right: 16,
+              bottom: MediaQuery.viewInsetsOf(context).bottom > 0 ? 8 : pad.bottom + 24,
+              child: _SearchBar(
+                controller: _field,
+                onSubmit: (q) => _search(q.trim().isEmpty ? null : q.trim()),
+                onClose: () {
+                  _field.clear();
+                  FocusManager.instance.primaryFocus?.unfocus();
+                  setState(() => _searching = false);
+                  if (_query != null) _search(null);
+                },
+              ),
+            )
+          else
             Positioned(
               left: 0,
               right: 0,
@@ -778,25 +789,26 @@ class _SourcePageState extends State<SourcePage> {
   }
 }
 
-class _SearchField extends StatelessWidget {
-  const _SearchField({required this.controller, required this.onSubmit, required this.onCancel});
+/// Source search bar (Figma 5.47): glass field with a round close beside it.
+class _SearchBar extends StatelessWidget {
+  const _SearchBar({required this.controller, required this.onSubmit, required this.onClose});
 
   final TextEditingController controller;
   final ValueChanged<String> onSubmit;
-  final VoidCallback onCancel;
+  final VoidCallback onClose;
 
   @override
-  Widget build(BuildContext context) => SizedBox(
-    height: 44,
-    child: Row(
-      children: [
-        Expanded(
-          child: Container(
-            padding: const EdgeInsets.symmetric(horizontal: 14),
-            decoration: BoxDecoration(color: Paper.selected, borderRadius: BorderRadius.circular(22)),
+  Widget build(BuildContext context) => Row(
+    children: [
+      Expanded(
+        child: Glass(
+          radius: 26,
+          child: SizedBox(
+            height: 52,
             child: Row(
               children: [
-                BtIcon('search', size: 17, color: Paper.fg2),
+                const SizedBox(width: 18),
+                const BtIcon('search', size: 20),
                 const SizedBox(width: 8),
                 Expanded(
                   child: TextField(
@@ -806,25 +818,29 @@ class _SearchField extends StatelessWidget {
                     textInputAction: TextInputAction.search,
                     onSubmitted: onSubmit,
                     style: Txt.body,
+                    cursorColor: Paper.accent,
                     decoration: InputDecoration.collapsed(
                       hintText: 'Search',
                       hintStyle: Txt.body.copyWith(color: Paper.fg2),
                     ),
                   ),
                 ),
+                const SizedBox(width: 18),
               ],
             ),
           ),
         ),
-        GestureDetector(
-          onTap: onCancel,
-          child: Padding(
-            padding: const EdgeInsets.only(left: 12),
-            child: Text('Cancel', style: Txt.body.copyWith(color: Paper.accent)),
-          ),
-        ),
-      ],
-    ),
+      ),
+      const SizedBox(width: 8),
+      GlassButton(
+        key: const Key('source-search-close'),
+        icon: 'close',
+        label: 'Close Search',
+        size: 52,
+        iconSize: 20,
+        onTap: onClose,
+      ),
+    ],
   );
 }
 
