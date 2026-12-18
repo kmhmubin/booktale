@@ -1,4 +1,6 @@
 import 'dart:async';
+import 'dart:convert';
+import 'dart:io' show File;
 import 'dart:math';
 
 import 'package:flutter_rust_bridge/flutter_rust_bridge_for_generated.dart' show Int64List;
@@ -18,10 +20,17 @@ import '../../theme/components.dart';
 import '../../theme/paper.dart';
 import 'appearance.dart';
 import 'chapter_image.dart';
+import 'fonts.dart';
 import '../more/streak_page.dart' show DayCompletePage;
 import 'marks.dart';
 import 'rail.dart';
 import 'search.dart';
+import 'share_quote.dart';
+import 'overview.dart';
+import 'reader_ai.dart';
+import '../ai/ai.dart' show AiBook, AiEntry, aiOn, showCharacter, WhosWhoPage;
+
+part 'pages.dart';
 
 /// A block in the reader list, tagged with where it came from.
 class _Item {
@@ -87,6 +96,15 @@ class _ReaderPageState extends State<ReaderPage> with SingleTickerProviderStateM
   bool _selecting = false; // finger still down
   int? _openMark;
   static int _mode = 0, _colour = 0; // Mode Bar opens in the last used mode and colour
+  final _scribble = Scribble(); // strokes being drawn (Figma 3.82)
+  final _paraKeys = Expando<GlobalKey>(); // scribbles are saved in their paragraph's coordinates
+
+  /// An inline card under a paragraph that isn't a mark's: Look Up, Translate (3.74, 3.75) or a name (3.85).
+  (_Item, String, String)? _card;
+
+  /// Who's Who for this novel (3.84); null until the AI helpers build it.
+  late final List<AiEntry>? _whosWho = AiBook.of(widget.book.id).whosWho;
+  final _mentions = <int, List<(int, TextRange, AiEntry)>>{}; // chapter → first mentions
   final _listKey = GlobalKey();
   final _scroll = ScrollController();
 
@@ -111,6 +129,17 @@ class _ReaderPageState extends State<ReaderPage> with SingleTickerProviderStateM
   static const _keys = MethodChannel('booktale/keys'); // Android sends volume keys here while they turn pages
 
   static const _prefetch = 8; // load the next chapter when this many blocks are left
+
+  // Pages mode (Figma 3.32, 3.33, 3.63–3.66).
+  final _pagesKey = GlobalKey<_PagesState>();
+  (int, int) _pStart = (0, 0); // where the pages open after a jump: (chapter, block)
+  String _pageNo = '';
+  bool _coach = false; // Tap Zones, first time only
+  bool get _paged => _settings?.value.paged ?? false;
+
+  // Pinch to Chapter Overview (Figma 3.88–3.91).
+  final _pinch = Pinch();
+  bool _pinchCoach = false, _overviewOpen = false;
 
   // Statistics (Figma 7.3): seconds of active reading, sent every half minute and when the reader closes.
   // Active = app in front and a touch or scroll in the last 3 minutes, or Listen / Auto-Scroll running.
@@ -148,6 +177,8 @@ class _ReaderPageState extends State<ReaderPage> with SingleTickerProviderStateM
   void _chapterRead(int chapter) {
     if (chapter < 0 || chapter >= _chapters.length) return;
     statsChapterRead(chapterId: _chapters[chapter].id, offsetMinutes: _offset).ignore();
+    // Figma 3.57: linked trackers follow. None can be linked yet (Tracking needs client IDs).
+    showTrackerToast(_inner, services: const [], chapter: chapter + 1, undo: () {});
   }
 
   @override
@@ -171,6 +202,7 @@ class _ReaderPageState extends State<ReaderPage> with SingleTickerProviderStateM
     _railTimer?.cancel();
     _ticker.dispose();
     _scroll.dispose();
+    _scribble.dispose();
     listening.removeListener(_pollListen);
     _keys.setMethodCallHandler(null);
     if (_volumeKeys) _screen.invokeMethod<void>('volumeKeys', false).ignore();
@@ -186,6 +218,7 @@ class _ReaderPageState extends State<ReaderPage> with SingleTickerProviderStateM
     final chapters = await bookChapters(bookId: widget.book.id);
     final pos = await readingPosition(bookId: widget.book.id);
     final settings = await readerSettings(bookId: widget.book.id);
+    await Fonts.loadSaved().catchError((_) {}); // a downloaded font must be registered before the text lays out
     if (!mounted || chapters.isEmpty) return;
     _chapters = chapters;
     _settings = ValueNotifier(settings)..addListener(_settingsChanged);
@@ -200,6 +233,12 @@ class _ReaderPageState extends State<ReaderPage> with SingleTickerProviderStateM
         : max(0, chapters.indexWhere((ch) => ch.id == pos.chapterId));
     _immersive();
     await _open(c, start != null ? 0 : pos?.paragraphIndex ?? 0);
+    // 3.88: say once that a pinch shows every chapter (books with more than one).
+    if (chapters.length > 1 && appPref(key: 'reader.pinchCoach') == null) {
+      Future<void>.delayed(const Duration(milliseconds: 1500), () {
+        if (mounted && !_coach) setState(() => _pinchCoach = true);
+      });
+    }
     // Figma 3.2: say where reading resumed, with a way back to the chapter start.
     if (mounted && _ready && start == null && pos != null && pos.paragraphIndex > 0) {
       Toast.show(
@@ -236,11 +275,16 @@ class _ReaderPageState extends State<ReaderPage> with SingleTickerProviderStateM
       _screen.invokeMethod<void>('volumeKeys', _volumeKeys).ignore();
     }
     if (!_chrome && _ready) _immersive();
+    if (s.paged && appPref(key: 'reader.pagesCoach') == null) {
+      _coach = true;
+      setAppPref(key: 'reader.pagesCoach', value: '1').ignore();
+    }
     setState(() {});
   }
 
   /// Move a screen on (1) or back (-1), keeping a couple of lines for context.
   void _turn(int dir) {
+    if (_paged) return _pagesKey.currentState?.turn(dir).ignore();
     if (!_scroll.hasClients) return;
     final pos = _scroll.position;
     final to = (pos.pixels + dir * pos.viewportDimension * 0.85).clamp(pos.minScrollExtent, pos.maxScrollExtent);
@@ -278,6 +322,7 @@ class _ReaderPageState extends State<ReaderPage> with SingleTickerProviderStateM
       _top = _after.firstOrNull;
       _ready = true;
       _anchorGen = gen;
+      _pStart = (c, at);
     });
     _save();
     _wantNext();
@@ -422,7 +467,10 @@ class _ReaderPageState extends State<ReaderPage> with SingleTickerProviderStateM
     Widget text = image != null
         ? ChapterImage(path: image, online: widget.book.sourceId != null, onTapText: _pageTap)
         : MarkedParagraph(
+            key: _paraKeys[it] ??= GlobalKey(),
             text: b.text,
+            names: [for (final (blk, r, _) in _names(it.chapter)) if (blk == it.block) r],
+            onName: (i) => _openName(it, i),
             found: [
               for (final h in _search?.hits ?? const <SearchHit>[])
                 if (h.chapterId == id && h.block == it.block) TextRange(start: h.start, end: h.end),
@@ -448,14 +496,30 @@ class _ReaderPageState extends State<ReaderPage> with SingleTickerProviderStateM
             onTap: _pageTap,
           );
     final open = marks.where((m) => m.id == _openMark).firstOrNull;
+    final card = _card != null && identical(_card!.$1, it) ? _card : null;
+    if (card != null) {
+      text = Column(
+        crossAxisAlignment: CrossAxisAlignment.stretch,
+        children: [
+          text,
+          const SizedBox(height: 16),
+          _cardFor(card),
+        ],
+      );
+    }
     if (open != null) {
+      final media = MarkMedia.of(open);
       text = Column(
         crossAxisAlignment: CrossAxisAlignment.stretch,
         children: [
           text,
           const SizedBox(height: 16),
           Builder(
-            builder: (context) => open.note.isNotEmpty
+            builder: (context) => media.voice != null
+                ? VoiceCard(key: ValueKey(open.id), mark: open, onDelete: () => _removeMedia(open))
+                : media.scribble
+                ? ScribbleCard(mark: open, onDelete: () => _removeMedia(open))
+                : open.note.isNotEmpty
                 ? NoteCard(
                     key: const Key('note-card'),
                     mark: open,
@@ -527,6 +591,160 @@ class _ReaderPageState extends State<ReaderPage> with SingleTickerProviderStateM
               ),
       ),
     );
+  }
+
+  Widget _cardFor((_Item, String, String) c) {
+    final (it, kind, text) = c;
+    void hide() => setState(() => _card = null);
+    switch (kind) {
+      case 'lookup':
+        return LookUpCard(key: ValueKey(text), word: text, onHide: hide);
+      case 'translate':
+        return TranslateCard(key: ValueKey(text), text: text, onHide: hide);
+      default: // a name (3.85)
+        final entry = _whosWho?.where((e) => e.name == text).firstOrNull;
+        final chapter = it.chapter + 1;
+        if (entry == null) {
+          return WhosWhoNotBuiltCard(
+            name: text,
+            chapter: chapter,
+            onBuild: () => _whosWhoPage(chapter),
+            onHide: hide,
+          );
+        }
+        return CharacterCard(
+          entry: entry,
+          chapter: chapter,
+          onWhosWho: () => showCharacter(_inner, entry: entry, chaptersRead: chapter),
+          onHide: hide,
+        );
+    }
+  }
+
+  void _whosWhoPage(int chapter) => Navigator.of(context).push(
+    MaterialPageRoute<void>(
+      builder: (_) => WhosWhoPage(title: widget.book.title, chaptersRead: chapter, data: AiBook.of(widget.book.id)),
+    ),
+  );
+
+  /// First mentions of Who's Who names in a loaded chapter (3.84), worked out once per chapter.
+  List<(int, TextRange, AiEntry)> _names(int chapter) {
+    final who = _whosWho;
+    if (who == null || who.isEmpty) return const [];
+    final cached = _mentions[chapter];
+    if (cached != null) return cached;
+    final blocks = [for (final i in [..._before.reversed, ..._after]) if (i.chapter == chapter) i.data.text];
+    return _mentions[chapter] = nameMentions(blocks, who);
+  }
+
+  void _openName(_Item it, int i) {
+    final names = [for (final n in _names(it.chapter)) if (n.$1 == it.block) n];
+    if (i >= names.length) return;
+    Toast.hide();
+    setState(() {
+      _sel = _selItem = null;
+      _openMark = null;
+      _card = (it, 'name', names[i].$3.name);
+    });
+  }
+
+  /// Part of a block on a page (Pages mode): the same paragraph widget over `start..end`, with marks,
+  /// matches and the selection moved into the slice's offsets.
+  Widget _slice(_Slice sl, TextAlign align, TextStyle body, TextStyle heading) {
+    final it = sl.item, b = it.data;
+    final image = b.image;
+    if (image != null) return ChapterImage(path: image, online: widget.book.sourceId != null, onTapText: _pagedTap);
+    final (a, z) = (sl.start, sl.end);
+    TextRange? shift(TextRange? r) {
+      if (r == null || r.end <= a || r.start >= z) return null;
+      return TextRange(start: max(r.start, a) - a, end: min(r.end, z) - a);
+    }
+
+    final id = _chapters[it.chapter].id;
+    final current = _search?.hit;
+    final marks = [
+      for (final m in _hlAt[(it.chapter, it.block)] ?? const <MarkItem>[])
+        // A scribble is drawn from its paragraph's top: only the page where the paragraph starts shows it.
+        if (m.endOffset > a && m.startOffset < z && (a == 0 || !MarkMedia.of(m).scribble))
+          MarkItem(
+            id: m.id,
+            chapterId: m.chapterId,
+            paragraphIndex: m.paragraphIndex,
+            startOffset: max(m.startOffset, a) - a,
+            endOffset: min(m.endOffset, z) - a,
+            colour: m.colour,
+            // A note's glyph sits where the mark ends; only the slice holding that end shows it.
+            note: m.endOffset <= z ? m.note : '',
+            text: m.text,
+            media: m.media,
+            createdAt: m.createdAt,
+          ),
+    ];
+    return MarkedParagraph(
+      key: identical(_selItem, it) && a == 0 ? (_paraKeys[it] ??= GlobalKey()) : null,
+      text: b.text.substring(a, z),
+      swipeSelect: false, // swipes turn pages; touch and hold selects
+      found: [
+        for (final h in _search?.hits ?? const <SearchHit>[])
+          if (h.chapterId == id && h.block == it.block) ?shift(TextRange(start: h.start, end: h.end)),
+      ],
+      current: current != null && current.chapterId == id && current.block == it.block
+          ? shift(TextRange(start: current.start, end: current.end))
+          : null,
+      dir: _rtl.hasMatch(b.text.substring(0, min(60, b.text.length))) ? TextDirection.rtl : TextDirection.ltr,
+      align: align,
+      style: b.heading ? heading : body,
+      marks: marks,
+      openMark: _openMark,
+      selection: identical(_selItem, it) ? shift(_sel) : null,
+      onSelect: (r) => _select(it, TextRange(start: r.start + a, end: r.end + a)),
+      onSelectEnd: () => setState(() => _selecting = false),
+      onMarkTap: (m) {
+        Toast.hide();
+        setState(() {
+          _sel = _selItem = null;
+          _openMark = _openMark == m.id ? null : m.id;
+        });
+      },
+      onTap: _pagedTap,
+    );
+  }
+
+  /// A tap on text in Pages mode: the same zones as the empty page (Figma 3.33).
+  void _pagedTap() {
+    Toast.hide();
+    if (_sel != null || _openMark != null || _card != null) return _clearSel();
+    final x = (_down?.dx ?? 0) / MediaQuery.sizeOf(context).width;
+    if (_chrome) return _setChrome(false);
+    if (x < 1 / 3) return _turn(-1);
+    if (x > 2 / 3) return _turn(1);
+    _setChrome(true);
+  }
+
+  void _onPage(_Item top, int page, int pages) {
+    final was = _top?.chapter;
+    if (was != null && top.chapter > was) _chapterRead(was);
+    if (page == pages - 1) _chapterRead(top.chapter); // the end page says "Marked as read"
+    setState(() {
+      _top = top;
+      _pageNo = '${page + 1} of $pages';
+    });
+    if (_chrome) _setChrome(false);
+    _save();
+    if (top.chapter >= _last) _wantNext();
+    if (top.chapter <= _first) _wantPrev();
+  }
+
+  /// Turned past what is loaded: the next chapter is still coming, or the previous one isn't loaded yet.
+  void _pagedEdge(int dir) {
+    final c = (_top?.chapter ?? _first) + dir;
+    if (c < 0 || c >= _chapters.length) return;
+    if (dir > 0 && _nextError != null) {
+      setState(() => _nextError = null);
+      _wantNext();
+      return;
+    }
+    _open(c, dir > 0 ? 0 : 1 << 30); // back: the previous chapter's last page
   }
 
   /// The next online chapter failed (Figma 3.62): say so where it would start, with Try Again.
@@ -668,6 +886,7 @@ class _ReaderPageState extends State<ReaderPage> with SingleTickerProviderStateM
     // ponytail: a chapter the reader hasn't laid out yet keeps the last highlight until it scrolls in.
     if (now == null || identical(now, _spokenNow)) return setState(() {});
     setState(() => _spokenNow = now);
+    if (_paged) return _pagesKey.currentState?.showBlock(now.chapter, now.block);
     WidgetsBinding.instance.addPostFrameCallback((_) => _follow());
   }
 
@@ -713,11 +932,13 @@ class _ReaderPageState extends State<ReaderPage> with SingleTickerProviderStateM
   // --- Selection and marks ---
 
   void _clearSel() {
-    if (_sel == null && _openMark == null) return;
+    if (_sel == null && _openMark == null && _card == null) return;
     FocusManager.instance.primaryFocus?.unfocus();
+    _scribble.clear();
     setState(() {
       _sel = _selItem = null;
       _openMark = null;
+      _card = null;
     });
   }
 
@@ -739,13 +960,13 @@ class _ReaderPageState extends State<ReaderPage> with SingleTickerProviderStateM
     return it == null || r == null ? '' : r.textInside(it.data.text);
   }
 
-  Future<void> _addMark({required int colour, String note = ''}) async {
+  Future<int?> _addMark({required int colour, String note = '', String media = ''}) async {
     final it = _selItem, r = _sel;
-    if (it == null || r == null) return;
+    if (it == null || r == null) return null;
     _colour = colour;
     final text = _selText;
     _clearSel();
-    await addMark(
+    final id = await addMark(
       bookId: widget.book.id,
       chapterId: _chapters[it.chapter].id,
       paragraphIndex: it.block,
@@ -754,8 +975,58 @@ class _ReaderPageState extends State<ReaderPage> with SingleTickerProviderStateM
       colour: colour,
       note: note,
       text: text,
+      media: media,
     );
     await _loadHl();
+    return id;
+  }
+
+  /// Voice note saved (Figma 3.81): a blue mark with the voice glyph, opened inline.
+  Future<void> _addVoice(File file, int seconds) async {
+    final id = await _addMark(colour: 3, media: jsonEncode({'voice': file.uri.pathSegments.last, 'secs': seconds}));
+    if (id != null && mounted) setState(() => _openMark = id);
+  }
+
+  /// Scribble Done (3.83): keep the strokes on the selected paragraph, in its own coordinates.
+  Future<void> _saveScribble() async {
+    final it = _selItem;
+    final key = it == null ? null : _paraKeys[it];
+    final box = key == null ? null : paragraphBox(key);
+    if (box == null || _scribble.strokes.isEmpty) {
+      _scribble.clear();
+      return _clearSel();
+    }
+    final (origin, width) = box;
+    final media = jsonEncode({'w': width, 'strokes': [for (final st in _scribble.strokes) st.toJson(origin)]});
+    _scribble.clear();
+    await _addMark(colour: _scribble.colour, media: media);
+  }
+
+  /// Look Up / Translate from the Mode Bar: the card opens under the paragraph.
+  void _openCard(String kind) {
+    final it = _selItem, text = _selText;
+    if (it == null || text.trim().isEmpty) return;
+    _clearSel();
+    setState(() => _card = (it, kind, text));
+  }
+
+  /// A deleted voice note's file goes once its Undo is gone; Undo brings the mark back with it.
+  Future<void> _removeMedia(MarkItem m) async {
+    setState(() => _openMark = null);
+    await deleteMark(id: m.id);
+    await _loadHl();
+    if (!mounted) return;
+    final voice = MarkMedia.of(m).voice;
+    Toast.show(
+      _inner,
+      voice != null ? 'Voice note deleted' : 'Scribble deleted',
+      icon: 'delete',
+      bottom: 28,
+      undo: () async {
+        await restoreMark(id: m.id);
+        _loadHl();
+      },
+    );
   }
 
   void _copy(String text) {
@@ -764,10 +1035,22 @@ class _ReaderPageState extends State<ReaderPage> with SingleTickerProviderStateM
     Toast.show(context, 'Copied', icon: 'tick', bottom: 28);
   }
 
+  /// Share Quote (Figma 3.52): the passage as an image card.
   void _share(String text, int chapter) {
     _clearSel();
-    _screen.invokeMethod<void>('share', '“$text”\n\n${widget.book.title} · Chapter ${chapter + 1}').catchError((_) {});
+    showShareQuote(
+      _inner,
+      quote: text.trim(),
+      book: widget.book.title,
+      author: widget.book.author,
+      chapter: chapter + 1,
+      font: readerFamily(_settings!.value.font),
+    );
   }
+
+  /// A context under the reader's palette (sheets opened from callbacks take the reader's colours).
+  BuildContext get _inner => _scaffoldKey.currentContext ?? context;
+  final _scaffoldKey = GlobalKey();
 
   Future<void> _removeMark(MarkItem m) async {
     setState(() => _openMark = null);
@@ -808,7 +1091,7 @@ class _ReaderPageState extends State<ReaderPage> with SingleTickerProviderStateM
 
   void _pageTap() {
     Toast.hide();
-    if (_sel != null || _openMark != null) return _clearSel();
+    if (_sel != null || _openMark != null || _card != null) return _clearSel();
     if (_auto) {
       setState(() => _autoPaused = !_autoPaused); // Figma 3.35: tap pauses Auto-Scroll
     } else if (!_chrome && (_settings?.value.tapEdges ?? false) && _down != null && _edge(_down!.dx) != 0) {
@@ -1213,6 +1496,8 @@ class _ReaderPageState extends State<ReaderPage> with SingleTickerProviderStateM
     final insets = _bars = EdgeInsets.only(top: max(_bars.top, vp.top), bottom: max(_bars.bottom, vp.bottom));
     final current = _top?.chapter ?? _first;
     final kicker = Txt.label.copyWith(letterSpacing: 1.32, color: p.accent);
+    final pageTop = max(insets.top, 24.0) + 40; // Figma 3.32: kicker at 72 on a 917 screen
+    final pageBottom = insets.bottom + 64; // room for "3 of 14"
     Widget block(_Item it) => _block(it, text.body, text.heading, kicker, text.align);
 
     return AnnotatedRegion<SystemUiOverlayStyle>(
@@ -1227,6 +1512,7 @@ class _ReaderPageState extends State<ReaderPage> with SingleTickerProviderStateM
       child: PaletteScope(
         palette: p,
         child: Scaffold(
+          key: _scaffoldKey,
           backgroundColor: look.bg,
           body: Stack(
             children: [
@@ -1234,9 +1520,48 @@ class _ReaderPageState extends State<ReaderPage> with SingleTickerProviderStateM
                 onPointerDown: (e) {
                   _down = e.position;
                   _touched = DateTime.now();
+                  _pinch.down(e);
+                  if (_pinchCoach) {
+                    setAppPref(key: 'reader.pinchCoach', value: '1').ignore();
+                    setState(() => _pinchCoach = false);
+                  }
                 },
+                onPointerMove: (e) {
+                  final scale = _pinch.move(e);
+                  if (scale != null && scale < 0.7) _openOverview();
+                },
+                onPointerUp: _pinch.up,
+                onPointerCancel: _pinch.up,
                 behavior: HitTestBehavior.translucent,
-                child: GestureDetector(
+                child: settings.paged
+                    ? Padding(
+                        padding: EdgeInsets.fromLTRB(side, pageTop, side, pageBottom),
+                        child: KeyedSubtree(
+                          key: ValueKey(('pages', _anchorGen)),
+                          child: _Pages(
+                          key: _pagesKey,
+                          items: [..._before.reversed, ..._after],
+                          titleOf: (c) => _chapters[c].title,
+                          total: _chapters.length,
+                          spec: (
+                            size: Size(width - 2 * side, MediaQuery.sizeOf(context).height - pageTop - pageBottom),
+                            body: text.body,
+                            heading: text.heading,
+                            kicker: kicker,
+                            align: text.align,
+                            scaler: MediaQuery.textScalerOf(context),
+                          ),
+                          turn: settings.pageTurn,
+                          bg: look.bg,
+                          start: _pStart,
+                          slice: (sl, align) => _slice(sl, align, text.body, text.heading),
+                          onPage: _onPage,
+                          onTap: _pagedTap,
+                          onEdge: _pagedEdge,
+                        ),
+                        ),
+                      )
+                    : GestureDetector(
                   onTap: _pageTap,
                   child: NotificationListener<ScrollNotification>(
                     onNotification: _onScroll,
@@ -1300,7 +1625,7 @@ class _ReaderPageState extends State<ReaderPage> with SingleTickerProviderStateM
                         : 1,
                     duration: const Duration(milliseconds: 200),
                     child: Text(
-                      '$_minutesLeft min left in chapter',
+                      settings.paged ? _pageNo : '$_minutesLeft min left in chapter',
                       key: const Key('reader-time-left'),
                       textAlign: TextAlign.center,
                       style: Txt.caption.copyWith(color: p.fg2),
@@ -1439,12 +1764,14 @@ class _ReaderPageState extends State<ReaderPage> with SingleTickerProviderStateM
                           on: _listening,
                           onTap: _toggleListen,
                         ),
-                        _PillButton(
-                          key: const Key('reader-auto-scroll'),
-                          icon: 'timer',
-                          label: 'Auto-Scroll',
-                          onTap: _startAuto,
-                        ),
+                        // ponytail: no Auto-Scroll in Pages mode; it scrolls. Timed page turns if anyone asks.
+                        if (!settings.paged)
+                          _PillButton(
+                            key: const Key('reader-auto-scroll'),
+                            icon: 'timer',
+                            label: 'Auto-Scroll',
+                            onTap: _startAuto,
+                          ),
                         Builder(
                           builder: (context) => _PillButton(
                             key: const Key('reader-more'),
@@ -1465,6 +1792,17 @@ class _ReaderPageState extends State<ReaderPage> with SingleTickerProviderStateM
                   ),
                 ),
               ),
+              // Scribble (Figma 3.82): draw over the page while the mode is on.
+              if (_sel != null && _mode == ModeBar.scribbleMode)
+                Positioned.fill(
+                  child: GestureDetector(
+                    key: const Key('scribble-canvas'),
+                    behavior: HitTestBehavior.opaque,
+                    onPanStart: (d) => _scribble.start(d.globalPosition),
+                    onPanUpdate: (d) => _scribble.move(d.globalPosition),
+                    child: CustomPaint(painter: ScribblePainter(_scribble)),
+                  ),
+                ),
               // Mode Bar (Figma 3.77/3.78): shows once a selection is made.
               if (_sel != null)
                 Positioned(
@@ -1475,11 +1813,19 @@ class _ReaderPageState extends State<ReaderPage> with SingleTickerProviderStateM
                     key: const Key('mode-bar'),
                     mode: _mode,
                     colour: _colour,
-                    onMode: (m) => setState(() => _mode = m),
+                    onMode: (m) => setState(() {
+                      if (_mode == ModeBar.scribbleMode) _scribble.clear();
+                      _mode = m;
+                    }),
                     onColour: (c) => _addMark(colour: c),
                     onNote: (n) => _addMark(colour: _colour, note: n),
                     onCopy: () => _copy(_selText),
                     onShare: () => _share(_selText, _selItem!.chapter),
+                    onVoice: _addVoice,
+                    onLookUp: () => _openCard('lookup'),
+                    onTranslate: () => _openCard('translate'),
+                    scribble: _scribble,
+                    onScribbleDone: _saveScribble,
                   ),
                 ),
               // Auto-Scroll capsule (Figma 3.34) and its paused hint (3.35).
@@ -1587,11 +1933,36 @@ class _ReaderPageState extends State<ReaderPage> with SingleTickerProviderStateM
                     ),
                   ),
                 ),
+              if (_pinchCoach) Positioned.fill(child: PinchCoach(total: _chapters.length)),
+              if (_coach && settings.paged)
+                Positioned.fill(child: _TapZones(onDone: () => setState(() => _coach = false))),
             ],
           ),
         ),
       ),
     );
+  }
+
+  /// Pinch in (Figma 3.89): the chapters around this one as cards; a pick opens it.
+  Future<void> _openOverview() async {
+    if (_overviewOpen || _chapters.length < 2) return;
+    _overviewOpen = true;
+    _clearSel();
+    _setChrome(false);
+    HapticFeedback.selectionClick();
+    final ids = {for (var i = 0; i < _chapters.length; i++) _chapters[i].id: i};
+    final current = _top?.chapter ?? _first;
+    final pick = await ChapterOverview.open(
+      _inner,
+      chapters: _chapters,
+      current: current,
+      fraction: _fraction,
+      notes: {for (final m in _hl) if (m.note.isNotEmpty || m.media.isNotEmpty) ?ids[m.chapterId]},
+      bookmarks: {for (final m in _marks) ?ids[m.chapterId]},
+      bg: ReaderLook.of(_settings!.value, Paper.t.dark ? Brightness.dark : Brightness.light).bg,
+    );
+    _overviewOpen = false;
+    if (pick != null && pick != current && mounted) _jump(pick, null);
   }
 
   /// Search in Chapter (Figma 3.19–3.21): the sheet, then the match bar over the page.
@@ -1623,6 +1994,16 @@ class _ReaderPageState extends State<ReaderPage> with SingleTickerProviderStateM
       width: 218,
       above: true,
       items: (context) => [
+        // Figma 3.54: AI Helpers first, when any helper is on (Settings › AI Helpers).
+        if (aiOn) ...[
+          MenuRow(
+            key: const Key('menu-ai'),
+            label: 'AI Helpers',
+            icon: 'sparkles',
+            onTap: () => Navigator.of(context).pop('ai'),
+          ),
+          const MenuGap(),
+        ],
         MenuRow(
           key: const Key('menu-bookmark'),
           label: mark == null ? 'Bookmark Page' : 'Remove Bookmark',
@@ -1667,6 +2048,16 @@ class _ReaderPageState extends State<ReaderPage> with SingleTickerProviderStateM
       ],
     );
     if (pick == 'bookmark') return _toggleMark(mark);
+    if (pick == 'ai' && mounted) {
+      _setChrome(false);
+      return showReaderRecap(
+        _inner,
+        bookId: widget.book.id,
+        bookTitle: widget.book.title,
+        chapter: c + 1,
+        percent: (_fraction * 100).round(),
+      );
+    }
     if (pick == 'search' && anchor.mounted) return _openSearch(anchor);
     if (pick == 'share') {
       return _screen

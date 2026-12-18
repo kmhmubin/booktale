@@ -13,7 +13,7 @@ defineHtmlSource({
   name: 'Royal Road',
   baseUrl: 'https://www.royalroad.com',
   lang: 'en',
-  version: '1.0.0',
+  version: '1.1.0',
   allowedDomains: ['www.royalroad.com', 'royalroad.com'],
   rate: 500,
   popularUrl: (page) => `https://www.royalroad.com/fictions/best-rated${page > 1 ? '?page=' + page : ''}`,
@@ -57,6 +57,7 @@ defineHtmlSource({
     // Labels read "Original", "COMPLETED", "109 Chapters".
     status: (html) => bt.html.select(html, 'span.label').map((l) => l.text.trim()).find((t) => STATUS.includes(t)),
     genres: 'span.tags a',
+    rating: 'meta[property="books:rating:value"]@content',
   },
   // The novel page carries every chapter as JSON in a script.
   chapters: (url, html) => {

@@ -270,6 +270,9 @@ pub struct NovelInfo {
     pub chapter_count: Option<u32>,
     /// The site's related novels.
     pub similar: Vec<NovelCard>,
+    /// Stars out of 5 on the source, and how many rated (Figma 2.15).
+    pub rating: Option<f32>,
+    pub rating_count: Option<u32>,
     /// This is the copy saved on the device, not a fresh load (Figma: instant reopen).
     pub saved: bool,
 }
@@ -300,6 +303,8 @@ pub fn source_novel_saved(source_id: String, url: String) -> Result<Option<Novel
         first_page: 0,
         chapter_count: meta.chapter_count,
         similar: cards(&source_id, similar)?,
+        rating: meta.rating,
+        rating_count: meta.rating_count,
         saved: true,
     }))
 }
@@ -422,6 +427,8 @@ pub fn source_novel(source_id: String, url: String) -> Result<NovelInfo, SourceF
         chapter_count: d.chapter_count,
         more_chapters: d.more_chapters,
         similar: serde_json::to_string(&d.similar).unwrap_or_else(|_| "[]".into()),
+        rating: d.rating,
+        rating_count: d.rating_count,
     };
     with(|s| s.save_meta(book_id, &meta))?;
     let saved = with(|s| s.saved_novel(&source_id, &url))?.ok_or_else(|| SourceFailure::from("novel not saved".to_owned()))?;
@@ -446,6 +453,8 @@ pub fn source_novel(source_id: String, url: String) -> Result<NovelInfo, SourceF
         first_page,
         chapter_count: d.chapter_count,
         similar: cards(&source_id, d.similar)?,
+        rating: d.rating,
+        rating_count: d.rating_count,
         saved: false,
     })
 }

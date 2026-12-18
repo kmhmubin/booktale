@@ -1,9 +1,14 @@
+import 'dart:async';
+import 'dart:convert';
+import 'dart:io';
 import 'dart:math';
 import 'dart:ui' as ui;
 
 import 'package:flutter/foundation.dart' show listEquals;
 import 'package:flutter/rendering.dart' show OverflowBoxFit, RenderParagraph;
+import 'package:flutter/services.dart' show MethodChannel;
 import 'package:material_ui/material_ui.dart';
+import 'package:path_provider/path_provider.dart';
 
 import '../../src/rust/api/library.dart';
 import '../../theme/components.dart';
@@ -15,6 +20,95 @@ const markInks = [Color(0xFFC79929), Color(0xFFCC6B4D), Color(0xFF669454), Color
 
 Color markInk(int c) => markInks[c.clamp(0, 3)];
 Color markFill(int c) => markFills[c.clamp(0, 3)];
+
+/// One scribble stroke (Figma 3.82): points in the paragraph's coordinates when it was drawn.
+class Stroke {
+  Stroke(this.colour, {this.highlighter = false}) : points = [];
+  Stroke._(this.colour, this.highlighter, this.points);
+
+  final int colour;
+  final bool highlighter;
+  final List<Offset> points;
+
+  Map<String, Object> toJson(Offset origin) => {
+    'c': colour,
+    if (highlighter) 'hl': 1,
+    'p': [for (final o in points) ...[((o.dx - origin.dx) * 10).round() / 10, ((o.dy - origin.dy) * 10).round() / 10]],
+  };
+
+  static Stroke fromJson(Map<String, dynamic> j) {
+    final p = (j['p'] as List).cast<num>();
+    return Stroke._(j['c'] as int, j['hl'] == 1, [
+      for (var i = 0; i + 1 < p.length; i += 2) Offset(p[i].toDouble(), p[i + 1].toDouble()),
+    ]);
+  }
+
+  void paint(Canvas canvas, double scale) {
+    if (points.isEmpty) return;
+    final paint = Paint()
+      ..color = highlighter ? markFill(colour).withValues(alpha: 0.55) : markInk(colour)
+      ..style = PaintingStyle.stroke
+      ..strokeWidth = (highlighter ? 14 : 2.5) * scale
+      ..strokeCap = StrokeCap.round
+      ..strokeJoin = StrokeJoin.round;
+    final path = Path()..moveTo(points.first.dx * scale, points.first.dy * scale);
+    for (final o in points.skip(1)) {
+      path.lineTo(o.dx * scale, o.dy * scale);
+    }
+    if (points.length == 1) path.lineTo(points.first.dx * scale + 0.1, points.first.dy * scale);
+    canvas.drawPath(path, paint);
+  }
+}
+
+/// What a mark's `media` holds: a voice note (3.81) or a scribble (3.83). Parsed once per JSON string.
+class MarkMedia {
+  const MarkMedia({this.voice, this.seconds = 0, this.transcript = '', this.strokes = const [], this.width = 1});
+
+  /// Voice file name in the app's voice folder.
+  final String? voice;
+  final int seconds;
+  final String transcript;
+  final List<Stroke> strokes;
+
+  /// Paragraph width when the scribble was drawn: strokes scale with the column.
+  final double width;
+
+  bool get scribble => strokes.isNotEmpty;
+
+  static final _cache = <String, MarkMedia>{};
+  static const none = MarkMedia();
+
+  static MarkMedia of(MarkItem m) {
+    if (m.media.isEmpty) return none;
+    return _cache[m.media] ??= () {
+      try {
+        final j = jsonDecode(m.media) as Map<String, dynamic>;
+        return MarkMedia(
+          voice: j['voice'] as String?,
+          seconds: (j['secs'] as num?)?.toInt() ?? 0,
+          transcript: j['text'] as String? ?? '',
+          strokes: [for (final s in (j['strokes'] as List?) ?? const []) Stroke.fromJson(s as Map<String, dynamic>)],
+          width: (j['w'] as num?)?.toDouble() ?? 1,
+        );
+      } catch (_) {
+        return none;
+      }
+    }();
+  }
+}
+
+/// Note and voice marks show a glyph after the passage (Figma "Reader/Mark Glyph").
+bool hasGlyph(MarkItem m) => m.note.isNotEmpty || MarkMedia.of(m).voice != null;
+
+/// The text's top-left on screen and its width, for the paragraph holding [key] (scribbles are kept in
+/// the paragraph's own coordinates).
+(Offset, double)? paragraphBox(GlobalKey key) {
+  final s = key.currentState;
+  if (s is! _MarkedParagraphState) return null;
+  final rp = s._rp;
+  if (rp == null || !rp.attached || !rp.hasSize) return null;
+  return (rp.localToGlobal(Offset.zero), rp.size.width);
+}
 
 /// A paragraph with its marks (underlines + note glyphs, Figma 3.71), the live selection (3.76/3.77),
 /// and the gestures that make them: swipe across words or long-press to select, drag a handle to adjust,
@@ -38,9 +132,19 @@ class MarkedParagraph extends StatefulWidget {
     required this.onSelectEnd,
     required this.onMarkTap,
     required this.onTap,
+    this.swipeSelect = true,
+    this.names = const [],
+    this.onName,
   });
 
+  /// Character names with a Who's Who entry (Figma 3.84): dotted underline; a tap opens their card.
+  final List<TextRange> names;
+  final ValueChanged<int>? onName;
+
   final String text;
+
+  /// Swipe across words to select (scroll mode); Pages mode keeps swipes for turning and selects on hold.
+  final bool swipeSelect;
 
   /// Search matches (Figma 3.21): [current] accent and underlined, the rest secondary and underlined.
   final List<TextRange> found;
@@ -81,7 +185,7 @@ class _MarkedParagraphState extends State<MarkedParagraph> {
   void _layoutText() {
     _gaps = {
       for (final m in widget.marks)
-        if (m.note.isNotEmpty) min(m.endOffset, widget.text.length),
+        if (hasGlyph(m)) min(m.endOffset, widget.text.length),
     }.toList()..sort();
     final b = StringBuffer();
     var at = 0;
@@ -173,13 +277,17 @@ class _MarkedParagraphState extends State<MarkedParagraph> {
     final rp = _rp;
     if (rp == null) return widget.onTap();
     final src = _sourceAt(local);
+    for (var i = 0; i < widget.names.length; i++) {
+      final n = widget.names[i];
+      if (src >= n.start && src <= n.end && widget.onName != null) return widget.onName!(i);
+    }
     for (final m in widget.marks) {
       final inRange = src >= m.startOffset && src <= m.endOffset;
       if (!inRange) continue;
       final boxes = rp.getBoxesForSelection(
         TextSelection(
           baseOffset: _toShown(m.startOffset),
-          extentOffset: _toShown(m.endOffset, end: true) + (m.note.isEmpty ? 0 : 2),
+          extentOffset: _toShown(m.endOffset, end: true) + (hasGlyph(m) ? 2 : 0),
         ),
         boxHeightStyle: ui.BoxHeightStyle.max,
       );
@@ -220,16 +328,16 @@ class _MarkedParagraphState extends State<MarkedParagraph> {
     return GestureDetector(
       behavior: HitTestBehavior.opaque,
       onTapUp: (d) => _tap(d.localPosition),
-      onHorizontalDragStart: (d) => _begin(d.localPosition),
-      onHorizontalDragUpdate: (d) => _extend(d.localPosition),
-      onHorizontalDragEnd: (_) => _finish(),
-      onHorizontalDragCancel: _finish,
+      onHorizontalDragStart: widget.swipeSelect ? (d) => _begin(d.localPosition) : null,
+      onHorizontalDragUpdate: widget.swipeSelect ? (d) => _extend(d.localPosition) : null,
+      onHorizontalDragEnd: widget.swipeSelect ? (_) => _finish() : null,
+      onHorizontalDragCancel: widget.swipeSelect ? _finish : null,
       onLongPressStart: (d) => _begin(d.localPosition),
       onLongPressMoveUpdate: (d) => _extend(d.localPosition),
       onLongPressEnd: (_) => _finish(),
       child: CustomPaint(
         painter: _SelectionPainter(this, widget.selection, p.accent),
-        foregroundPainter: _MarkPainter(this, widget.marks, widget.openMark, widget.selection, p.accent),
+        foregroundPainter: _MarkPainter(this, widget.marks, widget.openMark, widget.selection, p.accent, widget.names, p.fg2),
         child: Text.rich(_spans(p), key: _key, textDirection: widget.dir, textAlign: widget.align, style: widget.style),
       ),
     );
@@ -272,7 +380,10 @@ class _SelectionPainter extends CustomPainter {
 
 /// Underlines, note glyphs and selection handles over the text.
 class _MarkPainter extends CustomPainter {
-  _MarkPainter(this.s, this.marks, this.open, this.sel, this.accent);
+  _MarkPainter(this.s, this.marks, this.open, this.sel, this.accent, this.names, this.dots);
+
+  final List<TextRange> names;
+  final Color dots;
 
   final _MarkedParagraphState s;
   final List<MarkItem> marks;
@@ -300,8 +411,28 @@ class _MarkPainter extends CustomPainter {
     final rp = s._rp;
     if (rp == null || !rp.hasSize) return;
     final paint = Paint();
+    // Names: a dotted line under each (Figma 3.84).
+    for (final n in names) {
+      paint.color = dots;
+      for (final b in rp.getBoxesForSelection(
+        TextSelection(baseOffset: s._toShown(n.start), extentOffset: s._toShown(n.end, end: true)),
+      )) {
+        for (var x = b.left; x < b.right; x += 3.5) {
+          canvas.drawCircle(Offset(x + 0.75, b.bottom + 0.5), 0.75, paint);
+        }
+      }
+    }
     for (final m in marks) {
       paint.color = markInk(m.colour);
+      final media = MarkMedia.of(m);
+      if (media.scribble) {
+        // Figma 3.83: the drawing alone, no underline.
+        final scale = size.width / media.width;
+        for (final st in media.strokes) {
+          st.paint(canvas, scale);
+        }
+        continue;
+      }
       final thick = m.id == open ? 3.0 : 2.0;
       final boxes = rp.getBoxesForSelection(
         TextSelection(baseOffset: s._toShown(m.startOffset), extentOffset: s._toShown(m.endOffset, end: true)),
@@ -310,7 +441,7 @@ class _MarkPainter extends CustomPainter {
         // Figma: 2 pt underline 4 pt under the baseline, i.e. just under the glyph box.
         canvas.drawRect(Rect.fromLTWH(b.left, b.bottom - 1, b.right - b.left, thick), paint);
       }
-      if (m.note.isNotEmpty) {
+      if (hasGlyph(m)) {
         final gap = rp.getBoxesForSelection(
           TextSelection(
             baseOffset: s._toShown(m.endOffset, end: true),
@@ -321,7 +452,18 @@ class _MarkPainter extends CustomPainter {
           final g = gap.first;
           final at = Offset(g.left + 3, (g.top + g.bottom) / 2 - 7);
           canvas.drawRRect(RRect.fromRectAndRadius(at & const Size(14, 14), const Radius.circular(4)), paint);
-          canvas.drawPath(_bubble.shift(at), Paint()..color = const Color(0xFFFFFFFF));
+          final white = Paint()..color = const Color(0xFFFFFFFF);
+          if (media.voice != null) {
+            // Voice glyph: three bars of a wave.
+            for (final (x, h) in [(4.0, 4.0), (7.0, 8.0), (10.0, 5.0)]) {
+              canvas.drawRRect(
+                RRect.fromRectAndRadius(Rect.fromLTWH(at.dx + x - 0.75, at.dy + 7 - h / 2, 1.5, h), const Radius.circular(1)),
+                white,
+              );
+            }
+          } else {
+            canvas.drawPath(_bubble.shift(at), white);
+          }
         }
       }
     }
@@ -346,9 +488,54 @@ class _MarkPainter extends CustomPainter {
   bool shouldRepaint(_MarkPainter old) => true;
 }
 
-/// Figma "Reader/Mode Bar" (3.77/3.78): tools for the current mode on top, mode labels below.
-/// Opens in the last used mode. Modes built so far: Highlight · Note · Share.
-// ponytail: Voice, Scribble, Look Up and Translate join the carousel with their phases.
+/// Scribble mode (Figma 3.82): the strokes being drawn over the page (screen coordinates), the tool and colour.
+class Scribble extends ChangeNotifier {
+  final strokes = <Stroke>[];
+  String tool = 'pen'; // pen, highlighter, eraser
+  int colour = 1; // rust, as in Figma
+
+  void setTool(String t) {
+    tool = t;
+    notifyListeners();
+  }
+
+  void nextColour() {
+    colour = (colour + 1) % markInks.length;
+    notifyListeners();
+  }
+
+  void undo() {
+    if (strokes.isNotEmpty) strokes.removeLast();
+    notifyListeners();
+  }
+
+  void clear() {
+    strokes.clear();
+    notifyListeners();
+  }
+
+  void start(Offset at) {
+    if (tool == 'eraser') return erase(at);
+    strokes.add(Stroke(colour, highlighter: tool == 'highlighter')..points.add(at));
+    notifyListeners();
+  }
+
+  void move(Offset at) {
+    if (tool == 'eraser') return erase(at);
+    if (strokes.isEmpty) return;
+    strokes.last.points.add(at);
+    notifyListeners();
+  }
+
+  void erase(Offset at) {
+    final before = strokes.length;
+    strokes.removeWhere((s) => s.points.any((p) => (p - at).distance < 16));
+    if (strokes.length != before) notifyListeners();
+  }
+}
+
+/// Figma "Reader/Mode Bar" (3.77/3.78, 3.79–3.82): tools for the current mode on top, a carousel of modes
+/// below. Opens in the last used mode.
 class ModeBar extends StatefulWidget {
   const ModeBar({
     super.key,
@@ -359,14 +546,24 @@ class ModeBar extends StatefulWidget {
     required this.onNote,
     required this.onCopy,
     required this.onShare,
+    required this.onVoice,
+    required this.onLookUp,
+    required this.onTranslate,
+    required this.scribble,
+    required this.onScribbleDone,
   });
 
   final int mode, colour;
   final ValueChanged<int> onMode, onColour;
   final ValueChanged<String> onNote;
-  final VoidCallback onCopy, onShare;
+  final VoidCallback onCopy, onShare, onLookUp, onTranslate, onScribbleDone;
 
-  static const modes = ['HIGHLIGHT', 'NOTE', 'SHARE'];
+  /// A voice note was recorded: the file and its length in seconds.
+  final void Function(File file, int seconds) onVoice;
+  final Scribble scribble;
+
+  static const modes = ['HIGHLIGHT', 'NOTE', 'VOICE', 'SCRIBBLE', 'LOOK UP', 'TRANSLATE', 'SHARE'];
+  static const scribbleMode = 3;
 
   @override
   State<ModeBar> createState() => _ModeBarState();
@@ -374,12 +571,53 @@ class ModeBar extends StatefulWidget {
 
 class _ModeBarState extends State<ModeBar> {
   final _note = TextEditingController();
+  final _labels = [for (final _ in ModeBar.modes) GlobalKey()];
+
+  @override
+  void initState() {
+    super.initState();
+    WidgetsBinding.instance.addPostFrameCallback((_) => _centre(false));
+  }
+
+  @override
+  void didUpdateWidget(ModeBar old) {
+    super.didUpdateWidget(old);
+    if (old.mode != widget.mode) WidgetsBinding.instance.addPostFrameCallback((_) => _centre(true));
+  }
+
+  /// Keep the current mode's label in the middle of the carousel.
+  void _centre(bool animate) {
+    final c = _labels[widget.mode].currentContext;
+    if (c == null || !mounted) return;
+    Scrollable.ensureVisible(c, alignment: 0.5, duration: animate ? const Duration(milliseconds: 220) : Duration.zero);
+  }
 
   @override
   void dispose() {
     _note.dispose();
     super.dispose();
   }
+
+  Widget _pill(Palette p, String key, String icon, String label, VoidCallback onTap) => Semantics(
+    button: true,
+    child: GestureDetector(
+      key: Key(key),
+      onTap: onTap,
+      child: Container(
+        height: 40,
+        margin: const EdgeInsets.symmetric(horizontal: 4),
+        decoration: BoxDecoration(color: p.accent, borderRadius: BorderRadius.circular(20)),
+        child: Row(
+          mainAxisAlignment: MainAxisAlignment.center,
+          children: [
+            BtIcon(icon, size: 16, color: p.onAccent),
+            const SizedBox(width: 8),
+            Text(label, style: Txt.body.copyWith(fontSize: 15, color: p.onAccent)),
+          ],
+        ),
+      ),
+    ),
+  );
 
   @override
   Widget build(BuildContext context) {
@@ -443,6 +681,80 @@ class _ModeBarState extends State<ModeBar> {
           ),
         ),
       ),
+      2 => _VoiceTool(onSaved: widget.onVoice),
+      3 => ListenableBuilder(
+        listenable: widget.scribble,
+        builder: (context, _) {
+          final sc = widget.scribble;
+          Widget tool(String name, String label) => Semantics(
+            button: true,
+            selected: sc.tool == name,
+            label: label,
+            child: GestureDetector(
+              key: Key('scribble-$name'),
+              onTap: () => sc.setTool(name),
+              child: Container(
+                width: 40,
+                height: 40,
+                decoration: sc.tool == name ? BoxDecoration(color: sunken, shape: BoxShape.circle) : null,
+                child: Center(child: BtIcon(name, size: 20, color: p.fg)),
+              ),
+            ),
+          );
+          return Row(
+            children: [
+              tool('pen', 'Pen'),
+              tool('highlighter', 'Highlighter'),
+              tool('eraser', 'Eraser'),
+              Semantics(
+                button: true,
+                label: 'Undo',
+                child: GestureDetector(
+                  key: const Key('scribble-undo'),
+                  onTap: sc.strokes.isEmpty ? null : sc.undo,
+                  child: SizedBox.square(
+                    dimension: 40,
+                    child: Center(child: BtIcon('undo', size: 20, color: sc.strokes.isEmpty ? p.sep : p.fg)),
+                  ),
+                ),
+              ),
+              const Spacer(),
+              Semantics(
+                button: true,
+                label: 'Colour',
+                child: GestureDetector(
+                  key: const Key('scribble-colour'),
+                  onTap: sc.nextColour,
+                  child: Container(
+                    width: 22,
+                    height: 22,
+                    decoration: BoxDecoration(
+                      color: markInk(sc.colour),
+                      shape: BoxShape.circle,
+                      border: Border.all(color: p.raised, width: 2),
+                      boxShadow: [BoxShadow(color: p.sep, spreadRadius: 1)],
+                    ),
+                  ),
+                ),
+              ),
+              const SizedBox(width: 12),
+              GestureDetector(
+                key: const Key('scribble-done'),
+                onTap: widget.onScribbleDone,
+                child: Container(
+                  height: 36,
+                  padding: const EdgeInsets.symmetric(horizontal: 18),
+                  decoration: BoxDecoration(color: p.accent, borderRadius: BorderRadius.circular(18)),
+                  alignment: Alignment.center,
+                  child: Text('Done', style: Txt.subhead.copyWith(color: p.onAccent)),
+                ),
+              ),
+            ],
+          );
+        },
+      ),
+      4 => _pill(p, 'mark-look-up', 'search', 'Look Up', widget.onLookUp),
+      5 => _pill(p, 'mark-translate', 'globe', 'Translate', widget.onTranslate),
       _ => Row(
         children: [
           for (final (i, label) in [(0, 'Copy'), (1, 'Share…')]) ...[
@@ -474,34 +786,46 @@ class _ModeBarState extends State<ModeBar> {
             const SizedBox(height: 4),
             SizedBox(
               height: 28,
-              child: Row(
-                mainAxisAlignment: MainAxisAlignment.center,
-                children: [
-                  for (var i = 0; i < ModeBar.modes.length; i++) ...[
-                    if (i > 0) const SizedBox(width: 6),
-                    GestureDetector(
-                      key: Key('mark-mode-${ModeBar.modes[i].toLowerCase()}'),
-                      onTap: () => widget.onMode(i),
-                      child: Container(
-                        padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 5),
-                        decoration: i == widget.mode
-                            ? BoxDecoration(color: p.fill, borderRadius: BorderRadius.circular(14))
-                            : null,
-                        child: Opacity(
-                          opacity: i == widget.mode ? 1 : 0.7,
-                          child: Text(
-                            ModeBar.modes[i],
-                            style: Txt.label.copyWith(
-                              letterSpacing: 0.66,
-                              height: 1.2,
-                              color: i == widget.mode ? p.fg : p.fg2,
+              // Carousel: neighbours fade at the edges (Figma 3.79 "LOOK U…").
+              child: ShaderMask(
+                shaderCallback: (r) => const LinearGradient(
+                  colors: [Color(0x00000000), Color(0xFF000000), Color(0xFF000000), Color(0x00000000)],
+                  stops: [0, 0.12, 0.88, 1],
+                ).createShader(r),
+                blendMode: BlendMode.dstIn,
+                child: SingleChildScrollView(
+                  scrollDirection: Axis.horizontal,
+                  padding: const EdgeInsets.symmetric(horizontal: 120),
+                  child: Row(
+                    children: [
+                      for (var i = 0; i < ModeBar.modes.length; i++) ...[
+                        if (i > 0) const SizedBox(width: 6),
+                        GestureDetector(
+                          key: Key('mark-mode-${ModeBar.modes[i].toLowerCase().replaceAll(' ', '-')}'),
+                          onTap: () => widget.onMode(i),
+                          child: Container(
+                            key: _labels[i],
+                            padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 5),
+                            decoration: i == widget.mode
+                                ? BoxDecoration(color: p.fill, borderRadius: BorderRadius.circular(14))
+                                : null,
+                            child: Opacity(
+                              opacity: i == widget.mode ? 1 : 0.7,
+                              child: Text(
+                                ModeBar.modes[i],
+                                style: Txt.label.copyWith(
+                                  letterSpacing: 0.66,
+                                  height: 1.2,
+                                  color: i == widget.mode ? p.fg : p.fg2,
+                                ),
+                              ),
                             ),
                           ),
                         ),
-                      ),
-                    ),
-                  ],
-                ],
+                      ],
+                    ],
+                  ),
+                ),
               ),
             ),
           ],
@@ -511,9 +835,338 @@ class _ModeBarState extends State<ModeBar> {
   }
 }
 
+const _voice = MethodChannel('booktale/voice');
+
+/// Where voice notes live (app support/voice).
+Future<Directory> voiceFolder() async =>
+    Directory('${(await getApplicationSupportDirectory()).path}/voice')..createSync(recursive: true);
+
+/// Figma 3.79 "Record a Voice Note" and 3.80 recording: timer, live waveform, stop.
+class _VoiceTool extends StatefulWidget {
+  const _VoiceTool({required this.onSaved});
+
+  final void Function(File file, int seconds) onSaved;
+
+  @override
+  State<_VoiceTool> createState() => _VoiceToolState();
+}
+
+class _VoiceToolState extends State<_VoiceTool> {
+  File? _file;
+  Timer? _poll;
+  final _levels = <double>[];
+  final _clock = Stopwatch();
+
+  @override
+  void dispose() {
+    _poll?.cancel();
+    if (_file != null) _voice.invokeMethod<void>('cancel').ignore(); // left the mode bar mid-recording
+    super.dispose();
+  }
+
+  Future<void> _start() async {
+    final f = File('${(await voiceFolder()).path}/${DateTime.now().millisecondsSinceEpoch}.m4a');
+    final ok = await _voice.invokeMethod<bool>('record', f.path).catchError((_) => false) ?? false;
+    if (!mounted) return;
+    if (!ok) {
+      Toast.show(context, 'Booktale needs the microphone to record a voice note', icon: 'mic', bottom: 28);
+      return;
+    }
+    _clock
+      ..reset()
+      ..start();
+    setState(() => _file = f);
+    _poll = Timer.periodic(const Duration(milliseconds: 120), (_) async {
+      final level = await _voice.invokeMethod<int>('level').catchError((_) => 0) ?? 0;
+      if (!mounted) return;
+      setState(() {
+        _levels.add(min(1.0, sqrt(level / 32767)));
+        if (_levels.length > 40) _levels.removeAt(0);
+      });
+    });
+  }
+
+  Future<void> _stop() async {
+    _poll?.cancel();
+    _clock.stop();
+    final f = _file;
+    _file = null;
+    final ms = await _voice.invokeMethod<int>('stop').catchError((_) => null);
+    if (f == null || ms == null || !f.existsSync()) return;
+    widget.onSaved(f, max(1, (ms / 1000).round()));
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final p = Palette.of(context);
+    if (_file == null) {
+      return Semantics(
+        button: true,
+        child: GestureDetector(
+          key: const Key('voice-record'),
+          onTap: _start,
+          child: Container(
+            height: 40,
+            margin: const EdgeInsets.symmetric(horizontal: 4),
+            decoration: BoxDecoration(color: p.accent, borderRadius: BorderRadius.circular(20)),
+            child: Row(
+              mainAxisAlignment: MainAxisAlignment.center,
+              children: [
+                BtIcon('mic', size: 16, color: p.onAccent),
+                const SizedBox(width: 8),
+                Text('Record a Voice Note', style: Txt.body.copyWith(fontSize: 15, color: p.onAccent)),
+              ],
+            ),
+          ),
+        ),
+      );
+    }
+    final s = _clock.elapsed.inSeconds;
+    return Row(
+      key: const Key('voice-recording'),
+      children: [
+        const SizedBox(width: 12),
+        Container(width: 8, height: 8, decoration: BoxDecoration(color: Paper.danger, shape: BoxShape.circle)),
+        const SizedBox(width: 8),
+        Text('${s ~/ 60}:${(s % 60).toString().padLeft(2, '0')}', style: Txt.headline.copyWith(color: p.fg)),
+        const SizedBox(width: 12),
+        Expanded(child: Waveform(levels: _levels, colour: p.accent, rest: p.sep)),
+        const SizedBox(width: 12),
+        Semantics(
+          button: true,
+          label: 'Stop Recording',
+          child: GestureDetector(
+            key: const Key('voice-stop'),
+            onTap: _stop,
+            child: Container(
+              width: 40,
+              height: 40,
+              decoration: BoxDecoration(color: p.accent, shape: BoxShape.circle),
+              child: Center(child: BtIcon('stop', size: 20, color: p.onAccent)),
+            ),
+          ),
+        ),
+      ],
+    );
+  }
+}
+
+/// Bars for a voice note: recorded [levels] (0–1) in [colour], the rest dots in [rest].
+class Waveform extends StatelessWidget {
+  const Waveform({super.key, required this.levels, required this.colour, required this.rest, this.played = 1});
+
+  final List<double> levels;
+  final Color colour, rest;
+
+  /// Share of the bars drawn in [colour] (playback progress).
+  final double played;
+
+  @override
+  Widget build(BuildContext context) => SizedBox(
+    height: 24,
+    child: CustomPaint(painter: _Wave(levels, colour, rest, played), size: Size.infinite),
+  );
+}
+
+class _Wave extends CustomPainter {
+  _Wave(this.levels, this.colour, this.rest, this.played);
+
+  final List<double> levels;
+  final Color colour, rest;
+  final double played;
+
+  @override
+  void paint(Canvas canvas, Size size) {
+    const step = 5.0;
+    final n = (size.width / step).floor();
+    final paint = Paint()..strokeCap = StrokeCap.round;
+    for (var i = 0; i < n; i++) {
+      final l = i < levels.length ? levels[i] : null;
+      final x = i * step + 1.5;
+      if (l == null) {
+        canvas.drawCircle(Offset(x, size.height / 2), 1.2, paint..color = rest);
+        continue;
+      }
+      final h = max(3.0, l * size.height);
+      paint
+        ..color = i / max(1, levels.length) <= played ? colour : rest
+        ..strokeWidth = 2.5;
+      canvas.drawLine(Offset(x, (size.height - h) / 2), Offset(x, (size.height + h) / 2), paint);
+    }
+  }
+
+  @override
+  bool shouldRepaint(_Wave old) => true;
+}
+
+/// Figma 3.81 "Voice Note — Opens Inline": play, waveform, length, transcript, Delete.
+class VoiceCard extends StatefulWidget {
+  const VoiceCard({super.key, required this.mark, required this.onDelete});
+
+  final MarkItem mark;
+  final VoidCallback onDelete;
+
+  @override
+  State<VoiceCard> createState() => _VoiceCardState();
+}
+
+class _VoiceCardState extends State<VoiceCard> {
+  bool _playing = false;
+  double _at = 0;
+  Timer? _poll;
+
+  /// A steady made-up wave: the file's real levels aren't kept, the bars only show it's audio.
+  late final _bars = [
+    for (var i = 0; i < 28; i++) 0.3 + 0.6 * ((sin(i * 1.7 + widget.mark.id) + 1) / 2),
+  ];
+
+  @override
+  void dispose() {
+    _poll?.cancel();
+    if (_playing) _voice.invokeMethod<void>('pause').ignore();
+    super.dispose();
+  }
+
+  Future<void> _toggle() async {
+    if (_playing) {
+      _poll?.cancel();
+      await _voice.invokeMethod<void>('pause').catchError((_) {});
+      return setState(() => _playing = false);
+    }
+    final m = MarkMedia.of(widget.mark);
+    final f = File('${(await voiceFolder()).path}/${m.voice}');
+    final total = await _voice.invokeMethod<int>('play', f.path).catchError((_) => null);
+    if (!mounted) return;
+    if (total == null) {
+      Toast.show(context, 'Couldn’t play this voice note', icon: 'alert', bottom: 28);
+      return;
+    }
+    setState(() => _playing = true);
+    _poll = Timer.periodic(const Duration(milliseconds: 150), (_) async {
+      final pos = await _voice.invokeMethod<int>('position').catchError((_) => null);
+      if (!mounted) return;
+      setState(() {
+        if (pos == null || pos >= total) {
+          _playing = false;
+          _at = 0;
+          _poll?.cancel();
+        } else {
+          _at = pos / max(1, total);
+        }
+      });
+    });
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final p = Palette.of(context);
+    final m = MarkMedia.of(widget.mark);
+    final d = DateTime.fromMillisecondsSinceEpoch(widget.mark.createdAt * 1000);
+    final ago = DateTime.now().difference(d).inMinutes < 2
+        ? 'just now'
+        : '${d.day} ${NoteCard._months[d.month - 1]}';
+    return InlineCard(
+      padding: const EdgeInsets.fromLTRB(12, 10, 14, 8),
+      child: Column(
+        key: const Key('voice-card'),
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          Row(
+            children: [
+              Semantics(
+                button: true,
+                label: _playing ? 'Pause' : 'Play',
+                child: GestureDetector(
+                  key: const Key('voice-play'),
+                  onTap: _toggle,
+                  child: Container(
+                    width: 36,
+                    height: 36,
+                    decoration: BoxDecoration(color: p.accent, shape: BoxShape.circle),
+                    child: Center(child: BtIcon(_playing ? 'pause' : 'play', size: 16, color: p.onAccent)),
+                  ),
+                ),
+              ),
+              const SizedBox(width: 12),
+              Expanded(child: Waveform(levels: _bars, colour: p.fg2, rest: p.sep, played: _playing ? _at : 1)),
+              const SizedBox(width: 12),
+              Text(
+                '${m.seconds ~/ 60}:${(m.seconds % 60).toString().padLeft(2, '0')}',
+                style: Txt.footnote.copyWith(color: p.fg2),
+              ),
+            ],
+          ),
+          if (m.transcript.isNotEmpty) ...[
+            const SizedBox(height: 8),
+            Text(
+              '“${m.transcript}”',
+              style: Txt.reading.copyWith(fontSize: 15, height: 1.45, fontStyle: FontStyle.italic, color: p.fg),
+            ),
+          ],
+          const SizedBox(height: 6),
+          Row(
+            children: [
+              Expanded(child: Text('Your voice note · $ago', style: Txt.caption.copyWith(color: p.fg2))),
+              inlineLink('Delete', Paper.danger, widget.onDelete),
+            ],
+          ),
+        ],
+      ),
+    );
+  }
+}
+
+/// A scribble's card when tapped: when it was made, Delete.
+class ScribbleCard extends StatelessWidget {
+  const ScribbleCard({super.key, required this.mark, required this.onDelete});
+
+  final MarkItem mark;
+  final VoidCallback onDelete;
+
+  @override
+  Widget build(BuildContext context) {
+    final p = Palette.of(context);
+    final d = DateTime.fromMillisecondsSinceEpoch(mark.createdAt * 1000);
+    return InlineCard(
+      padding: const EdgeInsets.fromLTRB(14, 8, 14, 8),
+      child: Row(
+        key: const Key('scribble-card'),
+        children: [
+          BtIcon('pen', size: 16, color: p.fg2),
+          const SizedBox(width: 8),
+          Expanded(
+            child: Text(
+              'Your scribble · ${d.day} ${NoteCard._months[d.month - 1]}',
+              style: Txt.caption.copyWith(color: p.fg2),
+            ),
+          ),
+          inlineLink('Delete', Paper.danger, onDelete),
+        ],
+      ),
+    );
+  }
+}
+
+/// Paints the strokes being drawn in Scribble mode, over the page.
+class ScribblePainter extends CustomPainter {
+  ScribblePainter(this.scribble) : super(repaint: scribble);
+
+  final Scribble scribble;
+
+  @override
+  void paint(Canvas canvas, Size size) {
+    for (final s in scribble.strokes) {
+      s.paint(canvas, 1);
+    }
+  }
+
+  @override
+  bool shouldRepaint(ScribblePainter old) => false;
+}
+
 /// Raised inline card under a paragraph (Figma 3.72/3.73).
-class _Inline extends StatelessWidget {
-  const _Inline({required this.child, required this.padding});
+class InlineCard extends StatelessWidget {
+  const InlineCard({super.key, required this.child, required this.padding});
 
   final Widget child;
   final EdgeInsets padding;
@@ -547,16 +1200,16 @@ class _Inline extends StatelessWidget {
   }
 }
 
-TextStyle _action(Color c) =>
+TextStyle inlineAction(Color c) =>
     Txt.subhead.copyWith(color: c, fontWeight: FontWeight.w600, fontVariations: const [FontVariation.weight(600)]);
 
-Widget _link(String label, Color c, VoidCallback onTap) => GestureDetector(
+Widget inlineLink(String label, Color c, VoidCallback onTap) => GestureDetector(
   key: Key('mark-${label.toLowerCase()}'),
   behavior: HitTestBehavior.opaque,
   onTap: onTap,
   child: Padding(
     padding: const EdgeInsets.symmetric(vertical: 4),
-    child: Text(label, style: _action(c)),
+    child: Text(label, style: inlineAction(c)),
   ),
 );
 
@@ -579,7 +1232,7 @@ class MarkActions extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final p = Palette.of(context);
-    return _Inline(
+    return InlineCard(
       padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 8),
       child: Row(
         children: [
@@ -612,10 +1265,10 @@ class MarkActions extends StatelessWidget {
               child: Row(
                 mainAxisAlignment: MainAxisAlignment.spaceBetween,
                 children: [
-                  _link('Note', p.accent, onNote),
-                  _link('Copy', p.accent, onCopy),
-                  _link('Share', p.accent, onShare),
-                  _link('Remove', Paper.danger, onRemove),
+                  inlineLink('Note', p.accent, onNote),
+                  inlineLink('Copy', p.accent, onCopy),
+                  inlineLink('Share', p.accent, onShare),
+                  inlineLink('Remove', Paper.danger, onRemove),
                 ],
               ),
             ),
@@ -639,7 +1292,7 @@ class NoteCard extends StatelessWidget {
   Widget build(BuildContext context) {
     final p = Palette.of(context);
     final d = DateTime.fromMillisecondsSinceEpoch(mark.createdAt * 1000);
-    return _Inline(
+    return InlineCard(
       padding: const EdgeInsets.fromLTRB(14, 12, 14, 8),
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.start,
@@ -654,9 +1307,9 @@ class NoteCard extends StatelessWidget {
               Expanded(
                 child: Text('Your note · ${d.day} ${_months[d.month - 1]}', style: Txt.caption.copyWith(color: p.fg2)),
               ),
-              _link('Edit', p.accent, onEdit),
+              inlineLink('Edit', p.accent, onEdit),
               const SizedBox(width: 18),
-              _link('Delete', Paper.danger, onDelete),
+              inlineLink('Delete', Paper.danger, onDelete),
             ],
           ),
         ],

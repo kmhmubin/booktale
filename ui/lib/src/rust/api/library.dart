@@ -152,8 +152,27 @@ Future<void> deleteChapterDownloads({required Int64List chapterIds}) => RustLib
     .api
     .crateApiLibraryDeleteChapterDownloads(chapterIds: chapterIds);
 
+/// Export as EPUB (Figma 2.48): downloaded chapters of `chapter_ids` into `exports/<title>.epub`; returns the file
+/// and how many chapters went in. The app copies it to Downloads (2.49).
+Future<(String, int)> exportEpub({
+  required PlatformInt64 bookId,
+  required Int64List chapterIds,
+  required bool cover,
+  required bool notes,
+}) => RustLib.instance.api.crateApiLibraryExportEpub(
+  bookId: bookId,
+  chapterIds: chapterIds,
+  cover: cover,
+  notes: notes,
+);
+
 Future<List<Block>> chapterBlocks({required PlatformInt64 chapterId}) =>
     RustLib.instance.api.crateApiLibraryChapterBlocks(chapterId: chapterId);
+
+/// Chapter Overview cards (Figma 3.90): the start of each chapter's text, '' when it isn't on the device.
+/// Never fetches.
+Future<List<String>> chapterPreviews({required Int64List chapterIds}) =>
+    RustLib.instance.api.crateApiLibraryChapterPreviews(chapterIds: chapterIds);
 
 Future<ReadingPosition?> readingPosition({required PlatformInt64 bookId}) =>
     RustLib.instance.api.crateApiLibraryReadingPosition(bookId: bookId);
@@ -237,6 +256,7 @@ Future<PlatformInt64> addMark({
   required int colour,
   required String note,
   required String text,
+  required String media,
 }) => RustLib.instance.api.crateApiLibraryAddMark(
   bookId: bookId,
   chapterId: chapterId,
@@ -246,6 +266,7 @@ Future<PlatformInt64> addMark({
   colour: colour,
   note: note,
   text: text,
+  media: media,
 );
 
 Future<void> updateMark({
@@ -541,6 +562,9 @@ class MarkItem {
   final String note;
   final String text;
 
+  /// Voice note or scribble as JSON; '' for a plain highlight.
+  final String media;
+
   /// Unix seconds.
   final PlatformInt64 createdAt;
 
@@ -553,6 +577,7 @@ class MarkItem {
     required this.colour,
     required this.note,
     required this.text,
+    required this.media,
     required this.createdAt,
   });
 
@@ -566,6 +591,7 @@ class MarkItem {
       colour.hashCode ^
       note.hashCode ^
       text.hashCode ^
+      media.hashCode ^
       createdAt.hashCode;
 
   @override
@@ -581,6 +607,7 @@ class MarkItem {
           colour == other.colour &&
           note == other.note &&
           text == other.text &&
+          media == other.media &&
           createdAt == other.createdAt;
 }
 
@@ -598,6 +625,8 @@ class ReaderSettings {
   final bool tapEdges;
   final bool showProgress;
   final bool hideStatusBar;
+  final bool paged;
+  final String pageTurn;
 
   const ReaderSettings({
     required this.theme,
@@ -613,6 +642,8 @@ class ReaderSettings {
     required this.tapEdges,
     required this.showProgress,
     required this.hideStatusBar,
+    required this.paged,
+    required this.pageTurn,
   });
 
   @override
@@ -629,7 +660,9 @@ class ReaderSettings {
       volumeKeys.hashCode ^
       tapEdges.hashCode ^
       showProgress.hashCode ^
-      hideStatusBar.hashCode;
+      hideStatusBar.hashCode ^
+      paged.hashCode ^
+      pageTurn.hashCode;
 
   @override
   bool operator ==(Object other) =>
@@ -648,7 +681,9 @@ class ReaderSettings {
           volumeKeys == other.volumeKeys &&
           tapEdges == other.tapEdges &&
           showProgress == other.showProgress &&
-          hideStatusBar == other.hideStatusBar;
+          hideStatusBar == other.hideStatusBar &&
+          paged == other.paged &&
+          pageTurn == other.pageTurn;
 }
 
 class ReadingPosition {

@@ -12,7 +12,7 @@ defineHtmlSource({
   name: 'NovelBin',
   baseUrl: 'https://novelbin.me',
   lang: 'en',
-  version: '1.0.0',
+  version: '1.1.0',
   allowedDomains: ['novelbin.me', 'novelbin.com'],
   popularUrl: (page) => `https://novelbin.me/sort/novelbin-popular${page > 1 ? '?page=' + page : ''}`,
   searchUrl: (q, page) => `https://novelbin.me/search?keyword=${q}${page > 1 ? '&page=' + page : ''}`,
@@ -73,6 +73,9 @@ defineHtmlSource({
     summary: 'div.desc-text',
     status: 'meta[property="og:novel:status"]@content',
     genres: 'ul.info > li.meta-chip-row > a',
+    rating: 'span[itemprop=ratingValue]',
+    ratingScale: 10,
+    ratingCount: 'span[itemprop=reviewCount]',
   },
   similar: { item: 'li.related-novel', link: 'a', cover: 'img' },
   // Lists use 80×113 and 164×245 thumbnails (…/novel_80_113/x.jpg); the full cover is …/novel/x.jpg.

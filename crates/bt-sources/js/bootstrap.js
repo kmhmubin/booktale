@@ -97,6 +97,12 @@ function defineHtmlSource(c) {
         status: text(html, p.status),
         genres: p.genres ? bt.html.select(html, p.genres).map((g) => g.text).filter(Boolean) : [],
         chapterCount: num(text(html, p.chapterCount)),
+        // Stars out of 5 (Figma 2.15); `ratingScale` when the site counts out of 10.
+        rating: (() => {
+          const r = parseFloat(text(html, p.rating));
+          return r > 0 ? Math.round((r * 5) / (p.ratingScale || 5) * 10) / 10 : null;
+        })(),
+        ratingCount: num(text(html, p.ratingCount)),
         // `similar` is selectors, or `(url, html) => [{ title, url, cover }]` (e.g. from a JSON endpoint).
         similar:
           typeof c.similar === 'function'

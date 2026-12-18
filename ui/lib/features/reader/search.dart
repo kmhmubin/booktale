@@ -37,7 +37,7 @@ Future<SearchState?> showSearchSheet(
     builder: (context) => PaletteScope(
       palette: palette,
       child: Padding(
-        padding: EdgeInsets.fromLTRB(8, 0, 8, 8 + MediaQuery.viewInsetsOf(context).bottom),
+        padding: EdgeInsets.fromLTRB(8, 0, 8, sheetGap(context)),
         child: Glass(
           radius: 40,
           color: palette.sheet,

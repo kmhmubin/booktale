@@ -1,3 +1,4 @@
+import 'dart:convert';
 import 'dart:math';
 
 import 'package:flutter/services.dart';
@@ -6,18 +7,25 @@ import 'package:material_ui/material_ui.dart';
 import '../../src/rust/api/library.dart';
 import '../../theme/components.dart';
 import '../../theme/paper.dart';
+import 'fonts.dart';
 
-/// A reader theme (Figma 3.22 theme tiles): page and text colours.
+/// A reader theme (Figma 3.22 theme tiles): page and text colours. Custom ones (3.27) have ids `custom-<n>`.
 class ReaderLook {
   const ReaderLook(this.id, this.name, this.bg, this.fg, {this.dark = false});
+
+  /// A theme made in Create Theme: dark when its page is.
+  factory ReaderLook.custom(String id, String name, Color bg, Color fg) =>
+      ReaderLook(id, name, bg, fg, dark: bg.computeLuminance() < 0.4);
 
   final String id, name;
   final Color bg, fg;
   final bool dark;
 
+  bool get isCustom => id.startsWith('custom-');
+
   Palette get palette => dark ? Palette.dark : Palette.light;
 
-  static const all = [
+  static const builtIn = [
     ReaderLook('paper', 'Paper', Color(0xFFF6F1E7), Color(0xFF1E1A15)),
     ReaderLook('sepia', 'Sepia', Color(0xFFEFE2C6), Color(0xFF4A3A28)),
     ReaderLook('focus', 'Focus', Color(0xFFFDFCF9), Color(0xFF16140F)),
@@ -26,6 +34,34 @@ class ReaderLook {
     ReaderLook('black', 'Black', Color(0xFF000000), Color(0xFFB9B6AE), dark: true),
   ];
 
+  /// Themes the reader made, oldest first (app pref "reader.themes", JSON).
+  static List<ReaderLook> mine = _load();
+
+  static List<ReaderLook> get all => [...builtIn, ...mine];
+
+  static List<ReaderLook> _load() {
+    try {
+      final raw = appPref(key: 'reader.themes');
+      if (raw == null) return [];
+      return [
+        for (final t in jsonDecode(raw) as List)
+          ReaderLook.custom(t['id'] as String, t['name'] as String, Color(t['bg'] as int), Color(t['fg'] as int)),
+      ];
+    } catch (_) {
+      return []; // unreadable pref: start over rather than break the reader
+    }
+  }
+
+  static Future<void> saveMade(List<ReaderLook> list) {
+    mine = list;
+    return setAppPref(
+      key: 'reader.themes',
+      value: jsonEncode([
+        for (final t in list) {'id': t.id, 'name': t.name, 'bg': t.bg.toARGB32(), 'fg': t.fg.toARGB32()},
+      ]),
+    );
+  }
+
   /// The theme to show: Night while the system is dark, if the user asked for that.
   static ReaderLook of(ReaderSettings s, Brightness system) {
     final id = s.nightInDarkMode && system == Brightness.dark ? 'night' : s.theme;
@@ -33,8 +69,11 @@ class ReaderLook {
   }
 }
 
-/// Fonts bundled with the app (Figma 3.24 lists more; they come with the font download screen).
-const readerFonts = ['Newsreader', 'Inter'];
+/// WCAG contrast ratio between two colours (1–21), for Create Theme's "Text contrast" line.
+double contrast(Color a, Color b) {
+  final (x, y) = (a.computeLuminance(), b.computeLuminance());
+  return (max(x, y) + 0.05) / (min(x, y) + 0.05);
+}
 
 /// Body and heading styles for the reader from the saved settings.
 ({TextStyle body, TextStyle heading, double side, TextAlign align}) readerText(ReaderSettings s, ReaderLook look) {
@@ -46,14 +85,14 @@ const readerFonts = ['Newsreader', 'Inter'];
   };
   final w = s.bold ? FontWeight.w600 : FontWeight.w400;
   final body = Txt.reading.copyWith(
-    fontFamily: s.font,
+    fontFamily: readerFamily(s.font),
     fontSize: size,
     height: line,
     fontWeight: w,
     fontVariations: [FontVariation.weight(w.value.toDouble())],
     color: look.fg,
   );
-  final heading = Txt.novelTitleL.copyWith(fontFamily: s.font, fontSize: 26 * s.textScale, color: look.fg);
+  final heading = Txt.novelTitleL.copyWith(fontFamily: readerFamily(s.font), fontSize: 26 * s.textScale, color: look.fg);
   final side = switch (s.margins) {
     Margins.narrow => 16.0,
     Margins.normal => 24.0,
@@ -92,9 +131,25 @@ class _AppearanceSheet extends StatefulWidget {
   State<_AppearanceSheet> createState() => _AppearanceSheetState();
 }
 
+enum _Page { themes, customize, fonts, create }
+
+/// Create Theme swatches (Figma 3.27).
+const _bgSwatches = [Color(0xFFFDFCF9), Color(0xFFEFE2C6), Color(0xFFDFE8D8), Color(0xFF1F2A36), Color(0xFF1C1B1F), Color(0xFF000000)];
+const _fgSwatches = [Color(0xFF16140F), Color(0xFF4A3A28), Color(0xFF2C3B2A), Color(0xFFE8E2D6), Color(0xFFB9B6AE), Color(0xFFF5B54A)];
+
 class _AppearanceSheetState extends State<_AppearanceSheet> {
-  bool _customize = false;
+  _Page _page = _Page.themes;
   double? _brightness;
+
+  // Fonts page (3.23b–d).
+  final _fontQuery = TextEditingController();
+
+  // Create / Edit Theme (3.27).
+  ReaderLook? _editing; // null: a new theme
+  Color _bg = _bgSwatches[3], _fg = _fgSwatches[3];
+  final _name = TextEditingController();
+  final _hex = TextEditingController();
+  bool? _hexForBg; // which "+" row is open for a hex colour
 
   ReaderSettings get _s => widget.settings.value;
 
@@ -110,10 +165,15 @@ class _AppearanceSheetState extends State<_AppearanceSheet> {
   @override
   void dispose() {
     widget.settings.removeListener(_changed);
+    _fontQuery.dispose();
+    _name.dispose();
+    _hex.dispose();
     super.dispose();
   }
 
   void _changed() => setState(() {});
+
+  void _go(_Page page) => setState(() => _page = page);
 
   void _set(ReaderSettings s) {
     widget.settings.value = s;
@@ -153,7 +213,7 @@ class _AppearanceSheetState extends State<_AppearanceSheet> {
     return PaletteScope(
       palette: p,
       child: Padding(
-        padding: const EdgeInsets.fromLTRB(8, 0, 8, 8),
+        padding: EdgeInsets.fromLTRB(8, 0, 8, sheetGap(context)),
         child: Glass(
           radius: 36,
           color: p.sheet,
@@ -165,7 +225,16 @@ class _AppearanceSheetState extends State<_AppearanceSheet> {
                 duration: const Duration(milliseconds: 220),
                 curve: Curves.easeOutCubic,
                 alignment: Alignment.bottomCenter,
-                child: _customize ? _customizePage(p) : _themesPage(p, look),
+                // Narrow phones with the keyboard up: the page scrolls inside the sheet.
+                child: _page == _Page.fonts
+                    ? _fontsPage(p)
+                    : SingleChildScrollView(
+                        child: switch (_page) {
+                          _Page.themes => _themesPage(p, look),
+                          _Page.customize => _customizePage(p),
+                          _ => _createPage(p),
+                        },
+                      ),
               ),
             ),
           ),
@@ -264,7 +333,10 @@ class _AppearanceSheetState extends State<_AppearanceSheet> {
                 builder: (context) => _Tap(
                   key: const Key('font-menu'),
                   label: 'Font, ${_s.font}',
-                  onTap: () => _fontMenu(context),
+                  onTap: () {
+                    Fonts.loadSaved();
+                    _go(_Page.fonts);
+                  },
                   child: _Capsule(
                     child: Row(
                       mainAxisAlignment: MainAxisAlignment.center,
@@ -333,12 +405,16 @@ class _AppearanceSheetState extends State<_AppearanceSheet> {
               runSpacing: 10,
               children: [
                 for (final l in ReaderLook.all)
-                  _ThemeTile(
-                    look: l,
-                    width: w,
-                    selected: l.id == look.id,
-                    onTap: () => _set(_with(theme: l.id)),
+                  Builder(
+                    builder: (context) => _ThemeTile(
+                      look: l,
+                      width: w,
+                      selected: l.id == look.id,
+                      onTap: () => _set(_with(theme: l.id)),
+                      onLongPress: l.isCustom ? () => _themeMenu(context, l) : null,
+                    ),
                   ),
+                _NewThemeTile(width: w, onTap: () => _startCreate(null)),
               ],
             );
           },
@@ -354,7 +430,7 @@ class _AppearanceSheetState extends State<_AppearanceSheet> {
             OptionRow(
               key: const Key('customize'),
               label: 'Customize',
-              onTap: () => setState(() => _customize = true),
+              onTap: () => _go(_Page.customize),
               trailing: BtIcon('chev-right', size: 15, color: p.fg2),
             ),
           ],
@@ -363,25 +439,6 @@ class _AppearanceSheetState extends State<_AppearanceSheet> {
     );
   }
 
-  Future<void> _fontMenu(BuildContext anchor) async {
-    final font = await showPopover<String>(
-      anchor,
-      anchor: rectOf(anchor),
-      width: 240,
-      above: true,
-      items: (context) => [
-        for (final f in readerFonts)
-          MenuRow(
-            label: f,
-            leading: SizedBox(width: 18, child: f == _s.font ? const BtIcon('tick', size: 16) : null),
-            onTap: () => Navigator.of(context).pop(f),
-          ),
-      ],
-    );
-    if (font != null && font != _s.font) _set(_with(font: font));
-  }
-
-  // ponytail: no Mode (Scroll/Pages) or Page Turn rows until the paged reader; Create Theme later too.
   Widget _customizePage(Palette p) => Column(
     key: const ValueKey('customize'),
     mainAxisSize: MainAxisSize.min,
@@ -395,7 +452,7 @@ class _AppearanceSheetState extends State<_AppearanceSheet> {
           label: 'Back',
           size: 40,
           iconSize: 18,
-          onTap: () => setState(() => _customize = false),
+          onTap: () => _go(_Page.themes),
         ),
         trailing: GlassButton(
           key: const Key('customize-reset'),
@@ -410,7 +467,7 @@ class _AppearanceSheetState extends State<_AppearanceSheet> {
               margins: Margins.normal,
               justify: false,
               bold: false,
-              font: readerFonts.first,
+              font: readerFontList.first.name,
             ),
           ),
         ),
@@ -423,6 +480,25 @@ class _AppearanceSheetState extends State<_AppearanceSheet> {
       const SizedBox(height: 14),
       _Options(
         children: [
+          OptionRow(
+            label: 'Mode',
+            trailing: _Segmented(
+              key: const Key('reader-mode'),
+              labels: const ['Scroll', 'Pages'],
+              index: _s.paged ? 1 : 0,
+              onChanged: (i) => _set(_s.copy(paged: i == 1)),
+            ),
+          ),
+          if (_s.paged)
+            OptionRow(
+              label: 'Page Turn',
+              trailing: _Segmented(
+                key: const Key('page-turn'),
+                labels: const ['Slide', 'Curl', 'Fade'],
+                index: max(0, const ['slide', 'curl', 'fade'].indexOf(_s.pageTurn)),
+                onChanged: (i) => _set(_s.copy(pageTurn: const ['slide', 'curl', 'fade'][i])),
+              ),
+            ),
           OptionRow(
             key: const Key('customize-tap-edges'),
             label: 'Tap Edges to Turn Page',
@@ -483,6 +559,443 @@ class _AppearanceSheetState extends State<_AppearanceSheet> {
       ),
     ],
   );
+
+  // --- Fonts (Figma 3.23b–d) ---
+
+  Future<void> _pickFont(String name) async {
+    try {
+      await Fonts.ensure(name);
+    } catch (_) {
+      if (mounted) Toast.show(context, 'Couldn’t download $name. Check your connection.', icon: 'wifi-off', bottom: 28);
+      return;
+    }
+    if (mounted) _set(_with(font: name));
+  }
+
+  Widget _fontsPage(Palette p) {
+    final q = _fontQuery.text.trim().toLowerCase();
+    final shown = [for (final f in readerFontList) if (q.isEmpty || f.name.toLowerCase().contains(q)) f];
+    final groups = <String, List<ReaderFont>>{};
+    for (final f in shown) {
+      (groups[f.group] ??= []).add(f);
+    }
+    return SizedBox(
+      key: const ValueKey('fonts'),
+      height: min(MediaQuery.sizeOf(context).height * 0.72, MediaQuery.sizeOf(context).height - MediaQuery.viewInsetsOf(context).bottom - 140),
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.stretch,
+        children: [
+          _header(
+            p,
+            'Fonts',
+            leading: GlassButton(icon: 'back', label: 'Back', size: 40, iconSize: 18, onTap: () => _go(_Page.themes)),
+          ),
+          const SizedBox(height: 14),
+          _Capsule(
+            child: Padding(
+              padding: const EdgeInsets.symmetric(horizontal: 14),
+              child: Row(
+                children: [
+                  BtIcon('search', size: 18, color: p.fg2),
+                  const SizedBox(width: 10),
+                  Expanded(
+                    child: TextField(
+                      key: const Key('font-search'),
+                      controller: _fontQuery,
+                      onChanged: (_) => setState(() {}),
+                      cursorColor: p.accent,
+                      style: Txt.body.copyWith(color: p.fg),
+                      decoration: InputDecoration.collapsed(
+                        hintText: 'Search Fonts',
+                        hintStyle: Txt.body.copyWith(color: p.fg2),
+                      ),
+                    ),
+                  ),
+                ],
+              ),
+            ),
+          ),
+          Expanded(
+            child: ValueListenableBuilder(
+              valueListenable: Fonts.ready,
+              builder: (context, ready, _) => ValueListenableBuilder(
+                valueListenable: Fonts.busy,
+                builder: (context, busy, _) => groups.isEmpty
+                    ? Padding(
+                        padding: const EdgeInsets.only(top: 32),
+                        child: Text(
+                          'No fonts match “${_fontQuery.text.trim()}”',
+                          textAlign: TextAlign.center,
+                          style: Txt.footnote.copyWith(color: p.fg2),
+                        ),
+                      )
+                    : ListView(
+                        padding: const EdgeInsets.only(bottom: 8),
+                        children: [
+                          for (final MapEntry(key: group, value: fonts) in groups.entries) ...[
+                            Padding(
+                              padding: const EdgeInsets.fromLTRB(16, 14, 16, 8),
+                              child: Text(group, style: Txt.footnote.copyWith(color: p.fg2)),
+                            ),
+                            _Options(
+                              children: [
+                                for (final f in fonts)
+                                  Semantics(
+                                    button: true,
+                                    selected: f.name == _s.font,
+                                    child: GestureDetector(
+                                      key: Key('font-${f.name}'),
+                                      behavior: HitTestBehavior.opaque,
+                                      onTap: busy.contains(f.name) ? null : () => _pickFont(f.name),
+                                      child: Container(
+                                        height: 52,
+                                        padding: const EdgeInsets.symmetric(horizontal: 16),
+                                        child: _fontRow(p, f, ready.contains(f.name), busy.contains(f.name)),
+                                      ),
+                                    ),
+                                  ),
+                              ],
+                            ),
+                          ],
+                        ],
+                      ),
+              ),
+            ),
+          ),
+        ],
+      ),
+    );
+  }
+
+  /// Name in its own face once it is on the phone; a cloud until then (it downloads on tap).
+  Widget _fontRow(Palette p, ReaderFont f, bool ready, bool busy) => Row(
+    children: [
+      Expanded(
+        child: Text(
+          f.name,
+          maxLines: 1,
+          overflow: TextOverflow.ellipsis,
+          style: Txt.body.copyWith(
+            fontFamily: ready ? readerFamily(f.name) : null,
+            fontSize: 17,
+            color: p.fg,
+          ),
+        ),
+      ),
+      if (f.note != null) Text(f.note!, style: Txt.footnote.copyWith(color: p.fg2)),
+      const SizedBox(width: 12),
+      SizedBox(
+        width: 18,
+        child: busy
+            ? SizedBox.square(dimension: 16, child: CircularProgressIndicator(strokeWidth: 2, color: p.fg2))
+            : f.name == _s.font
+            ? BtIcon('tick', size: 16, color: p.fg)
+            : ready
+            ? null
+            : BtIcon('cloud-download', size: 16, color: p.fg2),
+      ),
+    ],
+  );
+
+  // --- Create Theme (Figma 3.27–3.29) ---
+
+  void _startCreate(ReaderLook? edit, {bool copy = false}) {
+    _editing = copy ? null : edit;
+    _bg = edit?.bg ?? _bgSwatches[3];
+    _fg = edit?.fg ?? _fgSwatches[3];
+    _name.text = edit == null ? '' : (copy ? '${edit.name} Copy' : edit.name);
+    _hexForBg = null;
+    _go(_Page.create);
+  }
+
+  Future<void> _saveTheme() async {
+    final name = _name.text.trim().isEmpty ? 'My Theme' : _name.text.trim();
+    final list = [...ReaderLook.mine];
+    final edit = _editing;
+    final String id;
+    if (edit != null) {
+      id = edit.id;
+      list[list.indexWhere((t) => t.id == id)] = ReaderLook.custom(id, name, _bg, _fg);
+    } else {
+      final n = list.fold(0, (m, t) => max(m, int.tryParse(t.id.substring(7)) ?? 0)) + 1;
+      id = 'custom-$n';
+      list.add(ReaderLook.custom(id, name, _bg, _fg));
+    }
+    await ReaderLook.saveMade(list);
+    _set(_with(theme: id)); // 3.28: the new theme is picked
+    _go(_Page.themes);
+  }
+
+  Future<void> _themeMenu(BuildContext anchor, ReaderLook look) async {
+    final pick = await showPopover<String>(
+      anchor,
+      anchor: rectOf(anchor),
+      width: 240,
+      above: true,
+      items: (context) => [
+        MenuRow(label: 'Edit Theme', icon: 'text-font', onTap: () => Navigator.of(context).pop('edit')),
+        MenuRow(label: 'Duplicate', icon: 'layers', onTap: () => Navigator.of(context).pop('copy')),
+        const MenuGap(),
+        MenuRow(
+          key: const Key('theme-delete'),
+          label: 'Delete Theme',
+          icon: 'delete',
+          color: Paper.danger,
+          onTap: () => Navigator.of(context).pop('delete'),
+        ),
+      ],
+    );
+    if (pick == 'edit') _startCreate(look);
+    if (pick == 'copy') _startCreate(look, copy: true);
+    if (pick != 'delete') return;
+    final before = ReaderLook.mine;
+    await ReaderLook.saveMade([...before]..removeWhere((t) => t.id == look.id));
+    if (_s.theme == look.id) _set(_with(theme: 'paper'));
+    setState(() {});
+    if (!mounted) return;
+    Toast.show(
+      context,
+      '“${look.name}” deleted',
+      icon: 'delete',
+      bottom: 28,
+      undo: () async {
+        await ReaderLook.saveMade(before);
+        if (mounted) setState(() {});
+      },
+    );
+  }
+
+  Widget _swatches(Palette p, List<Color> colours, Color on, bool bg) {
+    final custom = !colours.contains(on);
+    return Row(
+      mainAxisAlignment: MainAxisAlignment.spaceBetween,
+      children: [
+        for (final c in [...colours, if (custom) on])
+          _Swatch(colour: c, selected: c == on, onTap: () => setState(() => bg ? _bg = c : _fg = c)),
+        Semantics(
+          button: true,
+          label: bg ? 'Other Background Colour' : 'Other Text Colour',
+          child: GestureDetector(
+            onTap: () => setState(() {
+              _hexForBg = _hexForBg == bg ? null : bg;
+              _hex.text = (bg ? _bg : _fg).toARGB32().toRadixString(16).substring(2).toUpperCase();
+            }),
+            child: Container(
+              width: 34,
+              height: 34,
+              decoration: BoxDecoration(color: p.fill, shape: BoxShape.circle),
+              child: Center(child: BtIcon('add', size: 18, color: p.fg)),
+            ),
+          ),
+        ),
+      ],
+    );
+  }
+
+  Widget _hexField(Palette p) => Padding(
+    padding: const EdgeInsets.only(top: 10),
+    child: _Capsule(
+      child: Padding(
+        padding: const EdgeInsets.symmetric(horizontal: 16),
+        child: Row(
+          children: [
+            Text('#', style: Txt.body.copyWith(color: p.fg2)),
+            const SizedBox(width: 4),
+            Expanded(
+              child: TextField(
+                key: const Key('theme-hex'),
+                controller: _hex,
+                autofocus: true,
+                maxLength: 6,
+                cursorColor: p.accent,
+                style: Txt.body.copyWith(color: p.fg),
+                decoration: InputDecoration.collapsed(
+                  hintText: 'Hex colour, e.g. 1F2A36',
+                  hintStyle: Txt.body.copyWith(color: p.fg2),
+                ).copyWith(counterText: ''),
+                onChanged: (v) {
+                  final n = int.tryParse(v, radix: 16);
+                  if (v.length != 6 || n == null) return;
+                  setState(() => _hexForBg! ? _bg = Color(0xFF000000 | n) : _fg = Color(0xFF000000 | n));
+                },
+              ),
+            ),
+          ],
+        ),
+      ),
+    ),
+  );
+
+  Widget _createPage(Palette p) {
+    final ratio = contrast(_bg, _fg);
+    final verdict = ratio >= 7 ? 'Good' : (ratio >= 4.5 ? 'OK' : 'Too low');
+    final label = Txt.footnote.copyWith(color: p.fg2);
+    return Column(
+      key: const ValueKey('create'),
+      mainAxisSize: MainAxisSize.min,
+      crossAxisAlignment: CrossAxisAlignment.stretch,
+      children: [
+        _header(
+          p,
+          _editing == null ? 'New Theme' : 'Edit Theme',
+          leading: GlassButton(icon: 'close', label: 'Cancel', size: 40, iconSize: 18, onTap: () => _go(_Page.themes)),
+          trailing: Semantics(
+            button: true,
+            label: 'Save Theme',
+            child: GestureDetector(
+              key: const Key('theme-save'),
+              onTap: _saveTheme,
+              child: Container(
+                width: 40,
+                height: 40,
+                decoration: BoxDecoration(color: p.accent, shape: BoxShape.circle, boxShadow: Paper.glassShadow),
+                child: Center(child: BtIcon('tick', size: 18, color: p.onAccent)),
+              ),
+            ),
+          ),
+        ),
+        const SizedBox(height: 14),
+        Container(
+          padding: const EdgeInsets.fromLTRB(18, 16, 18, 18),
+          decoration: BoxDecoration(color: _bg, borderRadius: BorderRadius.circular(16)),
+          child: Column(
+            crossAxisAlignment: CrossAxisAlignment.start,
+            children: [
+              Text(
+                'The Prince and the Father',
+                style: Txt.novelTitleS.copyWith(fontFamily: readerFamily(_s.font), fontSize: 17, color: _fg),
+              ),
+              const SizedBox(height: 6),
+              Text(
+                'Cale set the cup down without a sound. Across the table, the Count watched him.',
+                style: Txt.reading.copyWith(fontFamily: readerFamily(_s.font), fontSize: 16, height: 1.5, color: _fg),
+              ),
+            ],
+          ),
+        ),
+        const SizedBox(height: 14),
+        Text('Background', style: label),
+        const SizedBox(height: 8),
+        _swatches(p, _bgSwatches, _bg, true),
+        if (_hexForBg == true) _hexField(p),
+        const SizedBox(height: 14),
+        Text('Text', style: label),
+        const SizedBox(height: 8),
+        _swatches(p, _fgSwatches, _fg, false),
+        if (_hexForBg == false) _hexField(p),
+        const SizedBox(height: 14),
+        _Capsule(
+          child: Padding(
+            padding: const EdgeInsets.symmetric(horizontal: 16),
+            child: Align(
+              alignment: Alignment.centerLeft,
+              child: TextField(
+                key: const Key('theme-name'),
+                controller: _name,
+                textCapitalization: TextCapitalization.words,
+                cursorColor: p.accent,
+                style: Txt.body.copyWith(color: p.fg),
+                decoration: InputDecoration.collapsed(hintText: 'Theme Name', hintStyle: Txt.body.copyWith(color: p.fg2)),
+              ),
+            ),
+          ),
+        ),
+        const SizedBox(height: 10),
+        Text(
+          'Text contrast: $verdict (${ratio.toStringAsFixed(1)}:1)',
+          key: const Key('theme-contrast'),
+          style: Txt.caption.copyWith(color: ratio >= 4.5 ? p.fg2 : Paper.danger),
+        ),
+      ],
+    );
+  }
+}
+
+class _Swatch extends StatelessWidget {
+  const _Swatch({required this.colour, required this.selected, required this.onTap});
+
+  final Color colour;
+  final bool selected;
+  final VoidCallback onTap;
+
+  @override
+  Widget build(BuildContext context) {
+    final p = Palette.of(context);
+    return GestureDetector(
+      onTap: onTap,
+      child: Container(
+        width: 38,
+        height: 38,
+        padding: const EdgeInsets.all(2),
+        decoration: BoxDecoration(
+          shape: BoxShape.circle,
+          border: Border.all(color: selected ? p.accent : const Color(0x00000000), width: 2.5),
+        ),
+        child: Container(
+          decoration: BoxDecoration(color: colour, shape: BoxShape.circle, border: Border.all(color: p.sep)),
+        ),
+      ),
+    );
+  }
+}
+
+/// Figma 3.28 "New Theme": dashed tile after the themes.
+class _NewThemeTile extends StatelessWidget {
+  const _NewThemeTile({required this.width, required this.onTap});
+
+  final double width;
+  final VoidCallback onTap;
+
+  @override
+  Widget build(BuildContext context) {
+    final p = Palette.of(context);
+    return Semantics(
+      button: true,
+      label: 'New Theme',
+      child: GestureDetector(
+        key: const Key('theme-new'),
+        onTap: onTap,
+        child: CustomPaint(
+          painter: _Dashed(p.sep),
+          child: SizedBox(
+            width: width,
+            height: 76,
+            child: Column(
+              mainAxisAlignment: MainAxisAlignment.center,
+              children: [
+                BtIcon('add', size: 20, color: p.fg2),
+                const SizedBox(height: 4),
+                Text('New Theme', style: Txt.caption.copyWith(color: p.fg2)),
+              ],
+            ),
+          ),
+        ),
+      ),
+    );
+  }
+}
+
+class _Dashed extends CustomPainter {
+  _Dashed(this.colour);
+
+  final Color colour;
+
+  @override
+  void paint(Canvas canvas, Size size) {
+    final path = Path()..addRRect(RRect.fromRectAndRadius(Offset.zero & size, const Radius.circular(16)));
+    final paint = Paint()
+      ..color = colour
+      ..style = PaintingStyle.stroke
+      ..strokeWidth = 1.5;
+    for (final m in path.computeMetrics()) {
+      for (var d = 0.0; d < m.length; d += 9) {
+        canvas.drawPath(m.extractPath(d, d + 5), paint);
+      }
+    }
+  }
+
+  @override
+  bool shouldRepaint(_Dashed old) => old.colour != colour;
 }
 
 /// 44-high rounded fill (Figma "Text size", "Font menu", "Brightness").
@@ -520,12 +1033,19 @@ class _Tap extends StatelessWidget {
 }
 
 class _ThemeTile extends StatelessWidget {
-  const _ThemeTile({required this.look, required this.width, required this.selected, required this.onTap});
+  const _ThemeTile({
+    required this.look,
+    required this.width,
+    required this.selected,
+    required this.onTap,
+    this.onLongPress,
+  });
 
   final ReaderLook look;
   final double width;
   final bool selected;
   final VoidCallback onTap;
+  final VoidCallback? onLongPress;
 
   @override
   Widget build(BuildContext context) => Semantics(
@@ -535,6 +1055,7 @@ class _ThemeTile extends StatelessWidget {
     child: GestureDetector(
       key: Key('theme-${look.id}'),
       onTap: onTap,
+      onLongPress: onLongPress,
       child: Container(
         width: width,
         height: 76,
@@ -651,6 +1172,8 @@ extension ReaderSettingsCopy on ReaderSettings {
     bool? tapEdges,
     bool? showProgress,
     bool? hideStatusBar,
+    bool? paged,
+    String? pageTurn,
   }) => ReaderSettings(
     theme: theme ?? this.theme,
     nightInDarkMode: nightInDarkMode ?? this.nightInDarkMode,
@@ -665,5 +1188,7 @@ extension ReaderSettingsCopy on ReaderSettings {
     tapEdges: tapEdges ?? this.tapEdges,
     showProgress: showProgress ?? this.showProgress,
     hideStatusBar: hideStatusBar ?? this.hideStatusBar,
+    paged: paged ?? this.paged,
+    pageTurn: pageTurn ?? this.pageTurn,
   );
 }

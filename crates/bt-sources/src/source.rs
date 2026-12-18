@@ -82,6 +82,11 @@ pub struct NovelDetails {
     /// Total chapters, when the page says so (before the whole list has loaded).
     #[serde(default)]
     pub chapter_count: Option<u32>,
+    /// Average stars out of 5, and how many people rated (Figma 2.15).
+    #[serde(default)]
+    pub rating: Option<f32>,
+    #[serde(default)]
+    pub rating_count: Option<u32>,
     /// The site's related novels (Similar tab).
     #[serde(default)]
     pub similar: Vec<NovelItem>,
@@ -431,6 +436,7 @@ mod tests {
         assert!(d.summary.unwrap().starts_with("Growing up in poverty"));
         assert!(d.genres.contains(&"Fantasy".to_owned()));
         assert_eq!((d.chapter_count, d.chapters.len(), d.more_chapters), (Some(3266), 200, true));
+        assert_eq!((d.rating, d.rating_count), (Some(4.6), Some(5977)));
         assert!(d.similar.len() >= 5, "related novels");
         assert!(d.similar.iter().all(|n| n.url != novel && n.cover.as_deref().is_some_and(|c| !c.ends_with("ss.jpg"))));
 
@@ -471,6 +477,7 @@ mod tests {
         assert_eq!((d.title.as_str(), d.author.as_deref(), d.status.as_deref()), ("Shadow Slave", Some("Guiltythree"), Some("Ongoing")));
         assert!(d.summary.unwrap().starts_with("Growing up in poverty"));
         assert_eq!(d.genres, ["Action", "Adventure", "Fantasy", "Romance", "Supernatural"]);
+        assert_eq!((d.rating, d.rating_count), (Some(4.4), Some(152476)), "8.8 out of 10");
         assert_eq!(d.cover.as_deref(), Some("https://images.novelbin.me/novel/shadow-slave.jpg"));
         assert_eq!((d.chapters.len(), d.more_chapters), (40, false));
         assert_eq!((d.chapters[0].title.as_str(), d.chapters[0].url.as_str()), ("Chapter 1 Nightmare Begins", chapter.as_str()));
@@ -505,6 +512,7 @@ mod tests {
         assert_eq!((d.title.as_str(), d.author.as_deref(), d.status.as_deref()), ("Mother of Learning", Some("nobody103"), Some("Completed")));
         assert!(d.summary.unwrap().contains("Zorian is a teenage mage"));
         assert_eq!(d.genres, ["Time Loop", "Adventure", "Fantasy", "Mystery", "Magic"]);
+        assert_eq!((d.rating, d.rating_count), (Some(4.8), None));
         assert!(d.cover.is_some());
         assert_eq!((d.chapters.len(), d.more_chapters), (8, false));
         assert_eq!((d.chapters[0].title.as_str(), d.chapters[0].url.as_str()), ("1. Good Morning Brother", chapter.as_str()));

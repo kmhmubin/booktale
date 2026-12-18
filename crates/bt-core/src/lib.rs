@@ -3,6 +3,7 @@
 pub mod backup;
 pub mod bookmarks;
 pub mod downloads;
+pub mod export;
 pub mod extensions;
 pub mod formats;
 pub mod library;

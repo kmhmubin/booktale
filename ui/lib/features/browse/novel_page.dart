@@ -22,6 +22,8 @@ import '../reader/marks.dart' show markInk;
 import '../reader/reader_page.dart';
 import 'move_source.dart';
 import 'novel_settings.dart';
+import 'novel_extras.dart';
+import '../ai/ai.dart';
 import '../search/search_page.dart' show SearchPage;
 import 'browse.dart' show FailureView, NovelCell, failureText, openInBrowser;
 
@@ -146,6 +148,7 @@ class _NovelPageState extends State<NovelPage> {
   int _restFrom = 0;
   Future<void> _loadRest(int bookId, int from) async {
     _restFrom = from;
+    if (!mounted) return;
     setState(() {
       _loadingMore = true;
       _restFailed = false;
@@ -269,7 +272,99 @@ class _NovelPageState extends State<NovelPage> {
     });
   }
 
-  /// ••• menu (Figma 2.19). ponytail: Export as EPUB waits for the EPUB writer (docs/later.md).
+  /// Export as EPUB (Figma 2.48); Choose chapters… opens select mode, whose More menu exports the selection.
+  Future<void> _export([List<ChapterItem>? selected]) => showExportEpub(
+    context,
+    bookId: _bookId!,
+    chapters: _chapters,
+    readUpTo: _book?.currentChapterIndex ?? 0,
+    selected: selected,
+    onChoose: selected != null
+        ? null
+        : () {
+            setState(() {
+              _sel = {};
+              _query = null;
+            });
+            Toast.show(context, 'Select chapters, then More › Export as EPUB', icon: 'check-circle');
+          },
+  );
+
+  /// Title and author touch and hold (Figma 2.6, 2.7): the line lifts, a menu opens under it.
+  Future<void> _holdMenu(Rect anchor, {required bool author}) async {
+    final title = _info?.title ?? widget.title;
+    final authors = _info?.author ?? _book?.author ?? '';
+    final first = authors.split(RegExp(r'\s*[,;]\s*')).first.trim();
+    final v = await showPopover<String>(
+      context,
+      anchor: anchor,
+      width: 246,
+      dim: true,
+      lifted: Container(
+        // The anchor is the text's rect grown by exactly this padding (see _Header), so the text lays out the same.
+        padding: author ? const EdgeInsets.fromLTRB(8, 5, 10, 5) : const EdgeInsets.all(8),
+        decoration: BoxDecoration(color: Paper.panel, borderRadius: BorderRadius.circular(author ? 16 : 14)),
+        child: author
+            ? Row(
+                children: [
+                  const BtIcon('user', size: 14),
+                  const SizedBox(width: 6),
+                  Expanded(
+                    child: Text(authors, style: Txt.footnote.copyWith(color: Paper.fg), maxLines: 2),
+                  ),
+                ],
+              )
+            : Text(title, style: Txt.novelTitleL, maxLines: 4, overflow: TextOverflow.ellipsis),
+      ),
+      items: (context) => [
+        MenuRow(
+          key: Key(author ? 'author-copy' : 'title-copy'),
+          label: author ? 'Copy Authors' : 'Copy Title',
+          icon: 'note',
+          onTap: () => Navigator.of(context).pop('copy'),
+        ),
+        if (author && first.isNotEmpty)
+          MenuRow(
+            key: const Key('author-more'),
+            label: 'More by $first',
+            icon: 'user',
+            onTap: () => Navigator.of(context).pop('more'),
+          ),
+        const MenuGap(),
+        MenuRow(
+          key: Key(author ? 'author-search' : 'title-search'),
+          label: author ? 'Search Authors' : 'Search This Title',
+          icon: 'search',
+          onTap: () => Navigator.of(context).pop('search'),
+        ),
+      ],
+    );
+    if (v == null || !mounted) return;
+    if (v == 'copy') {
+      await Clipboard.setData(ClipboardData(text: author ? authors : title));
+      if (mounted) Toast.show(context, author ? 'Copied Authors' : 'Copied Title', icon: 'tick');
+      return;
+    }
+    // ponytail: "More by" and Search Authors search titles; sources have no author search yet.
+    final q = v == 'more' ? first : (author ? authors : title);
+    await Navigator.of(context).push<void>(MaterialPageRoute(builder: (_) => SearchPage(query: q)));
+  }
+
+  /// ✦ (Figma 2.27): Recap · Characters · Images; hidden while every AI helper is off (2.1b).
+  void _ai() {
+    final reading = _book?.currentChapterIndex;
+    showAiSheet(
+      context,
+      bookId: _bookId!,
+      title: _info?.title ?? widget.title,
+      chaptersRead: reading ?? 0,
+      data: AiBook.of(_bookId!),
+      continueLabel: reading == null ? 'Start Reading' : 'Continue Chapter ${reading + 1}',
+      onContinue: _chapters.isEmpty ? null : _read,
+    );
+  }
+
+  /// ••• menu (Figma 2.19).
   Future<void> _moreMenu(Rect anchor) async {
     final v = await showPopover<String>(
       context,
@@ -303,6 +398,13 @@ class _NovelPageState extends State<NovelPage> {
             icon: 'settings',
             onTap: () => Navigator.of(context).pop('settings'),
           ),
+        if (_chapters.any((c) => c.downloaded))
+          MenuRow(
+            key: const Key('novel-menu-export'),
+            label: 'Export as EPUB',
+            icon: 'book',
+            onTap: () => Navigator.of(context).pop('export'),
+          ),
         MenuRow(
           key: const Key('novel-menu-share'),
           label: 'Share',
@@ -313,6 +415,8 @@ class _NovelPageState extends State<NovelPage> {
     );
     if (!mounted) return;
     switch (v) {
+      case 'export':
+        await _export();
       case 'download':
         await _downloadSheet();
       case 'read':
@@ -551,6 +655,13 @@ class _NovelPageState extends State<NovelPage> {
         ),
         if (chosen.any((c) => c.downloaded))
           MenuRow(
+            key: const Key('select-menu-export'),
+            label: 'Export as EPUB',
+            icon: 'book',
+            onTap: () => Navigator.of(context).pop('export'),
+          ),
+        if (chosen.any((c) => c.downloaded))
+          MenuRow(
             key: const Key('select-menu-delete'),
             label: 'Delete Download',
             icon: 'delete',
@@ -563,6 +674,7 @@ class _NovelPageState extends State<NovelPage> {
     if (v == 'previous') await _mark(_before(chosen), true);
     if (v == 'delete') await _deleteDownloads(chosen);
     if (v == 'bookmark') await _bookmark(chosen, !chosen.every((c) => c.bookmarked));
+    if (v == 'export') await _export(chosen.toList());
   }
 
   /// Download sheet (Figma 2.23): sizes from this novel's downloaded chapters, Custom Amount (2.47), Choose
@@ -1008,8 +1120,31 @@ class _NovelPageState extends State<NovelPage> {
                           coverPath: info?.coverPath ?? _book?.coverPath,
                           author: info?.author ?? _book?.author,
                           status: _status(info?.status),
+                          rating: info?.rating,
                           source: widget.source.name,
                           onSource: _sourceMenu,
+                          onCover: () => Navigator.of(context).push(
+                            PageRouteBuilder<void>(
+                              opaque: false,
+                              transitionDuration: const Duration(milliseconds: 250),
+                              pageBuilder: (_, _, _) => CoverViewer(
+                                title: info?.title ?? widget.title,
+                                path: info?.coverPath ?? _book?.coverPath,
+                                url: cover,
+                              ),
+                              transitionsBuilder: (_, a, _, child) => FadeTransition(opacity: a, child: child),
+                            ),
+                          ),
+                          onRating: info?.rating == null
+                              ? null
+                              : () => showRatings(
+                                  context,
+                                  rating: info!.rating!,
+                                  count: info.ratingCount,
+                                  source: widget.source.name,
+                                ),
+                          onTitleHold: (r) => _holdMenu(r, author: false),
+                          onAuthorHold: (r) => _holdMenu(r, author: true),
                         ),
                         const SizedBox(height: 20),
                         if (_error != null && _book == null)
@@ -1368,6 +1503,12 @@ class _NovelPageState extends State<NovelPage> {
                   ],
                 ),
               ),
+            if (_bookId != null && aiOn)
+              Positioned(
+                top: pad.top + 6,
+                right: _chapters.isNotEmpty ? 70 : 16,
+                child: GlassButton(key: const Key('novel-ai'), icon: 'sparkles', label: 'AI Helpers', onTap: _ai),
+              ),
             if (_bookId != null && _chapters.isNotEmpty)
               Positioned(
                 top: pad.top + 6,
@@ -1447,41 +1588,91 @@ class _Header extends StatelessWidget {
     this.coverPath,
     this.author,
     this.status,
+    this.rating,
     required this.source,
     required this.onSource,
+    required this.onCover,
+    this.onRating,
+    required this.onTitleHold,
+    required this.onAuthorHold,
   });
 
   final String title;
   final String? cover, coverPath, author, status;
+  final double? rating;
   final String source;
-  final void Function(Rect anchor) onSource;
+  final void Function(Rect anchor) onSource, onTitleHold, onAuthorHold;
+  final VoidCallback onCover;
+  final VoidCallback? onRating;
 
   @override
   Widget build(BuildContext context) => Row(
     crossAxisAlignment: CrossAxisAlignment.start,
     children: [
-      SizedBox(
-        width: 120,
-        height: 180,
-        child: BookCover(title: title, path: coverPath, url: cover),
+      GestureDetector(
+        key: const Key('novel-cover'),
+        onTap: onCover,
+        child: SizedBox(
+          width: 120,
+          height: 180,
+          child: Hero(
+            tag: 'novel-cover',
+            child: BookCover(title: title, path: coverPath, url: cover),
+          ),
+        ),
       ),
       const SizedBox(width: 16),
       Expanded(
         child: Column(
           crossAxisAlignment: CrossAxisAlignment.start,
           children: [
-            Text(
-              title,
-              key: const Key('novel-title'),
-              style: Txt.novelTitleL,
-              maxLines: 4,
-              overflow: TextOverflow.ellipsis,
+            Builder(
+              builder: (b) => GestureDetector(
+                onLongPress: () => onTitleHold(rectOf(b).inflate(8)),
+                child: Text(
+                  title,
+                  key: const Key('novel-title'),
+                  style: Txt.novelTitleL,
+                  maxLines: 4,
+                  overflow: TextOverflow.ellipsis,
+                ),
+              ),
             ),
             if (author != null) ...[
               const SizedBox(height: 6),
-              Text(author!, style: Txt.footnote, maxLines: 2, overflow: TextOverflow.ellipsis),
+              Builder(
+                builder: (b) => GestureDetector(
+                  key: const Key('novel-author'),
+                  onLongPress: () {
+                    final r = rectOf(b); // room for the 14 pt person icon on the left (Figma 2.7)
+                    onAuthorHold(Rect.fromLTRB(r.left - 28, r.top - 5, r.right + 10, r.bottom + 5));
+                  },
+                  child: Text(author!, style: Txt.footnote, maxLines: 2, overflow: TextOverflow.ellipsis),
+                ),
+              ),
             ],
-            if (status != null) ...[const SizedBox(height: 6), Text(status!, style: Txt.footnote)],
+            if (status != null || rating != null) ...[
+              const SizedBox(height: 6),
+              Row(
+                children: [
+                  if (status != null) Text(status!, style: Txt.footnote),
+                  if (status != null && rating != null) Text(' · ', style: Txt.footnote),
+                  if (rating != null)
+                    GestureDetector(
+                      key: const Key('novel-rating'),
+                      behavior: HitTestBehavior.opaque,
+                      onTap: onRating,
+                      child: Row(
+                        children: [
+                          BtIcon('star', size: 13, color: Paper.fg2),
+                          const SizedBox(width: 3),
+                          Text(ratingText(rating!), style: Txt.footnote),
+                        ],
+                      ),
+                    ),
+                ],
+              ),
+            ],
             const SizedBox(height: 10),
             Builder(
               builder: (b) => GestureDetector(

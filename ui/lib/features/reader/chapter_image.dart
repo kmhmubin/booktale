@@ -66,9 +66,15 @@ class ChapterImage extends StatelessWidget {
 
 /// Full-screen picture (Figma 3.59): pinch or double-tap to zoom, swipe down to close, Save and Share.
 class ImageViewer extends StatefulWidget {
-  const ImageViewer({super.key, required this.path});
+  const ImageViewer({super.key, required this.path, this.title, this.subtitle, this.actions});
 
   final String path;
+
+  /// Centred over the picture (Figma 2.38 AI image: name · style).
+  final String? title, subtitle;
+
+  /// In place of Save and Share: (key, icon, label, onTap). A null onTap is drawn dimmed.
+  final List<(String, String, String, VoidCallback?)>? actions;
 
   @override
   State<ImageViewer> createState() => _ImageViewerState();
@@ -134,18 +140,37 @@ class _ImageViewerState extends State<ImageViewer> with SingleTickerProviderStat
   Widget build(BuildContext context) {
     final pad = MediaQuery.paddingOf(context);
     final fade = (1 - _drag.abs() / 400).clamp(0.0, 1.0);
-    Widget action(String key, String icon, String label, VoidCallback onTap) => GestureDetector(
+    Widget action(String key, String icon, String label, VoidCallback? onTap) => GestureDetector(
       key: Key('viewer-$key'),
       behavior: HitTestBehavior.opaque,
       onTap: onTap,
-      child: SizedBox(
-        width: 72,
-        child: Column(
-          children: [
-            BtIcon(icon, size: 22, color: Colors.white),
-            const SizedBox(height: 6),
-            Text(label, style: Txt.footnote.copyWith(color: Colors.white)),
-          ],
+      child: Opacity(
+        opacity: onTap == null ? 0.45 : 1,
+        child: SizedBox(
+          width: 72,
+          child: Column(
+            children: [
+              BtIcon(icon, size: 22, color: key == 'delete' ? const Color(0xFFFF6B5E) : Colors.white),
+              const SizedBox(height: 6),
+              Text(
+                label,
+                style: Txt.caption.copyWith(color: Colors.white),
+                textAlign: TextAlign.center,
+              ),
+            ],
+          ),
+        ),
+      ),
+    );
+    final zoom = GestureDetector(
+      onTap: () => _toggleZoom(TapDownDetails(localPosition: MediaQuery.sizeOf(context).center(Offset.zero))),
+      child: Container(
+        key: const Key('viewer-zoom'),
+        padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 6),
+        decoration: BoxDecoration(color: Colors.white.withValues(alpha: 0.14), borderRadius: BorderRadius.circular(16)),
+        child: Text(
+          '${_scale < 1.05 ? 1 : (_scale * 10).round() / 10}×'.replaceAll('.0×', '×'),
+          style: Txt.footnote.copyWith(color: Colors.white),
         ),
       ),
     );
@@ -201,25 +226,27 @@ class _ImageViewerState extends State<ImageViewer> with SingleTickerProviderStat
                         child: const Center(child: BtIcon('close', size: 18, color: Colors.white)),
                       ),
                     ),
-                    const Spacer(),
-                    GestureDetector(
-                      onTap: () =>
-                          _toggleZoom(TapDownDetails(localPosition: MediaQuery.sizeOf(context).center(Offset.zero))),
-                      child: Container(
-                        key: const Key('viewer-zoom'),
-                        padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 6),
-                        decoration: BoxDecoration(
-                          color: Colors.white.withValues(alpha: 0.14),
-                          borderRadius: BorderRadius.circular(16),
-                        ),
-                        child: Text(
-                          '${_scale < 1.05 ? 1 : (_scale * 10).round() / 10}×'.replaceAll('.0×', '×'),
-                          style: Txt.footnote.copyWith(color: Colors.white),
+                    if (widget.title == null) ...[
+                      const Spacer(),
+                      zoom,
+                      const Spacer(),
+                      const SizedBox(width: 44),
+                    ] else ...[
+                      Expanded(
+                        child: Column(
+                          children: [
+                            Text(widget.title!, style: Txt.headline.copyWith(color: Colors.white), maxLines: 1),
+                            if (widget.subtitle != null)
+                              Text(
+                                widget.subtitle!,
+                                style: Txt.caption.copyWith(color: Colors.white.withValues(alpha: 0.7)),
+                                maxLines: 1,
+                              ),
+                          ],
                         ),
                       ),
-                    ),
-                    const Spacer(),
-                    const SizedBox(width: 44),
+                      zoom,
+                    ],
                   ],
                 ),
               ),
@@ -236,13 +263,18 @@ class _ImageViewerState extends State<ImageViewer> with SingleTickerProviderStat
                       mainAxisAlignment: MainAxisAlignment.center,
                       children: [
                         action('save', 'download', 'Save', _save),
-                        const SizedBox(width: 24),
-                        action(
-                          'share',
-                          'share',
-                          'Share',
-                          () => _screen.invokeMethod<void>('shareImage', widget.path).catchError((_) {}),
-                        ),
+                        if (widget.actions == null) ...[
+                          const SizedBox(width: 24),
+                          action(
+                            'share',
+                            'share',
+                            'Share',
+                            () => _screen.invokeMethod<void>('shareImage', widget.path).catchError((_) {}),
+                          ),
+                        ],
+                        for (final (key, icon, label, onTap)
+                            in widget.actions ?? const <(String, String, String, VoidCallback?)>[])
+                          action(key, icon, label, onTap),
                       ],
                     ),
                     const SizedBox(height: 32),

@@ -1,4 +1,5 @@
 import 'dart:async';
+import 'dart:math' show max;
 import 'dart:ui' show ImageFilter;
 
 import 'package:flutter_svg/flutter_svg.dart';
@@ -760,6 +761,11 @@ Rect rectOf(BuildContext context) {
   return box.localToGlobal(Offset.zero) & box.size;
 }
 
+/// Gap under a floating sheet: 8 above the keyboard, or above Android's navigation bar (the sheet draws
+/// edge to edge, so without it the bottom of the sheet hides behind the bar).
+double sheetGap(BuildContext context) =>
+    8 + max(MediaQuery.viewInsetsOf(context).bottom, MediaQuery.paddingOf(context).bottom);
+
 /// Inset sheet (Figma "Sheet"): ✕ · title · ✓ header. ✓ is hidden when [onConfirm] is null.
 Future<T?> showBtSheet<T>(
   BuildContext context, {
@@ -773,6 +779,9 @@ Future<T?> showBtSheet<T>(
 
   /// Tallest the sheet may grow, as a share of the screen (content scrolls inside).
   double maxHeight = 1,
+
+  /// Replaces the ✕ · title · ✓ row (Figma 2.27 tabs + ✕, 2.32 Edit + ✕).
+  Widget Function(BuildContext context, StateSetter setState)? header,
 }) {
   Toast.hide();
   final palette = Palette.of(context);
@@ -788,7 +797,7 @@ Future<T?> showBtSheet<T>(
     builder: (context) => PaletteScope(
       palette: palette,
       child: Padding(
-        padding: EdgeInsets.fromLTRB(8, 0, 8, 8 + MediaQuery.viewInsetsOf(context).bottom),
+        padding: EdgeInsets.fromLTRB(8, 0, 8, sheetGap(context)),
         child: ConstrainedBox(
           constraints: BoxConstraints(maxHeight: MediaQuery.sizeOf(context).height * maxHeight),
           child: Glass(
@@ -803,74 +812,77 @@ Future<T?> showBtSheet<T>(
                     mainAxisSize: MainAxisSize.min,
                     crossAxisAlignment: CrossAxisAlignment.stretch,
                     children: [
-                      SizedBox(
-                        height: 44,
-                        child: Row(
-                          children: [
-                            SizedBox(
-                              width: side,
-                              child: Align(
-                                alignment: Alignment.centerLeft,
-                                child: GlassButton(
-                                  icon: 'close',
-                                  label: 'Close',
-                                  size: 40,
-                                  iconSize: 18,
-                                  onTap: () => Navigator.of(context).pop(),
+                      if (header != null)
+                        header(context, setState)
+                      else
+                        SizedBox(
+                          height: 44,
+                          child: Row(
+                            children: [
+                              SizedBox(
+                                width: side,
+                                child: Align(
+                                  alignment: Alignment.centerLeft,
+                                  child: GlassButton(
+                                    icon: 'close',
+                                    label: 'Close',
+                                    size: 40,
+                                    iconSize: 18,
+                                    onTap: () => Navigator.of(context).pop(),
+                                  ),
                                 ),
                               ),
-                            ),
-                            Expanded(
-                              child: Text(
-                                title,
-                                textAlign: TextAlign.center,
-                                style: Txt.headline.copyWith(color: palette.fg),
-                                maxLines: 1,
+                              Expanded(
+                                child: Text(
+                                  title,
+                                  textAlign: TextAlign.center,
+                                  style: Txt.headline.copyWith(color: palette.fg),
+                                  maxLines: 1,
+                                ),
                               ),
-                            ),
-                            SizedBox(
-                              width: side,
-                              child: onConfirm == null
-                                  ? null
-                                  : Row(
-                                      mainAxisAlignment: MainAxisAlignment.end,
-                                      children: [
-                                        if (onReset != null) ...[
-                                          GlassButton(
-                                            key: const Key('sheet-reset'),
-                                            icon: 'refresh',
-                                            label: 'Reset',
-                                            size: 40,
-                                            iconSize: 18,
-                                            onTap: () => setState(onReset),
-                                          ),
-                                          const SizedBox(width: 8),
-                                        ],
-                                        Semantics(
-                                          button: true,
-                                          label: 'Done',
-                                          child: GestureDetector(
-                                            key: confirmKey,
-                                            onTap: () => onConfirm(context),
-                                            child: Container(
-                                              width: 40,
-                                              height: 40,
-                                              decoration: BoxDecoration(
-                                                color: palette.accent,
-                                                shape: BoxShape.circle,
-                                                boxShadow: Paper.glassShadow,
+                              SizedBox(
+                                width: side,
+                                child: onConfirm == null
+                                    ? null
+                                    : Row(
+                                        mainAxisAlignment: MainAxisAlignment.end,
+                                        children: [
+                                          if (onReset != null) ...[
+                                            GlassButton(
+                                              key: const Key('sheet-reset'),
+                                              icon: 'refresh',
+                                              label: 'Reset',
+                                              size: 40,
+                                              iconSize: 18,
+                                              onTap: () => setState(onReset),
+                                            ),
+                                            const SizedBox(width: 8),
+                                          ],
+                                          Semantics(
+                                            button: true,
+                                            label: 'Done',
+                                            child: GestureDetector(
+                                              key: confirmKey,
+                                              onTap: () => onConfirm(context),
+                                              child: Container(
+                                                width: 40,
+                                                height: 40,
+                                                decoration: BoxDecoration(
+                                                  color: palette.accent,
+                                                  shape: BoxShape.circle,
+                                                  boxShadow: Paper.glassShadow,
+                                                ),
+                                                alignment: Alignment.center,
+                                                child: BtIcon('tick', size: 18, color: palette.onAccent),
                                               ),
-                                              alignment: Alignment.center,
-                                              child: BtIcon('tick', size: 18, color: palette.onAccent),
                                             ),
                                           ),
-                                        ),
-                                      ],
-                                    ),
-                            ),
-                          ],
+                                        ],
+                                      ),
+                              ),
+                            ],
+                          ),
                         ),
-                      ),
                       const SizedBox(height: 14),
                       Flexible(child: builder(context, setState)),
                     ],
@@ -1014,6 +1026,7 @@ abstract final class Toast {
     VoidCallback? undo,
     String action = 'Undo',
     double bottom = 108,
+    Widget? leading,
   }) {
     hide();
     final overlay = Overlay.of(context, rootOverlay: true);
@@ -1036,6 +1049,7 @@ abstract final class Toast {
               child: Row(
                 mainAxisSize: MainAxisSize.min,
                 children: [
+                  if (leading != null) ...[leading, const SizedBox(width: 10)],
                   if (icon != null) ...[BtIcon(icon, size: 18, color: Paper.onInverse), const SizedBox(width: 10)],
                   Flexible(
                     child: Text(

@@ -4,7 +4,7 @@ defineHtmlSource({
   name: 'FreeWebNovel',
   baseUrl: 'https://freewebnovel.com',
   lang: 'en',
-  version: '1.0.0',
+  version: '1.1.0',
   // Page 1 has no number: /sort/most-popular/1 is a 301 to it.
   popularUrl: (page) => `https://freewebnovel.com/sort/most-popular${page > 1 ? '/' + page : ''}`,
   searchUrl: (q, page) => `https://freewebnovel.com/search?keyword=${q}${page > 1 ? '&page=' + page : ''}`,
@@ -100,6 +100,8 @@ defineHtmlSource({
     summary: 'div.inner',
     status: 'span[title=Status] + div a',
     genres: 'span[title=Genre] + div a',
+    rating: '#indexListPage@data-score',
+    ratingCount: (html) => /"ratingCount":(\d+)/.exec(html)?.[1],
     chapter: 'ul#idData li a, ul.chapter-list li a',
     chapterCount: 'div#indexListPage@data-total-chapters',
   },

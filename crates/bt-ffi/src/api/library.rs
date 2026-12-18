@@ -302,6 +302,20 @@ pub fn delete_chapter_downloads(chapter_ids: Vec<i64>) -> Result<(), String> {
     with(|s| s.delete_chapter_text(&chapter_ids))
 }
 
+/// Export as EPUB (Figma 2.48): downloaded chapters of `chapter_ids` into `exports/<title>.epub`; returns the file
+/// and how many chapters went in. The app copies it to Downloads (2.49).
+pub fn export_epub(book_id: i64, chapter_ids: Vec<i64>, cover: bool, notes: bool) -> Result<(String, u32), String> {
+    with(|s| {
+        let title = s.book(book_id)?.map_or_else(|| "Book".to_owned(), |b| b.title);
+        let name: String = title.chars().map(|c| if r#"/\:*?"<>|"#.contains(c) || c.is_control() { '_' } else { c }).collect();
+        let dir = s.path("exports");
+        std::fs::create_dir_all(&dir)?;
+        let out = dir.join(format!("{}.epub", name.trim()));
+        let n = s.export_epub(book_id, &chapter_ids, cover, notes, &out)?;
+        Ok((out.display().to_string(), n))
+    })
+}
+
 pub fn chapter_blocks(chapter_id: i64) -> Result<Vec<Block>, String> {
     download_chapter(chapter_id)?;
     with(|s| s.chapter_blocks(chapter_id)).map(|blocks| {
@@ -315,6 +329,28 @@ pub fn chapter_blocks(chapter_id: i64) -> Result<Vec<Block>, String> {
                 ReaderBlock::Image { path } => Block { heading: false, text: String::new(), start: 0, end: 0, image: Some(path) },
             })
             .collect()
+    })
+}
+
+/// Chapter Overview cards (Figma 3.90): the start of each chapter's text, '' when it isn't on the device.
+/// Never fetches.
+pub fn chapter_previews(chapter_ids: Vec<i64>) -> Result<Vec<String>, String> {
+    with(|s| {
+        Ok(chapter_ids
+            .iter()
+            .map(|&id| {
+                let blocks = s.chapter_blocks(id).unwrap_or_default();
+                let text = blocks
+                    .iter()
+                    .filter_map(|b| match b {
+                        ReaderBlock::Paragraph { text, .. } => Some(text.as_str()),
+                        _ => None,
+                    })
+                    .collect::<Vec<_>>()
+                    .join(" ");
+                text.chars().take(240).collect()
+            })
+            .collect())
     })
 }
 
@@ -375,6 +411,8 @@ pub struct _ReaderSettings {
     pub tap_edges: bool,
     pub show_progress: bool,
     pub hide_status_bar: bool,
+    pub paged: bool,
+    pub page_turn: String,
 }
 
 pub use bt_core::settings::LibrarySettings;
@@ -473,6 +511,8 @@ pub struct MarkItem {
     pub colour: u8,
     pub note: String,
     pub text: String,
+    /// Voice note or scribble as JSON; '' for a plain highlight.
+    pub media: String,
     /// Unix seconds.
     pub created_at: i64,
 }
@@ -488,8 +528,9 @@ pub fn add_mark(
     colour: u8,
     note: String,
     text: String,
+    media: String,
 ) -> Result<i64, String> {
-    with(|s| s.add_mark(book_id, chapter_id, paragraph_index, start, end, colour, &note, &text))
+    with(|s| s.add_mark(book_id, chapter_id, paragraph_index, start, end, colour, &note, &text, &media))
 }
 
 pub fn update_mark(id: i64, colour: u8, note: String) -> Result<(), String> {
@@ -517,6 +558,7 @@ pub fn book_marks(book_id: i64) -> Result<Vec<MarkItem>, String> {
                 colour: m.colour,
                 note: m.note,
                 text: m.text,
+                media: m.media,
                 created_at: m.created_at,
             })
             .collect()

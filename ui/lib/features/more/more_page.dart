@@ -13,6 +13,7 @@ import '../../theme/components.dart';
 import '../../theme/look.dart';
 import '../../theme/paper.dart';
 import '../browse/browse.dart' show openInBrowser;
+import '../ai/ai.dart' show AiHelpersPage, aiOn;
 import '../browse/extensions.dart';
 import '../library/hidden_shelf.dart';
 import '../listen/listen.dart';
@@ -329,7 +330,20 @@ class _SettingsPageState extends State<SettingsPage> {
           ],
         ),
         pageLabel('Services'),
-        Panel(indent: 56, radius: 20, children: [_soon('bookmark', 'Tracking'), _soon('star', 'AI Helpers')]),
+        Panel(
+          indent: 56,
+          radius: 20,
+          children: [
+            _soon('bookmark', 'Tracking'),
+            IconRow(
+              key: const Key('settings-ai'),
+              icon: 'sparkles',
+              label: 'AI Helpers',
+              value: aiOn ? 'On' : 'Off',
+              onTap: () => _open(const AiHelpersPage()),
+            ),
+          ],
+        ),
         pageLabel('Privacy'),
         Panel(
           indent: 56,

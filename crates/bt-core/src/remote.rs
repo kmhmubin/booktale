@@ -32,6 +32,9 @@ pub struct NovelMeta {
     pub chapter_count: Option<u32>,
     pub more_chapters: bool,
     pub similar: String,
+    /// Stars out of 5 and how many rated (Figma 2.15).
+    pub rating: Option<f32>,
+    pub rating_count: Option<u32>,
 }
 
 /// A saved online novel as the device has it, for showing its page before (or without) the network.
@@ -105,14 +108,16 @@ impl Store {
     pub fn save_meta(&self, book_id: i64, m: &NovelMeta) -> Result<()> {
         // An edited novel keeps its own tags (Edit Novel, Figma 2.42).
         self.conn.execute(
-            "INSERT INTO novel_meta(book_id, status, genres, chapter_count, more_chapters, similar, fetched_at)
-             VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7)
+            "INSERT INTO novel_meta(book_id, status, genres, chapter_count, more_chapters, similar, fetched_at, rating,
+                                    rating_count)
+             VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7, ?8, ?9)
              ON CONFLICT(book_id) DO UPDATE SET status = excluded.status,
                 genres = CASE WHEN (SELECT edited FROM books WHERE id = ?1) THEN genres ELSE excluded.genres END,
                 chapter_count = excluded.chapter_count, more_chapters = excluded.more_chapters,
-                similar = excluded.similar, fetched_at = excluded.fetched_at",
+                similar = excluded.similar, fetched_at = excluded.fetched_at, rating = excluded.rating,
+                rating_count = excluded.rating_count",
             params![book_id, m.status, serde_json::to_string(&m.genres)?, m.chapter_count, m.more_chapters,
-                    m.similar, now()],
+                    m.similar, now(), m.rating, m.rating_count],
         )?;
         Ok(())
     }
@@ -148,13 +153,14 @@ impl Store {
             .conn
             .query_row(
                 "SELECT b.id, b.in_library, b.title, b.author, b.synopsis, b.cover_url, b.cover_rel_path,
-                        m.book_id IS NOT NULL, m.status, m.genres, m.chapter_count, m.more_chapters, m.similar
+                        m.book_id IS NOT NULL, m.status, m.genres, m.chapter_count, m.more_chapters, m.similar,
+                        m.rating, m.rating_count
                  FROM books b LEFT JOIN novel_meta m ON m.book_id = b.id
                  WHERE b.book_key = ?1 AND b.deleted_at IS NULL",
                 [key(source_id, url)],
                 |r| {
                     let meta = match r.get::<_, bool>(7)? {
-                        true => Some((r.get(8)?, r.get::<_, String>(9)?, r.get(10)?, r.get(11)?, r.get(12)?)),
+                        true => Some((r.get(8)?, r.get::<_, String>(9)?, r.get(10)?, r.get(11)?, r.get(12)?, r.get(13)?, r.get(14)?)),
                         false => None,
                     };
                     Ok((
@@ -174,8 +180,9 @@ impl Store {
             )
             .optional()?;
         let Some((mut n, meta)) = row else { return Ok(None) };
-        if let Some((status, genres, chapter_count, more_chapters, similar)) = meta {
-            n.meta = Some(NovelMeta { status, genres: serde_json::from_str(&genres)?, chapter_count, more_chapters, similar });
+        if let Some((status, genres, chapter_count, more_chapters, similar, rating, rating_count)) = meta {
+            let genres = serde_json::from_str(&genres)?;
+            n.meta = Some(NovelMeta { status, genres, chapter_count, more_chapters, similar, rating, rating_count });
         }
         Ok(Some(n))
     }
@@ -356,6 +363,8 @@ mod tests {
             chapter_count: Some(1204),
             more_chapters: true,
             similar: r#"[{"title":"B","url":"u"}]"#.into(),
+            rating: Some(4.5),
+            rating_count: Some(312),
         };
         store.save_meta(id, &meta).unwrap();
         assert_eq!(store.saved_novel(&n.source_id, &n.url).unwrap().unwrap().meta, Some(meta));

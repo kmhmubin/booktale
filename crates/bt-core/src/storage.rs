@@ -222,6 +222,13 @@ CREATE INDEX chapter_reads_day ON chapter_reads(day);
 ALTER TABLE chapters ADD COLUMN bookmarked INTEGER NOT NULL DEFAULT 0;
 -- Edit Novel (Figma 2.42): the user's title, author, description, tags and cover; source refreshes keep them.
 ALTER TABLE books ADD COLUMN edited INTEGER NOT NULL DEFAULT 0;
+", r"
+-- Source rating, stars out of 5 (Figma 2.15).
+ALTER TABLE novel_meta ADD COLUMN rating REAL;
+ALTER TABLE novel_meta ADD COLUMN rating_count INTEGER;
+", r"
+-- Voice notes and scribbles on a passage (Figma 3.79–3.83): JSON, '' for plain highlights.
+ALTER TABLE marks ADD COLUMN media TEXT NOT NULL DEFAULT '';
 "];
 
 pub struct Store {

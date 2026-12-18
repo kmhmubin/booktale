@@ -21,6 +21,12 @@ class MainActivity : FlutterFragmentActivity() {
     /** Reader with Volume Buttons Turn Page on (Figma 7.52): the keys go to it, not to the volume. */
     private var volumeKeys = false
     private var keys: MethodChannel? = null
+    private val voice = VoiceNotes(this)
+
+    override fun onRequestPermissionsResult(requestCode: Int, permissions: Array<out String>, grantResults: IntArray) {
+        super.onRequestPermissionsResult(requestCode, permissions, grantResults)
+        voice.onPermission(requestCode, grantResults.firstOrNull() == android.content.pm.PackageManager.PERMISSION_GRANTED)
+    }
 
     override fun dispatchKeyEvent(event: KeyEvent): Boolean {
         val dir = when (event.keyCode) {
@@ -192,6 +198,19 @@ class MainActivity : FlutterFragmentActivity() {
                         result.success(null)
                     }
                     "saveImage" -> result.success(saveImage(java.io.File(call.arguments as String)))
+                    // Export as EPUB (Figma 2.49): a copy in Downloads, and Share.
+                    "saveFile" -> result.success(saveDownload(java.io.File(call.arguments as String)))
+                    "shareFile" -> {
+                        val src = java.io.File(call.arguments as String)
+                        val dir = java.io.File(cacheDir, "shared").apply { mkdirs() }
+                        val copy = java.io.File(dir, src.name).also { src.copyTo(it, overwrite = true) }
+                        val uri = androidx.core.content.FileProvider.getUriForFile(this, "$packageName.files", copy)
+                        val send = Intent(Intent.ACTION_SEND).setType("application/epub+zip")
+                            .putExtra(Intent.EXTRA_STREAM, uri)
+                            .addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION)
+                        startActivity(Intent.createChooser(send, null))
+                        result.success(null)
+                    }
                     // Downloads (Figma 7.16): free space for the footer; wake the download worker.
                     "freeSpace" -> result.success(android.os.StatFs(filesDir.path).availableBytes)
                     "startDownloads" -> {
@@ -231,6 +250,8 @@ class MainActivity : FlutterFragmentActivity() {
                     else -> result.notImplemented()
                 }
             }
+        MethodChannel(flutterEngine.dartExecutor.binaryMessenger, "booktale/voice")
+            .setMethodCallHandler { call, result -> voice.handle(call.method, call.arguments, result) }
         MethodChannel(flutterEngine.dartExecutor.binaryMessenger, "booktale/webfetch")
             .setMethodCallHandler { call, result ->
                 when (call.method) {
@@ -300,6 +321,19 @@ class MainActivity : FlutterFragmentActivity() {
             put(android.provider.MediaStore.Images.Media.RELATIVE_PATH, "Pictures/Booktale")
         }
         val uri = contentResolver.insert(android.provider.MediaStore.Images.Media.EXTERNAL_CONTENT_URI, values) ?: return false
+        contentResolver.openOutputStream(uri)?.use { out -> src.inputStream().use { it.copyTo(out) } } ?: return false
+        return true
+    }
+
+    /** Copy an exported EPUB into Downloads. False before Android 10 (that needs a storage permission). */
+    // ponytail: Android 10+ only, like saveImage.
+    private fun saveDownload(src: java.io.File): Boolean {
+        if (Build.VERSION.SDK_INT < 29) return false
+        val values = android.content.ContentValues().apply {
+            put(android.provider.MediaStore.Downloads.DISPLAY_NAME, src.name)
+            put(android.provider.MediaStore.Downloads.MIME_TYPE, "application/epub+zip")
+        }
+        val uri = contentResolver.insert(android.provider.MediaStore.Downloads.EXTERNAL_CONTENT_URI, values) ?: return false
         contentResolver.openOutputStream(uri)?.use { out -> src.inputStream().use { it.copyTo(out) } } ?: return false
         return true
     }

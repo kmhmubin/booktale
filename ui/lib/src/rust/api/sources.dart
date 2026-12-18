@@ -434,6 +434,10 @@ class NovelInfo {
   /// The site's related novels.
   final List<NovelCard> similar;
 
+  /// Stars out of 5 on the source, and how many rated (Figma 2.15).
+  final double? rating;
+  final int? ratingCount;
+
   /// This is the copy saved on the device, not a fresh load (Figma: instant reopen).
   final bool saved;
 
@@ -452,6 +456,8 @@ class NovelInfo {
     required this.firstPage,
     this.chapterCount,
     required this.similar,
+    this.rating,
+    this.ratingCount,
     required this.saved,
   });
 
@@ -471,6 +477,8 @@ class NovelInfo {
       firstPage.hashCode ^
       chapterCount.hashCode ^
       similar.hashCode ^
+      rating.hashCode ^
+      ratingCount.hashCode ^
       saved.hashCode;
 
   @override
@@ -492,6 +500,8 @@ class NovelInfo {
           firstPage == other.firstPage &&
           chapterCount == other.chapterCount &&
           similar == other.similar &&
+          rating == other.rating &&
+          ratingCount == other.ratingCount &&
           saved == other.saved;
 }
 

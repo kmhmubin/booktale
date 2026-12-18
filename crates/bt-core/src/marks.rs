@@ -16,6 +16,8 @@ pub struct Mark {
     pub colour: u8,
     pub note: String,
     pub text: String,
+    /// Voice note or scribble as JSON (`{"voice":file,"secs":n}` / `{"strokes":[...]}`); '' for a highlight.
+    pub media: String,
     pub created_at: i64,
     pub updated_at: i64,
 }
@@ -33,14 +35,15 @@ impl Store {
         colour: u8,
         note: &str,
         text: &str,
+        media: &str,
     ) -> Result<i64> {
         let (start, end) = (start.min(end), start.max(end));
         let t = now();
         self.conn.execute(
             "INSERT INTO marks(book_id, chapter_id, paragraph_index, start_offset, end_offset, colour, note, selected_text,
-                               created_at, updated_at)
-             VALUES(?1, ?2, ?3, ?4, ?5, ?6, ?7, ?8, ?9, ?9)",
-            rusqlite::params![book_id, chapter_id, paragraph_index, start, end, colour, note.trim(), text, t],
+                               media, created_at, updated_at)
+             VALUES(?1, ?2, ?3, ?4, ?5, ?6, ?7, ?8, ?9, ?10, ?10)",
+            rusqlite::params![book_id, chapter_id, paragraph_index, start, end, colour, note.trim(), text, media, t],
         )?;
         Ok(self.conn.last_insert_rowid())
     }
@@ -77,7 +80,7 @@ impl Store {
     pub fn marks(&self, book_id: i64) -> Result<Vec<Mark>> {
         let mut st = self.conn.prepare(
             "SELECT m.id, m.chapter_id, c.chapter_index, m.paragraph_index, m.start_offset, m.end_offset, m.colour,
-                    m.note, m.selected_text, m.created_at, m.updated_at
+                    m.note, m.selected_text, m.created_at, m.updated_at, m.media
              FROM marks m JOIN chapters c ON c.id = m.chapter_id
              WHERE m.book_id = ?1 AND m.deleted_at IS NULL
              ORDER BY c.chapter_index, m.paragraph_index, m.start_offset, m.id",
@@ -95,6 +98,7 @@ impl Store {
                 text: r.get(8)?,
                 created_at: r.get(9)?,
                 updated_at: r.get(10)?,
+                media: r.get(11)?,
             })
         })?;
         Ok(rows.collect::<rusqlite::Result<_>>()?)
@@ -114,13 +118,14 @@ mod tests {
             .unwrap();
         let ch = store.chapters(book).unwrap();
 
-        let b = store.add_mark(book, ch[1].id, 1, 6, 0, 2, "", "Three").unwrap();
-        let a = store.add_mark(book, ch[0].id, 1, 0, 3, 0, "  turns.  ", "One").unwrap();
+        let b = store.add_mark(book, ch[1].id, 1, 6, 0, 2, "", "Three", "").unwrap();
+        let a = store.add_mark(book, ch[0].id, 1, 0, 3, 0, "  turns.  ", "One", r#"{"voice":"a.m4a"}"#).unwrap();
 
         let list = store.marks(book).unwrap();
         assert_eq!(list.iter().map(|m| m.id).collect::<Vec<_>>(), [a, b], "reading order");
         assert_eq!((list[1].start_offset, list[1].end_offset), (0, 6), "range normalised");
         assert_eq!(list[0].note, "turns.");
+        assert_eq!(list[0].media, r#"{"voice":"a.m4a"}"#);
 
         store.update_mark(a, 3, "").unwrap();
         let m = &store.marks(book).unwrap()[0];

@@ -4,7 +4,6 @@ Work that was skipped or cut short on purpose, so nothing gets lost. Figma frame
 The core pages (More, Settings, Search, About) are built first; each item below plugs into them when its time comes.
 
 ## Phase 4 leftovers
-- EPUB 3 export (2.19 Export).
 - ReadingMemory: re-importing a deleted file restores its place and marks (check it end to end).
 - Remaining ported sources from Kothagolp.
 
@@ -23,7 +22,6 @@ The core pages (More, Settings, Search, About) are built first; each item below 
 Each opens a "Coming in a later update" page today.
 - Settings › Notifications (7.51): Backup problems, Reading reminder, Quiet hours (each with
   its feature: backup, a daily reminder worker, a quiet-hours check in UpdateWorker).
-- Reader Customize (3.66): Mode (Scroll/Pages) and Page Turn wait for the paged reader.
 - Cached Pages size + Clear (7.42, 7.43); Erase All Data (7.44).
 - About › Help Translate (no translation site yet); real build number and App Updates check.
 - Statistics leftovers: Top Genres (7.6), Reading Recap (7.10) and its banner, award detail sheets (7.7, 7.8),
@@ -38,7 +36,7 @@ Each opens a "Coming in a later update" page today.
   automatic backup when update checks are off (it runs after each background check today); backup problem notice.
 - Settings › Appearance rows beyond Light/Dark and Theme (7.45: Text Size, Reduce Motion, Pure black, Novel page
   tint/Similar), App Icon (7.46), E-ink mode (7.47–7.48), Language (7.49).
-- Tracking (7.55–7.59) and AI Helpers (7.60–7.64).
+- Tracking (7.55–7.59); AI Helpers providers (7.60 Provider/Image provider/Privacy sections, 7.61–7.64).
 - App Lock (7.65–7.66).
 - About › What's New (7.68), Report a Problem (7.69), Privacy (7.70), Open-Source Licenses (7.71), Update Available (7.72).
 - Something Went Wrong screen (7.73).
@@ -49,16 +47,24 @@ Each opens a "Coming in a later update" page today.
 - Move Options (1.45b): Tracking row waits for trackers. Search Manually results show no author.
 
 ## Novel page
-- Rating, tracker chips (Tracking 7.55–7.59), AI ✦ (7.60–7.64).
+- Tracker chips (Tracking 7.55–7.59, 2.24–2.24k, 2.44, 2.45): blocked on tracker client IDs.
+- Review cards in Ratings & Reviews (2.15): no source hands out written reviews yet; the sheet shows the score.
+- Copy Original Title (2.6): sources give no original-language title.
+- AI system behind the screens (2.27–2.41 built as screens in features/ai/ai.dart): providers and keys
+  (7.61–7.64), recap / Who's Who / image jobs, storing entries and pictures, Set as Cover / For Character /
+  Create Again / Delete in the image viewer (2.38). Today every action ends at "isn't set up yet".
 - Volumes (sources give no volume data yet).
-- Export as EPUB (2.19).
+- Export as EPUB before Android 10 (needs storage permission); the file also stays in the app's exports folder.
 
 ## Reader
-- Pages mode and page-turn settings in Customize (3.32, 3.33, 3.66).
-- Voice notes, Scribble, Look Up, Translate in the selection bar (3.79–3.81).
+- Pages mode: Auto-Scroll is hidden; Scribble shows only on the page where its paragraph starts.
+- Voice notes: no transcript line (3.80 "Transcribed" needs a speech-to-text engine).
+- Translate (3.75): the card and Change Language are built; the translation engine is not.
+- Fonts: Charter, Lexie Readable, Source Serif/Sans Pro use open stand-ins (Charis SIL, Andika, Source 4/3).
+- Character cards (3.84–3.87) and the chapter recap read Who's Who / AI data, which stays empty until the AI system lands.
 - Chapter images: resize/webp on save (spec §7.4); Save before Android 10 (needs storage permission); image
   alt text / captions from the book; images inside TXT imports.
-- AI helpers (3.54, 3.55), trackers (3.57).
+- Tracker toast (3.57) is wired to chapter-read but dormant until trackers exist.
 
 ## Recent
 - Per-chapter download percentage (4.18 shows "40%"); a chapter downloads in one request today.

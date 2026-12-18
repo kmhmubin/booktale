@@ -44,6 +44,10 @@ pub struct ReaderSettings {
     /// "9 min left in chapter" under the page.
     pub show_progress: bool,
     pub hide_status_bar: bool,
+    /// Pages mode instead of scrolling (Figma 3.32, 3.66 Customize › Mode).
+    pub paged: bool,
+    /// How a page turns in Pages mode: slide, curl, fade (3.66).
+    pub page_turn: String,
 }
 
 impl Default for ReaderSettings {
@@ -62,11 +66,14 @@ impl Default for ReaderSettings {
             tap_edges: false,
             show_progress: true,
             hide_status_bar: true,
+            paged: false,
+            page_turn: "slide".into(),
         }
     }
 }
 
 pub const THEMES: [&str; 6] = ["paper", "sepia", "focus", "quiet", "night", "black"];
+pub const PAGE_TURNS: [&str; 3] = ["slide", "curl", "fade"];
 pub const TEXT_SCALE: (f64, f64) = (0.7, 2.0);
 
 impl ReaderSettings {
@@ -78,14 +85,20 @@ impl ReaderSettings {
             tap_edges: from.tap_edges,
             show_progress: from.show_progress,
             hide_status_bar: from.hide_status_bar,
+            paged: from.paged,
+            page_turn: from.page_turn.clone(),
             ..self
         }
     }
 
     /// Unknown themes fall back to Paper; text size is clamped and rounded to 5% steps.
     fn sanitized(mut self) -> Self {
-        if !THEMES.contains(&self.theme.as_str()) {
+        // Custom themes (Figma 3.27) are "custom-<n>"; the UI keeps their colours and falls back if one is gone.
+        if !THEMES.contains(&self.theme.as_str()) && !self.theme.starts_with("custom-") {
             self.theme = "paper".into();
+        }
+        if !PAGE_TURNS.contains(&self.page_turn.as_str()) {
+            self.page_turn = "slide".into();
         }
         if self.font.trim().is_empty() {
             self.font = "Newsreader".into();
