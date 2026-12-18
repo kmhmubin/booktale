@@ -3,6 +3,7 @@ import 'dart:io';
 
 import 'package:booktale/features/reader/appearance.dart' show ReaderSettingsCopy, ReaderLook;
 import 'package:booktale/features/reader/marks.dart' show voiceFolder;
+import 'package:booktale/features/reader/page_curl.dart';
 import 'package:booktale/main.dart';
 import 'package:booktale/src/rust/api/library.dart';
 import 'package:booktale/src/rust/frb_generated.dart';
@@ -185,6 +186,21 @@ void main() {
       await shot();
       await tester.pumpAndSettle();
       expect(page(), isNot(before));
+      if (t != 'curl') continue;
+      // The corner follows the finger: hold mid-turn, then let go short and the page lies back down.
+      final at = page();
+      final g = await tester.startGesture(Offset(size.width * 0.9, size.height * 0.8));
+      for (var i = 1; i <= 8; i++) {
+        await g.moveTo(Offset(size.width * (0.9 - 0.06 * i), size.height * (0.8 - 0.02 * i)));
+        await tester.pump(const Duration(milliseconds: 16));
+      }
+      expect(find.byType(PageCurl), findsOneWidget);
+      await shot();
+      await g.moveTo(Offset(size.width * 0.85, size.height * 0.8));
+      await tester.pump(const Duration(milliseconds: 16));
+      await g.up();
+      await tester.pumpAndSettle();
+      expect(page(), at);
     }
     await setReaderSettings(settings: (await readerSettings()).copy(paged: false, pageTurn: 'slide'));
     await close(tester);
@@ -207,6 +223,53 @@ void main() {
     await tester.tap(f);
     await tester.pumpAndSettle();
   }
+
+  test('Page curl geometry: the fold mirrors the corner onto the finger', () {
+    const size = Size(400, 700);
+    expect(Fold.of(size, 0, 0), isNull);
+    final f = Fold.of(size, 0.3, -60)!;
+    expect(f.corner, const Offset(400, 700));
+    // Reflecting the corner over the fold lands on where it was pulled to.
+    expect((f.reflect(f.corner) - f.at).distance, lessThan(0.01));
+    expect(f.kept.length, greaterThanOrEqualTo(3));
+    expect(f.lifted.length, greaterThanOrEqualTo(3));
+    // Bound at the spine: never further from the bottom-left than the page is wide.
+    final far = Fold.of(size, 0.5, -900)!;
+    expect((far.at - const Offset(0, 700)).distance, lessThanOrEqualTo(400.01));
+    // Fully turned: nothing stays flat.
+    expect(Fold.of(size, 1, 0)!.kept.where((p) => p.dx > 0.5), isEmpty);
+  });
+
+  testWidgets('Rail scrubs the open chapter only', (tester) async {
+    await openReader(tester, 'rail');
+    await tester.drag(find.byType(Scrollable).first, const Offset(0, -300));
+    await tester.pump(const Duration(milliseconds: 300));
+    final rail = tester.getRect(find.byKey(const Key('chapter-rail')));
+    final g = await tester.startGesture(Offset(rail.center.dx, rail.top + 8 + rail.height * 0.5));
+    await tester.pump(const Duration(milliseconds: 50));
+    expect(find.byKey(const Key('rail-bubble')), findsOneWidget);
+    expect(find.textContaining(RegExp(r'^Chapter 1 · \d+%$')), findsOneWidget);
+    expect(
+      find.descendant(of: find.byKey(const Key('rail-bubble')), matching: find.textContaining('Chapter 1 paragraph ')),
+      findsOneWidget,
+      reason: 'the bubble shows the paragraph there',
+    );
+    await shot();
+    await g.moveTo(Offset(rail.center.dx, rail.bottom - 10));
+    await tester.pump(const Duration(milliseconds: 50));
+    expect(find.text('Chapter 1 · 100%'), findsOneWidget, reason: 'the bottom is the end of chapter 1, not the book');
+    await g.moveTo(Offset(rail.center.dx, rail.top + 8 + rail.height * 0.75));
+    await g.up();
+    await tester.pumpAndSettle();
+    expect(find.textContaining('Moved to'), findsOneWidget);
+    expect(tester.widget<Text>(find.byKey(const Key('reader-chapter'))).data, 'Chapter 1');
+    expect(find.textContaining(RegExp('Chapter 1 paragraph (2[5-9]|3[0-9])')), findsWidgets);
+    await shot();
+    await tester.tap(find.text('Back'));
+    await tester.pumpAndSettle();
+    expect(find.textContaining(RegExp('Chapter 1 paragraph [0-9]\\.')), findsWidgets);
+    await close(tester);
+  });
 
   testWidgets('Share Quote, Look Up, Translate, AI recap', (tester) async {
     await openReader(tester, 'share');

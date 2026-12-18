@@ -172,6 +172,17 @@ class _PagesState extends State<_Pages> with SingleTickerProviderStateMixin {
   int _dir = 0; // turn in progress: 1 next, -1 back
   double _dragged = 0;
 
+  // Curl: which corner turns and how far the finger holds it off the edge.
+  bool _fromTop = false;
+  double _lift = 0;
+  double get _h => context.size?.height ?? 700;
+
+  /// A turn without a finger (tap, volume key) lifts the corner a little into the page.
+  void _restLift(double? y) {
+    _fromTop = y != null && y < _h * 0.4;
+    _lift = (_fromTop ? 1 : -1) * _h * 0.1;
+  }
+
   @override
   void initState() {
     super.initState();
@@ -254,10 +265,11 @@ class _PagesState extends State<_Pages> with SingleTickerProviderStateMixin {
   }
 
   /// Animated turn (tap, volume key, end of a swipe).
-  Future<void> turn(int dir) async {
+  Future<void> turn(int dir, {double? y}) async {
     if (_a.isAnimating) return;
     if (_step(_at, dir) == null) return widget.onEdge(dir);
     _dir = dir;
+    _restLift(y);
     await _a.forward(from: _a.value);
     _finish();
   }
@@ -276,6 +288,7 @@ class _PagesState extends State<_Pages> with SingleTickerProviderStateMixin {
   void _dragStart(DragStartDetails d) {
     _dragged = 0;
     _a.stop();
+    _fromTop = d.localPosition.dy < _h * 0.4;
   }
 
   void _dragUpdate(DragUpdateDetails d) {
@@ -284,7 +297,12 @@ class _PagesState extends State<_Pages> with SingleTickerProviderStateMixin {
     if (_dir != dir) _dir = dir;
     final can = _step(_at, dir) != null;
     final w = context.size?.width ?? 400;
-    setState(() => _a.value = (_dragged.abs() / w).clamp(0.0, can ? 1.0 : 0.08));
+    final t = (_dragged.abs() / w).clamp(0.0, can ? 1.0 : 0.08);
+    // Curl: the corner follows the finger up and down (the fold's lift curve is 4s(1-s)).
+    final s = Curves.easeInOut.transform(dir > 0 ? t : 1 - t);
+    final want = d.localPosition.dy - (_fromTop ? 0 : _h);
+    _lift = (want / max(4 * s * (1 - s), 0.3)).clamp(-_h * 0.6, _h * 0.6);
+    setState(() => _a.value = t);
   }
 
   Future<void> _dragEnd(DragEndDetails d) async {
@@ -307,6 +325,7 @@ class _PagesState extends State<_Pages> with SingleTickerProviderStateMixin {
 
   @override
   Widget build(BuildContext context) {
+    _a.duration = Duration(milliseconds: widget.turn == 'curl' ? 560 : 320);
     final page = _page;
     if (page == null) return const SizedBox.expand();
     final other = _dir == 0 ? null : _step(_at, _dir);
@@ -320,8 +339,8 @@ class _PagesState extends State<_Pages> with SingleTickerProviderStateMixin {
         onTapUp: (d) {
           final x = d.localPosition.dx / box.maxWidth;
           // Figma 3.33 Tap Zones: left third back, right third on, middle shows the controls.
-          if (x < 1 / 3) return turn(-1).ignore();
-          if (x > 2 / 3) return turn(1).ignore();
+          if (x < 1 / 3) return turn(-1, y: d.localPosition.dy).ignore();
+          if (x > 2 / 3) return turn(1, y: d.localPosition.dy).ignore();
           widget.onTap();
         },
         child: AnimatedBuilder(
@@ -344,32 +363,16 @@ class _PagesState extends State<_Pages> with SingleTickerProviderStateMixin {
           children: [face(page), Opacity(opacity: t, child: face(other))],
         );
       case 'curl':
-        // The page on top moves: turning on, the current page lifts away to the left over the next one;
-        // turning back, the previous page lays down over the current one (Figma 3.64).
-        final top = _dir > 0 ? page : other;
-        final under = _dir > 0 ? other : page;
-        final dx = _dir > 0 ? -t * w : -(1 - t) * w;
-        final lift = _dir > 0 ? t : 1 - t;
-        return Stack(
-          fit: StackFit.expand,
-          children: [
-            face(under),
-            Transform(
-              alignment: Alignment.centerRight,
-              transform: Matrix4.identity()
-                ..setEntry(3, 2, 0.0012)
-                ..translateByDouble(dx, 0, 0, 1)
-                ..rotateY(-lift * 0.35),
-              child: DecoratedBox(
-                decoration: BoxDecoration(
-                  boxShadow: [
-                    BoxShadow(color: const Color(0x40000000).withValues(alpha: 0.25 * (1 - lift / 2)), blurRadius: 24),
-                  ],
-                ),
-                child: face(top),
-              ),
-            ),
-          ],
+        // Turning on, the current page curls away from its right-hand corner over the next one; turning
+        // back, the previous page uncurls over the current one (Figma 3.64).
+        final raw = _a.value;
+        return PageCurl(
+          top: face(_dir > 0 ? page : other),
+          under: face(_dir > 0 ? other : page),
+          progress: Curves.easeInOut.transform(_dir > 0 ? raw : 1 - raw),
+          lift: _lift,
+          fromTop: _fromTop,
+          bg: widget.bg,
         );
       default: // slide
         return Stack(

@@ -27,6 +27,7 @@ import 'rail.dart';
 import 'search.dart';
 import 'share_quote.dart';
 import 'overview.dart';
+import 'page_curl.dart';
 import 'reader_ai.dart';
 import '../ai/ai.dart' show AiBook, AiEntry, aiOn, showCharacter, WhosWhoPage;
 
@@ -823,6 +824,22 @@ class _ReaderPageState extends State<ReaderPage> with SingleTickerProviderStateM
       'Jumped to Chapter ${chapter + 1}',
       icon: 'history',
       action: 'Back to ${from.chapter + 1}',
+      undo: () => _open(from.chapter, from.block),
+      bottom: 28,
+    );
+  }
+
+  /// Rail release: a paragraph of the open chapter, with a way back.
+  Future<void> _jumpIn(int block) async {
+    final from = _top;
+    if (from == null || (block - from.block).abs() < 2) return;
+    await _open(from.chapter, block);
+    if (!mounted) return;
+    Toast.show(
+      context,
+      'Moved to ${(_fraction * 100).round()}%',
+      icon: 'history',
+      action: 'Back',
       undo: () => _open(from.chapter, from.block),
       bottom: 28,
     );
@@ -1648,9 +1665,13 @@ class _ReaderPageState extends State<ReaderPage> with SingleTickerProviderStateM
                   final size = MediaQuery.sizeOf(context);
                   final h = min(600.0, size.height - 240);
                   final top = (size.height - h) / 2;
-                  final pos = current + _fraction;
-                  final thumb = top + ChapterRail.pad + pos / _chapters.length * (h - 2 * ChapterRail.pad);
+                  final thumb = top + ChapterRail.pad + _fraction * (h - 2 * ChapterRail.pad);
                   _railRect = Rect.fromLTRB(size.width - 48, thumb - 100, size.width, thumb + 100);
+                  final here = [
+                    for (final i in [..._before.reversed, ..._after])
+                      if (i.chapter == current) i,
+                  ];
+                  final id = _chapters[current].id;
                   return Positioned(
                     right: 0,
                     top: top,
@@ -1662,18 +1683,17 @@ class _ReaderPageState extends State<ReaderPage> with SingleTickerProviderStateM
                         opacity: _rail ? 1 : 0,
                         duration: const Duration(milliseconds: 200),
                         child: ChapterRail(
-                          total: _chapters.length,
-                          position: pos,
+                          chapter: current,
+                          blocks: here.length,
+                          position: (_top?.block ?? 0).toDouble(),
                           marks: [
                             for (final m in _marks)
-                              if (_chapters.indexWhere((c) => c.id == m.chapterId) case final c when c >= 0)
-                                RailMark(chapter: c, paragraph: m.paragraphIndex, excerpt: m.excerpt),
+                              if (m.chapterId == id) RailMark(block: m.paragraphIndex, excerpt: m.excerpt),
                             for (final m in _hl)
-                              if (m.note.isNotEmpty)
-                                if (_chapters.indexWhere((c) => c.id == m.chapterId) case final c when c >= 0)
-                                  RailMark(chapter: c, paragraph: m.paragraphIndex, excerpt: m.note, note: true),
+                              if (m.note.isNotEmpty && m.chapterId == id)
+                                RailMark(block: m.paragraphIndex, excerpt: m.note, note: true),
                           ],
-                          titleOf: (c) => _chapters[c].title,
+                          excerptOf: (b) => b < here.length ? here[b].data.text : '',
                           onScrub: (on) {
                             setState(() => _scrubbing = on);
                             if (on) {
@@ -1685,7 +1705,7 @@ class _ReaderPageState extends State<ReaderPage> with SingleTickerProviderStateM
                               });
                             }
                           },
-                          onJump: _jump,
+                          onJump: _jumpIn,
                         ),
                       ),
                     ),

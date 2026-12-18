@@ -1,3 +1,5 @@
+import 'dart:math';
+
 import 'package:flutter/foundation.dart' show listEquals;
 import 'package:flutter/services.dart';
 import 'package:material_ui/material_ui.dart';
@@ -5,46 +7,55 @@ import 'package:material_ui/material_ui.dart';
 import '../../theme/components.dart';
 import '../../theme/paper.dart';
 
-/// A bookmark shown on the rail.
+/// A bookmark or note shown on the rail.
 class RailMark {
-  const RailMark({required this.chapter, required this.paragraph, required this.excerpt, this.note = false});
+  const RailMark({required this.block, required this.excerpt, this.note = false});
 
-  final int chapter, paragraph;
+  /// Paragraph (block) in the open chapter.
+  final int block;
   final String excerpt;
 
   /// A note (dot on the rail) rather than a bookmark (ribbon).
   final bool note;
 }
 
-/// Scroll-mode chapter rail (Figma "Reader/Chapter Rail", 3.67–3.69).
+/// Scroll-mode rail for the open chapter (Figma "Reader/Chapter Rail", 3.67–3.69, scoped to one chapter).
 ///
-/// Idle: short ticks on the right edge (one per chapter, at most 60; major every 10), bookmark
-/// ribbons and the current-position thumb. Touching it scrubs: glass track, longer ticks, a bubble
-/// with the chapter, a haptic tick per chapter, snapping to a bookmark within 8 pt. Release jumps.
+/// Idle: short ticks on the right edge, this chapter's bookmark ribbons and note dots, and the
+/// current-position thumb. Touching it scrubs through the chapter: glass track, longer ticks, a bubble
+/// with the percentage and the paragraph there, a haptic tick per step, snapping to a mark within 8 pt.
+/// Release jumps to that paragraph.
 class ChapterRail extends StatefulWidget {
   const ChapterRail({
     super.key,
-    required this.total,
+    required this.chapter,
+    required this.blocks,
     required this.position,
     required this.marks,
-    required this.titleOf,
+    required this.excerptOf,
     required this.onScrub,
     required this.onJump,
   });
 
-  /// Chapters in the book.
-  final int total;
+  /// The open chapter (0-based), for the bubble.
+  final int chapter;
 
-  /// Reading position in chapters (chapter index + fraction through it).
+  /// Paragraphs (blocks) in the open chapter.
+  final int blocks;
+
+  /// Reading position in blocks (block index + fraction).
   final double position;
   final List<RailMark> marks;
-  final String Function(int chapter) titleOf;
+  final String Function(int block) excerptOf;
   final ValueChanged<bool> onScrub;
 
-  /// Jump to a chapter; [paragraph] is set when released on a bookmark.
-  final void Function(int chapter, int? paragraph) onJump;
+  /// Jump to a paragraph of the open chapter.
+  final ValueChanged<int> onJump;
 
   static const width = 280.0, pad = 7.25;
+
+  /// Ticks on the rail: one per 2.5 % of the chapter, a longer one every 25 %.
+  static const ticks = 41;
 
   @override
   State<ChapterRail> createState() => _ChapterRailState();
@@ -53,13 +64,17 @@ class ChapterRail extends StatefulWidget {
 class _ChapterRailState extends State<ChapterRail> {
   double? _y; // finger position while scrubbing
   RailMark? _snap;
-  int? _chapter;
+  int? _block;
+  int? _tick;
 
-  double _yOf(double chapters, double h) =>
-      ChapterRail.pad + (chapters / widget.total).clamp(0.0, 1.0) * (h - 2 * ChapterRail.pad);
+  int get _n => max(1, widget.blocks);
 
-  /// Bookmarks sit mid-chapter on the rail.
-  double _markY(RailMark m, double h) => _yOf(m.chapter + 0.5, h);
+  double _yOf(double blocks, double h) =>
+      ChapterRail.pad + (blocks / _n).clamp(0.0, 1.0) * (h - 2 * ChapterRail.pad);
+
+  double _markY(RailMark m, double h) => _yOf(m.block + 0.5, h);
+
+  double _fractionAt(double y, double h) => ((y - ChapterRail.pad) / (h - 2 * ChapterRail.pad)).clamp(0.0, 1.0);
 
   void _move(double y, double h) {
     final yc = y.clamp(0.0, h);
@@ -69,14 +84,16 @@ class _ChapterRailState extends State<ChapterRail> {
       final d = (_markY(m, h) - yc).abs();
       if (d <= best) (best, snap) = (d, m);
     }
-    final chapter =
-        snap?.chapter ??
-        (((yc - ChapterRail.pad) / (h - 2 * ChapterRail.pad)) * widget.total).floor().clamp(0, widget.total - 1);
-    if (chapter != _chapter || snap != _snap) HapticFeedback.selectionClick();
+    final f = _fractionAt(yc, h);
+    final block = snap?.block ?? (f * _n).floor().clamp(0, _n - 1);
+    // One click per tick passed (not per paragraph: a long chapter would buzz).
+    final tick = (f * (ChapterRail.ticks - 1)).round();
+    if (tick != _tick || snap != _snap) HapticFeedback.selectionClick();
     setState(() {
       _y = snap != null ? _markY(snap, h) : yc;
       _snap = snap;
-      _chapter = chapter;
+      _block = block;
+      _tick = tick;
     });
   }
 
@@ -86,11 +103,10 @@ class _ChapterRailState extends State<ChapterRail> {
   }
 
   void _end() {
-    final c = _chapter;
-    final snap = _snap;
-    setState(() => _y = _chapter = _snap = null);
+    final b = _block;
+    setState(() => _y = _block = _snap = _tick = null);
     widget.onScrub(false);
-    if (c != null) widget.onJump(c, snap?.paragraph);
+    if (b != null) widget.onJump(b);
   }
 
   @override
@@ -117,7 +133,6 @@ class _ChapterRailState extends State<ChapterRail> {
               child: IgnorePointer(
                 child: CustomPaint(
                   painter: _RailPainter(
-                    total: widget.total,
                     markYs: [for (final m in widget.marks) _markY(m, h)],
                     notes: [for (final m in widget.marks) m.note],
                     thumbY: thumbY,
@@ -129,8 +144,8 @@ class _ChapterRailState extends State<ChapterRail> {
               ),
             ),
             if (scrubbing) ...[
-              Positioned(top: 2, right: 39, child: Text('1', style: label)),
-              Positioned(bottom: 2, right: 39, child: Text('${widget.total}', style: label)),
+              Positioned(top: 2, right: 39, child: Text('0%', style: label)),
+              Positioned(bottom: 2, right: 39, child: Text('100%', style: label)),
               Positioned(
                 top: thumbY,
                 right: 44,
@@ -138,7 +153,13 @@ class _ChapterRailState extends State<ChapterRail> {
                   translation: const Offset(0, -0.5),
                   child: ConstrainedBox(
                     constraints: const BoxConstraints(maxWidth: 220),
-                    child: _Bubble(chapter: _chapter!, title: widget.titleOf(_chapter!), snap: _snap),
+                    child: _Bubble(
+                      key: const Key('rail-bubble'),
+                      chapter: widget.chapter,
+                      percent: (_fractionAt(thumbY, h) * 100).round(),
+                      excerpt: widget.excerptOf(_block!),
+                      snap: _snap,
+                    ),
                   ),
                 ),
               ),
@@ -150,7 +171,8 @@ class _ChapterRailState extends State<ChapterRail> {
               bottom: -8,
               width: 44,
               child: Semantics(
-                label: 'Chapter rail',
+                label: 'Chapter position',
+                value: '${(widget.position / _n * 100).round()}%',
                 slider: true,
                 child: Listener(
                   key: const Key('chapter-rail'),
@@ -170,10 +192,10 @@ class _ChapterRailState extends State<ChapterRail> {
 }
 
 class _Bubble extends StatelessWidget {
-  const _Bubble({required this.chapter, required this.title, required this.snap});
+  const _Bubble({super.key, required this.chapter, required this.percent, required this.excerpt, required this.snap});
 
-  final int chapter;
-  final String title;
+  final int chapter, percent;
+  final String excerpt;
   final RailMark? snap;
 
   @override
@@ -195,35 +217,38 @@ class _Bubble extends StatelessWidget {
         child: Column(
           mainAxisSize: MainAxisSize.min,
           crossAxisAlignment: CrossAxisAlignment.start,
-          children: s == null
-              ? [
-                  Text('Chapter ${chapter + 1}', style: head),
-                  const SizedBox(height: 2),
-                  Text(title, maxLines: 1, overflow: TextOverflow.ellipsis, style: body),
-                ]
-              : [
-                  Row(
-                    mainAxisSize: MainAxisSize.min,
-                    children: [
-                      Container(
-                        width: s.note ? 4 : 5,
-                        height: s.note ? 4 : 7,
-                        decoration: s.note
-                            ? BoxDecoration(color: p.fg2, shape: BoxShape.circle)
-                            : BoxDecoration(
-                                color: p.accent,
-                                borderRadius: const BorderRadius.vertical(top: Radius.circular(1)),
-                              ),
-                      ),
-                      const SizedBox(width: 6),
-                      Text('${s.note ? 'Note' : 'Bookmark'} · Chapter ${chapter + 1}', style: head),
-                    ],
+          children: [
+            Row(
+              mainAxisSize: MainAxisSize.min,
+              children: [
+                if (s != null) ...[
+                  Container(
+                    width: s.note ? 4 : 5,
+                    height: s.note ? 4 : 7,
+                    decoration: s.note
+                        ? BoxDecoration(color: p.fg2, shape: BoxShape.circle)
+                        : BoxDecoration(
+                            color: p.accent,
+                            borderRadius: const BorderRadius.vertical(top: Radius.circular(1)),
+                          ),
                   ),
-                  const SizedBox(height: 2),
-                  Text('“${s.excerpt}”', maxLines: 1, overflow: TextOverflow.ellipsis, style: body),
-                  const SizedBox(height: 2),
-                  Text('Release to jump', style: meta),
+                  const SizedBox(width: 6),
                 ],
+                Text(
+                  s == null ? 'Chapter ${chapter + 1} · $percent%' : '${s.note ? 'Note' : 'Bookmark'} · $percent%',
+                  style: head,
+                ),
+              ],
+            ),
+            const SizedBox(height: 2),
+            Text(
+              s == null ? excerpt : '“${s.excerpt}”',
+              maxLines: 2,
+              overflow: TextOverflow.ellipsis,
+              style: body,
+            ),
+            if (s != null) ...[const SizedBox(height: 2), Text('Release to jump', style: meta)],
+          ],
         ),
       ),
     );
@@ -232,7 +257,6 @@ class _Bubble extends StatelessWidget {
 
 class _RailPainter extends CustomPainter {
   _RailPainter({
-    required this.total,
     required this.markYs,
     required this.notes,
     required this.thumbY,
@@ -241,7 +265,6 @@ class _RailPainter extends CustomPainter {
     required this.accent,
   });
 
-  final int total;
   final List<double> markYs;
   final List<bool> notes;
   final double thumbY;
@@ -251,12 +274,12 @@ class _RailPainter extends CustomPainter {
   @override
   void paint(Canvas canvas, Size size) {
     final right = size.width - 6; // ticks end 6 pt from the edge (Figma x 274 of 280)
-    final n = total.clamp(2, 60);
+    const n = ChapterRail.ticks;
     final span = size.height - 2 * ChapterRail.pad;
     final paint = Paint();
     for (var i = 0; i < n; i++) {
       final y = ChapterRail.pad + i * span / (n - 1);
-      final major = i % 10 == 0;
+      final major = i % 10 == 0; // 0, 25, 50, 75, 100 %
       final w = scrubbing ? (major ? 14.0 : 9.0) : (major ? 7.0 : 4.0);
       // The read part is darker.
       paint.color = tick.withValues(alpha: y <= thumbY ? 0.75 : 0.35);
@@ -292,7 +315,6 @@ class _RailPainter extends CustomPainter {
   bool shouldRepaint(_RailPainter old) =>
       old.thumbY != thumbY ||
       old.scrubbing != scrubbing ||
-      old.total != total ||
       old.tick != tick ||
       old.accent != accent ||
       !listEquals(old.markYs, markYs);

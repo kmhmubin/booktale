@@ -67,7 +67,7 @@ impl Default for ReaderSettings {
             show_progress: true,
             hide_status_bar: true,
             paged: false,
-            page_turn: "slide".into(),
+            page_turn: "curl".into(),
         }
     }
 }
@@ -98,7 +98,7 @@ impl ReaderSettings {
             self.theme = "paper".into();
         }
         if !PAGE_TURNS.contains(&self.page_turn.as_str()) {
-            self.page_turn = "slide".into();
+            self.page_turn = "curl".into();
         }
         if self.font.trim().is_empty() {
             self.font = "Newsreader".into();
