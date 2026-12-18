@@ -23,6 +23,44 @@ class BtIcon extends StatelessWidget {
   );
 }
 
+/// Golpo illustration (assets/golpo): its Paper ink and rust are swapped for the current theme's.
+class GolpoArt extends StatelessWidget {
+  const GolpoArt(this.name, {super.key, this.width, this.height, this.fit = BoxFit.contain});
+
+  final String name;
+  final double? width, height;
+  final BoxFit fit;
+
+  @override
+  Widget build(BuildContext context) => SvgPicture.asset(
+    'assets/golpo/$name.svg',
+    width: width,
+    height: height,
+    fit: fit,
+    colorMapper: _GolpoInk(Paper.fg, Paper.accent),
+  );
+}
+
+// Value equality: flutter_svg caches by mapper, so a theme change must give a different key.
+class _GolpoInk extends ColorMapper {
+  const _GolpoInk(this.fg, this.accent);
+
+  final Color fg, accent;
+
+  @override
+  Color substitute(String? id, String elementName, String attributeName, Color color) => switch (color.toARGB32()) {
+    0xFF1E1A15 => fg,
+    0xFF9C4128 => accent,
+    _ => color,
+  };
+
+  @override
+  bool operator ==(Object other) => other is _GolpoInk && other.fg == fg && other.accent == accent;
+
+  @override
+  int get hashCode => Object.hash(fg, accent);
+}
+
 /// Frosted glass surface (Figma Shadow/Glass: blur 12 + soft drop shadow).
 class Glass extends StatelessWidget {
   const Glass({super.key, required this.child, required this.radius, this.color});

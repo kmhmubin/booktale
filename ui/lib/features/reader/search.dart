@@ -1,6 +1,5 @@
 import 'dart:async';
 
-import 'package:flutter_svg/flutter_svg.dart';
 import 'package:material_ui/material_ui.dart';
 
 import '../../src/rust/api/library.dart';
@@ -274,7 +273,7 @@ class _Empty extends StatelessWidget {
       padding: const EdgeInsets.only(top: 40),
       child: Column(
         children: [
-          SvgPicture.asset('assets/golpo/search.svg', width: 150, height: 150),
+          GolpoArt('search', width: 150, height: 150),
           const SizedBox(height: 8),
           Text(
             'No Results for “$query”',

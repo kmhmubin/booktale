@@ -4,7 +4,6 @@ import 'package:flutter/foundation.dart' show listEquals, mapEquals;
 import 'package:flutter/services.dart' show MethodChannel;
 import 'package:material_ui/material_ui.dart';
 
-import 'package:flutter_svg/flutter_svg.dart';
 
 import '../../src/rust/api/sources.dart';
 import '../../theme/components.dart';
@@ -697,7 +696,7 @@ class _SourcePageState extends State<SourcePage> {
                           // No Matches (5.44).
                           ? StateView(
                               key: const Key('source-no-match'),
-                              art: SvgPicture.asset('assets/golpo/search.svg', width: 150, height: 150),
+                              art: GolpoArt('search', width: 150, height: 150),
                               title: 'No Novels Match',
                               text: '${widget.source.name} has nothing for these filters. Try removing one.',
                               action: 'Reset Filters',
@@ -708,7 +707,7 @@ class _SourcePageState extends State<SourcePage> {
                             )
                           : StateView(
                               key: const Key('source-empty'),
-                              art: SvgPicture.asset('assets/golpo/search.svg', width: 150, height: 150),
+                              art: GolpoArt('search', width: 150, height: 150),
                               title: _query == null ? 'Nothing Here Yet' : 'No Results for “$_query”',
                               // ponytail: Search All Sources (5.49) arrives with a second source.
                               text: _query == null

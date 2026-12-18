@@ -4,7 +4,6 @@ import 'package:file_picker/file_picker.dart';
 import 'package:flutter/foundation.dart';
 import 'package:flutter/services.dart' show MethodChannel;
 import 'package:flutter_rust_bridge/flutter_rust_bridge_for_generated.dart' show Int64List;
-import 'package:flutter_svg/flutter_svg.dart';
 import 'package:material_ui/material_ui.dart';
 
 import '../../spike/spikes_page.dart';
@@ -1030,7 +1029,7 @@ class Golpo extends StatelessWidget {
       top: size * t,
       right: size * r,
       bottom: size * b,
-      child: SvgPicture.asset('assets/golpo/$name.svg', fit: BoxFit.fill),
+      child: GolpoArt(name, fit: BoxFit.fill),
     );
     return SizedBox.square(
       dimension: size,

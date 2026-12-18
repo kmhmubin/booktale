@@ -93,7 +93,7 @@ class _StreakPageState extends State<StreakPage> {
               height: 96,
               decoration: BoxDecoration(color: Paper.accentTint, shape: BoxShape.circle),
               padding: const EdgeInsets.all(14),
-              child: SvgPicture.asset('assets/golpo/cat.svg'),
+              child: GolpoArt('cat'),
             ),
           ],
         ),
@@ -435,7 +435,7 @@ class _StreakGoalPageState extends State<StreakGoalPage> {
                 height: 110,
                 padding: const EdgeInsets.all(16),
                 decoration: BoxDecoration(color: Paper.accentTint, shape: BoxShape.circle),
-                child: SvgPicture.asset('assets/golpo/cat.svg'),
+                child: GolpoArt('cat'),
               ),
             ),
             const SizedBox(height: 28),
@@ -612,7 +612,7 @@ Future<void> showRestDayNotice(BuildContext context) async {
       child: Column(
         mainAxisSize: MainAxisSize.min,
         children: [
-          SvgPicture.asset('assets/golpo/rest.svg', width: 110, height: 110),
+          GolpoArt('rest', width: 110, height: 110),
           const SizedBox(height: 12),
           Text('Yesterday was a rest day', style: Txt.headline),
           const SizedBox(height: 8),

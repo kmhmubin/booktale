@@ -2,7 +2,6 @@ import 'dart:async';
 
 import 'package:flutter_rust_bridge/flutter_rust_bridge_for_generated.dart' show Int64List;
 import 'package:flutter/services.dart' show MethodChannel;
-import 'package:flutter_svg/flutter_svg.dart';
 import 'package:material_ui/material_ui.dart';
 
 import '../../src/rust/api/library.dart';
@@ -828,7 +827,7 @@ class RecentPageState extends State<RecentPage> {
           padding: const EdgeInsets.only(top: 60),
           child: StateView(
             key: const Key('recent-empty'),
-            art: SvgPicture.asset('assets/golpo/rest.svg', width: 150, height: 150),
+            art: GolpoArt('rest', width: 150, height: 150),
             title: 'Nothing New Yet',
             text: empty
                 ? 'Add novels to your library and their new chapters will show up here.'
@@ -893,7 +892,7 @@ class RecentPageState extends State<RecentPage> {
           padding: const EdgeInsets.only(top: 60),
           child: StateView(
             key: const Key('history-empty'),
-            art: SvgPicture.asset('assets/golpo/rest.svg', width: 150, height: 150),
+            art: GolpoArt('rest', width: 150, height: 150),
             title: 'No Reading History',
             text: 'Chapters you open will show up here, newest first.',
           ),
@@ -1413,7 +1412,7 @@ class _KeepChecking extends StatelessWidget {
           child: Column(
             mainAxisSize: MainAxisSize.min,
             children: [
-              SvgPicture.asset('assets/golpo/rest.svg', width: 120, height: 120, colorMapper: const _Ink()),
+              GolpoArt('rest', width: 120, height: 120),
               const SizedBox(height: 14),
               Text('Keep checking for new chapters?', textAlign: TextAlign.center, style: Txt.section),
               const SizedBox(height: 14),
@@ -1462,13 +1461,3 @@ class _KeepChecking extends StatelessWidget {
 }
 
 /// Golpo's ink and accent from the theme: the SVG carries the light ones, unreadable on dark.
-class _Ink extends ColorMapper {
-  const _Ink();
-
-  @override
-  Color substitute(String? id, String elementName, String attributeName, Color color) => switch (color.toARGB32()) {
-    0xFF1E1A15 => Paper.fg,
-    0xFF9C4128 => Paper.accent,
-    _ => color,
-  };
-}
