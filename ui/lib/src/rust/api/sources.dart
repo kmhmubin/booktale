@@ -111,6 +111,17 @@ Future<MoveResult> moveNovel({
   required PlatformInt64 to,
 }) => RustLib.instance.api.crateApiSourcesMoveNovel(from: from, to: to);
 
+/// [move_novel] bringing along only what Move Options says (library-wide Move, 1.47).
+Future<MoveResult> moveNovelWith({
+  required PlatformInt64 from,
+  required PlatformInt64 to,
+  required MoveChoices choices,
+}) => RustLib.instance.api.crateApiSourcesMoveNovelWith(
+  from: from,
+  to: to,
+  choices: choices,
+);
+
 Future<LibraryMatch?> libraryMatch({
   required String title,
   required String sourceId,
@@ -283,6 +294,42 @@ class LibraryMatch {
           sourceId == other.sourceId &&
           url == other.url &&
           sourceName == other.sourceName;
+}
+
+/// Move Options (Figma 1.45b) › Bring along and After moving.
+class MoveChoices {
+  final bool progress;
+  final bool shelves;
+  final bool notes;
+  final bool cover;
+  final bool deleteOld;
+
+  const MoveChoices({
+    required this.progress,
+    required this.shelves,
+    required this.notes,
+    required this.cover,
+    required this.deleteOld,
+  });
+
+  @override
+  int get hashCode =>
+      progress.hashCode ^
+      shelves.hashCode ^
+      notes.hashCode ^
+      cover.hashCode ^
+      deleteOld.hashCode;
+
+  @override
+  bool operator ==(Object other) =>
+      identical(this, other) ||
+      other is MoveChoices &&
+          runtimeType == other.runtimeType &&
+          progress == other.progress &&
+          shelves == other.shelves &&
+          notes == other.notes &&
+          cover == other.cover &&
+          deleteOld == other.deleteOld;
 }
 
 class MoveResult {

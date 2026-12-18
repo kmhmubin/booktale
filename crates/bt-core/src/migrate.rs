@@ -14,6 +14,26 @@ pub struct Moved {
     pub continue_at: Option<u32>,
 }
 
+/// Move Options (Figma 1.45b) › Bring along and After moving.
+#[derive(Debug, Clone, Copy, PartialEq)]
+pub struct MoveOptions {
+    /// Read and bookmarked chapters, and the place in the book.
+    pub progress: bool,
+    pub shelves: bool,
+    /// Highlights, notes and bookmarks.
+    pub notes: bool,
+    /// A cover the user picked (Choose a Photo, 2.42).
+    pub cover: bool,
+    /// Drop the downloads instead of downloading them again from the new source.
+    pub delete_old: bool,
+}
+
+impl Default for MoveOptions {
+    fn default() -> Self {
+        Self { progress: true, shelves: true, notes: true, cover: true, delete_old: false }
+    }
+}
+
 impl Store {
     /// Library novels' tags (novel genres), most used first: (tag, book ids). Same tag in any case counts once.
     pub fn library_tags(&self) -> Result<Vec<(String, Vec<i64>)>> {
@@ -56,8 +76,13 @@ impl Store {
     /// Move `from` onto `to` (already saved with its chapter list): library state, shelves, place, read and
     /// bookmarked chapters, highlights, bookmarks, reading time, novel settings. Chapters are matched by the
     /// number in their title, or by position where a title has none. The chapters `from` had downloaded are
-    /// queued on `to`; `from` leaves the library and its text is deleted.
+    /// queued on `to` (unless [MoveOptions::delete_old]); `from` leaves the library and its text is deleted.
     pub fn move_book(&self, from: i64, to: i64) -> Result<Moved> {
+        self.move_book_with(from, to, MoveOptions::default())
+    }
+
+    /// [Store::move_book], bringing along only what `opt` says.
+    pub fn move_book_with(&self, from: i64, to: i64, opt: MoveOptions) -> Result<Moved> {
         if from == to {
             return Ok(Moved { queued: 0, continue_at: None });
         }
@@ -80,10 +105,12 @@ impl Store {
             params![from, to, now()],
         )?;
         tx.execute("UPDATE books SET in_library = 0, hidden_at = NULL, updated_at = ?2 WHERE id = ?1", params![from, now()])?;
-        tx.execute(
-            "INSERT OR IGNORE INTO book_shelves(book_id, shelf_id, added_at) SELECT ?2, shelf_id, added_at FROM book_shelves WHERE book_id = ?1",
-            params![from, to],
-        )?;
+        if opt.shelves {
+            tx.execute(
+                "INSERT OR IGNORE INTO book_shelves(book_id, shelf_id, added_at) SELECT ?2, shelf_id, added_at FROM book_shelves WHERE book_id = ?1",
+                params![from, to],
+            )?;
+        }
         tx.execute("DELETE FROM book_shelves WHERE book_id = ?1", [from])?;
 
         for (i, c) in old.iter().enumerate() {
@@ -91,7 +118,7 @@ impl Store {
             tx.execute(
                 "UPDATE chapters SET is_read = ?2, bookmarked = ?3, read_at = (SELECT read_at FROM chapters WHERE id = ?4)
                  WHERE id = ?1",
-                params![n.id, c.is_read, c.bookmarked, c.id],
+                params![n.id, opt.progress && c.is_read, opt.notes && c.bookmarked, c.id],
             )?;
         }
 
@@ -105,7 +132,8 @@ impl Store {
             )
             .ok();
         let mut continue_at = None;
-        if let Some((ch, furthest, para, off, frac, at)) = place
+        if opt.progress
+            && let Some((ch, furthest, para, off, frac, at)) = place
             && let Some(n) = map(ch)
         {
             tx.execute(
@@ -117,7 +145,7 @@ impl Store {
         }
 
         // Highlights, notes and bookmarks follow their chapter; ones past the new list's end stay behind.
-        for table in ["marks", "bookmarks"] {
+        for table in if opt.notes { &["marks", "bookmarks"][..] } else { &[] } {
             let rows: Vec<(i64, i64)> = {
                 let mut st = tx.prepare(&format!("SELECT id, chapter_id FROM {table} WHERE book_id = ?1"))?;
                 st.query_map([from], |r| Ok((r.get(0)?, r.get(1)?)))?.collect::<rusqlite::Result<_>>()?
@@ -149,6 +177,16 @@ impl Store {
         tx.execute("DELETE FROM downloads WHERE book_id = ?1", [from])?;
         tx.commit()?;
 
+        // A picked cover (covers/<id>-<time>.<ext>) comes along as a copy; the source's own cover doesn't.
+        if opt.cover
+            && let Some(rel) = self.book(from)?.and_then(|b| b.cover_rel_path)
+            && rel.starts_with(&format!("covers/{from}-"))
+            && let Ok(bytes) = std::fs::read(self.path(&rel))
+        {
+            let ext = rel.rsplit('.').next().unwrap_or("jpg");
+            self.set_user_cover(to, &bytes, ext)?;
+        }
+
         // Novel Settings and the per-novel notify choice.
         let prefs = self.novel_prefs(from)?;
         self.set_novel_prefs(to, &prefs)?;
@@ -163,7 +201,7 @@ impl Store {
         let had: Vec<usize> = old.iter().enumerate().filter(|(_, c)| c.downloaded).map(|(i, _)| i).collect();
         let want: Vec<i64> =
             had.iter().filter_map(|&i| pairs[i].map(|j| &new[j])).filter(|c| !c.downloaded).map(|c| c.id).collect();
-        let queued = self.enqueue_downloads(&want)?;
+        let queued = if opt.delete_old { 0 } else { self.enqueue_downloads(&want)? };
         let old_ids: Vec<i64> = old.iter().filter(|c| c.downloaded).map(|c| c.id).collect();
         self.delete_chapter_text(&old_ids)?;
         Ok(Moved { queued, continue_at })
@@ -277,5 +315,27 @@ mod tests {
         assert_eq!(lib, [b]);
         assert!(!store.chapters(a).unwrap()[1].downloaded, "old text deleted");
         assert_eq!(store.download_queue().unwrap()[0].book_id, b);
+    }
+
+    #[test]
+    fn move_options_leave_things_behind() {
+        let dir = tempfile::tempdir().unwrap();
+        let store = Store::open(dir.path()).unwrap();
+        let (a, b) = (novel(&store, "a", 2), novel(&store, "b", 2));
+        store.restore_books(&[a]).unwrap();
+        let ac = store.chapters(a).unwrap();
+        let shelf = store.create_shelf("Webnovels").unwrap();
+        store.set_book_shelves(a, &[shelf]).unwrap();
+        store.set_chapters_read(&[ac[0].id], true).unwrap();
+        store.save_chapter_text(ac[1].id, vec![(false, "x".into())]).unwrap();
+        store.save_progress(a, ac[1].id, 3, 0, 0.5).unwrap();
+        store.set_user_cover(a, b"img", "png").unwrap();
+        let opt = super::MoveOptions { progress: false, shelves: false, notes: false, cover: true, delete_old: true };
+        let moved = store.move_book_with(a, b, opt).unwrap();
+        assert_eq!((moved.queued, moved.continue_at), (0, None));
+        assert!(!store.chapters(b).unwrap()[0].is_read);
+        assert!(store.book_shelf_ids(b).unwrap().is_empty());
+        let cover = store.book(b).unwrap().unwrap().cover_rel_path.unwrap();
+        assert_eq!(std::fs::read(store.path(&cover)).unwrap(), b"img", "picked cover copied");
     }
 }

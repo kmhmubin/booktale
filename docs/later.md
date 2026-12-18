@@ -46,9 +46,7 @@ Each opens a "Coming in a later update" page today.
 - Home-screen widgets (section 8).
 
 ## Library
-- Move Options page (1.45): everything comes along today, so there is nothing to choose yet.
-- Library-wide Move: Review lists every novel (Figma folds after 3 with "And 9 more"); search results show no author.
-- Hidden Shelf unlock on Android 6–8 is screen lock only (no fingerprint).
+- Move Options (1.45b): Tracking row waits for trackers. Search Manually results show no author.
 
 ## Novel page
 - Rating, tracker chips (Tracking 7.55–7.59), AI ✦ (7.60–7.64).
@@ -74,5 +72,5 @@ Each opens a "Coming in a later update" page today.
 ## Under the hood
 - Resized cover cache, image pipeline (Phase 4).
 - Per-source concurrency for update checks.
-- TXT Find Chapters: own heading pattern, a number for "Every N lines" (fixed at 200); UTF-16 detection without a BOM; sentence abbreviations ("Mr.").
+- TXT Find Chapters: own heading pattern; UTF-16 detection without a BOM; sentence abbreviations ("Mr.").
 - EPUB: SVG covers, several TOC chapters in one file.

@@ -3,6 +3,7 @@ import 'dart:io';
 import 'dart:typed_data';
 
 import 'package:booktale/features/browse/move_many.dart';
+import 'package:booktale/features/browse/move_options.dart';
 import 'package:booktale/features/library/find_chapters.dart';
 import 'package:booktale/features/library/hidden_shelf.dart';
 import 'package:booktale/main.dart';
@@ -67,6 +68,22 @@ void main() {
     expect(find.byKey(const Key('find-chapters-found')), findsOneWidget);
     expect(find.text('One long chapter'), findsNWidgets(2)); // banner + row value
 
+    // Every N lines asks for N.
+    await tester.tap(find.byKey(const Key('find-chapters-split')));
+    await pump(tester);
+    await tester.tap(find.text('Every N lines…'));
+    await pump(tester);
+    await tester.enterText(find.byKey(const Key('shelf-name')), '3');
+    await tester.tap(find.byKey(const Key('shelf-name-save')));
+    await pump(tester);
+    expect(find.text('Cut into 3 parts of 3 lines'), findsOneWidget);
+    expect(find.text('Every 3 lines'), findsOneWidget);
+    await shot();
+    await tester.tap(find.byKey(const Key('find-chapters-split')));
+    await pump(tester);
+    await tester.tap(find.text('One long chapter').last);
+    await pump(tester);
+
     await tester.tap(find.byKey(const Key('find-chapters-title')));
     await pump(tester);
     await tester.enterText(find.byKey(const Key('shelf-name')), 'Moonlit Sword');
@@ -130,5 +147,50 @@ void main() {
     await shot();
     expect(find.text('Novel Bin hasn’t answered since Monday.'), findsOneWidget);
     expect(find.byKey(const Key('find-matches')), findsOneWidget);
+  });
+
+  testWidgets('Move Options: order, not searched, after moving (Figma 1.45b)', (tester) async {
+    SourceInfo src(String id, String name) =>
+        SourceInfo(id: id, name: name, baseUrl: '', lang: 'en', filters: const [], pinned: false);
+    final sources = [src('rr', 'Royal Road'), src('ww', 'Wuxia World'), src('sh', 'Scribble Hub')];
+    await tester.pumpWidget(
+      host((c) => Navigator.of(c).push(MaterialPageRoute<void>(builder: (_) => MoveOptionsPage(sources: sources)))),
+    );
+    await pump(tester);
+    await tester.tap(find.byKey(const Key('open')));
+    await pump(tester);
+    expect(find.text('Move Options'), findsOneWidget);
+    await shot();
+
+    await tester.tap(find.text('Scribble Hub')); // stop searching it
+    await pump(tester);
+    expect(find.text('Not searched · tap to add'), findsOneWidget);
+    await tester.drag(find.byType(ListView).first, const Offset(0, -500));
+    await pump(tester);
+    await tester.tap(find.byKey(const Key('move-options-delete-old')));
+    await pump(tester);
+    final o = MoveOptions.load();
+    expect(o.off, {'sh'});
+    expect(o.deleteOld, isTrue);
+    expect(o.searched(sources).map((s) => s.id), ['rr', 'ww']);
+    await shot();
+  });
+
+  testWidgets('Require Unlock opens Android’s unlock sheet (Figma 1.38)', (tester) async {
+    await tester.pumpWidget(
+      host((c) => Navigator.of(c).push(MaterialPageRoute<void>(builder: (_) => const HiddenShelfPage()))),
+    );
+    await pump(tester);
+    await tester.tap(find.byKey(const Key('open')));
+    await pump(tester);
+    await tester.tap(find.byKey(const Key('hidden-require-unlock')));
+    // ignore: avoid_print
+    print('UNLOCK-SHOWN'); // the host screenshots the sheet, then presses Back
+    for (var i = 0; i < 100 && find.byKey(const Key('hidden-require-unlock')).hitTestable().evaluate().isEmpty; i++) {
+      await Future<void>.delayed(const Duration(milliseconds: 100));
+    }
+    await Future<void>.delayed(const Duration(seconds: 12));
+    await pump(tester);
+    expect(hiddenShelfLocked(), isFalse, reason: 'Back cancels: nothing changes');
   });
 }

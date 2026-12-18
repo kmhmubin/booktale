@@ -52,4 +52,5 @@ dependencies {
     implementation("androidx.media3:media3-exoplayer:1.11.1")
     implementation("androidx.media3:media3-session:1.11.1")
     implementation("androidx.work:work-runtime:2.10.1")
+    implementation("androidx.biometric:biometric:1.1.0")
 }

@@ -62,20 +62,19 @@ pub struct TxtPreview {
     pub title: String,
 }
 
-/// `split`: "headings", "blank", "lines" or "whole". `encoding`: a label such as "gbk"; None = detect.
+/// `split`: "headings", "blank", "lines:N" (every N lines) or "whole". `encoding`: a label such as "gbk";
+/// None = detect.
 fn txt_split(split: &str) -> bt_core::formats::TxtSplit {
     use bt_core::formats::TxtSplit;
-    match split {
-        "blank" => TxtSplit::BlankLines,
-        // ponytail: fixed N; a number field when someone needs another size.
-        "lines" => TxtSplit::Lines(TXT_LINES),
-        "whole" => TxtSplit::Whole,
-        _ => TxtSplit::Headings,
+    match split.split_once(':') {
+        Some(("lines", n)) => TxtSplit::Lines(n.parse().unwrap_or(200).max(1)),
+        _ => match split {
+            "blank" => TxtSplit::BlankLines,
+            "whole" => TxtSplit::Whole,
+            _ => TxtSplit::Headings,
+        },
     }
 }
-
-/// Lines per chapter for "Every N lines".
-const TXT_LINES: u32 = 200;
 
 pub fn txt_preview(file_name: String, bytes: Vec<u8>, split: String, encoding: Option<String>) -> TxtPreview {
     let p = bt_core::formats::parse_txt_with(&bytes, txt_split(&split), encoding.as_deref());

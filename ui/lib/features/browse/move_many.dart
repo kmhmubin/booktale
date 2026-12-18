@@ -8,6 +8,7 @@ import '../../theme/paper.dart';
 import '../library/library_page.dart' show BookCover, libraryChanged;
 import '../more/downloads_page.dart' show kickDownloads;
 import 'extensions.dart' show langName;
+import 'move_options.dart';
 import 'move_source.dart' show MoveSearchPage, loadWholeNovel, normTitle;
 
 /// One novel's match on another source.
@@ -35,13 +36,14 @@ class _Item {
 /// Library-wide Move to New Source (Figma 1.44–1.48): find a match for every novel, review, move them together.
 /// Lives outside the pages so finding goes on after you leave (1.46).
 class _Job extends ChangeNotifier {
-  _Job(this.from, this.targets, List<BookItem> books) : items = [for (final b in books) _Item(b)] {
+  _Job(this.from, this.targets, List<BookItem> books, this.opt) : items = [for (final b in books) _Item(b)] {
     _run();
   }
 
   final SourceInfo from;
   final List<SourceInfo> targets;
   final List<_Item> items;
+  final MoveOptions opt; // as Move Options was when Find Matches was tapped
   final _start = DateTime.now();
   int checked = 0;
   int? moving; // novels moved so far while Move runs
@@ -55,12 +57,16 @@ class _Job extends ChangeNotifier {
     for (final it in items) {
       it.checking = true;
       notifyListeners();
-      final r = await Future.wait(targets.map((s) => _find(s, it.book.title)));
+      final r = await Future.wait(targets.map((s) => _find(s, it.book.title, opt.words)));
       for (final (i, m) in r.indexed) {
-        it.found[targets[i].id] = m;
+        // Only matches with newer chapters (1.45b): more than you have.
+        it.found[targets[i].id] = m != null && opt.newer && m.chapters <= it.book.totalChapters ? null : m;
       }
-      // Best match: the one with the most chapters.
-      it.pick = r.nonNulls.fold<_Match?>(null, (a, m) => a == null || m.chapters > a.chapters ? m : a);
+      // Best match: the most chapters; a tie goes to the source earlier in Move Options' order.
+      // Let me choose each one: no pick until you choose.
+      if (!opt.choose) {
+        it.pick = it.found.values.nonNulls.fold<_Match?>(null, (a, m) => a == null || m.chapters > a.chapters ? m : a);
+      }
       it.checking = false;
       checked++;
       notifyListeners();
@@ -71,9 +77,10 @@ class _Job extends ChangeNotifier {
 }
 
 /// Only a same-title result counts as found: a batch move has no one looking at each pick.
-Future<_Match?> _find(SourceInfo s, String title) async {
+Future<_Match?> _find(SourceInfo s, String title, String words) async {
   try {
-    final cards = (await sourceNovels(sourceId: s.id, query: title, picked: const [], page: 1)).novels;
+    final query = words.isEmpty ? title : '$title $words'; // Extra search words (1.45b)
+    final cards = (await sourceNovels(sourceId: s.id, query: query, picked: const [], page: 1)).novels;
     // Titles in other scripts normalise to nothing: compare them as written.
     bool same(String a) => normTitle(title).isEmpty
         ? a.trim().toLowerCase() == title.trim().toLowerCase()
@@ -102,6 +109,14 @@ Future<void> openMoveMany(
       ? _JobPage(job)
       : _ChooseSourcePage(from: from, books: books, why: why);
   await Navigator.of(context).push(MaterialPageRoute<void>(builder: (_) => page));
+}
+
+/// "Progress, shelves and notes come along" from Move Options' Bring along.
+String _bringing(MoveOptions o) {
+  final on = [if (o.progress) 'progress', if (o.shelves) 'shelves', if (o.notes) 'notes', if (o.cover) 'cover'];
+  if (on.isEmpty) return 'Only the novel moves';
+  final list = on.length == 1 ? on.first : '${on.take(on.length - 1).join(', ')} and ${on.last}';
+  return '${list[0].toUpperCase()}${list.substring(1)} come${on.length == 1 ? 's' : ''} along';
 }
 
 String _novels(int n) => n == 1 ? '1 Novel' : '$n Novels';
@@ -155,6 +170,7 @@ class _ChooseSourcePage extends StatefulWidget {
 class _ChooseSourcePageState extends State<_ChooseSourcePage> {
   List<SourceInfo>? _sources;
   String? _to; // null = best match from any source
+  var _opt = MoveOptions.load();
 
   @override
   void initState() {
@@ -166,7 +182,12 @@ class _ChooseSourcePageState extends State<_ChooseSourcePage> {
 
   void _find() {
     final sources = _sources!;
-    _job = _Job(widget.from, _to == null ? sources : sources.where((s) => s.id == _to).toList(), widget.books);
+    _job = _Job(
+      widget.from,
+      _to == null ? _opt.searched(sources) : sources.where((s) => s.id == _to).toList(),
+      widget.books,
+      _opt,
+    );
     Navigator.of(context).pushReplacement(MaterialPageRoute<void>(builder: (_) => _JobPage(_job!)));
   }
 
@@ -201,7 +222,40 @@ class _ChooseSourcePageState extends State<_ChooseSourcePage> {
                 ),
             ],
           ),
-        // ponytail: Move Options (1.45) skipped; everything already comes along. Add it with a real option.
+        pageLabel('Options'),
+        Panel(
+          indent: 14,
+          children: [
+            GestureDetector(
+              key: const Key('move-options'),
+              behavior: HitTestBehavior.opaque,
+              onTap: sources == null
+                  ? null
+                  : () async {
+                      await Navigator.of(context)
+                          .push(MaterialPageRoute<void>(builder: (_) => MoveOptionsPage(sources: sources)));
+                      setState(() => _opt = MoveOptions.load());
+                    },
+              child: Padding(
+                padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 10),
+                child: Row(
+                  children: [
+                    Expanded(
+                      child: Column(
+                        crossAxisAlignment: CrossAxisAlignment.start,
+                        children: [
+                          Text('Move Options', style: Txt.body),
+                          Text(_bringing(_opt), style: Txt.footnote),
+                        ],
+                      ),
+                    ),
+                    BtIcon('chev-right', size: 15, color: Paper.fg2),
+                  ],
+                ),
+              ),
+            ),
+          ],
+        ),
         const SizedBox(height: 24),
         PillButton(
           key: const Key('find-matches'),
@@ -227,6 +281,7 @@ class _JobPage extends StatefulWidget {
 
 class _JobPageState extends State<_JobPage> {
   _Job get job => widget.job;
+  bool _all = false; // every ready novel shows, not just three
 
   @override
   void initState() {
@@ -485,7 +540,7 @@ class _JobPageState extends State<_JobPage> {
         await restoreBooks(bookIds: Int64List.fromList([info.bookId]));
         sourceKeepCover(bookId: info.bookId).ignore();
       } else {
-        final r = await moveNovel(from: it.book.id, to: info.bookId);
+        final r = await moveNovelWith(from: it.book.id, to: info.bookId, choices: job.opt.choices);
         if (r.queued > 0) kickDownloads().ignore();
       }
       libraryChanged.value++;
@@ -532,9 +587,14 @@ class _JobPageState extends State<_JobPage> {
       for (final it in job.items)
         if (it.pick != null) it,
     ];
+    // Let me choose each one (1.45b): found somewhere, waiting for you to pick.
+    final open = [
+      for (final it in job.items)
+        if (it.pick == null && it.found.values.any((m) => m != null)) it,
+    ];
     final missing = [
       for (final it in job.items)
-        if (it.pick == null) it,
+        if (it.pick == null && !open.contains(it)) it,
     ];
     final moving = job.moving;
     final n = ready.where((it) => it.action != _Do.skip).length;
@@ -545,7 +605,7 @@ class _JobPageState extends State<_JobPage> {
         Panel(
           indent: 60,
           children: [
-            for (final it in ready)
+            for (final it in _all ? ready : ready.take(3))
               Builder(
                 builder: (cx) => _row(
                   it,
@@ -558,9 +618,34 @@ class _JobPageState extends State<_JobPage> {
               ),
           ],
         ),
-        pageNote('Tap a novel to pick another match, search, or skip it.'),
+        // Figma 1.47: three rows, then "And 9 more." opens the rest.
+        if (!_all && ready.length > 3)
+          GestureDetector(
+            key: const Key('review-more'),
+            onTap: () => setState(() => _all = true),
+            child: pageNote('And ${ready.length - 3} more. Tap a novel to pick another match, search, or skip it.'),
+          )
+        else
+          pageNote('Tap a novel to pick another match, search, or skip it.'),
       ],
-      if (missing.isNotEmpty) ...[
+      if (open.isNotEmpty) ...[
+        pageLabel('Choose a match · ${open.length}'),
+        Panel(
+          indent: 60,
+          children: [
+            for (final it in open)
+              _row(
+                it,
+                'Found on ${it.found.values.nonNulls.length} '
+                'source${it.found.values.nonNulls.length == 1 ? '' : 's'}',
+                key: Key('review-choose-${it.book.id}'),
+                trailing: LinkButton(label: 'Choose', onTap: moving != null ? null : () => _choose(it)),
+              ),
+          ],
+        ),
+      ],
+      // Hide novels with no match (1.45b).
+      if (missing.isNotEmpty && !job.opt.hideMissing) ...[
         pageLabel('Not found · ${missing.length}'),
         Panel(
           indent: 60,
@@ -588,7 +673,7 @@ class _JobPageState extends State<_JobPage> {
           child: LinkButton(label: 'Keep Both Copies Instead', onTap: () => _go(keepAll: true)),
         ),
       ],
-      pageNote('Progress, notes and shelves come along.'),
+      pageNote('${_bringing(job.opt)}. Change this in Move Options.'),
     ];
   }
 

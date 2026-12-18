@@ -9,11 +9,12 @@ import android.provider.Settings
 import android.view.KeyEvent
 import android.view.View
 import android.view.WindowManager
-import io.flutter.embedding.android.FlutterActivity
+import io.flutter.embedding.android.FlutterFragmentActivity
 import io.flutter.embedding.engine.FlutterEngine
 import io.flutter.plugin.common.MethodChannel
 
-class MainActivity : FlutterActivity() {
+/** A fragment activity: androidx.biometric's unlock sheet (Hidden Shelf, Figma 1.38) needs one. */
+class MainActivity : FlutterFragmentActivity() {
     private var pendingChallenge: MethodChannel.Result? = null
     private var screen: MethodChannel? = null
 
@@ -215,7 +216,7 @@ class MainActivity : FlutterActivity() {
                     }
                     // Hidden Shelf (Figma 1.38, 1.42): fingerprint, face or the screen lock.
                     "canUnlock" -> result.success(
-                        Build.VERSION.SDK_INT >= 23 && getSystemService(android.app.KeyguardManager::class.java).isDeviceSecure
+                        getSystemService(android.app.KeyguardManager::class.java).isDeviceSecure
                     )
                     "unlock" -> unlock(call.arguments as String, result)
                     "excludeGestures" -> {
@@ -259,48 +260,29 @@ class MainActivity : FlutterActivity() {
     /** System unlock sheet; true when the person got through. No screen lock set: true (nothing to check). */
     private fun unlock(title: String, result: MethodChannel.Result) {
         val keyguard = getSystemService(android.app.KeyguardManager::class.java)
-        if (Build.VERSION.SDK_INT < 23 || !keyguard.isDeviceSecure) return result.success(true)
-        if (Build.VERSION.SDK_INT < 28) {
-            // ponytail: Android 6–8 get the screen-lock page only; no fingerprint there.
-            @Suppress("DEPRECATION")
-            val ask = keyguard.createConfirmDeviceCredentialIntent(title, UNLOCK_HINT)
-            pendingUnlock?.success(false)
-            pendingUnlock = result
-            @Suppress("DEPRECATION")
-            startActivityForResult(ask, REQUEST_UNLOCK)
-            return
-        }
-        val prompt = android.hardware.biometrics.BiometricPrompt.Builder(this)
+        if (!keyguard.isDeviceSecure) return result.success(true)
+        // androidx.biometric: fingerprint on Android 7–8 too, and the screen lock on every version.
+        val auth = androidx.biometric.BiometricManager.Authenticators.BIOMETRIC_WEAK or
+            androidx.biometric.BiometricManager.Authenticators.DEVICE_CREDENTIAL
+        val info = androidx.biometric.BiometricPrompt.PromptInfo.Builder()
             .setTitle(title)
             .setSubtitle(UNLOCK_HINT)
-            .apply {
-                if (Build.VERSION.SDK_INT >= 30) {
-                    setAllowedAuthenticators(
-                        android.hardware.biometrics.BiometricManager.Authenticators.BIOMETRIC_WEAK or
-                            android.hardware.biometrics.BiometricManager.Authenticators.DEVICE_CREDENTIAL
-                    )
-                } else {
-                    @Suppress("DEPRECATION")
-                    setDeviceCredentialAllowed(true)
-                }
-            }
+            .setAllowedAuthenticators(auth)
             .build()
         var answered = false
         fun answer(ok: Boolean) {
             if (!answered) result.success(ok)
             answered = true
         }
-        prompt.authenticate(
-            android.os.CancellationSignal(),
-            mainExecutor,
-            object : android.hardware.biometrics.BiometricPrompt.AuthenticationCallback() {
-                override fun onAuthenticationSucceeded(r: android.hardware.biometrics.BiometricPrompt.AuthenticationResult?) = answer(true)
-                override fun onAuthenticationError(code: Int, msg: CharSequence?) = answer(false)
+        androidx.biometric.BiometricPrompt(
+            this,
+            androidx.core.content.ContextCompat.getMainExecutor(this),
+            object : androidx.biometric.BiometricPrompt.AuthenticationCallback() {
+                override fun onAuthenticationSucceeded(r: androidx.biometric.BiometricPrompt.AuthenticationResult) = answer(true)
+                override fun onAuthenticationError(code: Int, msg: CharSequence) = answer(false)
             },
-        )
+        ).authenticate(info)
     }
-
-    private var pendingUnlock: MethodChannel.Result? = null
 
     /** Copy an illustration into Pictures/Booktale. False before Android 10 (that needs a storage permission). */
     // ponytail: Android 10+ only; add WRITE_EXTERNAL_STORAGE for older phones if anyone asks.
@@ -339,11 +321,6 @@ class MainActivity : FlutterActivity() {
     @Deprecated("Deprecated in Java")
     override fun onActivityResult(requestCode: Int, resultCode: Int, data: Intent?) {
         super.onActivityResult(requestCode, resultCode, data)
-        if (requestCode == REQUEST_UNLOCK) {
-            pendingUnlock?.success(resultCode == RESULT_OK)
-            pendingUnlock = null
-            return
-        }
         if (requestCode != REQUEST_CHALLENGE) return
         val solved = resultCode == RESULT_OK && data != null
         pendingChallenge?.success(
@@ -358,7 +335,6 @@ class MainActivity : FlutterActivity() {
 
     companion object {
         private const val REQUEST_CHALLENGE = 7
-        private const val REQUEST_UNLOCK = 9
         const val EXTRA_TAB = "tab"
         private const val UNLOCK_HINT = "Use your fingerprint, face or screen lock."
     }

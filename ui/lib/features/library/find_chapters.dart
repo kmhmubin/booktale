@@ -10,7 +10,7 @@ import 'shelves.dart' show showShelfNameDialog;
 const _splits = {
   'headings': 'Chapter headings',
   'blank': 'Blank-line breaks',
-  'lines': 'Every 200 lines', // TXT_LINES in bt-ffi
+  'lines': 'Every N lines…',
   'whole': 'One long chapter',
 };
 
@@ -21,13 +21,15 @@ const _encodings = ['UTF-8', 'UTF-16LE', 'GBK', 'Big5', 'EUC-KR', 'Shift_JIS', '
 /// or null on Cancel.
 Future<int?> showFindChapters(BuildContext context, String fileName, Uint8List bytes) async {
   var split = 'headings';
+  var lines = 200; // for 'lines'
+  String arg() => split == 'lines' ? 'lines:$lines' : split; // bt-ffi's split names
   String? encoding; // null = the found one
-  var p = await txtPreview(fileName: fileName, bytes: bytes, split: split);
+  var p = await txtPreview(fileName: fileName, bytes: bytes, split: arg());
   var title = p.title;
   if (!context.mounted) return null;
 
   Future<void> reload(StateSetter setState) async {
-    final next = await txtPreview(fileName: fileName, bytes: bytes, split: split, encoding: encoding);
+    final next = await txtPreview(fileName: fileName, bytes: bytes, split: arg(), encoding: encoding);
     setState(() => p = next);
   }
 
@@ -35,7 +37,7 @@ Future<int?> showFindChapters(BuildContext context, String fileName, Uint8List b
     'headings' when p.heading != null => 'Found ${p.count} chapters by their “${p.heading}” headings',
     'headings' => 'No chapter headings found, so it’s cut into ${p.count} parts',
     'blank' => 'Found ${p.count} chapters at blank-line breaks',
-    'lines' => 'Cut into ${p.count} parts of 200 lines',
+    'lines' => 'Cut into ${p.count} parts of $lines lines',
     _ => 'One long chapter',
   };
 
@@ -46,29 +48,13 @@ Future<int?> showFindChapters(BuildContext context, String fileName, Uint8List b
     confirmKey: const Key('find-chapters-add'),
     onConfirm: (sheet) async {
       try {
-        final id = await importTxt(fileName: fileName, bytes: bytes, title: title, split: split, encoding: encoding);
+        final id = await importTxt(fileName: fileName, bytes: bytes, title: title, split: arg(), encoding: encoding);
         if (sheet.mounted) Navigator.of(sheet).pop(id.toInt());
       } catch (e) {
         if (sheet.mounted) Toast.show(sheet, 'Couldn’t add $fileName: $e');
       }
     },
     builder: (sheet, setState) {
-      Widget value(String text) => Row(
-        mainAxisSize: MainAxisSize.min,
-        children: [
-          ConstrainedBox(
-            constraints: const BoxConstraints(maxWidth: 130),
-            child: Text(
-              text,
-              maxLines: 1,
-              overflow: TextOverflow.ellipsis,
-              style: Txt.body.copyWith(color: Paper.fg2),
-            ),
-          ),
-          const SizedBox(width: 6),
-          BtIcon('chev-right', size: 15, color: Paper.fg2),
-        ],
-      );
       Future<String?> pick(BuildContext row, Map<String, String> options, String current) => showPopover<String>(
         sheet,
         anchor: rectOf(row),
@@ -135,23 +121,39 @@ Future<int?> showFindChapters(BuildContext context, String fileName, Uint8List b
             indent: 14,
             children: [
               Builder(
-                builder: (row) => OptionRow(
+                builder: (row) => _Option(
                   key: const Key('find-chapters-split'),
                   label: 'Split chapters by',
-                  trailing: value(_splits[split]!),
+                  value: split == 'lines' ? 'Every $lines lines' : _splits[split]!,
                   onTap: () async {
                     final v = await pick(row, _splits, split);
-                    if (v == null || v == split) return;
+                    if (v == null || (v == split && v != 'lines')) return;
+                    if (v == 'lines') {
+                      if (!sheet.mounted) return;
+                      final n = await showShelfNameDialog(
+                        sheet,
+                        title: 'Every N Lines',
+                        message: 'How many lines go in each chapter?',
+                        action: 'Split',
+                        initial: '$lines',
+                        hint: 'Lines',
+                        save: (t) async {
+                          if ((int.tryParse(t.trim()) ?? 0) < 1) throw 'Enter a number, like 200.';
+                        },
+                      );
+                      if (n == null) return;
+                      lines = int.parse(n.trim());
+                    }
                     split = v;
                     await reload(setState);
                   },
                 ),
               ),
               Builder(
-                builder: (row) => OptionRow(
+                builder: (row) => _Option(
                   key: const Key('find-chapters-encoding'),
                   label: 'Text encoding',
-                  trailing: value(p.encoding == p.foundEncoding ? '${p.encoding} (found)' : p.encoding),
+                  value: p.encoding == p.foundEncoding ? '${p.encoding} (found)' : p.encoding,
                   onTap: () async {
                     final names = {p.foundEncoding, ..._encodings};
                     final v = await pick(row, {
@@ -163,10 +165,10 @@ Future<int?> showFindChapters(BuildContext context, String fileName, Uint8List b
                   },
                 ),
               ),
-              OptionRow(
+              _Option(
                 key: const Key('find-chapters-title'),
                 label: 'Title',
-                trailing: value(title),
+                value: title,
                 onTap: () async {
                   final v = await showShelfNameDialog(
                     sheet,
@@ -191,5 +193,40 @@ Future<int?> showFindChapters(BuildContext context, String fileName, Uint8List b
         ],
       );
     },
+  );
+}
+
+/// Label, then the value (cut short when long) and a chevron: the label always shows in full.
+class _Option extends StatelessWidget {
+  const _Option({super.key, required this.label, required this.value, required this.onTap});
+
+  final String label, value;
+  final VoidCallback onTap;
+
+  @override
+  Widget build(BuildContext context) => GestureDetector(
+    behavior: HitTestBehavior.opaque,
+    onTap: onTap,
+    child: Container(
+      height: 52,
+      padding: const EdgeInsets.symmetric(horizontal: 14),
+      child: Row(
+        children: [
+          Text(label, style: Txt.body),
+          const SizedBox(width: 10),
+          Expanded(
+            child: Text(
+              value,
+              maxLines: 1,
+              overflow: TextOverflow.ellipsis,
+              textAlign: TextAlign.end,
+              style: Txt.subhead.copyWith(color: Paper.fg2),
+            ),
+          ),
+          const SizedBox(width: 4),
+          BtIcon('chev-right', size: 15, color: Paper.fg2),
+        ],
+      ),
+    ),
   );
 }
