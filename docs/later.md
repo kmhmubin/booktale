@@ -32,7 +32,10 @@ Each opens a "Coming in a later update" page today.
 - Downloads: foreground "Downloading…" notification for long queues; Save to SD card (7.50 Storage); undo after
   Delete (7.21); "Showing 5 of 42" paging on a novel's downloads (7.19).
 - Notes & Highlights across books (7.22–7.29).
-- Backup & Sync, Restore & Import, Kothagolp import (7.30–7.41) — Phase 5.
+- Backup & Sync leftovers (Phase 5; local Backup / Restore 7.30, 7.31, 7.36–7.38 are built):
+  Sync Across Devices with Google Drive (7.32–7.35, needs a Google OAuth client ID); From Kothagolp (7.39–7.41)
+  and From LNReader imports; a backup copy outside the app folder (backups are lost if the app is uninstalled);
+  automatic backup when update checks are off (it runs after each background check today); backup problem notice.
 - Settings › Appearance rows beyond Light/Dark and Theme (7.45: Text Size, Reduce Motion, Pure black, Novel page
   tint/Similar), App Icon (7.46), E-ink mode (7.47–7.48), Language (7.49).
 - Tracking (7.55–7.59) and AI Helpers (7.60–7.64).

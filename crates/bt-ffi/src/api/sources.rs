@@ -24,6 +24,11 @@ pub(crate) fn source(id: &str) -> Result<Source, String> {
     Ok(s)
 }
 
+/// Drop every source's cached list pages (after a restore).
+pub(crate) fn forget_all_lists() {
+    LISTS.lock().unwrap_or_else(|e| e.into_inner()).clear();
+}
+
 /// Drop the source's cached list pages (Clear Saved Pages, Figma 5.32).
 pub(crate) fn forget_lists(id: &str) {
     LISTS.lock().unwrap_or_else(|e| e.into_inner()).retain(|k, _| !k.starts_with(&format!("{id}|")));

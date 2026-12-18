@@ -1,5 +1,6 @@
 //! Booktale core. Modules are added phase by phase (spec §6).
 
+pub mod backup;
 pub mod bookmarks;
 pub mod downloads;
 pub mod extensions;

@@ -24,6 +24,18 @@ Future<void> main() async {
   );
 }
 
+final _generation = ValueNotifier(0);
+String? _pendingToast;
+
+/// After a restore: back to the first screen, rebuilt from the restored library, then [toast].
+void restartApp(BuildContext context, String toast) {
+  final nav = Navigator.of(context, rootNavigator: true);
+  nav.popUntil((r) => r.isFirst);
+  appLook.load();
+  _pendingToast = toast;
+  _generation.value++;
+}
+
 class BooktaleApp extends StatelessWidget {
   const BooktaleApp({super.key, this.notice});
 
@@ -41,7 +53,17 @@ class BooktaleApp extends StatelessWidget {
           if (notice != null) {
             WidgetsBinding.instance.addPostFrameCallback((_) => Toast.show(context, notice!));
           }
-          return const HomeShell();
+          // A restored library starts over from a fresh shell (restartApp).
+          return ValueListenableBuilder(
+            valueListenable: _generation,
+            builder: (context, g, _) {
+              if (_pendingToast case final t?) {
+                _pendingToast = null;
+                WidgetsBinding.instance.addPostFrameCallback((_) => Toast.show(context, t, icon: 'check-circle'));
+              }
+              return KeyedSubtree(key: ValueKey(g), child: const HomeShell());
+            },
+          );
         },
       ),
     );

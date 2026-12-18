@@ -1,3 +1,4 @@
+pub mod backup;
 pub mod downloads;
 pub mod extensions;
 pub mod hello;

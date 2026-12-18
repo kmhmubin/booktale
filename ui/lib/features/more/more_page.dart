@@ -1,3 +1,5 @@
+import 'backup_page.dart';
+
 import 'package:material_ui/material_ui.dart';
 import 'package:flutter_svg/flutter_svg.dart';
 
@@ -162,7 +164,7 @@ class _MorePageState extends State<MorePage> {
           indent: 56,
           radius: 20,
           children: [
-            IconRow(icon: 'refresh', label: 'Backup & Sync', onTap: () => _open(const SoonPage('Backup & Sync'))),
+            IconRow(icon: 'refresh', label: 'Backup & Sync', onTap: () => _open(const BackupPage())),
             IconRow(
               key: const Key('more-extensions'),
               icon: 'extension',

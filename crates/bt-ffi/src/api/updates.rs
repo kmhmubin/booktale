@@ -222,6 +222,7 @@ pub(crate) fn check_all() -> Result<CheckSummary, String> {
         }
     }
     with(|s| s.set_updates_checked(bt_core::storage::now()))?;
+    let _ = with(|s| s.backup_if_due()); // ponytail: a failed automatic backup is retried next check, no notice yet
     let mut novels: Vec<NovelNews> = Vec::new();
     let mut chapter_ids = Vec::new();
     let groups = recent_new(started)?;

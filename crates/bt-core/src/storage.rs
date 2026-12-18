@@ -226,10 +226,25 @@ ALTER TABLE books ADD COLUMN edited INTEGER NOT NULL DEFAULT 0;
 
 pub struct Store {
     pub(crate) conn: Connection,
-    root: PathBuf,
+    pub(crate) root: PathBuf,
     /// Set when a corrupt database was moved aside on open; the UI tells the user.
     pub quarantined: Option<PathBuf>,
 }
+
+/// Bring the schema up to date (also after a restore from an older backup).
+pub(crate) fn migrate(conn: &Connection) -> Result<()> {
+    let version: i64 = conn.query_row("PRAGMA user_version", [], |r| r.get(0))?;
+    for (i, sql) in MIGRATIONS.iter().enumerate().skip(version as usize) {
+        let tx = conn.unchecked_transaction()?;
+        tx.execute_batch(sql)?;
+        tx.pragma_update(None, "user_version", i as i64 + 1)?;
+        tx.commit()?;
+    }
+    Ok(())
+}
+
+/// Schema version this build writes; a backup from a newer one can't be restored.
+pub(crate) const SCHEMA_VERSION: usize = MIGRATIONS.len();
 
 pub fn now() -> i64 {
     SystemTime::now().duration_since(UNIX_EPOCH).map_or(0, |d| d.as_secs() as i64)
@@ -271,13 +286,7 @@ impl Store {
         if check != "ok" {
             return Err(Error::Db(rusqlite::Error::InvalidQuery));
         }
-        let version: i64 = conn.query_row("PRAGMA user_version", [], |r| r.get(0))?;
-        for (i, sql) in MIGRATIONS.iter().enumerate().skip(version as usize) {
-            let tx = conn.unchecked_transaction()?;
-            tx.execute_batch(sql)?;
-            tx.pragma_update(None, "user_version", i as i64 + 1)?;
-            tx.commit()?;
-        }
+        migrate(&conn)?;
         Ok(conn)
     }
 

@@ -3,6 +3,7 @@
 
 // ignore_for_file: unused_import, unused_element, unnecessary_import, duplicate_ignore, invalid_use_of_internal_member, annotate_overrides, non_constant_identifier_names, curly_braces_in_flow_control_structures, prefer_const_literals_to_create_immutables, unused_field
 
+import 'api/backup.dart';
 import 'api/downloads.dart';
 import 'api/extensions.dart';
 import 'api/hello.dart';
@@ -35,6 +36,12 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
 
   @protected
   AwardItem dco_decode_award_item(dynamic raw);
+
+  @protected
+  BackupItem dco_decode_backup_item(dynamic raw);
+
+  @protected
+  BackupState dco_decode_backup_state(dynamic raw);
 
   @protected
   Block dco_decode_block(dynamic raw);
@@ -164,6 +171,9 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
 
   @protected
   List<AwardItem> dco_decode_list_award_item(dynamic raw);
+
+  @protected
+  List<BackupItem> dco_decode_list_backup_item(dynamic raw);
 
   @protected
   List<Block> dco_decode_list_block(dynamic raw);
@@ -406,6 +416,12 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
   AwardItem sse_decode_award_item(SseDeserializer deserializer);
 
   @protected
+  BackupItem sse_decode_backup_item(SseDeserializer deserializer);
+
+  @protected
+  BackupState sse_decode_backup_state(SseDeserializer deserializer);
+
+  @protected
   Block sse_decode_block(SseDeserializer deserializer);
 
   @protected
@@ -553,6 +569,9 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
 
   @protected
   List<AwardItem> sse_decode_list_award_item(SseDeserializer deserializer);
+
+  @protected
+  List<BackupItem> sse_decode_list_backup_item(SseDeserializer deserializer);
 
   @protected
   List<Block> sse_decode_list_block(SseDeserializer deserializer);
@@ -823,6 +842,12 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
   void sse_encode_award_item(AwardItem self, SseSerializer serializer);
 
   @protected
+  void sse_encode_backup_item(BackupItem self, SseSerializer serializer);
+
+  @protected
+  void sse_encode_backup_state(BackupState self, SseSerializer serializer);
+
+  @protected
   void sse_encode_block(Block self, SseSerializer serializer);
 
   @protected
@@ -1014,6 +1039,12 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
   @protected
   void sse_encode_list_award_item(
     List<AwardItem> self,
+    SseSerializer serializer,
+  );
+
+  @protected
+  void sse_encode_list_backup_item(
+    List<BackupItem> self,
     SseSerializer serializer,
   );
 
