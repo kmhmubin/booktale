@@ -188,7 +188,7 @@ class _SearchPageState extends State<SearchPage> {
               child: Row(
                 children: [
                   const SizedBox(width: 4),
-                  const BtIcon('search', size: 18, color: Paper.fg2),
+                  BtIcon('search', size: 18, color: Paper.fg2),
                   const SizedBox(width: 14),
                   Expanded(
                     child: Text(w, style: Txt.body, maxLines: 1, overflow: TextOverflow.ellipsis),
@@ -246,7 +246,7 @@ class _SearchPageState extends State<SearchPage> {
                       child: Row(
                         children: [
                           const SizedBox(width: 18),
-                          const BtIcon('search', size: 20, color: Paper.fg2),
+                          BtIcon('search', size: 20, color: Paper.fg2),
                           const SizedBox(width: 10),
                           Expanded(
                             child: TextField(
@@ -269,7 +269,7 @@ class _SearchPageState extends State<SearchPage> {
                               key: const Key('search-clear'),
                               behavior: HitTestBehavior.opaque,
                               onTap: _clearQuery,
-                              child: const Padding(
+                              child: Padding(
                                 padding: EdgeInsets.all(12),
                                 child: BtIcon('close', size: 18, color: Paper.fg2),
                               ),
@@ -309,7 +309,7 @@ class _SearchPageState extends State<SearchPage> {
         decoration: BoxDecoration(color: Paper.selected, borderRadius: BorderRadius.circular(14)),
         child: Row(
           children: [
-            const BtIcon('eye-off', size: 16, color: Paper.fg2),
+            BtIcon('eye-off', size: 16, color: Paper.fg2),
             const SizedBox(width: 10),
             Expanded(child: Text('Incognito is on. Searches won’t be saved.', style: Txt.footnote)),
           ],
@@ -391,7 +391,7 @@ class _SearchPageState extends State<SearchPage> {
           decoration: BoxDecoration(color: Paper.selected, borderRadius: BorderRadius.circular(14)),
           child: Row(
             children: [
-              const BtIcon('wifi-off', size: 18, color: Paper.fg2),
+              BtIcon('wifi-off', size: 18, color: Paper.fg2),
               const SizedBox(width: 10),
               Expanded(
                 child: Column(
@@ -429,7 +429,7 @@ class _SearchPageState extends State<SearchPage> {
                       style: Txt.footnote.copyWith(color: Paper.accent),
                     ),
                     const SizedBox(width: 2),
-                    const BtIcon('chev-down', size: 12, color: Paper.accent),
+                    BtIcon('chev-down', size: 12, color: Paper.accent),
                   ],
                 ),
               ),
@@ -472,7 +472,7 @@ class _SearchPageState extends State<SearchPage> {
     if (r == null) {
       return [
         header(),
-        const SizedBox(
+        SizedBox(
           height: 40,
           child: Align(
             alignment: Alignment.centerLeft,
@@ -496,7 +496,7 @@ class _SearchPageState extends State<SearchPage> {
         ),
         Row(
           children: [
-            const BtIcon('alert', size: 15, color: Paper.danger),
+            BtIcon('alert', size: 15, color: Paper.danger),
             const SizedBox(width: 6),
             Expanded(
               child: Text(
@@ -521,7 +521,7 @@ class _SearchPageState extends State<SearchPage> {
             children: [
               Text('See All', style: Txt.subhead.copyWith(color: Paper.accent)),
               const SizedBox(width: 4),
-              const BtIcon('chev-right', size: 13, color: Paper.accent),
+              BtIcon('chev-right', size: 13, color: Paper.accent),
             ],
           ),
         ),
@@ -569,12 +569,12 @@ class _RecentRow extends StatelessWidget {
       child: Row(
         children: [
           const SizedBox(width: 16),
-          const BtIcon('history', size: 20, color: Paper.fg2),
+          BtIcon('history', size: 20, color: Paper.fg2),
           const SizedBox(width: 16),
           Expanded(
             child: Text(text, style: Txt.body, maxLines: 1, overflow: TextOverflow.ellipsis),
           ),
-          const BtIcon('chev-right', size: 15, color: Paper.fg2),
+          BtIcon('chev-right', size: 15, color: Paper.fg2),
           const SizedBox(width: 16),
         ],
       ),
@@ -618,7 +618,7 @@ class _LibraryRow extends StatelessWidget {
                 ],
               ),
             ),
-            const BtIcon('chev-right', size: 15, color: Paper.fg2),
+            BtIcon('chev-right', size: 15, color: Paper.fg2),
           ],
         ),
       ),

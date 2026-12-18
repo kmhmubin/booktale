@@ -313,7 +313,7 @@ class StateIcon extends StatelessWidget {
     width: 72,
     height: 72,
     alignment: Alignment.center,
-    decoration: const BoxDecoration(color: Paper.accentTint, shape: BoxShape.circle),
+    decoration: BoxDecoration(color: Paper.accentTint, shape: BoxShape.circle),
     child: BtIcon(name, size: 32, color: Paper.accent),
   );
 }
@@ -341,7 +341,7 @@ class _LoadingDotState extends State<LoadingDot> with SingleTickerProviderStateM
     child: Container(
       width: 16,
       height: 16,
-      decoration: const BoxDecoration(color: Paper.accent, shape: BoxShape.circle),
+      decoration: BoxDecoration(color: Paper.accent, shape: BoxShape.circle),
     ),
   );
 }
@@ -587,7 +587,9 @@ class BtSwitch extends StatelessWidget {
         height: 31,
         padding: const EdgeInsets.all(2),
         decoration: BoxDecoration(
-          color: on ? p.accent : p.sep.withValues(alpha: 0.7),
+          color: on
+              ? p.accent
+              : (p.sep.a < 1 ? const Color(0x33FFFFFF) : p.sep.withValues(alpha: 0.7)), // dark sep is see-through
           borderRadius: BorderRadius.circular(16),
         ),
         child: AnimatedAlign(
@@ -613,7 +615,11 @@ class MenuGap extends StatelessWidget {
   const MenuGap({super.key});
 
   @override
-  Widget build(BuildContext context) => Container(height: 6, color: Palette.of(context).sep.withValues(alpha: 0.6));
+  Widget build(BuildContext context) {
+    final sep = Palette.of(context).sep;
+    // Dark themes' separator is see-through white; their gap is a darker band instead (iOS menus).
+    return Container(height: 6, color: sep.a < 1 ? const Color(0x40000000) : sep.withValues(alpha: 0.6));
+  }
 }
 
 /// Popover menu (Figma "Menu"): raised glass card, 24 radius, anchored to [anchor].
@@ -981,7 +987,7 @@ abstract final class Toast {
               height: 44,
               padding: const EdgeInsets.symmetric(horizontal: 16),
               decoration: BoxDecoration(
-                color: const Color(0xD61E1A15),
+                color: Paper.inverse.withValues(alpha: 0.84),
                 borderRadius: BorderRadius.circular(22),
                 boxShadow: Paper.glassShadow,
               ),
@@ -1034,13 +1040,13 @@ class BottomFade extends StatelessWidget {
   const BottomFade({super.key});
 
   @override
-  Widget build(BuildContext context) => const IgnorePointer(
+  Widget build(BuildContext context) => IgnorePointer(
     child: DecoratedBox(
       decoration: BoxDecoration(
         gradient: LinearGradient(
           begin: Alignment.topCenter,
           end: Alignment.bottomCenter,
-          colors: [Color(0x00F6F1E7), Paper.bg],
+          colors: [Paper.bg.withValues(alpha: 0), Paper.bg],
           stops: [0, 0.7],
         ),
       ),
@@ -1056,12 +1062,12 @@ class TopFade extends StatelessWidget {
   Widget build(BuildContext context) => IgnorePointer(
     child: SizedBox(
       height: MediaQuery.paddingOf(context).top + 12,
-      child: const DecoratedBox(
+      child: DecoratedBox(
         decoration: BoxDecoration(
           gradient: LinearGradient(
             begin: Alignment.topCenter,
             end: Alignment.bottomCenter,
-            colors: [Paper.bg, Color(0x00F6F1E7)],
+            colors: [Paper.bg, Paper.bg.withValues(alpha: 0)],
             stops: [0.6, 1],
           ),
         ),
@@ -1416,7 +1422,7 @@ class IconRow extends StatelessWidget {
                 ),
               ],
               const SizedBox(width: 8),
-              trailing ?? const BtIcon('chev-right', size: 15, color: Paper.fg2),
+              trailing ?? BtIcon('chev-right', size: 15, color: Paper.fg2),
             ],
           ),
         ),

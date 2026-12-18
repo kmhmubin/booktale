@@ -73,7 +73,7 @@ class _StatsPageState extends State<StatsPage> {
           MenuRow(
             key: Key('goal-$m'),
             label: '$m minutes',
-            trailing: m == v.goalMinutes ? const BtIcon('tick', size: 18, color: Paper.accent) : null,
+            trailing: m == v.goalMinutes ? BtIcon('tick', size: 18, color: Paper.accent) : null,
             onTap: () => Navigator.of(context).pop(m),
           ),
       ],
@@ -121,7 +121,7 @@ class _StatsPageState extends State<StatsPage> {
             child: Row(
               crossAxisAlignment: CrossAxisAlignment.start,
               children: [
-                const Padding(
+                Padding(
                   padding: EdgeInsets.only(top: 1),
                   child: BtIcon('star', size: 18, color: Paper.accent),
                 ),
@@ -321,7 +321,7 @@ class _Dot extends StatelessWidget {
         _ => null,
       },
     ),
-    child: mark == 'rest' ? const Center(child: BtIcon('moon', size: 11, color: Paper.onInverse)) : null,
+    child: mark == 'rest' ? Center(child: BtIcon('moon', size: 11, color: Paper.onInverse)) : null,
   );
 }
 

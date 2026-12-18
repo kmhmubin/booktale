@@ -107,7 +107,7 @@ Future<(SourceInfo, String)?> showMoveSource(
                 current.name,
                 title,
                 '$chapters chapters · You’re on Chapter ${reading + 1}',
-                trailing: const BtIcon('tick', size: 18, color: Paper.accent),
+                trailing: BtIcon('tick', size: 18, color: Paper.accent),
               ),
             ],
           ),
@@ -140,14 +140,14 @@ Future<(SourceInfo, String)?> showMoveSource(
                       );
                     }(),
                     null when found.containsKey(s.id) => row(
-                      const ColoredBox(color: Paper.selected),
+                      ColoredBox(color: Paper.selected),
                       s.name,
                       'No match found',
                       '',
                       tint: Paper.fg2,
                     ),
                     _ => row(
-                      const Center(
+                      Center(
                         child: SizedBox.square(
                           dimension: 16,
                           child: CircularProgressIndicator(strokeWidth: 2, color: Paper.fg2),
@@ -180,7 +180,7 @@ Future<(SourceInfo, String)?> showMoveSource(
               },
               child: Row(
                 children: [
-                  const BtIcon('search', size: 16, color: Paper.accent),
+                  BtIcon('search', size: 16, color: Paper.accent),
                   const SizedBox(width: 8),
                   Text('Search with a Different Title…', style: Txt.subhead.copyWith(color: Paper.accent)),
                 ],
@@ -338,7 +338,7 @@ class _MoveSearchPageState extends State<MoveSearchPage> {
         decoration: BoxDecoration(color: Paper.panel, borderRadius: BorderRadius.circular(16)),
         child: Row(
           children: [
-            const BtIcon('search', size: 18, color: Paper.fg2),
+            BtIcon('search', size: 18, color: Paper.fg2),
             const SizedBox(width: 10),
             Expanded(
               child: TextField(

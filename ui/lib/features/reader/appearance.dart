@@ -18,7 +18,7 @@ class ReaderLook {
   Palette get palette => dark ? Palette.dark : Palette.light;
 
   static const all = [
-    ReaderLook('paper', 'Paper', Paper.bg, Paper.fg),
+    ReaderLook('paper', 'Paper', Color(0xFFF6F1E7), Color(0xFF1E1A15)),
     ReaderLook('sepia', 'Sepia', Color(0xFFEFE2C6), Color(0xFF4A3A28)),
     ReaderLook('focus', 'Focus', Color(0xFFFDFCF9), Color(0xFF16140F)),
     ReaderLook('quiet', 'Quiet', Color(0xFF4B4A4F), Color(0xFFE9E6DF), dark: true),
@@ -146,7 +146,7 @@ class _AppearanceSheetState extends State<_AppearanceSheet> {
 
   @override
   Widget build(BuildContext context) {
-    final look = ReaderLook.of(_s, MediaQuery.platformBrightnessOf(context));
+    final look = ReaderLook.of(_s, Paper.t.dark ? Brightness.dark : Brightness.light);
     final p = look.palette;
     return PaletteScope(
       palette: p,

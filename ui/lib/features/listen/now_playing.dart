@@ -243,7 +243,7 @@ class _NowPlayingPageState extends State<NowPlayingPage> {
   static const _moreVoices = '\u0000more';
 
   static Widget _check(bool on) =>
-      SizedBox(width: 18, child: on ? const BtIcon('tick', size: 18, color: Paper.accent) : null);
+      SizedBox(width: 18, child: on ? BtIcon('tick', size: 18, color: Paper.accent) : null);
 
   @override
   Widget build(BuildContext context) {
@@ -317,7 +317,7 @@ class _NowPlayingPageState extends State<NowPlayingPage> {
                               size: 44,
                               color: Paper.inverse,
                               onTap: _toggleReadAlong,
-                              child: const BtIcon('book-open', size: 22, color: Paper.onInverse),
+                              child: BtIcon('book-open', size: 22, color: Paper.onInverse),
                             )
                           : GlassButton(
                               key: const Key('read-along'),
@@ -731,9 +731,9 @@ class _ChapterRow extends StatelessWidget {
             ),
           ),
           if (current)
-            const BtIcon('headphones', size: 18, color: Paper.accent)
+            BtIcon('headphones', size: 18, color: Paper.accent)
           else if (chapter.isRead)
-            const BtIcon('tick', size: 18, color: Paper.fg2),
+            BtIcon('tick', size: 18, color: Paper.fg2),
         ],
       ),
     ),

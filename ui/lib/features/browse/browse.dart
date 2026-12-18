@@ -210,7 +210,7 @@ class _BrowsePageState extends State<BrowsePage> {
                     child: Row(
                       children: [
                         const SizedBox(width: 14),
-                        const LetterTile('', tint: true, child: BtIcon('extension', size: 20, color: Paper.accent)),
+                        LetterTile('', tint: true, child: BtIcon('extension', size: 20, color: Paper.accent)),
                         const SizedBox(width: 12),
                         Expanded(
                           child: Column(
@@ -223,7 +223,7 @@ class _BrowsePageState extends State<BrowsePage> {
                             ],
                           ),
                         ),
-                        const BtIcon('chev-right', size: 15, color: Paper.fg2),
+                        BtIcon('chev-right', size: 15, color: Paper.fg2),
                         const SizedBox(width: 14),
                       ],
                     ),
@@ -297,7 +297,7 @@ class _SourceRow extends StatelessWidget {
           if (onUpdate != null)
             TintButton(label: 'Update', onTap: onUpdate)
           else
-            const BtIcon('chev-right', size: 15, color: Paper.fg2),
+            BtIcon('chev-right', size: 15, color: Paper.fg2),
           const SizedBox(width: 14),
         ],
       ),
@@ -797,7 +797,7 @@ class _SearchField extends StatelessWidget {
             decoration: BoxDecoration(color: Paper.selected, borderRadius: BorderRadius.circular(22)),
             child: Row(
               children: [
-                const BtIcon('search', size: 17, color: Paper.fg2),
+                BtIcon('search', size: 17, color: Paper.fg2),
                 const SizedBox(width: 8),
                 Expanded(
                   child: TextField(
@@ -951,8 +951,8 @@ class _ToolPill extends StatelessWidget {
                         Container(
                           width: 42,
                           height: 42,
-                          decoration: const BoxDecoration(color: Paper.accent, shape: BoxShape.circle),
-                          child: const Center(child: BtIcon('sort', size: 20, color: Paper.onInverse)),
+                          decoration: BoxDecoration(color: Paper.accent, shape: BoxShape.circle),
+                          child: Center(child: BtIcon('sort', size: 20, color: Paper.onInverse)),
                         ),
                         Positioned(
                           top: -4,
@@ -1023,7 +1023,7 @@ class _NovelRow extends StatelessWidget {
                     const SizedBox(height: 4),
                     Row(
                       children: [
-                        const BtIcon('tick', size: 12, color: Paper.accent),
+                        BtIcon('tick', size: 12, color: Paper.accent),
                         const SizedBox(width: 4),
                         Text('In Library', style: Txt.footnote.copyWith(color: Paper.accent)),
                       ],
@@ -1118,7 +1118,7 @@ class InLibraryBadge extends StatelessWidget {
     child: Row(
       mainAxisSize: MainAxisSize.min,
       children: [
-        const BtIcon('tick', size: 12, color: Paper.onInverse),
+        BtIcon('tick', size: 12, color: Paper.onInverse),
         const SizedBox(width: 4),
         Text('In Library', style: Txt.label.copyWith(color: Paper.onInverse)),
       ],

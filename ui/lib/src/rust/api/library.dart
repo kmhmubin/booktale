@@ -113,6 +113,12 @@ Future<LibrarySettings> librarySettings() => RustLib.instance.api.crateApiLibrar
 Future<LibrarySettings> setLibrarySettings({required LibrarySettings settings}) =>
     RustLib.instance.api.crateApiLibrarySetLibrarySettings(settings: settings);
 
+/// App-wide string choice (theme, light/dark, Search In); None until set.
+String? appPref({required String key}) => RustLib.instance.api.crateApiLibraryAppPref(key: key);
+
+Future<void> setAppPref({required String key, required String value}) =>
+    RustLib.instance.api.crateApiLibrarySetAppPref(key: key, value: value);
+
 Future<ReaderSettings> readerSettings() => RustLib.instance.api.crateApiLibraryReaderSettings();
 
 /// Save; returns the stored value (theme checked, text size clamped by Rust).

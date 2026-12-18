@@ -584,6 +584,7 @@ class RecentPageState extends State<RecentPage> {
     if (todo.isEmpty) return;
     await startDownloads(todo);
     if (!mounted) return;
+    _reload(); // starts the 2 s poll, or picks up chapters that finished already
     Toast.show(context, 'Downloading ${todo.length} Chapter${todo.length == 1 ? '' : 's'}', icon: 'download');
   }
 
@@ -643,7 +644,7 @@ class RecentPageState extends State<RecentPage> {
                         Container(
                           width: 7,
                           height: 7,
-                          decoration: const BoxDecoration(color: Paper.accent, shape: BoxShape.circle),
+                          decoration: BoxDecoration(color: Paper.accent, shape: BoxShape.circle),
                         ),
                         const SizedBox(width: 8),
                       ],
@@ -667,7 +668,7 @@ class RecentPageState extends State<RecentPage> {
                           decoration: BoxDecoration(color: Paper.selected, borderRadius: BorderRadius.circular(19)),
                           child: Row(
                             children: [
-                              const BtIcon('search', size: 17, color: Paper.fg2),
+                              BtIcon('search', size: 17, color: Paper.fg2),
                               const SizedBox(width: 8),
                               Expanded(
                                 child: TextField(
@@ -688,7 +689,7 @@ class RecentPageState extends State<RecentPage> {
                                     _historyField.clear();
                                     _historyQuery = '';
                                   }),
-                                  child: const BtIcon('close', size: 16, color: Paper.fg2),
+                                  child: BtIcon('close', size: 16, color: Paper.fg2),
                                 ),
                             ],
                           ),
@@ -797,7 +798,7 @@ class RecentPageState extends State<RecentPage> {
           child: Row(
             mainAxisAlignment: MainAxisAlignment.center,
             children: [
-              const BtIcon('check-circle', size: 16, color: Paper.fg2),
+              BtIcon('check-circle', size: 16, color: Paper.fg2),
               const SizedBox(width: 6),
               Text('You’re all caught up', style: Txt.footnote),
             ],
@@ -862,7 +863,7 @@ class RecentPageState extends State<RecentPage> {
           decoration: BoxDecoration(color: Paper.selected, borderRadius: BorderRadius.circular(16)),
           child: Row(
             children: [
-              const BtIcon('eye-off', size: 20, color: Paper.fg2),
+              BtIcon('eye-off', size: 20, color: Paper.fg2),
               const SizedBox(width: 12),
               Expanded(
                 child: Column(
@@ -1084,7 +1085,7 @@ class _NewCard extends StatelessWidget {
           Container(
             width: 30,
             height: 30,
-            decoration: const BoxDecoration(color: Paper.selected, shape: BoxShape.circle),
+            decoration: BoxDecoration(color: Paper.selected, shape: BoxShape.circle),
             child: Center(child: BtIcon(open ? 'chev-up' : 'chev-down', size: 16)),
           ),
         ],
@@ -1167,7 +1168,7 @@ class _Check extends StatelessWidget {
       color: on ? Paper.accent : null,
       border: on ? null : Border.all(color: Paper.fg2, width: 1.5),
     ),
-    child: on ? const Center(child: BtIcon('tick', size: 14, color: Paper.onInverse)) : null,
+    child: on ? Center(child: BtIcon('tick', size: 14, color: Paper.onInverse)) : null,
   );
 }
 
@@ -1192,7 +1193,7 @@ class _Status extends StatelessWidget {
         if (icon != null)
           BtIcon(icon, size: 15, color: color)
         else
-          const SizedBox.square(dimension: 13, child: CircularProgressIndicator(strokeWidth: 1.6, color: Paper.accent)),
+          SizedBox.square(dimension: 13, child: CircularProgressIndicator(strokeWidth: 1.6, color: Paper.accent)),
         const SizedBox(width: 6),
         Text(
           label,
@@ -1275,7 +1276,7 @@ class _ProblemsBanner extends StatelessWidget {
         decoration: BoxDecoration(color: Paper.accentTint, borderRadius: BorderRadius.circular(16)),
         child: Row(
           children: [
-            const BtIcon('alert', size: 20, color: Paper.accent),
+            BtIcon('alert', size: 20, color: Paper.accent),
             const SizedBox(width: 12),
             Expanded(
               child: Column(
@@ -1286,7 +1287,7 @@ class _ProblemsBanner extends StatelessWidget {
                 ],
               ),
             ),
-            const BtIcon('chev-right', size: 15, color: Paper.fg2),
+            BtIcon('chev-right', size: 15, color: Paper.fg2),
           ],
         ),
       ),

@@ -351,6 +351,16 @@ pub fn set_library_settings(settings: LibrarySettings) -> Result<LibrarySettings
     with(|s| s.set_library_settings(settings))
 }
 
+/// App-wide string choice (theme, light/dark, Search In); None until set.
+#[flutter_rust_bridge::frb(sync)]
+pub fn app_pref(key: String) -> Option<String> {
+    with(|s| s.app_pref(&key)).ok().flatten()
+}
+
+pub fn set_app_pref(key: String, value: String) -> Result<(), String> {
+    with(|s| s.set_app_pref(&key, &value))
+}
+
 pub fn reader_settings() -> Result<ReaderSettings, String> {
     with(|s| s.reader_settings())
 }

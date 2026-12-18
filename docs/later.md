@@ -33,7 +33,8 @@ Each opens a "Coming in a later update" page today.
   Delete (7.21); "Showing 5 of 42" paging on a novel's downloads (7.19).
 - Notes & Highlights across books (7.22–7.29).
 - Backup & Sync, Restore & Import, Kothagolp import (7.30–7.41) — Phase 5.
-- Settings › Appearance (7.45), App Icon (7.46), E-ink mode (7.47–7.48), Language (7.49).
+- Settings › Appearance rows beyond Light/Dark and Theme (7.45: Text Size, Reduce Motion, Pure black, Novel page
+  tint/Similar), App Icon (7.46), E-ink mode (7.47–7.48), Language (7.49).
 - Tracking (7.55–7.59) and AI Helpers (7.60–7.64).
 - App Lock (7.65–7.66).
 - About › What's New (7.68), Report a Problem (7.69), Privacy (7.70), Open-Source Licenses (7.71), Update Available (7.72).
@@ -73,7 +74,6 @@ Each opens a "Coming in a later update" page today.
 - Port the remaining Kothagolp sources (Phase 4); `nsfw` flag in the plugin index like Mihon's.
 
 ## Under the hood
-- Dark mode and the Mist / Sage / Harbor themes.
 - Resized cover cache, image pipeline (Phase 4).
 - Per-source concurrency for update checks.
 - TXT "Find Chapters" sheet (user pattern), UTF-16 detection, sentence abbreviations ("Mr.").

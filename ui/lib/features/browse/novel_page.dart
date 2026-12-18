@@ -653,7 +653,7 @@ class _NovelPageState extends State<NovelPage> {
           child: Container(
             width: 44,
             height: 44,
-            decoration: const BoxDecoration(color: Paper.selected, shape: BoxShape.circle),
+            decoration: BoxDecoration(color: Paper.selected, shape: BoxShape.circle),
             child: Center(child: Text(t, style: Txt.section)),
           ),
         );
@@ -930,7 +930,7 @@ class _NovelPageState extends State<NovelPage> {
                       ],
                     )
                   : similar == null
-                  ? const CircularProgressIndicator(color: Paper.accent)
+                  ? CircularProgressIndicator(color: Paper.accent)
                   : Text('No Similar Novels Yet', style: Txt.footnote),
             ),
           ),
@@ -1023,7 +1023,7 @@ class _NovelPageState extends State<NovelPage> {
                             ),
                           )
                         else if (info == null && _book == null)
-                          const Padding(
+                          Padding(
                             padding: EdgeInsets.only(top: 40),
                             child: Center(child: CircularProgressIndicator(color: Paper.accent)),
                           )
@@ -1178,7 +1178,7 @@ class _NovelPageState extends State<NovelPage> {
                                         ],
                                         if (_loadingMore || _downloading > 0) ...[
                                           const SizedBox(width: 10),
-                                          const SizedBox.square(
+                                          SizedBox.square(
                                             dimension: 14,
                                             child: CircularProgressIndicator(strokeWidth: 2, color: Paper.fg2),
                                           ),
@@ -1216,7 +1216,7 @@ class _NovelPageState extends State<NovelPage> {
                                 padding: const EdgeInsets.symmetric(vertical: 28),
                                 child: Column(
                                   children: [
-                                    const BtIcon('wifi-off', size: 26, color: Paper.fg2),
+                                    BtIcon('wifi-off', size: 26, color: Paper.fg2),
                                     const SizedBox(height: 10),
                                     Text('${widget.source.name} isn’t working', style: Txt.headline),
                                     const SizedBox(height: 4),
@@ -1424,12 +1424,12 @@ class _Backdrop extends StatelessWidget {
               ),
             ),
           ),
-          const DecoratedBox(
+          DecoratedBox(
             decoration: BoxDecoration(
               gradient: LinearGradient(
                 begin: Alignment.topCenter,
                 end: Alignment.bottomCenter,
-                colors: [Color(0x26F6F1E7), Color(0x99F6F1E7), Paper.bg],
+                colors: [Paper.bg.withValues(alpha: 0.15), Paper.bg.withValues(alpha: 0.6), Paper.bg],
                 stops: [0, 0.45, 0.82],
               ),
             ),
@@ -1591,7 +1591,7 @@ class _ChapterRow extends StatelessWidget {
         decoration: BoxDecoration(
           color: card || checked == true ? Paper.accentTint : null,
           borderRadius: card ? BorderRadius.circular(14) : null,
-          border: card ? null : const Border(bottom: BorderSide(color: Paper.sep)),
+          border: card ? null : Border(bottom: BorderSide(color: Paper.sep)),
         ),
         child: Row(
           children: [
@@ -1609,7 +1609,7 @@ class _ChapterRow extends StatelessWidget {
                   Row(
                     children: [
                       if (chapter.bookmarked)
-                        const Padding(
+                        Padding(
                           padding: EdgeInsets.only(right: 4),
                           child: BtIcon('bookmark', size: 14, color: Paper.accent),
                         ),
@@ -1655,12 +1655,12 @@ class _ChapterRow extends StatelessWidget {
             else if (current)
               const SizedBox()
             else if (chapter.isRead)
-              const Padding(
+              Padding(
                 padding: EdgeInsets.only(left: 12),
                 child: BtIcon('tick', size: 20, color: Paper.fg2),
               )
             else if (!chapter.downloaded)
-              const Padding(
+              Padding(
                 padding: EdgeInsets.only(left: 12),
                 child: BtIcon('cloud-download', size: 20, color: Paper.fg2),
               ),
@@ -1741,7 +1741,7 @@ class _Notes extends StatelessWidget {
   Widget build(BuildContext context) {
     final marks = this.marks;
     if (marks == null) {
-      return const Padding(
+      return Padding(
         padding: EdgeInsets.only(top: 40),
         child: Center(child: CircularProgressIndicator(color: Paper.accent)),
       );

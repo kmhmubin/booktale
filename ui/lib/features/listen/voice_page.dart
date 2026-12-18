@@ -51,7 +51,7 @@ class _VoicePageState extends State<VoicePage> {
         for (final v in const [0.8, 1.0, 1.2, 1.5, 1.75, 2.0])
           MenuRow(
             label: speedLabel(v),
-            trailing: v == _s?.speed ? const BtIcon('tick', size: 18, color: Paper.accent) : null,
+            trailing: v == _s?.speed ? BtIcon('tick', size: 18, color: Paper.accent) : null,
             onTap: () => Navigator.of(context).pop(v),
           ),
       ],
@@ -84,7 +84,7 @@ class _VoicePageState extends State<VoicePage> {
                 ],
               ),
             ),
-            if (s?.voice == name) const BtIcon('tick', size: 18, color: Paper.accent),
+            if (s?.voice == name) BtIcon('tick', size: 18, color: Paper.accent),
           ],
         ),
       ),
@@ -115,7 +115,7 @@ class _VoicePageState extends State<VoicePage> {
                     children: [
                       Text(speedLabel(s.speed), style: Txt.body.copyWith(color: Paper.fg2)),
                       const SizedBox(width: 6),
-                      const BtIcon('chev-right', size: 16, color: Paper.fg2),
+                      BtIcon('chev-right', size: 16, color: Paper.fg2),
                     ],
                   ),
                   onTap: () => _speedMenu(rectOf(cx)),

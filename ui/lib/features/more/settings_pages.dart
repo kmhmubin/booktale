@@ -5,6 +5,7 @@ import '../../src/rust/api/downloads.dart';
 import '../../src/rust/api/library.dart';
 import '../../src/rust/api/updates.dart';
 import '../../theme/components.dart';
+import '../../theme/look.dart';
 import '../../theme/paper.dart';
 import '../reader/appearance.dart' show ReaderSettingsCopy;
 import '../recent/update_settings.dart';
@@ -84,7 +85,7 @@ class _ReaderSettingsPageState extends State<ReaderSettingsPage> {
         for (final (v, label) in const [(true, 'Left · Right'), (false, 'Off')])
           MenuRow(
             label: label,
-            trailing: v == _s!.tapEdges ? const BtIcon('tick', size: 18, color: Paper.accent) : null,
+            trailing: v == _s!.tapEdges ? BtIcon('tick', size: 18, color: Paper.accent) : null,
             onTap: () => Navigator.of(context).pop(v),
           ),
       ],
@@ -126,7 +127,7 @@ class _ReaderSettingsPageState extends State<ReaderSettingsPage> {
                     children: [
                       Text(s.tapEdges ? 'Left · Right' : 'Off', style: Txt.body.copyWith(color: Paper.fg2)),
                       const SizedBox(width: 6),
-                      const BtIcon('chev-right', size: 15, color: Paper.fg2),
+                      BtIcon('chev-right', size: 15, color: Paper.fg2),
                     ],
                   ),
                 ),
@@ -333,7 +334,7 @@ class _DownloadSettingsPageState extends State<DownloadSettingsPage> {
       for (final (v, label) in options)
         MenuRow(
           label: label,
-          trailing: v == current ? const BtIcon('tick', size: 18, color: Paper.accent) : null,
+          trailing: v == current ? BtIcon('tick', size: 18, color: Paper.accent) : null,
           onTap: () => Navigator.of(context).pop(v),
         ),
     ],
@@ -344,7 +345,7 @@ class _DownloadSettingsPageState extends State<DownloadSettingsPage> {
     children: [
       Text(text, style: Txt.body.copyWith(color: Paper.fg2)),
       const SizedBox(width: 6),
-      const BtIcon('chev-right', size: 15, color: Paper.fg2),
+      BtIcon('chev-right', size: 15, color: Paper.fg2),
     ],
   );
 
@@ -444,6 +445,171 @@ class _DownloadSettingsPageState extends State<DownloadSettingsPage> {
           ),
         ],
       ],
+    );
+  }
+}
+
+/// Settings › Appearance (Figma 7.45): Light / Dark / Match System and the four themes.
+// ponytail: App Icon, Text Size, Reduce Motion, Pure black, E-ink and the Novel page rows come with their features.
+class AppearancePage extends StatefulWidget {
+  const AppearancePage({super.key});
+
+  @override
+  State<AppearancePage> createState() => _AppearancePageState();
+}
+
+class _AppearancePageState extends State<AppearancePage> {
+  static const _modes = ['light', 'dark', 'system'];
+  static const _names = {
+    'paper': ('Paper', 'Midnight'),
+    'mist': ('Mist', 'Mist Dark'),
+    'sage': ('Sage', 'Sage Dark'),
+    'harbor': ('Harbor', 'Harbor Dark'),
+  };
+
+  Future<void> _set({String? theme, String? mode}) async {
+    await appLook.set(theme: theme, mode: mode);
+    if (mounted) setState(() {});
+  }
+
+  @override
+  Widget build(BuildContext context) => TitlePage(
+    key: const Key('appearance-page'),
+    children: [
+      pageTitle('Appearance'),
+      Segments(
+        key: const Key('appearance-mode'),
+        labels: const ['Light', 'Dark', 'Match System'],
+        index: _modes.indexOf(appLook.mode),
+        onChanged: (i) => _set(mode: _modes[i]),
+      ),
+      pageLabel('Theme'),
+      GridView.count(
+        crossAxisCount: 2,
+        shrinkWrap: true,
+        padding: EdgeInsets.zero,
+        physics: const NeverScrollableScrollPhysics(),
+        mainAxisSpacing: 14,
+        crossAxisSpacing: 12,
+        childAspectRatio: 0.98,
+        children: [
+          for (final MapEntry(key: id, value: (name, dark)) in _names.entries)
+            _ThemeCard(
+              key: Key('theme-$id'),
+              tokens: Paper.t.dark ? Tokens.themes[id]!.$2 : Tokens.themes[id]!.$1,
+              name: name,
+              detail: '$dark when dark',
+              on: appLook.theme == id,
+              onTap: () => _set(theme: id),
+            ),
+        ],
+      ),
+    ],
+  );
+}
+
+/// A small picture of a theme: a card with two lines, a pill and the accent dot.
+class _ThemeCard extends StatelessWidget {
+  const _ThemeCard({
+    super.key,
+    required this.tokens,
+    required this.name,
+    required this.detail,
+    required this.on,
+    required this.onTap,
+  });
+
+  final Tokens tokens;
+  final String name, detail;
+  final bool on;
+  final VoidCallback onTap;
+
+  @override
+  Widget build(BuildContext context) {
+    final t = tokens;
+    Widget bar(double w, Color c) => Container(
+      width: w,
+      height: 5,
+      decoration: BoxDecoration(color: c, borderRadius: BorderRadius.circular(3)),
+    );
+    return Semantics(
+      button: true,
+      selected: on,
+      label: name,
+      child: GestureDetector(
+        behavior: HitTestBehavior.opaque,
+        onTap: onTap,
+        child: Column(
+          crossAxisAlignment: CrossAxisAlignment.start,
+          children: [
+            Expanded(
+              child: Container(
+                padding: const EdgeInsets.all(12),
+                decoration: BoxDecoration(
+                  color: t.bg,
+                  borderRadius: BorderRadius.circular(16),
+                  border: Border.all(color: on ? Paper.accent : Paper.sep, width: on ? 2 : 1),
+                ),
+                child: Stack(
+                  children: [
+                    Column(
+                      crossAxisAlignment: CrossAxisAlignment.start,
+                      children: [
+                        Container(
+                          height: 40,
+                          padding: const EdgeInsets.symmetric(horizontal: 10),
+                          decoration: BoxDecoration(color: t.raised, borderRadius: BorderRadius.circular(10)),
+                          child: Column(
+                            mainAxisAlignment: MainAxisAlignment.center,
+                            crossAxisAlignment: CrossAxisAlignment.start,
+                            children: [
+                              bar(70, t.fg.withValues(alpha: 0.7)),
+                              const SizedBox(height: 5),
+                              bar(46, t.fg2.withValues(alpha: 0.5)),
+                            ],
+                          ),
+                        ),
+                        const Spacer(),
+                        Row(
+                          children: [
+                            Expanded(
+                              child: Container(
+                                height: 22,
+                                decoration: BoxDecoration(color: t.inverse, borderRadius: BorderRadius.circular(11)),
+                              ),
+                            ),
+                            const SizedBox(width: 8),
+                            Container(
+                              width: 22,
+                              height: 22,
+                              decoration: BoxDecoration(color: t.accent, shape: BoxShape.circle),
+                            ),
+                          ],
+                        ),
+                      ],
+                    ),
+                    if (on)
+                      Positioned(
+                        top: 0,
+                        right: 0,
+                        child: Container(
+                          width: 20,
+                          height: 20,
+                          alignment: Alignment.center,
+                          decoration: BoxDecoration(color: Paper.accent, shape: BoxShape.circle),
+                          child: BtIcon('tick', size: 13, color: Paper.onInverse),
+                        ),
+                      ),
+                  ],
+                ),
+              ),
+            ),
+            const SizedBox(height: 6),
+            Text(name, style: Txt.headline),
+            Text(detail, style: Txt.footnote),
+          ],
+        ),
+      ),
     );
   }
 }

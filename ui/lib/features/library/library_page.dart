@@ -509,7 +509,7 @@ class _LibraryPageState extends State<LibraryPage> {
                     },
                     child: CustomPaint(
                       painter: _DashedCircle(),
-                      child: const SizedBox.square(
+                      child: SizedBox.square(
                         dimension: 36,
                         child: Center(child: BtIcon('add', size: 18, color: Paper.fg2)),
                       ),
@@ -520,14 +520,14 @@ class _LibraryPageState extends State<LibraryPage> {
                 Padding(padding: const EdgeInsets.only(right: 8), child: chip),
             ],
           ),
-          const Positioned(
+          Positioned(
             right: 0,
             top: 0,
             bottom: 0,
             width: 48,
             child: IgnorePointer(
               child: DecoratedBox(
-                decoration: BoxDecoration(gradient: LinearGradient(colors: [Color(0x00F6F1E7), Paper.bg])),
+                decoration: BoxDecoration(gradient: LinearGradient(colors: [Paper.bg.withValues(alpha: 0), Paper.bg])),
               ),
             ),
           ),
@@ -629,7 +629,7 @@ class _LibraryPageState extends State<LibraryPage> {
                           ),
                         ),
                         if (_importing)
-                          const Padding(
+                          Padding(
                             padding: EdgeInsets.only(right: 12),
                             child: SizedBox.square(
                               dimension: 20,
@@ -758,7 +758,7 @@ class _HiddenPill extends StatelessWidget {
   @override
   Widget build(BuildContext context) => Glass(
     radius: 24,
-    color: const Color(0xE6FFFDF8),
+    color: Paper.raised,
     child: Padding(
       padding: const EdgeInsets.fromLTRB(16, 6, 6, 6),
       child: Row(

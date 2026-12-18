@@ -180,7 +180,7 @@ class _DownloadsPageState extends State<DownloadsPage> {
                   sub: '${b.chapters} chapter${b.chapters == 1 ? '' : 's'} · ${sizeLabel(b.bytes)}',
                   trailing: _editing
                       ? _Check(on: _picked.contains(b.bookId))
-                      : const BtIcon('chev-right', size: 15, color: Paper.fg2),
+                      : BtIcon('chev-right', size: 15, color: Paper.fg2),
                   onTap: () async {
                     if (_editing) {
                       setState(() => _picked.contains(b.bookId) ? _picked.remove(b.bookId) : _picked.add(b.bookId));
@@ -257,7 +257,7 @@ class _Check extends StatelessWidget {
       color: on ? Paper.accent : null,
       border: on ? null : Border.all(color: Paper.sep, width: 1.5),
     ),
-    child: on ? const Center(child: BtIcon('tick', size: 14, color: Paper.onInverse)) : null,
+    child: on ? Center(child: BtIcon('tick', size: 14, color: Paper.onInverse)) : null,
   );
 }
 
@@ -366,7 +366,7 @@ class _QueueRowView extends StatelessWidget {
               child: Container(
                 width: 34,
                 height: 34,
-                decoration: const BoxDecoration(color: Paper.selected, shape: BoxShape.circle),
+                decoration: BoxDecoration(color: Paper.selected, shape: BoxShape.circle),
                 child: Center(child: BtIcon(r.paused ? 'play' : 'pause', size: 16)),
               ),
             ),

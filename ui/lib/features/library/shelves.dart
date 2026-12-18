@@ -81,7 +81,7 @@ Future<bool> showMoveToShelfSheet(BuildContext context, List<BookItem> books) as
   final ids = Int64List.fromList([for (final b in books) b.id]);
   var hide = false;
   if (!context.mounted) return false;
-  Widget tick(bool on) => on ? const BtIcon('tick', size: 18, color: Paper.accent) : const SizedBox(width: 18);
+  Widget tick(bool on) => on ? BtIcon('tick', size: 18, color: Paper.accent) : const SizedBox(width: 18);
   final saved = await showBtSheet<bool>(
     context,
     title: 'Move to Shelf',
@@ -133,7 +133,7 @@ Future<bool> showMoveToShelfSheet(BuildContext context, List<BookItem> books) as
           children: [
             MenuRow(
               label: 'Hidden',
-              leading: const BtIcon('eye-off', size: 18, color: Paper.accent),
+              leading: BtIcon('eye-off', size: 18, color: Paper.accent),
               trailing: tick(hide),
               onTap: () => setState(() => hide = !hide),
             ),
@@ -145,7 +145,7 @@ Future<bool> showMoveToShelfSheet(BuildContext context, List<BookItem> books) as
             MenuRow(
               label: 'New Shelf…',
               color: Paper.accent,
-              leading: const BtIcon('add', size: 18, color: Paper.accent),
+              leading: BtIcon('add', size: 18, color: Paper.accent),
               onTap: () async {
                 await showNewShelfDialog(context, created: ticked.add);
                 final fresh = await libraryShelves();
@@ -210,12 +210,12 @@ Future<bool> showEditShelvesSheet(BuildContext context) async {
           label: 'Delete ${s.name}',
           child: GestureDetector(
             onTap: () => delete(s),
-            child: const BtIcon('delete', color: Paper.danger),
+            child: BtIcon('delete', color: Paper.danger),
           ),
         ),
         trailing: ReorderableDragStartListener(
           index: i,
-          child: const Padding(
+          child: Padding(
             padding: EdgeInsets.all(4),
             child: BtIcon('list', color: Paper.fg2),
           ),
@@ -246,7 +246,7 @@ Future<bool> showEditShelvesSheet(BuildContext context) async {
                   physics: const NeverScrollableScrollPhysics(),
                   buildDefaultDragHandles: false,
                   itemCount: shelves.length,
-                  proxyDecorator: (child, _, _) => Material(color: const Color(0xFFFFFDF8), elevation: 4, child: child),
+                  proxyDecorator: (child, _, _) => Material(color: Paper.panel, elevation: 4, child: child),
                   onReorderItem: (from, to) {
                     setState(() => shelves.insert(to, shelves.removeAt(from)));
                     reorderShelves(ids: Int64List.fromList([for (final s in shelves) s.id]));
@@ -268,8 +268,8 @@ Future<bool> showEditShelvesSheet(BuildContext context) async {
               MenuRow(
                 key: const Key('edit-shelves-hidden'),
                 label: 'Hidden · ${_novels(hiddenTotal)}',
-                leading: const BtIcon('eye-off', size: 18, color: Paper.accent),
-                trailing: const BtIcon('chev-right', size: 15, color: Paper.fg2),
+                leading: BtIcon('eye-off', size: 18, color: Paper.accent),
+                trailing: BtIcon('chev-right', size: 15, color: Paper.fg2),
                 onTap: () => Navigator.of(context).pop(true),
               ),
             ],
@@ -280,7 +280,7 @@ Future<bool> showEditShelvesSheet(BuildContext context) async {
               MenuRow(
                 label: 'New Shelf…',
                 color: Paper.accent,
-                leading: const BtIcon('add', size: 18, color: Paper.accent),
+                leading: BtIcon('add', size: 18, color: Paper.accent),
                 onTap: () async {
                   await showNewShelfDialog(context);
                   await reload();

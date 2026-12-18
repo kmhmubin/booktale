@@ -292,7 +292,7 @@ class _ProblemsPageState extends State<ProblemsPage> {
                   count: _sel!.length,
                   onAction: _selectAct,
                   onMore: (_) {},
-                  items: const [
+                  items: [
                     ('move', 'Move', 'sort', true, null),
                     ('retry', 'Try Again', 'refresh', true, null),
                     ('remove', 'Remove', 'delete', true, Paper.danger),
@@ -366,7 +366,7 @@ class _ProblemRow extends StatelessWidget {
                 color: on ? Paper.accent : null,
                 border: on ? null : Border.all(color: Paper.fg2, width: 1.5),
               ),
-              child: on ? const Center(child: BtIcon('tick', size: 14, color: Paper.onInverse)) : null,
+              child: on ? Center(child: BtIcon('tick', size: 14, color: Paper.onInverse)) : null,
             ),
             const SizedBox(width: 12),
           ],
@@ -396,7 +396,7 @@ class _ProblemRow extends StatelessWidget {
               ],
             ),
           ),
-          const BtIcon('chev-right', size: 15, color: Paper.fg2),
+          BtIcon('chev-right', size: 15, color: Paper.fg2),
         ],
       ),
     ),

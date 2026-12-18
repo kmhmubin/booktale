@@ -91,7 +91,7 @@ class _StreakPageState extends State<StreakPage> {
             Container(
               width: 96,
               height: 96,
-              decoration: const BoxDecoration(color: Paper.accentTint, shape: BoxShape.circle),
+              decoration: BoxDecoration(color: Paper.accentTint, shape: BoxShape.circle),
               padding: const EdgeInsets.all(14),
               child: SvgPicture.asset('assets/golpo/cat.svg'),
             ),
@@ -105,7 +105,7 @@ class _StreakPageState extends State<StreakPage> {
             decoration: BoxDecoration(color: Paper.accentTint, borderRadius: BorderRadius.circular(16)),
             child: Row(
               children: [
-                const BtIcon('clock', size: 18, color: Paper.accent),
+                BtIcon('clock', size: 18, color: Paper.accent),
                 const SizedBox(width: 10),
                 Expanded(
                   child: Text(
@@ -182,7 +182,7 @@ class _StreakPageState extends State<StreakPage> {
             children: [
               Row(
                 children: [
-                  const BtIcon('moon', size: 18, color: Paper.accent),
+                  BtIcon('moon', size: 18, color: Paper.accent),
                   const SizedBox(width: 10),
                   Text('Rest days', style: Txt.headline),
                 ],
@@ -371,7 +371,7 @@ class _Calendar extends StatelessWidget {
             mainAxisSize: MainAxisSize.min,
             children: [
               if (mark == 'rest')
-                const BtIcon('moon', size: 13, color: Paper.fg2)
+                BtIcon('moon', size: 13, color: Paper.fg2)
               else
                 Text(
                   label,
@@ -391,7 +391,7 @@ class _Calendar extends StatelessWidget {
                   width: 4,
                   height: 4,
                   margin: const EdgeInsets.only(top: 2),
-                  decoration: const BoxDecoration(color: Paper.accent, shape: BoxShape.circle),
+                  decoration: BoxDecoration(color: Paper.accent, shape: BoxShape.circle),
                 ),
             ],
           ),
@@ -434,7 +434,7 @@ class _StreakGoalPageState extends State<StreakGoalPage> {
                 width: 110,
                 height: 110,
                 padding: const EdgeInsets.all(16),
-                decoration: const BoxDecoration(color: Paper.accentTint, shape: BoxShape.circle),
+                decoration: BoxDecoration(color: Paper.accentTint, shape: BoxShape.circle),
                 child: SvgPicture.asset('assets/golpo/cat.svg'),
               ),
             ),
@@ -524,7 +524,7 @@ class DayCompletePage extends StatelessWidget {
                 height: 140,
                 child: SvgPicture.asset(
                   'assets/golpo/cat.svg',
-                  colorFilter: const ColorFilter.mode(Paper.onInverse, BlendMode.srcIn),
+                  colorFilter: ColorFilter.mode(Paper.onInverse, BlendMode.srcIn),
                 ),
               ),
               const Spacer(),
@@ -552,9 +552,9 @@ class DayCompletePage extends StatelessWidget {
                                 : Border.all(color: Paper.onInverse.withValues(alpha: 0.6), width: 1.5),
                           ),
                           child: d.mark == 'done'
-                              ? const Center(child: BtIcon('tick', size: 16, color: Paper.accent))
+                              ? Center(child: BtIcon('tick', size: 16, color: Paper.accent))
                               : d.mark == 'rest'
-                              ? const Center(child: BtIcon('moon', size: 14, color: Paper.accent))
+                              ? Center(child: BtIcon('moon', size: 14, color: Paper.accent))
                               : null,
                         ),
                       ],

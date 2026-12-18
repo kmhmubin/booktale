@@ -7,7 +7,7 @@ import '../frb_generated.dart';
 
 import 'package:flutter_rust_bridge/flutter_rust_bridge_for_generated.dart';
 
-// These functions are ignored because they are not marked as `pub`: `chapter_title`, `next_for_player`, `on_playing`, `queue_chapter`, `session`
+// These functions are ignored because they are not marked as `pub`: `chapter_title`, `next_for_player`, `on_playing`, `queue_chapter`, `session`, `skip_chapter`
 // These types are ignored because they are neither used by any `pub` functions nor (for structs and enums) marked `#[frb(unignore)]`: `Session`
 
 /// Load text into the read-aloud queue. Returns the number of segments (sentences).

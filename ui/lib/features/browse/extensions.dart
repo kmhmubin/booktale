@@ -164,7 +164,7 @@ class _ExtensionsPageState extends State<ExtensionsPage> {
       );
     } else {
       detail = 'v${r.version}';
-      trailing = const BtIcon('chev-right', size: 15, color: Paper.fg2);
+      trailing = BtIcon('chev-right', size: 15, color: Paper.fg2);
     }
     return GestureDetector(
       key: Key('ext-${r.id}'),
@@ -234,7 +234,7 @@ class _ExtensionsPageState extends State<ExtensionsPage> {
           decoration: BoxDecoration(color: Paper.selected, borderRadius: BorderRadius.circular(20)),
           child: Row(
             children: [
-              const BtIcon('search', size: 17, color: Paper.fg2),
+              BtIcon('search', size: 17, color: Paper.fg2),
               const SizedBox(width: 8),
               Expanded(
                 child: TextField(
@@ -498,13 +498,13 @@ class _ExtensionDetailPageState extends State<ExtensionDetailPage> {
                     children: [
                       OptionRow(
                         label: 'Browse ${d.name}',
-                        trailing: const BtIcon('chev-right', size: 15, color: Paper.fg2),
+                        trailing: BtIcon('chev-right', size: 15, color: Paper.fg2),
                         onTap: () => browseSource(context, d.id),
                       ),
                       OptionRow(
                         key: const Key('ext-settings'),
                         label: 'Source Settings',
-                        trailing: const BtIcon('chev-right', size: 15, color: Paper.fg2),
+                        trailing: BtIcon('chev-right', size: 15, color: Paper.fg2),
                         onTap: () =>
                             Navigator.of(context)
                                 .push(MaterialPageRoute<void>(builder: (_) => SourceSettingsPage(detail: d))),
@@ -516,7 +516,7 @@ class _ExtensionDetailPageState extends State<ExtensionDetailPage> {
                     children: [
                       OptionRow(
                         label: 'Review',
-                        trailing: const BtIcon('chev-right', size: 15, color: Paper.fg2),
+                        trailing: BtIcon('chev-right', size: 15, color: Paper.fg2),
                         onTap: () async {
                           await reviewExtension(context, d.id);
                           _load();
@@ -631,7 +631,7 @@ class _ReposPageState extends State<ReposPage> {
     final host = link.split('/').first;
     final v = await _cardSheet(
       context,
-      tile: const LetterTile('', size: 64, child: BtIcon('folder', size: 30, color: Paper.accent)),
+      tile: LetterTile('', size: 64, child: BtIcon('folder', size: 30, color: Paper.accent)),
       title: link.contains('/') ? link.substring(link.indexOf('/') + 1) : link,
       subtitle: '$host · ${r.count} extension${r.count == 1 ? '' : 's'}',
       facts: [
@@ -752,7 +752,7 @@ class _ReposPageState extends State<ReposPage> {
               ),
             ),
             if (r.trusted)
-              const BtIcon('chev-right', size: 15, color: Paper.fg2)
+              BtIcon('chev-right', size: 15, color: Paper.fg2)
             else
               TintButton(key: Key('repo-trust-${r.name}'), label: 'Trust…', onTap: () => _review(r)),
             const SizedBox(width: 14),
@@ -797,7 +797,7 @@ class _ReposPageState extends State<ReposPage> {
                 child: Row(
                   children: [
                     const SizedBox(width: 14),
-                    const LetterTile('', size: 30, tint: true, child: BtIcon('add', size: 16, color: Paper.accent)),
+                    LetterTile('', size: 30, tint: true, child: BtIcon('add', size: 16, color: Paper.accent)),
                     const SizedBox(width: 12),
                     Text('Add Repository…', style: Txt.body.copyWith(color: Paper.accent)),
                   ],

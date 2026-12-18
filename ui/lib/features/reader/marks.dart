@@ -537,7 +537,7 @@ class _Inline extends StatelessWidget {
       width: double.infinity,
       padding: padding,
       decoration: BoxDecoration(
-        color: p == Palette.light ? Paper.panel : p.raised,
+        color: p == Palette.light ? const Color(0xFFFFFDF8) : p.raised,
         border: Border.all(color: p.sep, width: 0.5),
         borderRadius: BorderRadius.circular(14),
         boxShadow: const [BoxShadow(color: Color(0x144F3D1F), offset: Offset(0, 4), blurRadius: 16)],
@@ -827,7 +827,7 @@ Future<String?> showNoteSheet(
                           child: Row(
                             mainAxisSize: MainAxisSize.min,
                             children: [
-                              const BtIcon('delete', size: 18, color: Paper.danger),
+                              BtIcon('delete', size: 18, color: Paper.danger),
                               const SizedBox(width: 8),
                               Text('Delete Note', style: Txt.body.copyWith(color: Paper.danger)),
                             ],

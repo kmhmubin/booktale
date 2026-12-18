@@ -167,6 +167,18 @@ impl Store {
         Ok(())
     }
 
+    /// Small app-wide choices kept as plain strings: theme, light/dark, Search In.
+    pub fn app_pref(&self, key: &str) -> Result<Option<String>, Error> {
+        let m: std::collections::HashMap<String, String> = self.group("app")?;
+        Ok(m.get(key).cloned())
+    }
+
+    pub fn set_app_pref(&self, key: &str, value: &str) -> Result<(), Error> {
+        let mut m: std::collections::HashMap<String, String> = self.group("app")?;
+        m.insert(key.to_owned(), value.to_owned());
+        self.set_group("app", &m)
+    }
+
     /// Saved site clearances by host: `(cookie, user_agent)` from a passed browser check (spec §9.1 step 3).
     // ponytail: plain settings row, fine for Cloudflare clearance; sign-in session cookies (Figma 5.62) go to
     // vault.enc when sign-in sources arrive.

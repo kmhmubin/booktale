@@ -119,7 +119,7 @@ class _EditNovelPageState extends State<EditNovelPage> {
                           fit: BoxFit.cover,
                           errorBuilder: (_, _, _) => const SizedBox(),
                         )
-                      : const ColoredBox(color: Paper.selected),
+                      : ColoredBox(color: Paper.selected),
                 ),
               ),
               const SizedBox(width: 16),
@@ -141,13 +141,13 @@ class _EditNovelPageState extends State<EditNovelPage> {
               OptionRow(
                 key: const Key('edit-photo'),
                 label: 'Choose a Photo',
-                trailing: const BtIcon('chev-right', size: 16, color: Paper.fg2),
+                trailing: BtIcon('chev-right', size: 16, color: Paper.fg2),
                 onTap: _photo,
               ),
               OptionRow(
                 key: const Key('edit-source-cover'),
                 label: 'Use Source Cover',
-                trailing: const BtIcon('refresh', size: 16, color: Paper.fg2),
+                trailing: BtIcon('refresh', size: 16, color: Paper.fg2),
                 onTap: _sourceCover,
               ),
             ],

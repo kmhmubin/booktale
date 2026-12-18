@@ -8,6 +8,7 @@ import '../../src/rust/api/library.dart';
 import '../../src/rust/api/tts.dart';
 import '../../src/rust/api/updates.dart';
 import '../../theme/components.dart';
+import '../../theme/look.dart';
 import '../../theme/paper.dart';
 import '../browse/browse.dart' show openInBrowser;
 import '../browse/extensions.dart';
@@ -110,7 +111,7 @@ class _MorePageState extends State<MorePage> {
                       ],
                     ),
                   ),
-                const BtIcon('chev-right', size: 15, color: Paper.fg2),
+                BtIcon('chev-right', size: 15, color: Paper.fg2),
               ],
             ),
           ),
@@ -255,7 +256,13 @@ class _SettingsPageState extends State<SettingsPage> {
           indent: 56,
           radius: 20,
           children: [
-            _soon('sun', 'Appearance', value: 'Paper'),
+            IconRow(
+              key: const Key('settings-appearance'),
+              icon: 'sun',
+              label: 'Appearance',
+              value: '${cap(appLook.theme)}${appLook.mode == 'system' ? '' : ' · ${cap(appLook.mode)}'}',
+              onTap: () => _open(const AppearancePage()),
+            ),
             _soon('globe', 'Language', value: 'English'),
           ],
         ),

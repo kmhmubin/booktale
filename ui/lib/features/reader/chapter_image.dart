@@ -54,7 +54,10 @@ class ChapterImage extends StatelessWidget {
         const SizedBox(height: 8),
         GestureDetector(
           onTap: onTapText,
-          child: Text(online ? 'Tap to view · illustration from the source' : 'Tap to view', style: Txt.footnote),
+          child: Text(
+            online ? 'Tap to view · illustration from the source' : 'Tap to view',
+            style: Txt.footnote.copyWith(color: Palette.of(context).fg2),
+          ),
         ),
       ],
     );

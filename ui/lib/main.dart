@@ -6,6 +6,7 @@ import 'features/shell.dart';
 import 'src/rust/api/library.dart';
 import 'src/rust/frb_generated.dart';
 import 'theme/components.dart';
+import 'theme/look.dart';
 import 'theme/paper.dart';
 
 Future<void> main() async {
@@ -15,6 +16,7 @@ Future<void> main() async {
   SystemChrome.setSystemUIOverlayStyle(barStyle);
   await RustLib.init();
   final quarantined = await libraryOpen(dataDir: (await getApplicationSupportDirectory()).path);
+  appLook.load();
   runApp(
     BooktaleApp(
       notice: quarantined == null ? null : 'Your library file was damaged and has been set aside. Starting fresh.',
@@ -45,13 +47,3 @@ class BooktaleApp extends StatelessWidget {
     );
   }
 }
-
-/// Clear system bars with dark icons. Also re-applied every frame through an AnnotatedRegion,
-/// since Flutter's per-frame bar update would otherwise leave the navigation bar unset.
-const barStyle = SystemUiOverlayStyle(
-  statusBarColor: Color(0x00000000),
-  statusBarIconBrightness: Brightness.dark,
-  systemNavigationBarColor: Color(0x00000000),
-  systemNavigationBarIconBrightness: Brightness.dark,
-  systemNavigationBarContrastEnforced: false,
-);

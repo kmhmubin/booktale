@@ -1,25 +1,197 @@
 import 'package:material_ui/material_ui.dart';
 
-/// Paper theme tokens, copied from the Figma variables ("Booktale Color" › Paper, `--kg-*`).
-// ponytail: Paper light only; Mist, Sage, Harbor and the dark modes come from the same token names later.
-abstract final class Paper {
-  static const bg = Color(0xFFF6F1E7); // bg-base
-  static const raised = Color(0xE6FFFDF8); // bg-raised
-  static const panel = Color(0xFFFFFDF8); // bg-raised, opaque (alerts)
-  static const glass = Color(0xB8FFFDF8); // bg-glass
-  static const glassBorder = Color(0xF2FFFFFF); // border-glass
-  static const fg = Color(0xFF1E1A15); // text-primary
-  static const fg2 = Color(0xFF655B4C); // text-secondary
-  static const accent = Color(0xFF9C4128); // fill-accent, text-accent
-  static const accentTint = Color(0x1F9C4128); // fill-accent-tint
-  static const danger = Color(0xFFC4302B); // text-danger
-  static const inverse = Color(0xFF1E1A15); // fill-inverse
-  static const onInverse = Color(0xFFF6F1E7); // text-on-inverse
-  static const selected = Color(0x121E1A15); // fill-selected
-  static const sep = Color(0xFFE3D9C8); // border-separator
-  static const dim = Color(0x591F1A14); // Dim behind cover menu
+/// One mode of the Figma "Booktale Color" collection.
+@immutable
+class Tokens {
+  const Tokens({
+    required this.dark,
+    required this.bg,
+    required this.raised,
+    required this.glass,
+    required this.selected,
+    required this.accent,
+    required this.inverse,
+    required this.fg,
+    required this.fg2,
+    required this.textAccent,
+    required this.onInverse,
+    required this.danger,
+    required this.sep,
+    required this.glassBorder,
+  });
 
-  static const glassShadow = [BoxShadow(color: Color(0x244F3D1F), offset: Offset(0, 8), blurRadius: 26)];
+  final bool dark;
+  final Color bg, raised, glass, selected, accent, inverse, fg, fg2, textAccent, onInverse, danger, sep, glassBorder;
+
+  // Light and dark of each theme (Figma 7.45: "Midnight when dark", "Mist Dark when dark"…).
+  static const paper = Tokens(
+    dark: false,
+    bg: Color(0xFFF6F1E7),
+    raised: Color(0xFFFFFDF8),
+    glass: Color(0xB8FFFDF8),
+    selected: Color(0x121E1A15),
+    accent: Color(0xFF9C4128),
+    inverse: Color(0xFF1E1A15),
+    fg: Color(0xFF1E1A15),
+    fg2: Color(0xFF655B4C),
+    textAccent: Color(0xFF9C4128),
+    onInverse: Color(0xFFF6F1E7),
+    danger: Color(0xFFC4302B),
+    sep: Color(0xFFE3D9C8),
+    glassBorder: Color(0xF2FFFFFF),
+  );
+  static const midnight = Tokens(
+    dark: true,
+    bg: Color(0xFF0C0C10),
+    raised: Color(0xFF17171D),
+    glass: Color(0x942C2A32),
+    selected: Color(0x14FFFFFF),
+    accent: Color(0xFFF5B54A),
+    inverse: Color(0xFFF3F0EA),
+    fg: Color(0xFFF3F0EA),
+    fg2: Color(0xFF9A968F),
+    textAccent: Color(0xFFF5B54A),
+    onInverse: Color(0xFF0C0C10),
+    danger: Color(0xFFFF6B6B),
+    sep: Color(0x14FFFFFF),
+    glassBorder: Color(0x1FFFFFFF),
+  );
+  static const mist = Tokens(
+    dark: false,
+    bg: Color(0xFFF2F1F4),
+    raised: Color(0xFFFFFFFF),
+    glass: Color(0xBDFFFFFF),
+    selected: Color(0x121B1A20),
+    accent: Color(0xFF6F63C9),
+    inverse: Color(0xFF1B1A20),
+    fg: Color(0xFF1B1A20),
+    fg2: Color(0xFF64626E),
+    textAccent: Color(0xFF5F53BA),
+    onInverse: Color(0xFFF2F1F4),
+    danger: Color(0xFFC4302B),
+    sep: Color(0xFFE2E1E8),
+    glassBorder: Color(0xF2FFFFFF),
+  );
+  static const mistDark = Tokens(
+    dark: true,
+    bg: Color(0xFF0F0E13),
+    raised: Color(0xFF1B1A21),
+    glass: Color(0x942D2B36),
+    selected: Color(0x14FFFFFF),
+    accent: Color(0xFFABA2F2),
+    inverse: Color(0xFFF0EFF4),
+    fg: Color(0xFFF0EFF4),
+    fg2: Color(0xFF9C9AA6),
+    textAccent: Color(0xFFABA2F2),
+    onInverse: Color(0xFF0F0E13),
+    danger: Color(0xFFFF6B6B),
+    sep: Color(0x14FFFFFF),
+    glassBorder: Color(0x1FFFFFFF),
+  );
+  static const sage = Tokens(
+    dark: false,
+    bg: Color(0xFFF1F2EB),
+    raised: Color(0xFFFDFDF9),
+    glass: Color(0xBDFDFDF9),
+    selected: Color(0x121C1F1A),
+    accent: Color(0xFF4F7356),
+    inverse: Color(0xFF1C1F1A),
+    fg: Color(0xFF1C1F1A),
+    fg2: Color(0xFF5C6357),
+    textAccent: Color(0xFF44664B),
+    onInverse: Color(0xFFF1F2EB),
+    danger: Color(0xFFC4302B),
+    sep: Color(0xFFDDE0D4),
+    glassBorder: Color(0xF2FFFFFF),
+  );
+  static const sageDark = Tokens(
+    dark: true,
+    bg: Color(0xFF0D0F0C),
+    raised: Color(0xFF181B16),
+    glass: Color(0x942A2E28),
+    selected: Color(0x14FFFFFF),
+    accent: Color(0xFF9DC2A2),
+    inverse: Color(0xFFEEF0E9),
+    fg: Color(0xFFEEF0E9),
+    fg2: Color(0xFF979C92),
+    textAccent: Color(0xFF9DC2A2),
+    onInverse: Color(0xFF0D0F0C),
+    danger: Color(0xFFFF6B6B),
+    sep: Color(0x14FFFFFF),
+    glassBorder: Color(0x1FFFFFFF),
+  );
+  static const harbor = Tokens(
+    dark: false,
+    bg: Color(0xFFF3EEE8),
+    raised: Color(0xFFFFFCF8),
+    glass: Color(0xBDFFFCF8),
+    selected: Color(0x121A1C22),
+    accent: Color(0xFF46688C),
+    inverse: Color(0xFF1A1C22),
+    fg: Color(0xFF1A1C22),
+    fg2: Color(0xFF5D5E66),
+    textAccent: Color(0xFF3E5F82),
+    onInverse: Color(0xFFF3EEE8),
+    danger: Color(0xFFC4302B),
+    sep: Color(0xFFE2DBD1),
+    glassBorder: Color(0xF2FFFFFF),
+  );
+  static const harborDark = Tokens(
+    dark: true,
+    bg: Color(0xFF0C0E12),
+    raised: Color(0xFF171A20),
+    glass: Color(0x942A2E36),
+    selected: Color(0x14FFFFFF),
+    accent: Color(0xFF9DB9DA),
+    inverse: Color(0xFFEEF0F4),
+    fg: Color(0xFFEEF0F4),
+    fg2: Color(0xFF979BA4),
+    textAccent: Color(0xFF9DB9DA),
+    onInverse: Color(0xFF0C0E12),
+    danger: Color(0xFFFF6B6B),
+    sep: Color(0x14FFFFFF),
+    glassBorder: Color(0x1FFFFFFF),
+  );
+
+  /// Theme id -> (light, dark).
+  static const themes = {
+    'paper': (paper, midnight),
+    'mist': (mist, mistDark),
+    'sage': (sage, sageDark),
+    'harbor': (harbor, harborDark),
+  };
+}
+
+/// The app's current colours (Figma "Booktale Color", `--kg-*`). Read at build time; [AppLook] swaps them and
+/// rebuilds every widget when the theme or light/dark changes.
+// ponytail: one global token set instead of threading a theme through every widget; fine while there is one
+// window. The reader keeps its own themes (ReaderLook).
+abstract final class Paper {
+  static Tokens t = Tokens.paper;
+
+  static Color get bg => t.bg;
+  static Color get raised => t.raised.withValues(alpha: 0.9); // bg-raised over content
+  static Color get panel => t.raised; // bg-raised, opaque (alerts)
+  static Color get glass => t.glass;
+  static Color get glassBorder => t.glassBorder;
+  static Color get fg => t.fg;
+  static Color get fg2 => t.fg2;
+  static Color get accent => t.textAccent; // text-accent; fill-accent differs by a shade in Mist, Sage, Harbor
+  static Color get accentTint => t.accent.withValues(alpha: t.dark ? 0.16 : 0.12); // fill-accent-tint
+  static Color get danger => t.danger;
+  static Color get inverse => t.inverse;
+  static Color get onInverse => t.onInverse;
+  static Color get selected => t.selected;
+  static Color get sep => t.sep;
+  static Color get dim => t.dark ? const Color(0x80000000) : const Color(0x591F1A14); // behind cover menu
+
+  static List<BoxShadow> get glassShadow => [
+    BoxShadow(
+      color: t.dark ? const Color(0x52000000) : const Color(0x244F3D1F),
+      offset: const Offset(0, 8),
+      blurRadius: 26,
+    ),
+  ];
   static const coverShadow = [
     BoxShadow(color: Color(0x333D2914), offset: Offset(0, 8), blurRadius: 18),
     BoxShadow(color: Color(0x263D2914), offset: Offset(0, 1), blurRadius: 2),
@@ -27,8 +199,10 @@ abstract final class Paper {
 
   static ThemeData theme() => ThemeData(
     fontFamily: Txt.ui,
+    brightness: t.dark ? Brightness.dark : Brightness.light,
     colorScheme: ColorScheme.fromSeed(
       seedColor: accent,
+      brightness: t.dark ? Brightness.dark : Brightness.light,
       primary: accent,
       surface: bg,
       onSurface: fg,
@@ -38,7 +212,7 @@ abstract final class Paper {
     ),
     scaffoldBackgroundColor: bg,
     dividerColor: sep,
-    textSelectionTheme: const TextSelectionThemeData(cursorColor: accent),
+    textSelectionTheme: TextSelectionThemeData(cursorColor: accent),
   );
 }
 
@@ -47,41 +221,35 @@ abstract final class Txt {
   static const ui = 'Inter';
   static const book = 'Newsreader';
 
-  static TextStyle _s(
-    double size,
-    double line,
-    FontWeight w, {
-    double ls = 0,
-    String family = ui,
-    Color c = Paper.fg,
-  }) => TextStyle(
-    fontFamily: family,
-    fontSize: size,
-    height: line / size,
-    fontWeight: w,
-    // Bundled fonts are variable: the weight axis must be set, fontWeight alone won't select it.
-    fontVariations: [FontVariation.weight(w.value.toDouble())],
-    letterSpacing: ls,
-    color: c,
-  );
+  static TextStyle _s(double size, double line, FontWeight w, {double ls = 0, String family = ui, Color? c}) =>
+      TextStyle(
+        fontFamily: family,
+        fontSize: size,
+        height: line / size,
+        fontWeight: w,
+        // Bundled fonts are variable: the weight axis must be set, fontWeight alone won't select it.
+        fontVariations: [FontVariation.weight(w.value.toDouble())],
+        letterSpacing: ls,
+        color: c ?? Paper.fg,
+      );
 
-  static final largeTitle = _s(32, 38, FontWeight.w700, ls: -0.4);
-  static final section = _s(20, 25, FontWeight.w600, ls: -0.2);
-  static final headline = _s(17, 22, FontWeight.w600);
-  static final body = _s(16, 22, FontWeight.w400);
-  static final button = _s(15, 20, FontWeight.w600);
-  static final subhead = _s(14, 19, FontWeight.w400);
-  static final footnote = _s(13, 18, FontWeight.w400, c: Paper.fg2);
-  static final caption = _s(12, 16, FontWeight.w500, c: Paper.fg2);
-  static final label = _s(11, 13, FontWeight.w600, ls: 0.1);
-  static final novelTitleS = _s(14, 18, FontWeight.w600, family: book);
-  static final novelTitleM = _s(17, 22, FontWeight.w600, family: book);
-  static final novelTitleL = _s(26, 30, FontWeight.w600, family: book, ls: -0.2);
-  static final reading = _s(19, 31, FontWeight.w400, family: book); // reader body (Figma 3.1)
+  static TextStyle get largeTitle => _s(32, 38, FontWeight.w700, ls: -0.4);
+  static TextStyle get section => _s(20, 25, FontWeight.w600, ls: -0.2);
+  static TextStyle get headline => _s(17, 22, FontWeight.w600);
+  static TextStyle get body => _s(16, 22, FontWeight.w400);
+  static TextStyle get button => _s(15, 20, FontWeight.w600);
+  static TextStyle get subhead => _s(14, 19, FontWeight.w400);
+  static TextStyle get footnote => _s(13, 18, FontWeight.w400, c: Paper.fg2);
+  static TextStyle get caption => _s(12, 16, FontWeight.w500, c: Paper.fg2);
+  static TextStyle get label => _s(11, 13, FontWeight.w600, ls: 0.1);
+  static TextStyle get novelTitleS => _s(14, 18, FontWeight.w600, family: book);
+  static TextStyle get novelTitleM => _s(17, 22, FontWeight.w600, family: book);
+  static TextStyle get novelTitleL => _s(26, 30, FontWeight.w600, family: book, ls: -0.2);
+  static TextStyle get reading => _s(19, 31, FontWeight.w400, family: book); // reader body (Figma 3.1)
 }
 
 /// Chrome colours for glass, menus and sheets. Light is Paper; dark is the Figma night sheet
-/// (3.26), used over the Quiet, Night and Black reader themes. Screens outside the reader stay light.
+/// (3.26), used over the Quiet, Night and Black reader themes. Screens outside the reader use [app].
 @immutable
 class Palette {
   const Palette({
@@ -106,20 +274,39 @@ class Palette {
   final Color segment, segmentOn;
 
   static const light = Palette(
-    glass: Paper.glass,
-    glassBorder: Paper.glassBorder,
-    raised: Paper.raised,
+    glass: Color(0xB8FFFDF8),
+    glassBorder: Color(0xF2FFFFFF),
+    raised: Color(0xE6FFFDF8),
     sheet: Color(0xF7FFFDF8),
-    fg: Paper.fg,
-    fg2: Paper.fg2,
-    sep: Paper.sep,
-    fill: Paper.selected,
-    accent: Paper.accent,
-    onAccent: Paper.onInverse,
-    dim: Paper.dim,
-    segment: Paper.bg,
+    fg: Color(0xFF1E1A15),
+    fg2: Color(0xFF655B4C),
+    sep: Color(0xFFE3D9C8),
+    fill: Color(0x121E1A15),
+    accent: Color(0xFF9C4128),
+    onAccent: Color(0xFFF6F1E7),
+    dim: Color(0x591F1A14),
+    segment: Color(0xFFF6F1E7),
     segmentOn: Color(0xFFFFFFFF),
   );
+
+  /// The app's chrome outside the reader, from the current theme.
+  static Palette get app => Paper.t == Tokens.paper
+      ? light
+      : Palette(
+          glass: Paper.glass,
+          glassBorder: Paper.glassBorder,
+          raised: Paper.raised,
+          sheet: Paper.panel.withValues(alpha: 0.97),
+          fg: Paper.fg,
+          fg2: Paper.fg2,
+          sep: Paper.sep,
+          fill: Paper.selected,
+          accent: Paper.accent,
+          onAccent: Paper.onInverse,
+          dim: Paper.dim,
+          segment: Paper.t.dark ? Paper.panel : Paper.bg,
+          segmentOn: Paper.t.dark ? Paper.t.glass.withValues(alpha: 1) : const Color(0xFFFFFFFF),
+        );
 
   static const dark = Palette(
     glass: Color(0xD94B4A4F),
@@ -137,8 +324,7 @@ class Palette {
     segmentOn: Color(0xFF4B4A4F),
   );
 
-  static Palette of(BuildContext context) =>
-      context.dependOnInheritedWidgetOfExactType<PaletteScope>()?.palette ?? light;
+  static Palette of(BuildContext context) => context.dependOnInheritedWidgetOfExactType<PaletteScope>()?.palette ?? app;
 }
 
 class PaletteScope extends InheritedWidget {

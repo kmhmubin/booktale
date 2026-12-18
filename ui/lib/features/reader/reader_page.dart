@@ -1175,7 +1175,7 @@ class _ReaderPageState extends State<ReaderPage> with SingleTickerProviderStateM
       return Scaffold(
         backgroundColor: Paper.bg,
         body: error == null
-            ? const Center(child: CircularProgressIndicator(color: Paper.accent))
+            ? Center(child: CircularProgressIndicator(color: Paper.accent))
             : Padding(
                 padding: const EdgeInsets.all(32),
                 child: Column(
@@ -1204,7 +1204,7 @@ class _ReaderPageState extends State<ReaderPage> with SingleTickerProviderStateM
               ),
       );
     }
-    final look = ReaderLook.of(settings, MediaQuery.platformBrightnessOf(context));
+    final look = ReaderLook.of(settings, Paper.t.dark ? Brightness.dark : Brightness.light);
     final p = look.palette;
     final text = readerText(settings, look);
     final width = MediaQuery.sizeOf(context).width;
