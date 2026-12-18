@@ -99,6 +99,7 @@ class _ProblemsPageState extends State<ProblemsPage> {
   static String _groupTitle(UpdateProblemItem p) => switch (p.problem) {
     SourceProblem.notResponding => '${p.sourceName} isn’t answering',
     SourceProblem.check => 'Site check needed',
+    SourceProblem.gone => 'No longer on ${p.sourceName}',
     _ => 'Chapter list couldn’t be read',
   };
 
@@ -193,12 +194,14 @@ class _ProblemsPageState extends State<ProblemsPage> {
                               : () => switch (items.first.problem) {
                                   SourceProblem.check => _verify(items),
                                   SourceProblem.notResponding when _sel != null => _move(items),
+                                  SourceProblem.gone => _move(items), // the page is gone: retrying won't help
                                   _ => _retry(items),
                                 },
                           child: Text(
                             switch (items.first.problem) {
                               SourceProblem.check => 'Verify',
                               SourceProblem.notResponding when _sel != null => 'Move All',
+                              SourceProblem.gone => items.length == 1 ? 'Move' : 'Move All',
                               _ => 'Try Again',
                             },
                             style: Txt.subhead.copyWith(
@@ -332,6 +335,7 @@ class _ProblemRow extends StatelessWidget {
     return switch (problem.problem) {
       SourceProblem.check => 'asks for a quick check',
       SourceProblem.notResponding => 'since ${_since(problem.since)}',
+      SourceProblem.gone => 'page removed',
       _ => 'changed its page',
     };
   }

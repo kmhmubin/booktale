@@ -847,6 +847,11 @@ class _SearchField extends StatelessWidget {
     '$source Isn’t Responding',
     'The site may be down. Your library and downloads still work.',
   ),
+  SourceFailure(problem: SourceProblem.gone) => (
+    'alert',
+    'Not on $source Any More',
+    'The site took this page down. Look for the novel on another source.',
+  ),
   _ => ('alert', 'Couldn’t Read $source', 'The site may have changed. The source may need an update.'),
 };
 

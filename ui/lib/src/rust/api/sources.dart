@@ -532,4 +532,7 @@ enum SourceProblem {
 
   /// The source no longer understands the site (or another internal error).
   broken,
+
+  /// The site answered "not found" (404, 410): the novel or chapter was taken down or moved.
+  gone,
 }

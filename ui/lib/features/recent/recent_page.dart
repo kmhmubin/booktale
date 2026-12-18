@@ -1265,6 +1265,8 @@ class _ProblemsBanner extends StatelessWidget {
     final why = switch (first.problem) {
       SourceProblem.check => '${first.sourceName} asks for a quick check',
       SourceProblem.notResponding => '${first.sourceName} isn’t answering',
+      SourceProblem.gone =>
+        n == 1 ? '${first.book.title} isn’t on ${first.sourceName} any more' : 'No longer on ${first.sourceName}',
       _ => '${first.sourceName} changed its page',
     };
     return GestureDetector(

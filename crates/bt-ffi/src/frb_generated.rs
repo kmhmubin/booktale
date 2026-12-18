@@ -6052,6 +6052,7 @@ impl SseDecode for crate::api::sources::SourceProblem {
             1 => crate::api::sources::SourceProblem::Offline,
             2 => crate::api::sources::SourceProblem::NotResponding,
             3 => crate::api::sources::SourceProblem::Broken,
+            4 => crate::api::sources::SourceProblem::Gone,
             _ => unreachable!("Invalid variant for SourceProblem: {}", inner),
         };
     }
@@ -7507,6 +7508,7 @@ impl flutter_rust_bridge::IntoDart for crate::api::sources::SourceProblem {
             Self::Offline => 1.into_dart(),
             Self::NotResponding => 2.into_dart(),
             Self::Broken => 3.into_dart(),
+            Self::Gone => 4.into_dart(),
             _ => unreachable!(),
         }
     }
@@ -8726,6 +8728,7 @@ impl SseEncode for crate::api::sources::SourceProblem {
                 crate::api::sources::SourceProblem::Offline => 1,
                 crate::api::sources::SourceProblem::NotResponding => 2,
                 crate::api::sources::SourceProblem::Broken => 3,
+                crate::api::sources::SourceProblem::Gone => 4,
                 _ => {
                     unimplemented!("");
                 }

@@ -40,6 +40,8 @@ pub enum SourceProblem {
     NotResponding,
     /// The source no longer understands the site (or another internal error).
     Broken,
+    /// The site answered "not found" (404, 410): the novel or chapter was taken down or moved.
+    Gone,
 }
 
 #[derive(Debug)]
@@ -57,6 +59,7 @@ impl From<SourceError> for SourceFailure {
                 (SourceProblem::Check, Some(url))
             }
             SourceError::Fetch(FetchError::Network(_)) => (SourceProblem::Offline, None),
+            SourceError::Fetch(FetchError::Http { url, status: 404 | 410 }) => (SourceProblem::Gone, Some(url)),
             SourceError::Fetch(FetchError::Http { url, .. } | FetchError::Timeout { url }) => {
                 (SourceProblem::NotResponding, Some(url))
             }
@@ -443,4 +446,17 @@ pub fn source_chapter_page(
     let chapters: Vec<(String, String)> = p.chapters.into_iter().map(|c| (c.title, c.url)).collect();
     with(|s| s.add_remote_chapters(book_id, from, &chapters))?;
     Ok(ChapterPageResult { added: chapters.len() as u32, has_next: p.has_next && !chapters.is_empty() })
+}
+
+#[cfg(test)]
+mod failure_tests {
+    use super::*;
+
+    #[test]
+    fn not_found_is_gone_not_down() {
+        let http = |status| SourceFailure::from(SourceError::Fetch(FetchError::Http { url: "u".into(), status })).problem;
+        assert_eq!(http(404), SourceProblem::Gone);
+        assert_eq!(http(410), SourceProblem::Gone);
+        assert_eq!(http(502), SourceProblem::NotResponding);
+    }
 }

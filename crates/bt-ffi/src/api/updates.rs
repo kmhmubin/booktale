@@ -103,6 +103,7 @@ fn problem_name(p: SourceProblem) -> &'static str {
         SourceProblem::Offline => "offline",
         SourceProblem::NotResponding => "notResponding",
         SourceProblem::Broken => "broken",
+        SourceProblem::Gone => "gone",
     }
 }
 
@@ -111,6 +112,7 @@ fn problem_kind(name: &str) -> SourceProblem {
         "check" => SourceProblem::Check,
         "offline" => SourceProblem::Offline,
         "notResponding" => SourceProblem::NotResponding,
+        "gone" => SourceProblem::Gone,
         _ => SourceProblem::Broken,
     }
 }
@@ -240,6 +242,7 @@ pub(crate) fn check_all() -> Result<CheckSummary, String> {
     let problem_text = fresh.first().map(|p| match p.problem {
         SourceProblem::Check => format!("{} asks for a quick check", p.source_name),
         SourceProblem::NotResponding => format!("{} isn’t answering", p.source_name),
+        SourceProblem::Gone => format!("{} isn’t on {} any more", p.book.title, p.source_name),
         _ => format!("{} couldn’t be read", p.source_name),
     });
     Ok(CheckSummary {
