@@ -34,6 +34,12 @@ class MainActivity : FlutterActivity() {
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
+        // Splash (values-v31): fade Golpo out into the first Flutter frame instead of cutting.
+        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.S) {
+            splashScreen.setOnExitAnimationListener { view ->
+                view.animate().alpha(0f).setDuration(240).withEndAction { view.remove() }.start()
+            }
+        }
         UpdateWorker.schedule(this)
         // Edge to edge: Flutter draws under the clear status and navigation bars.
         window.statusBarColor = Color.TRANSPARENT

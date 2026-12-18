@@ -1,0 +1,9 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- Golpo mark (brand/booktale-mark.svg). -->
+<vector xmlns:android="http://schemas.android.com/apk/res/android"
+    android:width="288dp" android:height="288dp"
+    android:viewportWidth="288" android:viewportHeight="288">
+    <group android:scaleX="0.4" android:scaleY="0.4" android:translateX="63.2" android:translateY="63.2">
+        <path android:fillColor="#9C4128" android:pathData="M 127 72 Q 125 58 137 63 L 166 89 Q 180 85 194 89 L 223 63 Q 235 58 233 72 C 233 110 240 162 210 182 C 230 206 252 236 256 262 Q 257 268 264 268 L 278 268 C 306 268 324 286 324 314 L 324 352 L 305 338 L 286 352 L 286 316 Q 286 306 276 306 L 126 306 C 104 306 92 294 96 272 C 101 240 130 206 150 182 C 120 162 127 110 127 72 Z" />
+    </group>
+</vector>
