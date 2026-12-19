@@ -3,11 +3,14 @@ package app.booktale
 import android.app.NotificationChannel
 import android.app.NotificationManager
 import android.content.Context
+import android.content.pm.ServiceInfo
+import android.os.Build
 import androidx.core.app.NotificationCompat
 import androidx.core.app.NotificationManagerCompat
 import app.booktale.Notify.quietly
 import androidx.work.Constraints
 import androidx.work.ExistingWorkPolicy
+import androidx.work.ForegroundInfo
 import androidx.work.NetworkType
 import androidx.work.OneTimeWorkRequestBuilder
 import androidx.work.WorkManager
@@ -20,9 +23,14 @@ import org.json.JSONObject
  * pick up again after a restart (WorkManager keeps the request). One run fetches for a few minutes, then queues the
  * next run while chapters are left.
  */
-// ponytail: no foreground "Downloading…" notification; add one (dataSync service type) if Android stops long queues.
 class DownloadWorker(context: Context, params: WorkerParameters) : Worker(context, params) {
     override fun doWork(): Result {
+        // A foreground run: Android doesn't stop a long queue, and the shade says what's happening. Android may
+        // refuse (a start from the background on 12+); the run then goes on as plain background work.
+        try {
+            setForegroundAsync(foregroundInfo(applicationContext)).get()
+        } catch (_: Exception) {
+        }
         val json = JSONObject(RustDownloads.run(applicationContext.filesDir.path, RUN_SECONDS))
         if (json.has("error")) return Result.retry()
         if (json.optBoolean("notify", true)) notifyFinished(applicationContext, json)
@@ -36,6 +44,28 @@ class DownloadWorker(context: Context, params: WorkerParameters) : Worker(contex
         private const val WORK = "downloads"
         private const val CHANNEL = "downloads"
         private const val ID = 4050
+        private const val RUNNING_ID = 4053
+
+        private fun channel(context: Context) = context.getSystemService(NotificationManager::class.java)
+            .createNotificationChannel(NotificationChannel(CHANNEL, "Downloads", NotificationManager.IMPORTANCE_LOW))
+
+        fun foregroundInfo(context: Context): ForegroundInfo {
+            channel(context)
+            val n = NotificationCompat.Builder(context, CHANNEL)
+                .setSmallIcon(R.drawable.ic_notify)
+                .setColor(0xFF9C4128.toInt())
+                .setContentTitle("Downloading chapters")
+                .setContentText("Keeps going with Booktale closed")
+                .setContentIntent(UpdateWorker.open(context, "downloads", 3))
+                .setOngoing(true)
+                .setSilent(true)
+                .build()
+            return if (Build.VERSION.SDK_INT >= 29) {
+                ForegroundInfo(RUNNING_ID, n, ServiceInfo.FOREGROUND_SERVICE_TYPE_DATA_SYNC)
+            } else {
+                ForegroundInfo(RUNNING_ID, n)
+            }
+        }
         private const val RUN_SECONDS = 8 * 60
 
         /** Start (or queue after the running one) a download run. */

@@ -28,8 +28,7 @@ Each opens a "Coming in a later update" page today.
   English until translations exist. Update Available (7.72) opens the GitHub release; no in-app download.
 - Statistics leftovers: milestone rewards (7.14 Night Ink / Golden Pages themes, Lamp icon) and their theme preview;
   rest-day check on app resume (start only now). Recap "Share Recap" shares text, not an image.
-- Downloads: foreground "Downloading…" notification for long queues; undo after
-  Delete (7.21); "Showing 5 of 42" paging on a novel's downloads (7.19).
+- Downloads: no Undo after Delete (Figma 7.21 shows none; the files are gone, the confirm alert is the guard).
 - Backup & Sync leftovers (Phase 5; Backup / Restore and From Kothagolp 7.30–7.41 are built):
   Google Drive sync sign-in (7.32–7.35 screens are built and end at "isn't set up"; needs a Google OAuth client
   ID), the Couldn't sync banner (7.33) and Turn Off Sync alert (7.35); a backup copy outside the app folder (backups are lost if the app is uninstalled);

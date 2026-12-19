@@ -1,5 +1,7 @@
 import 'dart:async';
+
 import '../../l10n/l10n.dart';
+
 import 'dart:math';
 
 import 'package:flutter/services.dart';
@@ -105,8 +107,10 @@ class _DownloadsPageState extends State<DownloadsPage> {
       ),
     );
     if (ok != true) return;
+    var freed = 0;
     for (final id in ids) {
       final chapters = await bookDownloads(bookId: id);
+      freed += chapters.fold(0, (n, c) => n + c.bytes.toInt());
       await deleteChapterDownloads(chapterIds: Int64List.fromList([for (final c in chapters) c.chapterId]));
     }
     libraryChanged.value++;
@@ -116,7 +120,14 @@ class _DownloadsPageState extends State<DownloadsPage> {
       _picked.clear();
     });
     await _load();
-    if (mounted) Toast.show(context, 'Deleted ${ids.length} Novel${ids.length == 1 ? '' : 's'}', icon: 'delete');
+    // Figma 7.21. ponytail: no Undo; the files are gone, and the confirm alert above is the guard.
+    if (mounted) {
+      Toast.show(
+        context,
+        'Deleted ${ids.length} novel${ids.length == 1 ? '' : 's'} · ${sizeOf(freed)} freed',
+        icon: 'delete',
+      );
+    }
   }
 
   @override
@@ -163,7 +174,10 @@ class _DownloadsPageState extends State<DownloadsPage> {
                   if (allPaused) await kickDownloads();
                   _load();
                 },
-                child: Text(allPaused ? l10n.resumeAll : l10n.pauseAll, style: Txt.subhead.copyWith(color: Paper.accent)),
+                child: Text(
+                  allPaused ? l10n.resumeAll : l10n.pauseAll,
+                  style: Txt.subhead.copyWith(color: Paper.accent),
+                ),
               ),
             ),
           ),
@@ -228,7 +242,9 @@ class _DownloadsPageState extends State<DownloadsPage> {
                       key: const Key('downloads-delete'),
                       onTap: _picked.isEmpty ? null : _deletePicked,
                       child: Text(
-                        _picked.isEmpty ? l10n.delete : 'Delete ${_picked.length} Novel${_picked.length == 1 ? '' : 's'}',
+                        _picked.isEmpty
+                            ? l10n.delete
+                            : 'Delete ${_picked.length} Novel${_picked.length == 1 ? '' : 's'}',
                         style: Txt.body.copyWith(color: _picked.isEmpty ? Paper.fg2 : Paper.danger),
                       ),
                     ),
@@ -458,6 +474,7 @@ class NovelDownloadsPage extends StatefulWidget {
 
 class _NovelDownloadsPageState extends State<NovelDownloadsPage> {
   List<DownloadedChapter> _chapters = const [];
+  var _all = false; // Figma 7.19 shows the newest 5; Show All lists the rest
 
   @override
   void initState() {
@@ -493,7 +510,7 @@ class _NovelDownloadsPageState extends State<NovelDownloadsPage> {
         Panel(
           indent: 16,
           children: [
-            for (final c in _chapters)
+            for (final c in _all ? _chapters : _chapters.take(5))
               Swipe(
                 id: c.chapterId,
                 end: SwipeAction(l10n.delete, 'delete', () => _delete([c]), danger: true),
@@ -524,7 +541,22 @@ class _NovelDownloadsPageState extends State<NovelDownloadsPage> {
               ),
           ],
         ),
-        pageNote(l10n.swipeAChapterToDeleteIt),
+        if (!_all && _chapters.length > 5) ...[
+          pageNote('Showing 5 of ${_chapters.length} · Swipe a chapter to delete it.'),
+          const SizedBox(height: 8),
+          Panel(
+            indent: 16,
+            children: [
+              OptionRow(
+                key: const Key('novel-downloads-all'),
+                label: 'Show All ${_chapters.length} Chapters',
+                color: Paper.accent,
+                onTap: () => setState(() => _all = true),
+              ),
+            ],
+          ),
+        ] else
+          pageNote(l10n.swipeAChapterToDeleteIt),
         const SizedBox(height: 8),
         Panel(
           indent: 16,
