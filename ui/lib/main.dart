@@ -1,3 +1,4 @@
+import 'package:flutter/foundation.dart' show kReleaseMode;
 import 'package:flutter/services.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:path_provider/path_provider.dart';
@@ -5,6 +6,7 @@ import 'package:path_provider/path_provider.dart';
 import 'features/more/settings_extras.dart' show AppLockGate, ErrorScreen;
 import 'features/onboarding/onboarding.dart';
 import 'features/shell.dart';
+import 'src/rust/api/extensions.dart' show setTestSources;
 import 'src/rust/api/library.dart';
 import 'src/rust/frb_generated.dart';
 import 'theme/components.dart';
@@ -17,6 +19,8 @@ Future<void> main() async {
   await SystemChrome.setEnabledSystemUIMode(SystemUiMode.edgeToEdge);
   SystemChrome.setSystemUIOverlayStyle(barStyle);
   await RustLib.init();
+  // Booktale provides no sources: release builds start with none; debug and profile keep the test ones.
+  setTestSources(on_: !kReleaseMode);
   final quarantined = await libraryOpen(dataDir: (await getApplicationSupportDirectory()).path);
   _onboard.value = await needsOnboarding();
   appLook.load();

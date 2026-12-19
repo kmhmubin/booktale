@@ -28,9 +28,9 @@
       "id": "royalroad",
       "name": "Royal Road",
       "lang": "en",
-      "version": "1.1.0",
+      "version": "1.2.0",
       "url": "royalroad.js",
-      "sha256": "be7907298a2b1cff8b14bab3c06b7740789a1eb0edea3d832fb4ae4bd3e0107d",
+      "sha256": "ba3c50ec9722dc91e18e16f66a572dae7a7d99e099a006505dfda41e97f0466a",
       "base_url": "https://www.royalroad.com",
       "allowed_domains": [
         "www.royalroad.com",

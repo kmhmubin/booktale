@@ -337,7 +337,7 @@ class _Start extends StatelessWidget {
         key: const Key('ob-bring'),
         icon: 'folder',
         title: 'Bring From Another App',
-        text: 'Kothagolp backup',
+        text: 'A Kothagolp backup file (.json)',
         onTap: () => _pickImport(context, done),
       ),
       _Choice(
@@ -375,10 +375,12 @@ Future<String?> Function()? pickFileForTest;
 Future<String?> _pickFile() async =>
     pickFileForTest != null ? pickFileForTest!() : (await FilePicker.pickFiles()).firstOrNull?.path;
 
-Future<void> _pickImport(BuildContext context, _Done done) async {
+/// Bring From Another App: what to bring and how (0.4) first, then the system picker (0.3). [ask] false skips the
+/// explanation (Choose Another File).
+Future<void> _pickImport(BuildContext context, _Done done, {bool ask = true}) async {
+  if (ask && await _bringHow(context) != true) return;
   final path = await _pickFile();
-  if (!context.mounted) return;
-  if (path == null) return _whereIsMyBackup(context); // 0.4: they didn't find it
+  if (path == null || !context.mounted) return;
   KothagolpBackup b;
   try {
     b = KothagolpBackup.parse(await File(path).readAsString());
@@ -415,13 +417,13 @@ Future<List<(ExtensionRow, int)>> _missingSources(KothagolpBackup b) async {
   ];
 }
 
-/// Where's My Backup? (0.4)
-Future<void> _whereIsMyBackup(BuildContext context) => showBtSheet<void>(
+/// Make a Backup in Your Old App (0.4), before the picker opens: which files Booktale reads and how to get one.
+Future<bool?> _bringHow(BuildContext context) => showBtSheet<bool>(
   context,
-  title: 'Make a backup in your old app',
+  title: 'Bring your Kothagolp library',
   header: (context, _) => Padding(
     padding: const EdgeInsets.only(left: 16, top: 4),
-    child: Text('Make a backup in your old app', style: Txt.section.copyWith(color: Palette.of(context).fg)),
+    child: Text('Bring your Kothagolp library', style: Txt.section.copyWith(color: Palette.of(context).fg)),
   ),
   builder: (context, _) {
     final p = Palette.of(context);
@@ -450,6 +452,12 @@ Future<void> _whereIsMyBackup(BuildContext context) => showBtSheet<void>(
         mainAxisSize: MainAxisSize.min,
         crossAxisAlignment: CrossAxisAlignment.stretch,
         children: [
+          Text(
+            'Booktale reads Kothagolp backups, the .json file Kothagolp saves. LNReader and Mihon backups '
+            'aren’t supported yet.',
+            style: Txt.subhead.copyWith(color: p.fg2),
+          ),
+          const SizedBox(height: 12),
           Container(
             padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 6),
             decoration: BoxDecoration(color: Paper.panel, borderRadius: BorderRadius.circular(16)),
@@ -466,9 +474,17 @@ Future<void> _whereIsMyBackup(BuildContext context) => showBtSheet<void>(
           const SizedBox(height: 16),
           PillButton(
             key: const Key('ob-where-ok'),
-            label: 'Got It',
+            label: 'Choose Backup File',
             height: 52,
-            onTap: () => Navigator.of(context).pop(),
+            onTap: () => Navigator.of(context).pop(true),
+          ),
+          Center(
+            child: _TextLink(
+              key: const Key('ob-where-no'),
+              label: 'Not Now',
+              quiet: true,
+              onTap: () => Navigator.of(context).pop(false),
+            ),
           ),
         ],
       ),
@@ -488,14 +504,16 @@ class _CouldntRead extends StatelessWidget {
     centre: true,
     art: Golpo('No Connection', size: 110),
     title: 'We couldn’t read\nthis file',
-    text: 'It doesn’t look like a Kothagolp backup. Try the backup file from your old app’s Backup screen.',
+    text:
+        'Booktale reads Kothagolp backups (.json) for now. Choose the file Kothagolp saved from More › Backup & '
+        'Restore.',
     link: 'Start Fresh Instead',
     accentLink: true,
     onLink: () => _swap(context, _Sources(done: done)),
     action: 'Choose Another File',
     onAction: () {
       Navigator.of(context).pop();
-      _pickImport(context, done);
+      _pickImport(context, done, ask: false);
     },
   );
 }
@@ -697,7 +715,7 @@ class _Restore extends StatelessWidget {
         key: const Key('ob-file'),
         icon: 'folder',
         title: 'From a Backup File',
-        text: 'A Booktale backup you saved or shared',
+        text: 'A .booktale file you saved or shared',
         onTap: () => _file(context),
       ),
     ],
@@ -731,7 +749,7 @@ class _RestoringState extends State<_Restoring> {
     } catch (_) {
       if (!mounted) return;
       Navigator.of(context).pop();
-      Toast.show(context, 'That file isn’t a Booktale backup', icon: 'alert');
+      Toast.show(context, 'That isn’t a Booktale backup (.booktale)', icon: 'alert');
       return;
     }
     if (!mounted) return;
@@ -797,18 +815,28 @@ class _ClosingState extends State<_Closing> {
 
 // ---------------------------------------------------------------- 0D Start Fresh.
 
-/// Where Do Novels Come From (0.14).
-class _Sources extends StatelessWidget {
+/// Where Do Novels Come From (0.14). Booktale provides no sources: lists come from the community, by link.
+/// Debug and profile builds also offer their bundled test sources.
+class _Sources extends StatefulWidget {
   const _Sources({required this.done});
 
   final _Done done;
 
-  Future<void> _community(BuildContext context) async {
-    final repos = await reposList().catchError((_) => <RepoRow>[]);
-    if (!context.mounted) return;
-    final official = repos.where((r) => r.official).firstOrNull;
-    if (official == null) return _go(context, _Taste(done: done));
-    _go(context, _PickSources(repo: official, done: done));
+  @override
+  State<_Sources> createState() => _SourcesState();
+}
+
+class _SourcesState extends State<_Sources> {
+  RepoRow? _test;
+
+  @override
+  void initState() {
+    super.initState();
+    reposList()
+        .then((r) {
+          if (mounted) setState(() => _test = r.where((x) => x.official).firstOrNull);
+        })
+        .catchError((_) {});
   }
 
   @override
@@ -817,26 +845,33 @@ class _Sources extends StatelessWidget {
     art: Golpo('Add Source', size: 100),
     title: 'Where do novels\ncome from?',
     text:
-        'Booktale doesn’t host any novels. Sources are small add-ons that read public websites. They can’t see '
-        'your library.',
+        'Booktale doesn’t include any novels or sources. Sources are small add-ons made and shared by the '
+        'community, each one reading a single website.',
     body: [
-      _Choice(
-        key: const Key('ob-community'),
-        icon: 'book',
-        title: 'Booktale Community List',
-        text: 'Recommended · checked by volunteers',
-        onTap: () => _community(context),
-      ),
       _Choice(
         key: const Key('ob-by-link'),
         icon: 'globe',
-        title: 'Add a List by Link',
-        text: 'Paste a link someone shared with you',
-        onTap: () => _go(context, _ListByLink(done: done)),
+        title: 'Add a Source List',
+        text: 'Paste a link to a list someone shared',
+        onTap: () => _go(context, _ListByLink(done: widget.done)),
+      ),
+      if (_test case final r?)
+        _Choice(
+          key: const Key('ob-community'),
+          icon: 'extension',
+          title: 'Test Sources',
+          text: 'Debug builds only · ${r.count} sources',
+          onTap: () => _go(context, _PickSources(repo: r, done: widget.done)),
+        ),
+      const SizedBox(height: 6),
+      Text(
+        'Booktale doesn’t make, check or host community sources.',
+        textAlign: TextAlign.center,
+        style: Txt.caption.copyWith(fontWeight: FontWeight.w400),
       ),
     ],
     link: 'Do This Later',
-    onLink: () => _go(context, _Taste(done: done)),
+    onLink: () => _go(context, _Taste(done: widget.done)),
   );
 }
 
@@ -854,6 +889,7 @@ class _ListByLinkState extends State<_ListByLink> {
   final _field = TextEditingController();
   RepoRow? _repo;
   String? _error;
+  var _busy = false;
 
   Future<void> _add() async {
     if (_repo case final r?) {
@@ -861,6 +897,8 @@ class _ListByLinkState extends State<_ListByLink> {
       if (mounted) _swap(context, _PickSources(repo: r, done: widget.done));
       return;
     }
+    if (_field.text.trim().isEmpty || _busy) return;
+    setState(() => _busy = true);
     try {
       final r = await repoAdd(link: _field.text);
       setState(() {
@@ -868,8 +906,12 @@ class _ListByLinkState extends State<_ListByLink> {
         _error = null;
       });
     } catch (_) {
-      setState(() => _error = 'That link isn’t a source list. Check it and try again.');
+      setState(
+        () => _error =
+            'There’s no source list at that link. Check that it points to the list’s folder or its index.json.',
+      );
     }
+    if (mounted) setState(() => _busy = false);
   }
 
   @override
@@ -879,7 +921,9 @@ class _ListByLinkState extends State<_ListByLink> {
       key: const Key('ob-link-page'),
       art: Golpo('Add Source', size: 100),
       title: 'Add a source list',
-      text: 'Paste the link someone shared. You’ll see what’s in it before anything is added.',
+      text:
+          'Paste the link to a source list, from GitHub or any website. You’ll see what’s in it before anything '
+          'is installed.',
       body: [
         Container(
           height: 56,
@@ -894,7 +938,7 @@ class _ListByLinkState extends State<_ListByLink> {
             style: Txt.body,
             onSubmitted: (_) => _add(),
             decoration: InputDecoration.collapsed(
-              hintText: 'github.com/owner/repo',
+              hintText: 'https://github.com/owner/repo',
               hintStyle: Txt.body.copyWith(color: p.fg2),
             ),
           ),
@@ -913,7 +957,7 @@ class _ListByLinkState extends State<_ListByLink> {
                 key: const Key('ob-link-preview'),
                 icon: r.official ? 'tick' : 'alert',
                 label: '${r.name} · ${r.count} source${r.count == 1 ? '' : 's'}',
-                detail: r.official ? 'Checked by Booktale' : 'Not checked by Booktale. Only add lists you trust.',
+                detail: 'Made and run by its owner, not Booktale. Only add lists from people you trust.',
                 trailing: const SizedBox(),
               ),
             ],
@@ -921,12 +965,16 @@ class _ListByLinkState extends State<_ListByLink> {
         ],
         const SizedBox(height: 14),
         Text(
-          'Sources can read the websites they’re made for. They can’t see your library, notes or files.',
+          'A source only reads the website it’s made for. It can’t see your library, notes or files.',
           textAlign: TextAlign.center,
           style: Txt.caption.copyWith(fontWeight: FontWeight.w400),
         ),
       ],
-      action: _repo == null ? 'Add List' : 'Trust and Add List',
+      action: _repo != null
+          ? 'Trust and Add List'
+          : _busy
+          ? 'Looking…'
+          : 'Find List',
       onAction: _add,
     );
   }

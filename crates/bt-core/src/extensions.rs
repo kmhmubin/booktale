@@ -106,7 +106,8 @@ pub fn unhex(s: &str) -> Option<Vec<u8>> {
     (0..s.len()).step_by(2).map(|i| u8::from_str_radix(s.get(i..i + 2)?, 16).ok()).collect()
 }
 
-/// The index URL for what the user pasted (5.57): a link to `index.json`, a folder, or `github.com/owner/repo`.
+/// The index URL for what the user pasted (5.57): a link to `index.json`, a folder, `github.com/owner/repo`, or a
+/// GitHub folder or file page (`github.com/owner/repo/tree/main/plugins`, `.../blob/main/plugins/index.json`).
 pub fn index_url(input: &str) -> Option<String> {
     let s = input.trim().trim_end_matches('/');
     let s = if s.starts_with("http://") || s.starts_with("https://") { s.to_owned() } else { format!("https://{s}") };
@@ -119,6 +120,15 @@ pub fn index_url(input: &str) -> Option<String> {
     if host == "github.com" {
         return match path.as_slice() {
             [owner, repo] => Some(format!("https://raw.githubusercontent.com/{owner}/{repo}/HEAD/index.json")),
+            [owner, repo, "tree" | "blob", branch, rest @ ..] => {
+                let rest = rest.join("/");
+                let file = match rest.as_str() {
+                    "" => "index.json".to_owned(),
+                    r if r.ends_with(".json") => rest,
+                    _ => format!("{rest}/index.json"),
+                };
+                Some(format!("https://raw.githubusercontent.com/{owner}/{repo}/{branch}/{file}"))
+            }
             _ => None,
         };
     }
@@ -168,6 +178,15 @@ mod tests {
         assert_eq!(index_url("https://x.org/repo/").as_deref(), Some("https://x.org/repo/index.json"));
         assert_eq!(index_url("https://x.org/a/index.json").as_deref(), Some("https://x.org/a/index.json"));
         assert_eq!(index_url("github.com/rin"), None);
+        let raw = Some("https://raw.githubusercontent.com/kmhmubin/booktale/main/plugins/index.json");
+        assert_eq!(index_url("https://github.com/kmhmubin/booktale/tree/main/plugins").as_deref(), raw);
+        assert_eq!(index_url("github.com/kmhmubin/booktale/blob/main/plugins/index.json").as_deref(), raw);
+        assert_eq!(index_url(raw.unwrap()).as_deref(), raw);
+        assert_eq!(index_url("https://raw.githubusercontent.com/kmhmubin/booktale/main/plugins").as_deref(), raw);
+        assert_eq!(
+            index_url("github.com/rin/novel-ext/tree/dev").as_deref(),
+            Some("https://raw.githubusercontent.com/rin/novel-ext/dev/index.json")
+        );
         assert_eq!(index_url("not a link"), None);
     }
 

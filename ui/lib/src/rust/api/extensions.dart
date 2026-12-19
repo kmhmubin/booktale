@@ -9,6 +9,10 @@ import 'package:flutter_rust_bridge/flutter_rust_bridge_for_generated.dart';
 
 // These functions are ignored because they are not marked as `pub`: `fetch`, `key`, `latest`, `load_index`, `plugin_code`, `repo_name`, `repo_row`, `resolve`, `save`, `short`, `snapshot`, `state`
 
+/// Debug and profile builds start with the bundled test sources; release builds start with none. Call before
+/// anything reads extensions. A library that already has sources keeps them.
+void setTestSources({required bool on_}) => RustLib.instance.api.crateApiExtensionsSetTestSources(on_: on_);
+
 /// Extensions (Figma 5.27): Updates, Installed, Available, from the saved indexes (no network).
 Future<ExtensionsView> extensionsView() => RustLib.instance.api.crateApiExtensionsExtensionsView();
 

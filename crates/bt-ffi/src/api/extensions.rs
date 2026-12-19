@@ -4,6 +4,9 @@
 //! a snapshot of it (index + plugins, compiled in), so sources work before any network fetch; Refresh fetches
 //! the live indexes. Plugins from repositories the user hasn't trusted, and updates that reach new domains, stay
 //! off until reviewed.
+//!
+//! Booktale itself provides no sources: a release build starts with none and no repository, and readers add
+//! community lists by link. Debug and profile builds keep the bundled test sources ([set_test_sources]).
 
 use bt_core::extensions::{Entry, Index, Installed, Repo, State, index_url, newer, parse_index, sha256_hex, widens};
 use bt_core::net::{DEFAULT_USER_AGENT, Url, get_bytes};
@@ -20,6 +23,15 @@ const SNAPSHOT: &[(&str, &str)] = &[
     ("novelbin.js", include_str!("../../../../plugins/novelbin.js")),
     ("royalroad.js", include_str!("../../../../plugins/royalroad.js")),
 ];
+
+static TEST_SOURCES: std::sync::atomic::AtomicBool = std::sync::atomic::AtomicBool::new(true);
+
+/// Debug and profile builds start with the bundled test sources; release builds start with none. Call before
+/// anything reads extensions. A library that already has sources keeps them.
+#[flutter_rust_bridge::frb(sync)]
+pub fn set_test_sources(on: bool) {
+    TEST_SOURCES.store(on, std::sync::atomic::Ordering::Relaxed);
+}
 
 fn snapshot() -> Index {
     serde_json::from_str(SNAPSHOT_INDEX).expect("bundled index parses")
@@ -38,6 +50,9 @@ pub(crate) fn state() -> Result<State, String> {
             }
         }
         return Ok(s);
+    }
+    if !TEST_SOURCES.load(std::sync::atomic::Ordering::Relaxed) {
+        return Ok(State { started: true, installed: Default::default(), repos: Vec::new() });
     }
     let index = snapshot();
     let installed = index
@@ -390,4 +405,24 @@ pub fn repo_extensions(url: String) -> Result<Vec<ExtensionRow>, String> {
 /// Installed ids, for marking rows "Installed" (5.56).
 pub fn installed_ids() -> Result<Vec<String>, String> {
     Ok(state()?.installed.into_keys().collect())
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    /// A release build starts with no sources and no repository; a debug build with the bundled test sources.
+    #[test]
+    fn release_builds_start_without_sources() {
+        let dir = std::env::temp_dir().join(format!("bt-ext-{}", std::process::id()));
+        super::super::library::library_open(dir.display().to_string()).unwrap();
+        set_test_sources(false);
+        let s = state().unwrap();
+        assert!(s.installed.is_empty() && s.repos.is_empty());
+        set_test_sources(true);
+        let s = state().unwrap();
+        assert_eq!(s.installed.len(), 3);
+        assert!(s.repos.iter().any(|r| r.official));
+        let _ = std::fs::remove_dir_all(dir);
+    }
 }

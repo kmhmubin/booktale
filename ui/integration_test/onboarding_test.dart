@@ -92,20 +92,34 @@ void main() {
     await setAppPref(key: 'onboarded', value: '');
   });
 
-  testWidgets('Bring From Another App: no file, a wrong file, then a Kothagolp backup (0.3–0.9, 0.19)', (tester) async {
+  testWidgets('Bring From Another App: how first, a wrong file, then a Kothagolp backup (0.3–0.9, 0.19)', (
+    tester,
+  ) async {
     final closed = await start(tester);
 
-    // 0.4: the picker came back empty.
-    pickFileForTest = () async => null;
+    // 0.4 comes before the picker: which file, and how to make it. Not Now opens nothing.
+    var picked = 0;
+    pickFileForTest = () async {
+      picked++;
+      return null;
+    };
     await tap(tester, 'ob-bring');
     expect(find.byKey(const Key('ob-where')), findsOneWidget);
     expect(find.textContaining('Create Backup'), findsOneWidget);
+    expect(find.textContaining('.json file Kothagolp saves'), findsOneWidget);
+    expect(find.textContaining('LNReader and Mihon backups'), findsOneWidget);
+    await tap(tester, 'ob-where-no');
+    expect(picked, 0, reason: 'the picker waits for Choose Backup File');
+    await tap(tester, 'ob-bring');
     await tap(tester, 'ob-where-ok');
+    expect(picked, 1);
+    expect(find.byKey(const Key('ob-start')), findsOneWidget, reason: 'a cancelled picker stays put');
 
     // 0.6: not a Kothagolp backup, then Start Fresh Instead.
     final photo = await file('holiday.json', '{"photo": true}');
     pickFileForTest = () async => photo;
     await tap(tester, 'ob-bring');
+    await tap(tester, 'ob-where-ok');
     expect(find.byKey(const Key('ob-unreadable')), findsOneWidget);
     await tap(tester, 'ob-link');
     expect(find.byKey(const Key('ob-sources')), findsOneWidget);
@@ -129,7 +143,8 @@ void main() {
       }),
     );
     pickFileForTest = () async => backup;
-    await tap(tester, 'ob-bring', 50);
+    await tap(tester, 'ob-bring');
+    await tap(tester, 'ob-where-ok', 50);
     await until(tester, find.byKey(const Key('ob-welcome-back')), seconds: 90);
     expect(find.textContaining('1 novel, 1 source'), findsOneWidget);
     final books = await libraryBooks(hidden: false);
@@ -168,13 +183,28 @@ void main() {
     expect((await backupState()).auto, isFalse, reason: 'Not Now turns daily backup off');
   });
 
-  testWidgets('Add a List by Link: a wrong link says so (0.15)', (tester) async {
+  testWidgets('Add a Source List: a wrong link says so; a GitHub page link finds the list (0.15)', (tester) async {
     await start(tester);
     await tap(tester, 'ob-fresh');
+    expect(find.text('Add a Source List'), findsOneWidget);
     await tap(tester, 'ob-by-link');
     await tester.enterText(find.byKey(const Key('ob-link-field')), 'not a link');
     await tap(tester, 'ob-next', 1500);
-    expect(find.textContaining('isn’t a source list'), findsOneWidget);
+    expect(find.textContaining('There’s no source list at that link'), findsOneWidget);
+
+    // A GitHub file page, the way people share it; HEAD keeps it apart from the bundled test list.
+    await tester.enterText(
+      find.byKey(const Key('ob-link-field')),
+      'https://github.com/kmhmubin/booktale/blob/HEAD/plugins/index.json',
+    );
+    await tap(tester, 'ob-next', 300);
+    await until(tester, find.byKey(const Key('ob-link-preview')));
+    expect(find.textContaining('3 sources'), findsOneWidget);
+    expect(find.textContaining('not Booktale'), findsOneWidget);
+    await tap(tester, 'ob-next', 300);
+    for (final id in ['freewebnovel', 'novelbin', 'royalroad']) {
+      await until(tester, find.byKey(Key('ob-source-$id')));
+    }
   });
 
   testWidgets('Restore My Booktale Library from a file (0.10, 0.13, 0.13b)', (tester) async {

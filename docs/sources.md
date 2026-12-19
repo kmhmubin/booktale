@@ -163,3 +163,10 @@ per host, replay from Rust; hosts where replay fails go through `WebFetcher`.
     (installed code + cached indexes). Screens 5.22 entry points, 5.27–5.36, 5.55–5.59. Later: editable
     Website/Language in Source Settings, per-repo icons.
     Publishing: bump `version` in the plugin, rerun `plugins-index`, commit both, push.
+    **No sources by default (2026-12-19):** Booktale provides no sources, for copyright safety. Release builds
+    start with no sources and no repository (`set_test_sources(false)` from `main.dart` when `kReleaseMode`);
+    readers add community lists by link (onboarding 0.15, Extensions › Repositories). Debug and profile builds
+    keep `plugins/` as bundled **test sources** until the app is polished. Links that resolve to a list:
+    `github.com/owner/repo` (root `index.json`), `github.com/owner/repo/tree/<branch>/<folder>`,
+    `.../blob/<branch>/<folder>/index.json`, or any URL to a folder or `index.json`. Ours as a community link:
+    `https://github.com/kmhmubin/booktale/tree/main/plugins`.
