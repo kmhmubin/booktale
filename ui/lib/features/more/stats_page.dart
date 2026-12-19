@@ -6,6 +6,7 @@ import '../../src/rust/api/stats.dart';
 import '../../theme/components.dart';
 import '../../theme/paper.dart';
 import '../library/library_page.dart' show BookCover;
+import 'stats_extras.dart';
 import 'streak_page.dart';
 
 extension StatsPrefsCopy on StatsPrefs {
@@ -61,26 +62,8 @@ class _StatsPageState extends State<StatsPage> {
     if (mounted) setState(() => _v = v);
   }
 
-  Future<void> _adjustGoal(BuildContext anchor) async {
-    final v = _v!;
-    final pick = await showPopover<int>(
-      context,
-      anchor: rectOf(anchor),
-      width: 200,
-      items: (context) => [
-        const MenuLabel('Daily Goal'),
-        for (final m in const [10, 15, 20, 30, 45, 60, 90])
-          MenuRow(
-            key: Key('goal-$m'),
-            label: '$m minutes',
-            trailing: m == v.goalMinutes ? BtIcon('tick', size: 18, color: Paper.accent) : null,
-            onTap: () => Navigator.of(context).pop(m),
-          ),
-      ],
-    );
-    if (pick == null) return;
-    await setStatsPrefs(prefs: (await statsPrefs()).copy(goalMinutes: pick));
-    _load();
+  Future<void> _adjustGoal(BuildContext _) async {
+    if (await showDailyGoalSheet(context, _v!.goalMinutes)) _load();
   }
 
   String _insight(StatsView v) {
@@ -112,6 +95,7 @@ class _StatsPageState extends State<StatsPage> {
       children: [
         pageTitle('Statistics'),
         if (v != null) ...[
+          const RecapBanner(),
           _GoalCard(v: v, onAdjust: _adjustGoal),
           const SizedBox(height: 16),
           Container(
@@ -166,8 +150,9 @@ class _StatsPageState extends State<StatsPage> {
           ),
           const SizedBox(height: 16),
           _WhenCard(v: v),
+          if (v.genres.isNotEmpty) ...[const SizedBox(height: 16), TopGenresCard(genres: v.genres)],
           const SizedBox(height: 16),
-          _AwardsCard(awards: v.awards),
+          _AwardsCard(awards: v.awards, today: v.today.toInt()),
           if (v.mostRead.isNotEmpty) ...[
             pageLabel('Most Read'),
             Panel(
@@ -236,13 +221,15 @@ class _GoalCard extends StatelessWidget {
           SizedBox.square(
             dimension: 104,
             child: CustomPaint(
-              painter: _Ring(min(1, v.todaySeconds / (v.goalMinutes * 60))),
+              painter: _Ring(
+                v.goalMinutes == 0 ? (v.todaySeconds > 0 ? 1 : 0) : min(1, v.todaySeconds / (v.goalMinutes * 60)),
+              ),
               child: Center(
                 child: Column(
                   mainAxisSize: MainAxisSize.min,
                   children: [
                     Text('$minutes', key: const Key('stats-today'), style: Txt.largeTitle),
-                    Text('of ${v.goalMinutes} min', style: Txt.footnote),
+                    Text(v.goalMinutes == 0 ? 'min today' : 'of ${v.goalMinutes} min', style: Txt.footnote),
                   ],
                 ),
               ),
@@ -564,14 +551,16 @@ const _awardIcons = {
 
 /// Awards (7.6): earned ones in accent, the rest with their progress.
 class _AwardsCard extends StatelessWidget {
-  const _AwardsCard({required this.awards});
+  const _AwardsCard({required this.awards, required this.today});
 
   final List<AwardItem> awards;
+  final int today;
 
   @override
   Widget build(BuildContext context) {
     final earned = awards.where((a) => a.progress >= a.target).length;
     final order = [...awards.where((a) => a.progress >= a.target), ...awards.where((a) => a.progress < a.target)];
+    final earnedOn = awardsEarned(awards, today);
     return _card(
       key: const Key('stats-awards'),
       child: Column(
@@ -594,45 +583,49 @@ class _AwardsCard extends StatelessWidget {
             childAspectRatio: 0.72,
             children: [
               for (final a in order)
-                Column(
+                GestureDetector(
                   key: Key('award-${a.id}'),
-                  children: [
-                    Container(
-                      width: 56,
-                      height: 56,
-                      decoration: BoxDecoration(
-                        shape: BoxShape.circle,
-                        color: a.progress >= a.target ? Paper.accentTint : Paper.selected,
-                        border: a.progress >= a.target ? Border.all(color: Paper.accent, width: 1.5) : null,
-                      ),
-                      child: Center(
-                        child: BtIcon(
-                          _awardIcons[a.id] ?? 'star',
-                          size: 22,
-                          color: a.progress >= a.target ? Paper.accent : Paper.fg2,
+                  behavior: HitTestBehavior.opaque,
+                  onTap: () => showAwardSheet(context, a, earnedOn[a.id]),
+                  child: Column(
+                    children: [
+                      Container(
+                        width: 56,
+                        height: 56,
+                        decoration: BoxDecoration(
+                          shape: BoxShape.circle,
+                          color: a.progress >= a.target ? Paper.accentTint : Paper.selected,
+                          border: a.progress >= a.target ? Border.all(color: Paper.accent, width: 1.5) : null,
+                        ),
+                        child: Center(
+                          child: BtIcon(
+                            _awardIcons[a.id] ?? 'star',
+                            size: 22,
+                            color: a.progress >= a.target ? Paper.accent : Paper.fg2,
+                          ),
                         ),
                       ),
-                    ),
-                    const SizedBox(height: 8),
-                    Text(
-                      a.title,
-                      textAlign: TextAlign.center,
-                      maxLines: 1,
-                      softWrap: false,
-                      overflow: TextOverflow.fade,
-                      style: Txt.caption.copyWith(
-                        color: a.progress >= a.target ? Paper.fg : Paper.fg2,
-                        fontWeight: FontWeight.w600,
+                      const SizedBox(height: 8),
+                      Text(
+                        a.title,
+                        textAlign: TextAlign.center,
+                        maxLines: 1,
+                        softWrap: false,
+                        overflow: TextOverflow.fade,
+                        style: Txt.caption.copyWith(
+                          color: a.progress >= a.target ? Paper.fg : Paper.fg2,
+                          fontWeight: FontWeight.w600,
+                        ),
                       ),
-                    ),
-                    const SizedBox(height: 2),
-                    Text(
-                      a.progress >= a.target ? a.goal : '${a.progress} of ${a.target}',
-                      textAlign: TextAlign.center,
-                      maxLines: 2,
-                      style: Txt.caption.copyWith(fontWeight: FontWeight.w400, fontSize: 11),
-                    ),
-                  ],
+                      const SizedBox(height: 2),
+                      Text(
+                        a.progress >= a.target ? a.goal : '${a.progress} of ${a.target}',
+                        textAlign: TextAlign.center,
+                        maxLines: 2,
+                        style: Txt.caption.copyWith(fontWeight: FontWeight.w400, fontSize: 11),
+                      ),
+                    ],
+                  ),
                 ),
             ],
           ),

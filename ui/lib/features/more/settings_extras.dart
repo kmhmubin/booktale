@@ -1,0 +1,1416 @@
+import 'dart:async';
+import 'dart:convert';
+import 'dart:io';
+
+import 'package:flutter/services.dart';
+import 'package:flutter_svg/flutter_svg.dart';
+import 'package:material_ui/material_ui.dart';
+import 'package:path_provider/path_provider.dart';
+
+import '../../main.dart' show restartApp;
+import '../../src/rust/api/backup.dart';
+import '../../src/rust/api/library.dart';
+import '../../theme/components.dart';
+import '../../theme/paper.dart';
+import '../browse/browse.dart' show openInBrowser;
+import '../reader/appearance.dart' show ReaderSettingsCopy;
+import 'downloads_page.dart' show sizeOf;
+import 'settings_pages.dart' show SwitchRow;
+
+const _screen = MethodChannel('booktale/screen');
+const repoUrl = 'https://github.com/kmhmubin/booktale';
+
+Widget _valueRow(String label, String value, {Key? key, VoidCallback? onTap, Color? valueColor}) => OptionRow(
+  key: key,
+  label: label,
+  onTap: onTap,
+  trailing: Row(
+    mainAxisSize: MainAxisSize.min,
+    children: [
+      Text(value, style: Txt.body.copyWith(color: valueColor ?? Paper.fg2)),
+      if (onTap != null) ...[const SizedBox(width: 8), BtIcon('chev-right', size: 15, color: Paper.fg2)],
+    ],
+  ),
+);
+
+/// Two capsule buttons side by side at the bottom of a centred sheet (Figma 7.44, 7.47, 7.48).
+Widget _buttons(BuildContext context, (String, Key, VoidCallback) left, (String, Key, VoidCallback, Color) right) =>
+    Row(
+      children: [
+        Expanded(
+          child: GestureDetector(
+            key: left.$2,
+            onTap: left.$3,
+            child: Container(
+              height: 50,
+              decoration: BoxDecoration(color: Paper.bg, borderRadius: BorderRadius.circular(26)),
+              child: Center(child: Text(left.$1, style: Txt.button)),
+            ),
+          ),
+        ),
+        const SizedBox(width: 10),
+        Expanded(
+          child: GestureDetector(
+            key: right.$2,
+            onTap: right.$3,
+            child: Container(
+              height: 50,
+              decoration: BoxDecoration(color: right.$4, borderRadius: BorderRadius.circular(26)),
+              child: Center(
+                child: Text(right.$1, style: Txt.button.copyWith(color: Paper.onInverse)),
+              ),
+            ),
+          ),
+        ),
+      ],
+    );
+
+/// A sheet with a big title instead of the ✕ · title · ✓ header (Figma 7.44, 7.47, 7.48, 7.56, 7.72).
+Future<T?> showPlainSheet<T>(BuildContext context, Widget Function(BuildContext, StateSetter) builder) =>
+    showBtSheet<T>(context, title: '', header: (_, _) => const SizedBox.shrink(), builder: builder);
+
+// ── Storage (7.42, 7.43) ──────────────────────────────────────────────
+
+/// Settings › Storage › Cached Pages: size and Clear (Figma 7.42, 7.43).
+class CachedPagesRow extends StatefulWidget {
+  const CachedPagesRow({super.key});
+
+  @override
+  State<CachedPagesRow> createState() => _CachedPagesRowState();
+}
+
+class _CachedPagesRowState extends State<CachedPagesRow> {
+  int? _bytes;
+
+  @override
+  void initState() {
+    super.initState();
+    cachedBytes().then((b) {
+      if (mounted) setState(() => _bytes = b.toInt());
+    });
+  }
+
+  Future<void> _clear() async {
+    final freed = (await clearCached()).toInt();
+    final tmp = await getTemporaryDirectory();
+    for (final f in tmp.listSync()) {
+      try {
+        f.deleteSync(recursive: true);
+      } catch (_) {}
+    }
+    if (!mounted) return;
+    setState(() => _bytes = 0);
+    Toast.show(context, 'Cleared ${sizeOf(freed)}', icon: 'delete');
+  }
+
+  @override
+  Widget build(BuildContext context) => IconRow(
+    key: const Key('settings-cache'),
+    icon: 'folder',
+    label: 'Cached Pages',
+    trailing: Row(
+      mainAxisSize: MainAxisSize.min,
+      children: [
+        Text(_bytes == null ? '' : sizeOf(_bytes!), style: Txt.body.copyWith(color: Paper.fg2)),
+        const SizedBox(width: 12),
+        GestureDetector(
+          key: const Key('settings-cache-clear'),
+          onTap: (_bytes ?? 0) == 0 ? null : _clear,
+          child: Text('Clear', style: Txt.body.copyWith(color: (_bytes ?? 0) == 0 ? Paper.fg2 : Paper.accent)),
+        ),
+      ],
+    ),
+  );
+}
+
+// ── Erase All Data (7.44) ─────────────────────────────────────────────
+
+Future<void> showEraseAll(BuildContext context) async {
+  var backup = true;
+  final go = await showPlainSheet<bool>(
+    context,
+    (context, setState) => Column(
+      key: const Key('erase-sheet'),
+      mainAxisSize: MainAxisSize.min,
+      crossAxisAlignment: CrossAxisAlignment.start,
+      children: [
+        Text('Erase everything on this phone?', style: Txt.section),
+        const SizedBox(height: 14),
+        Text(
+          'Booktale goes back to a fresh install. This can’t be undone.',
+          style: Txt.body.copyWith(color: Paper.fg2),
+        ),
+        const SizedBox(height: 14),
+        Container(
+          padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 14),
+          decoration: BoxDecoration(color: Paper.bg, borderRadius: BorderRadius.circular(18)),
+          child: Column(
+            children: [
+              for (final (i, (icon, text)) in const [
+                ('library', 'Library, shelves and reading progress'),
+                ('note', 'Notes and highlights'),
+                ('download', 'Downloaded chapters'),
+                ('settings', 'Settings, themes and history'),
+              ].indexed) ...[
+                if (i > 0) const SizedBox(height: 10),
+                Row(
+                  children: [
+                    BtIcon(icon, size: 18, color: Paper.fg2),
+                    const SizedBox(width: 10),
+                    Expanded(
+                      child: Text(text, style: Txt.body.copyWith(fontSize: 15, fontWeight: FontWeight.w500)),
+                    ),
+                  ],
+                ),
+              ],
+            ],
+          ),
+        ),
+        const SizedBox(height: 14),
+        Container(
+          decoration: BoxDecoration(color: Paper.bg, borderRadius: BorderRadius.circular(18)),
+          child: SwitchRow(
+            key: const Key('erase-backup'),
+            label: 'Make a backup first',
+            detail: 'Saved to Downloads so you can restore later',
+            on: backup,
+            onTap: () => setState(() => backup = !backup),
+          ),
+        ),
+        const SizedBox(height: 18),
+        _buttons(
+          context,
+          ('Cancel', const Key('erase-cancel'), () => Navigator.of(context).pop(false)),
+          ('Erase Everything', const Key('erase-confirm'), () => Navigator.of(context).pop(true), Paper.danger),
+        ),
+      ],
+    ),
+  );
+  if (go != true || !context.mounted) return;
+  if (backup) {
+    try {
+      await backupNow();
+      final latest = (await backupList()).first;
+      final saved = await _screen.invokeMethod<bool>('saveFile', latest.path).catchError((_) => false) == true;
+      if (!saved) throw 'Couldn’t save the backup to Downloads';
+    } catch (e) {
+      if (context.mounted) Toast.show(context, 'Nothing was erased. $e', icon: 'alert');
+      return;
+    }
+  }
+  await eraseAllData();
+  final tmp = await getTemporaryDirectory();
+  if (tmp.existsSync()) {
+    for (final f in tmp.listSync()) {
+      try {
+        f.deleteSync(recursive: true);
+      } catch (_) {}
+    }
+  }
+  if (context.mounted) restartApp(context, backup ? 'Erased · backup saved to Downloads' : 'Erased');
+}
+
+// ── Language (7.49) ───────────────────────────────────────────────────
+
+/// Language (Figma 7.49).
+// ponytail: only English is translated so far, so it is the only choice; the others join as translations land.
+class LanguagePage extends StatelessWidget {
+  const LanguagePage({super.key});
+
+  @override
+  Widget build(BuildContext context) => TitlePage(
+    key: const Key('language-page'),
+    children: [
+      pageTitle('Language'),
+      Panel(
+        indent: 16,
+        radius: 14,
+        children: [
+          SizedBox(
+            height: 58,
+            child: Padding(
+              padding: const EdgeInsets.symmetric(horizontal: 16),
+              child: Row(
+                children: [
+                  Expanded(
+                    child: Column(
+                      mainAxisAlignment: MainAxisAlignment.center,
+                      crossAxisAlignment: CrossAxisAlignment.start,
+                      children: [
+                        Text('System Default', style: Txt.body),
+                        Text('English', style: Txt.footnote),
+                      ],
+                    ),
+                  ),
+                  BtIcon('tick', size: 18, color: Paper.accent),
+                ],
+              ),
+            ),
+          ),
+          OptionRow(label: 'English'),
+        ],
+      ),
+      pageNote('Novel text stays in its own language. This changes the app’s menus and buttons.'),
+      const SizedBox(height: 14),
+      Padding(
+        padding: const EdgeInsets.only(left: 4),
+        child: GestureDetector(
+          onTap: () => openInBrowser(repoUrl),
+          child: Text('Help Translate', style: Txt.subhead.copyWith(color: Paper.accent)),
+        ),
+      ),
+    ],
+  );
+}
+
+// ── App Lock (7.65, 7.66) ─────────────────────────────────────────────
+
+bool get appLockOn => appPref(key: 'lock.on') == 'on';
+
+/// Seconds in the background before the app locks again.
+int get appLockAfter => int.tryParse(appPref(key: 'lock.after') ?? '') ?? 0;
+
+String _afterLabel(int s) => switch (s) {
+  0 => 'Immediately',
+  60 => 'After 1 Minute',
+  _ => 'After ${s ~/ 60} Minutes',
+};
+
+/// App Lock (Figma 7.65, 7.66 Lock After).
+class AppLockPage extends StatefulWidget {
+  const AppLockPage({super.key});
+
+  @override
+  State<AppLockPage> createState() => _AppLockPageState();
+}
+
+class _AppLockPageState extends State<AppLockPage> {
+  Future<void> _toggle() async {
+    if (!appLockOn && await _screen.invokeMethod<bool>('canUnlock').catchError((_) => false) != true) {
+      if (mounted) Toast.show(context, 'Set a screen lock in Android Settings first.');
+      return;
+    }
+    AppLockGate.prompting = true;
+    final ok = await _screen.invokeMethod<bool>('unlock', 'App Lock').catchError((_) => false) == true;
+    AppLockGate.prompting = false;
+    if (!ok) return;
+    await setAppPref(key: 'lock.on', value: appLockOn ? 'off' : 'on');
+    if (mounted) setState(() {});
+  }
+
+  Future<void> _after(Rect anchor) async {
+    final pick = await showPopover<int>(
+      context,
+      anchor: anchor,
+      width: 250,
+      dim: true,
+      items: (context) => [
+        for (final s in const [0, 60, 300, 900])
+          MenuRow(
+            key: Key('lock-after-$s'),
+            label: _afterLabel(s),
+            trailing: s == appLockAfter ? BtIcon('tick', size: 20, color: Paper.accent) : null,
+            onTap: () => Navigator.of(context).pop(s),
+          ),
+      ],
+    );
+    if (pick == null) return;
+    await setAppPref(key: 'lock.after', value: '$pick');
+    if (mounted) setState(() {});
+  }
+
+  @override
+  Widget build(BuildContext context) => TitlePage(
+    key: const Key('app-lock-page'),
+    children: [
+      pageTitle('App Lock'),
+      Panel(
+        indent: 16,
+        radius: 14,
+        children: [
+          SwitchRow(key: const Key('lock-require'), label: 'Require Unlock', on: appLockOn, onTap: _toggle),
+          if (appLockOn)
+            Builder(
+              builder: (cx) => _valueRow(
+                'Lock After',
+                _afterLabel(appLockAfter),
+                key: const Key('lock-after'),
+                onTap: () => _after(rectOf(cx)),
+              ),
+            ),
+        ],
+      ),
+      pageNote('Uses your fingerprint, face or screen lock. Booktale never sees it.'),
+    ],
+  );
+}
+
+/// Covers the app until the phone's lock says it's you: at start, and on return after "Lock After".
+class AppLockGate extends StatefulWidget {
+  const AppLockGate({super.key, required this.child});
+
+  final Widget child;
+
+  /// True while a system unlock prompt is open, which itself pauses and resumes the app.
+  static bool prompting = false;
+
+  @override
+  State<AppLockGate> createState() => _AppLockGateState();
+}
+
+class _AppLockGateState extends State<AppLockGate> with WidgetsBindingObserver {
+  late bool _locked = appLockOn;
+  DateTime? _left;
+
+  @override
+  void initState() {
+    super.initState();
+    WidgetsBinding.instance.addObserver(this);
+    if (_locked) WidgetsBinding.instance.addPostFrameCallback((_) => _unlock());
+  }
+
+  @override
+  void dispose() {
+    WidgetsBinding.instance.removeObserver(this);
+    super.dispose();
+  }
+
+  @override
+  void didChangeAppLifecycleState(AppLifecycleState state) {
+    if (AppLockGate.prompting || !appLockOn) return;
+    if (state == AppLifecycleState.paused) _left = DateTime.now();
+    if (state == AppLifecycleState.resumed && _left != null) {
+      final away = DateTime.now().difference(_left!).inSeconds;
+      _left = null;
+      if (away >= appLockAfter && !_locked) {
+        setState(() => _locked = true);
+        _unlock();
+      }
+    }
+  }
+
+  Future<void> _unlock() async {
+    if (AppLockGate.prompting) return;
+    AppLockGate.prompting = true;
+    final ok = await _screen.invokeMethod<bool>('unlock', 'Unlock Booktale').catchError((_) => false) == true;
+    // The prompt's own pause/resume arrives just after it closes.
+    Timer(const Duration(milliseconds: 600), () => AppLockGate.prompting = false);
+    if (ok && mounted) setState(() => _locked = false);
+  }
+
+  @override
+  Widget build(BuildContext context) => Stack(
+    children: [
+      widget.child,
+      if (_locked)
+        Positioned.fill(
+          child: Material(
+            key: const Key('app-locked'),
+            color: Paper.bg,
+            child: Column(
+              mainAxisAlignment: MainAxisAlignment.center,
+              children: [
+                SvgPictureAppIcon(size: 88),
+                const SizedBox(height: 18),
+                Text('Booktale is locked', style: Txt.section),
+                const SizedBox(height: 24),
+                PillButton(key: const Key('app-unlock'), label: 'Unlock', onTap: _unlock),
+              ],
+            ),
+          ),
+        ),
+    ],
+  );
+}
+
+/// The app icon picture (assets/golpo/app-icon.svg).
+class SvgPictureAppIcon extends StatelessWidget {
+  const SvgPictureAppIcon({super.key, this.size = 88});
+
+  final double size;
+
+  @override
+  Widget build(BuildContext context) => SvgPicture.asset('assets/golpo/app-icon.svg', width: size, height: size);
+}
+
+// ── Tracking (7.55–7.59) ──────────────────────────────────────────────
+
+const _trackers = [
+  ('anilist', 'AniList', 'A', Color(0xFF02A9FF), 'Light novels and manga'),
+  ('novelupdates', 'NovelUpdates', 'N', Color(0xFF2B7A78), 'Web and light novels'),
+  ('myanimelist', 'MyAnimeList', 'M', Color(0xFF2E51A2), 'Light novels and manga'),
+  ('kitsu', 'Kitsu', 'K', Color(0xFFF75239), 'Light novels'),
+  ('mangaupdates', 'MangaUpdates', 'M', Color(0xFFE07A1F), 'Novels and manga'),
+];
+
+const _trackPrefs = [
+  ('track.each', 'Update after each chapter', null, true),
+  ('track.complete', 'Mark Completed at the last chapter', null, true),
+  ('track.ask', 'Ask before updating', null, false),
+  ('track.marked', 'Update when I mark chapters read', 'Not only when I finish reading them', true),
+  ('track.pull', 'Get progress from trackers', 'When you read somewhere else', false),
+  ('track.onadd', 'Show tracking when I add a novel', null, false),
+];
+
+bool _pref(String key, bool def) => (appPref(key: key) ?? (def ? 'on' : 'off')) == 'on';
+
+/// Tracking (Figma 7.55). Connecting (7.56) needs each service's app sign-in, which isn't in this build.
+// ponytail: 7.57–7.59 (connected, sign-in expired, disconnect) arrive with the tracker client IDs.
+class TrackingPage extends StatefulWidget {
+  const TrackingPage({super.key});
+
+  @override
+  State<TrackingPage> createState() => _TrackingPageState();
+}
+
+class _TrackingPageState extends State<TrackingPage> {
+  Future<void> _connect(String name, String letter, Color colour) async {
+    final go = await showPlainSheet<bool>(
+      context,
+      (context, _) => Padding(
+        padding: const EdgeInsets.fromLTRB(4, 14, 4, 0),
+        child: Column(
+          key: const Key('tracker-connect'),
+          mainAxisSize: MainAxisSize.min,
+          children: [
+            Container(
+              width: 64,
+              height: 64,
+              decoration: BoxDecoration(color: colour, borderRadius: BorderRadius.circular(16)),
+              child: Center(
+                child: Text(letter, style: Txt.section.copyWith(color: Paper.onInverse)),
+              ),
+            ),
+            const SizedBox(height: 14),
+            Text('Connect $name', style: Txt.section),
+            const SizedBox(height: 14),
+            Text(
+              'You’ll sign in on $name’s website. Booktale can then update your reading list, nothing else.',
+              textAlign: TextAlign.center,
+              style: Txt.body.copyWith(color: Paper.fg2),
+            ),
+            const SizedBox(height: 20),
+            SizedBox(
+              width: double.infinity,
+              child: PillButton(
+                key: const Key('tracker-continue'),
+                label: 'Continue to $name',
+                height: 52,
+                onTap: () => Navigator.of(context).pop(true),
+              ),
+            ),
+            const SizedBox(height: 14),
+            GestureDetector(
+              onTap: () => Navigator.of(context).pop(false),
+              child: Text(
+                'Cancel',
+                style: Txt.button.copyWith(color: Paper.fg2, fontWeight: FontWeight.w500),
+              ),
+            ),
+          ],
+        ),
+      ),
+    );
+    if (go == true && mounted) {
+      Toast.show(context, '$name sign-in isn’t set up in this build yet', icon: 'alert');
+    }
+  }
+
+  @override
+  Widget build(BuildContext context) => TitlePage(
+    key: const Key('tracking-page'),
+    children: [
+      pageTitle(
+        'Tracking',
+        'Keep your reading lists on other sites up to date. Booktale updates them when you finish a chapter.',
+      ),
+      pageLabel('Services'),
+      Panel(
+        indent: 16,
+        radius: 20,
+        children: [
+          for (final (id, name, letter, colour, detail) in _trackers)
+            GestureDetector(
+              key: Key('tracker-$id'),
+              behavior: HitTestBehavior.opaque,
+              onTap: () => _connect(name, letter, colour),
+              child: Padding(
+                padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 14),
+                child: Row(
+                  children: [
+                    Container(
+                      width: 32,
+                      height: 32,
+                      decoration: BoxDecoration(color: colour, borderRadius: BorderRadius.circular(9)),
+                      child: Center(
+                        child: Text(letter, style: Txt.headline.copyWith(color: Paper.onInverse)),
+                      ),
+                    ),
+                    const SizedBox(width: 14),
+                    Expanded(
+                      child: Column(
+                        crossAxisAlignment: CrossAxisAlignment.start,
+                        children: [
+                          Text(name, style: Txt.body),
+                          Text(detail, style: Txt.footnote),
+                        ],
+                      ),
+                    ),
+                    Text(
+                      'Connect',
+                      style: Txt.button.copyWith(color: Paper.accent, fontWeight: FontWeight.w500),
+                    ),
+                  ],
+                ),
+              ),
+            ),
+        ],
+      ),
+      pageLabel('When you read'),
+      Panel(
+        indent: 16,
+        radius: 20,
+        children: [
+          for (final (key, label, detail, def) in _trackPrefs)
+            SwitchRow(
+              key: Key(key),
+              label: label,
+              detail: detail,
+              on: _pref(key, def),
+              onTap: () async {
+                await setAppPref(key: key, value: _pref(key, def) ? 'off' : 'on');
+                setState(() {});
+              },
+            ),
+        ],
+      ),
+      pageNote(
+        'Only your status, chapter, score and dates are sent, and only to services you connect. Nothing is sent while '
+        'Incognito is on.',
+      ),
+    ],
+  );
+}
+
+// ── AI providers (7.60–7.64) ──────────────────────────────────────────
+
+/// Text providers saved on this device: `{service: key or address}`.
+Map<String, String> aiProviders() => (jsonDecode(appPref(key: 'ai.providers') ?? '{}') as Map).cast<String, String>();
+
+const aiServices = [
+  ('gemini', 'Gemini', 'Free key from Google AI Studio'),
+  ('openai', 'OpenAI', 'Your own key'),
+  ('claude', 'Claude', 'Your own key'),
+  ('ollama', 'Ollama', 'Runs on your own computer, no key'),
+];
+
+String aiServiceName(String id) => aiServices.firstWhere((s) => s.$1 == id, orElse: () => (id, id, '')).$2;
+
+/// Ask the service for its models with this key. Returns how many it lists; throws the service's message.
+Future<int> checkAiKey(String service, String key) async {
+  final client = HttpClient()..connectionTimeout = const Duration(seconds: 15);
+  try {
+    final Uri url;
+    final headers = <String, String>{};
+    switch (service) {
+      case 'gemini':
+        url = Uri.https('generativelanguage.googleapis.com', '/v1beta/models', {'key': key});
+      case 'openai':
+        url = Uri.https('api.openai.com', '/v1/models');
+        headers['authorization'] = 'Bearer $key';
+      case 'claude':
+        url = Uri.https('api.anthropic.com', '/v1/models');
+        headers['x-api-key'] = key;
+        headers['anthropic-version'] = '2023-06-01';
+      default: // ollama: the address of the computer running it
+        final base = key.contains('://') ? key : 'http://$key';
+        url = Uri.parse('${base.replaceAll(RegExp(r'/+$'), '')}/api/tags');
+    }
+    final req = await client.getUrl(url);
+    headers.forEach(req.headers.set);
+    final res = await req.close().timeout(const Duration(seconds: 20));
+    final body = await res.transform(utf8.decoder).join();
+    final json = jsonDecode(body);
+    if (res.statusCode != 200) {
+      final msg = json is Map ? (json['error'] is Map ? json['error']['message'] : json['error']) : null;
+      throw '${msg ?? 'HTTP ${res.statusCode}'}';
+    }
+    final list = json['models'] ?? json['data'];
+    return list is List ? list.length : 0;
+  } on SocketException {
+    throw 'Couldn’t reach it. Check your connection${service == 'ollama' ? ' and the address' : ''}.';
+  } on TimeoutException {
+    throw 'It didn’t answer in time.';
+  } on FormatException {
+    throw 'It answered with something that isn’t a model list.';
+  } finally {
+    client.close();
+  }
+}
+
+/// Add a Provider (Figma 7.61, 7.62 checking, 7.64 key not working). Returns the service added.
+class AddProviderPage extends StatefulWidget {
+  const AddProviderPage({super.key});
+
+  @override
+  State<AddProviderPage> createState() => _AddProviderPageState();
+}
+
+class _AddProviderPageState extends State<AddProviderPage> {
+  var _service = 'gemini';
+  final _key = TextEditingController();
+  var _checking = false;
+  String? _error;
+
+  @override
+  void dispose() {
+    _key.dispose();
+    super.dispose();
+  }
+
+  bool get _ollama => _service == 'ollama';
+
+  Future<void> _save() async {
+    final key = _key.text.trim();
+    if (key.isEmpty || _checking) return;
+    setState(() {
+      _checking = true;
+      _error = null;
+    });
+    try {
+      final n = await checkAiKey(_service, key);
+      await setAppPref(key: 'ai.providers', value: jsonEncode({...aiProviders(), _service: key}));
+      if (!mounted) return;
+      Navigator.of(context).pop('${aiServiceName(_service)} is working · $n model${n == 1 ? '' : 's'} found');
+    } catch (e) {
+      if (mounted) {
+        setState(
+          () => _error = _ollama
+              ? 'Couldn’t reach Ollama there. $e'
+              : 'That key didn’t work. ${aiServiceName(_service)} said: “$e” Check for a missing character and try again.',
+        );
+      }
+    }
+    if (mounted) setState(() => _checking = false);
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final name = aiServiceName(_service);
+    final hint = switch (_service) {
+      'gemini' => ('Get a free key at aistudio.google.com', 'https://aistudio.google.com/apikey'),
+      'openai' => ('Get a key at platform.openai.com', 'https://platform.openai.com/api-keys'),
+      'claude' => ('Get a key at console.anthropic.com', 'https://console.anthropic.com/settings/keys'),
+      _ => ('Set up Ollama at ollama.com', 'https://ollama.com'),
+    };
+    return TitlePage(
+      key: const Key('add-provider'),
+      children: [
+        pageTitle('Add a Provider'),
+        pageLabel('Service'),
+        Panel(
+          indent: 16,
+          radius: 20,
+          children: [
+            for (final (id, label, detail) in aiServices)
+              GestureDetector(
+                key: Key('provider-$id'),
+                behavior: HitTestBehavior.opaque,
+                onTap: () => setState(() {
+                  _service = id;
+                  _error = null;
+                }),
+                child: Padding(
+                  padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 11),
+                  child: Row(
+                    children: [
+                      Container(
+                        width: 20,
+                        height: 20,
+                        decoration: BoxDecoration(
+                          shape: BoxShape.circle,
+                          color: _service == id ? Paper.accent : null,
+                          border: _service == id ? null : Border.all(color: Paper.sep, width: 1.5),
+                        ),
+                        child: _service == id ? Center(child: BtIcon('tick', size: 12, color: Paper.onInverse)) : null,
+                      ),
+                      const SizedBox(width: 12),
+                      Expanded(
+                        child: Column(
+                          crossAxisAlignment: CrossAxisAlignment.start,
+                          children: [
+                            Text(label, style: Txt.body),
+                            Text(detail, style: Txt.footnote),
+                          ],
+                        ),
+                      ),
+                    ],
+                  ),
+                ),
+              ),
+          ],
+        ),
+        pageLabel(_ollama ? 'Address' : 'API key'),
+        Container(
+          height: 52,
+          padding: const EdgeInsets.symmetric(horizontal: 16),
+          decoration: BoxDecoration(
+            color: Paper.panel,
+            borderRadius: BorderRadius.circular(16),
+            border: _error == null ? null : Border.all(color: Paper.danger),
+          ),
+          child: Row(
+            children: [
+              Expanded(
+                child: TextField(
+                  key: const Key('provider-key'),
+                  controller: _key,
+                  obscureText: !_ollama,
+                  autocorrect: false,
+                  enableSuggestions: false,
+                  style: Txt.body,
+                  decoration: InputDecoration.collapsed(
+                    hintText: _ollama ? '192.168.1.20:11434' : 'Paste your key',
+                    hintStyle: Txt.body.copyWith(color: Paper.fg2),
+                  ),
+                ),
+              ),
+              GestureDetector(
+                onTap: () async {
+                  final t = (await Clipboard.getData(Clipboard.kTextPlain))?.text?.trim();
+                  if (t != null) setState(() => _key.text = t);
+                },
+                child: Text(
+                  'Paste',
+                  style: Txt.button.copyWith(color: Paper.accent, fontWeight: FontWeight.w500),
+                ),
+              ),
+            ],
+          ),
+        ),
+        if (_error != null) ...[
+          const SizedBox(height: 8),
+          Padding(
+            padding: const EdgeInsets.only(left: 4),
+            child: Text(
+              _error!,
+              key: const Key('provider-error'),
+              style: Txt.footnote.copyWith(color: Paper.danger),
+            ),
+          ),
+        ],
+        const SizedBox(height: 8),
+        Padding(
+          padding: const EdgeInsets.only(left: 4),
+          child: GestureDetector(
+            onTap: () => openInBrowser(hint.$2),
+            child: Text(hint.$1, style: Txt.footnote.copyWith(color: Paper.accent)),
+          ),
+        ),
+        const SizedBox(height: 20),
+        GestureDetector(
+          key: const Key('provider-save'),
+          onTap: _save,
+          child: Container(
+            height: 50,
+            decoration: BoxDecoration(color: Paper.inverse, borderRadius: BorderRadius.circular(26)),
+            child: Row(
+              mainAxisAlignment: MainAxisAlignment.center,
+              children: [
+                if (_checking) ...[
+                  SizedBox.square(
+                    dimension: 16,
+                    child: CircularProgressIndicator(strokeWidth: 1.5, color: Paper.onInverse),
+                  ),
+                  const SizedBox(width: 8),
+                ],
+                Text(_checking ? 'Checking…' : 'Check and Save', style: Txt.button.copyWith(color: Paper.onInverse)),
+              ],
+            ),
+          ),
+        ),
+        const SizedBox(height: 20),
+        Text(
+          _ollama
+              ? 'Chapters go only to the computer at that address.'
+              : 'Your key stays on this device and is only ever sent to $name.',
+          style: Txt.footnote,
+        ),
+      ],
+    );
+  }
+}
+
+// ── About (7.68–7.72) ─────────────────────────────────────────────────
+
+/// What's New (Figma 7.68).
+Future<void> showWhatsNew(BuildContext context, String version) => showBtSheet<void>(
+  context,
+  title: 'What’s New',
+  builder: (context, _) => Column(
+    key: const Key('whats-new'),
+    mainAxisSize: MainAxisSize.min,
+    crossAxisAlignment: CrossAxisAlignment.start,
+    children: [
+      Text('Version $version', style: Txt.footnote),
+      const SizedBox(height: 14),
+      Panel(
+        indent: 46,
+        radius: 14,
+        color: Paper.selected,
+        children: [
+          for (final (icon, title, text) in const [
+            ('extension', 'Extensions', 'Add sources from community repositories you trust.'),
+            ('star', 'For You', 'Picks based on what you read, with the reason shown.'),
+            ('headphones', 'Listen', 'Have any chapter read aloud.'),
+          ])
+            Padding(
+              padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 12),
+              child: Row(
+                children: [
+                  BtIcon(icon, size: 20, color: Paper.accent),
+                  const SizedBox(width: 10),
+                  Expanded(
+                    child: Column(
+                      crossAxisAlignment: CrossAxisAlignment.start,
+                      children: [
+                        Text(title, style: Txt.body),
+                        Text(text, style: Txt.footnote),
+                      ],
+                    ),
+                  ),
+                ],
+              ),
+            ),
+        ],
+      ),
+    ],
+  ),
+);
+
+/// Report a Problem (Figma 7.69): opens a prefilled GitHub issue to review before posting.
+Future<void> showReportProblem(BuildContext context, String version) async {
+  final text = TextEditingController();
+  var logs = true;
+  final go = await showBtSheet<bool>(
+    context,
+    title: 'Report a Problem',
+    confirmKey: const Key('report-next'),
+    onConfirm: (context) async => Navigator.of(context).pop(true),
+    builder: (context, setState) => Column(
+      key: const Key('report-sheet'),
+      mainAxisSize: MainAxisSize.min,
+      crossAxisAlignment: CrossAxisAlignment.start,
+      children: [
+        Container(
+          height: 120,
+          padding: const EdgeInsets.fromLTRB(16, 14, 16, 0),
+          decoration: BoxDecoration(color: Paper.selected, borderRadius: BorderRadius.circular(14)),
+          child: TextField(
+            key: const Key('report-text'),
+            controller: text,
+            maxLines: null,
+            expands: true,
+            style: Txt.body,
+            decoration: InputDecoration.collapsed(
+              hintText: 'What happened?',
+              hintStyle: Txt.body.copyWith(color: Paper.fg2),
+            ),
+          ),
+        ),
+        const SizedBox(height: 14),
+        Container(
+          decoration: BoxDecoration(color: Paper.selected, borderRadius: BorderRadius.circular(14)),
+          child: SwitchRow(
+            label: 'Include Device Details',
+            detail: 'App version, Android version and phone model. Never your library or notes.',
+            on: logs,
+            onTap: () => setState(() => logs = !logs),
+          ),
+        ),
+        const SizedBox(height: 14),
+        Text('Next opens a new issue on GitHub, where you can review it before posting.', style: Txt.footnote),
+      ],
+    ),
+  );
+  final body = text.text.trim();
+  if (go != true) return;
+  final details = logs
+      ? '\n\n---\nBooktale $version · ${Platform.operatingSystem} ${Platform.operatingSystemVersion}'
+      : '';
+  final url = Uri.parse('$repoUrl/issues/new').replace(queryParameters: {'body': '$body$details'});
+  openInBrowser(url.toString());
+}
+
+/// Privacy (Figma 7.70).
+class PrivacyPage extends StatelessWidget {
+  const PrivacyPage({super.key});
+
+  @override
+  Widget build(BuildContext context) => TitlePage(
+    key: const Key('privacy-page'),
+    children: [
+      pageTitle('Privacy'),
+      Panel(
+        indent: 52,
+        radius: 14,
+        children: [
+          for (final (icon, title, text) in const [
+            ('user', 'No account', 'You don’t sign up. There’s nothing to sign in to.'),
+            ('folder', 'Everything stays on this device', 'Your library, progress and notes live here.'),
+            ('refresh', 'Backups are yours', 'Backups are saved on this phone, or where you choose to save them.'),
+            ('extension', 'Sources talk to their websites', 'Extensions only contact the sites they read from.'),
+          ])
+            Padding(
+              padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 12),
+              child: Row(
+                children: [
+                  BtIcon(icon, size: 22, color: Paper.accent),
+                  const SizedBox(width: 14),
+                  Expanded(
+                    child: Column(
+                      crossAxisAlignment: CrossAxisAlignment.start,
+                      children: [
+                        Text(title, style: Txt.headline),
+                        const SizedBox(height: 2),
+                        Text(text, style: Txt.subhead.copyWith(color: Paper.fg2)),
+                      ],
+                    ),
+                  ),
+                ],
+              ),
+            ),
+        ],
+      ),
+      pageNote('Crash reports are off. Details are only sent when you choose to report a problem.'),
+    ],
+  );
+}
+
+/// Open-Source Licenses (Figma 7.71): the main parts, then every package's full text.
+class LicensesPage extends StatelessWidget {
+  const LicensesPage({super.key, required this.version});
+
+  final String version;
+
+  @override
+  Widget build(BuildContext context) {
+    void all() => showLicensePage(context: context, applicationName: 'Booktale', applicationVersion: version);
+    return TitlePage(
+      key: const Key('licenses-page'),
+      children: [
+        pageTitle('Licenses'),
+        Panel(
+          indent: 16,
+          radius: 14,
+          children: [
+            for (final (name, license) in const [
+              ('Flutter', 'BSD-3-Clause'),
+              ('Rust', 'MIT / Apache-2.0'),
+              ('flutter_rust_bridge', 'MIT'),
+              ('Hugeicons', 'MIT'),
+              ('SQLite', 'Public Domain'),
+              ('Inter, Newsreader', 'OFL-1.1'),
+            ])
+              _valueRow(name, license, onTap: all),
+            OptionRow(
+              key: const Key('licenses-all'),
+              label: 'All Packages',
+              onTap: all,
+              trailing: BtIcon('chev-right', size: 15, color: Paper.fg2),
+            ),
+          ],
+        ),
+        pageNote('Booktale is licensed under GPL-3.0.'),
+      ],
+    );
+  }
+}
+
+/// Newest release on GitHub, or null when this one is newest. Throws when it can't check.
+Future<({String version, String notes, String url})?> latestRelease(String current) async {
+  final client = HttpClient()..connectionTimeout = const Duration(seconds: 10);
+  try {
+    final req = await client.getUrl(Uri.parse('https://api.github.com/repos/kmhmubin/booktale/releases/latest'));
+    req.headers.set('accept', 'application/vnd.github+json');
+    final res = await req.close().timeout(const Duration(seconds: 15));
+    final body = await res.transform(utf8.decoder).join();
+    if (res.statusCode == 404) return null; // no releases yet
+    if (res.statusCode != 200) throw 'HTTP ${res.statusCode}';
+    final j = jsonDecode(body) as Map;
+    final v = '${j['tag_name']}'.replaceFirst(RegExp('^v'), '');
+    List<int> parts(String s) => [for (final p in s.split('.')) int.tryParse(p) ?? 0];
+    final a = parts(v), b = parts(current);
+    for (var i = 0; i < 3; i++) {
+      final x = i < a.length ? a[i] : 0, y = i < b.length ? b[i] : 0;
+      if (x != y) return x > y ? (version: v, notes: '${j['body'] ?? ''}', url: '${j['html_url']}') : null;
+    }
+    return null;
+  } finally {
+    client.close();
+  }
+}
+
+/// Update Available (Figma 7.72).
+Future<void> showUpdateAvailable(
+  BuildContext context,
+  String current,
+  ({String version, String notes, String url}) r,
+) => showPlainSheet<void>(context, (context, _) {
+  final points = [
+    for (final l in r.notes.split('\n'))
+      if (RegExp(r'^\s*[-*•]\s+').hasMatch(l)) l.replaceFirst(RegExp(r'^\s*[-*•]\s+'), '').trim(),
+  ].take(3);
+  return Column(
+    key: const Key('update-available'),
+    mainAxisSize: MainAxisSize.min,
+    crossAxisAlignment: CrossAxisAlignment.start,
+    children: [
+      Row(
+        children: [
+          const SvgPictureAppIcon(size: 56),
+          const SizedBox(width: 14),
+          Expanded(
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                Text('Booktale ${r.version} is ready', style: Txt.section),
+                Text('You have $current', style: Txt.footnote),
+              ],
+            ),
+          ),
+        ],
+      ),
+      if (points.isNotEmpty) ...[
+        const SizedBox(height: 14),
+        Text('What’s new', style: Txt.footnote),
+        const SizedBox(height: 8),
+        for (final p in points)
+          Padding(
+            padding: const EdgeInsets.only(bottom: 8),
+            child: Row(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                Padding(
+                  padding: const EdgeInsets.only(top: 8),
+                  child: Container(
+                    width: 6,
+                    height: 6,
+                    decoration: BoxDecoration(color: Paper.accent, shape: BoxShape.circle),
+                  ),
+                ),
+                const SizedBox(width: 10),
+                Expanded(child: Text(p, style: Txt.body)),
+              ],
+            ),
+          ),
+      ],
+      const SizedBox(height: 14),
+      SizedBox(
+        width: double.infinity,
+        child: PillButton(
+          key: const Key('update-go'),
+          label: 'Update',
+          height: 50,
+          onTap: () {
+            Navigator.of(context).pop();
+            openInBrowser(r.url);
+          },
+        ),
+      ),
+      const SizedBox(height: 14),
+      Center(
+        child: GestureDetector(
+          onTap: () => Navigator.of(context).pop(),
+          child: Text(
+            'Later',
+            style: Txt.button.copyWith(color: Paper.fg2, fontWeight: FontWeight.w500),
+          ),
+        ),
+      ),
+      const SizedBox(height: 14),
+      Text('Opens the official GitHub release. Your library stays as it is.', style: Txt.footnote),
+    ],
+  );
+});
+
+// ── Something Went Wrong (7.73) ───────────────────────────────────────
+
+/// Something Went Wrong (Figma 7.73): replaces a screen that failed to build.
+class ErrorScreen extends StatelessWidget {
+  const ErrorScreen({super.key, required this.details});
+
+  final String details;
+
+  @override
+  Widget build(BuildContext context) {
+    final pad = MediaQuery.paddingOf(context);
+    return Material(
+      key: const Key('error-screen'),
+      color: Paper.bg,
+      child: Padding(
+        padding: EdgeInsets.fromLTRB(16, pad.top + 40, 16, pad.bottom + 24),
+        child: Column(
+          crossAxisAlignment: CrossAxisAlignment.start,
+          children: [
+            Center(child: GolpoArt('no-connection', width: 200, height: 200)),
+            const SizedBox(height: 18),
+            Text('Booktale ran into a problem', style: Txt.largeTitle),
+            const SizedBox(height: 12),
+            Text(
+              'Your library, notes and reading progress are safe. Restarting usually fixes it.',
+              style: Txt.body.copyWith(color: Paper.fg2),
+            ),
+            const Spacer(),
+            SizedBox(
+              width: double.infinity,
+              child: PillButton(
+                key: const Key('error-restart'),
+                label: 'Restart Booktale',
+                height: 54,
+                onTap: () => restartApp(context, 'Restarted'),
+              ),
+            ),
+            const SizedBox(height: 10),
+            SizedBox(
+              width: double.infinity,
+              child: GestureDetector(
+                onTap: () => _screen.invokeMethod<void>('share', details).catchError((_) {}),
+                child: Container(
+                  height: 54,
+                  decoration: BoxDecoration(color: Paper.panel, borderRadius: BorderRadius.circular(28)),
+                  child: Center(child: Text('Share Report', style: Txt.button)),
+                ),
+              ),
+            ),
+            const SizedBox(height: 14),
+            Center(
+              child: GestureDetector(
+                onTap: () async {
+                  await Clipboard.setData(ClipboardData(text: details));
+                  if (context.mounted) Toast.show(context, 'Copied', icon: 'tick');
+                },
+                child: Text(
+                  'Copy Details',
+                  style: Txt.button.copyWith(color: Paper.accent, fontWeight: FontWeight.w500),
+                ),
+              ),
+            ),
+            const SizedBox(height: 14),
+            Text(
+              'The report has no novel text or personal details, and you see it before anything is sent.',
+              style: Txt.footnote,
+            ),
+          ],
+        ),
+      ),
+    );
+  }
+}
+
+// ── App Icon (7.46) ───────────────────────────────────────────────────
+
+const appIcons = [
+  ('Paper', Color(0xFF9C4128), Color(0xFFFFF8EC)),
+  ('Cream', Color(0xFFF6F1E7), Color(0xFF9C4128)),
+  ('Midnight', Color(0xFF0C0C10), Color(0xFFF5B54A)),
+  ('Mist', Color(0xFF6F63C9), Color(0xFFFFFFFF)),
+  ('Sage', Color(0xFF4F7356), Color(0xFFF1F2EB)),
+  ('Harbor', Color(0xFF46688C), Color(0xFFF3EEE8)),
+];
+
+String get appIcon => appPref(key: 'app.icon') ?? 'Paper';
+
+class _IconInk extends ColorMapper {
+  const _IconInk(this.bg, this.cat);
+
+  final Color bg, cat;
+
+  @override
+  Color substitute(String? id, String elementName, String attributeName, Color color) =>
+      color == const Color(0xFF9C4128) ? bg : (color == const Color(0xFFFFF8EC) ? cat : color);
+
+  @override
+  bool operator ==(Object other) => other is _IconInk && other.bg == bg && other.cat == cat;
+
+  @override
+  int get hashCode => Object.hash(bg, cat);
+}
+
+/// App Icon (Figma 7.46): the launcher icon's colours, switched with Android activity aliases.
+class AppIconPage extends StatefulWidget {
+  const AppIconPage({super.key});
+
+  @override
+  State<AppIconPage> createState() => _AppIconPageState();
+}
+
+class _AppIconPageState extends State<AppIconPage> {
+  Future<void> _pick(String name) async {
+    if (name == appIcon) return;
+    final ok = await _screen.invokeMethod<bool>('setAppIcon', name).catchError((_) => false) == true;
+    if (!ok) {
+      if (mounted) Toast.show(context, 'Couldn’t change the icon', icon: 'alert');
+      return;
+    }
+    await setAppPref(key: 'app.icon', value: name);
+    if (mounted) setState(() {});
+    if (mounted) Toast.show(context, 'Icon changed · your home screen may take a moment', icon: 'check-circle');
+  }
+
+  @override
+  Widget build(BuildContext context) => TitlePage(
+    key: const Key('app-icon-page'),
+    children: [
+      pageTitle(
+        'App Icon',
+        'Pick the icon that sits on your home screen. Golpo stays the same, only the colours change.',
+      ),
+      const SizedBox(height: 8),
+      Wrap(
+        spacing: 12,
+        runSpacing: 16,
+        alignment: WrapAlignment.spaceBetween,
+        children: [
+          for (final (name, bg, cat) in appIcons)
+            GestureDetector(
+              key: Key('app-icon-$name'),
+              onTap: () => _pick(name),
+              child: Column(
+                children: [
+                  Container(
+                    width: 104,
+                    height: 104,
+                    padding: const EdgeInsets.all(4),
+                    decoration: BoxDecoration(
+                      borderRadius: BorderRadius.circular(28),
+                      border: Border.all(color: name == appIcon ? Paper.accent : Colors.transparent, width: 2.5),
+                    ),
+                    child: ClipRRect(
+                      borderRadius: BorderRadius.circular(21),
+                      child: SvgPicture.asset(
+                        'assets/golpo/app-icon.svg',
+                        width: 96,
+                        height: 96,
+                        colorMapper: _IconInk(bg, cat),
+                      ),
+                    ),
+                  ),
+                  const SizedBox(height: 8),
+                  Text(
+                    name,
+                    style: Txt.subhead.copyWith(
+                      color: name == appIcon ? Paper.accent : Paper.fg,
+                      fontWeight: name == appIcon ? FontWeight.w600 : FontWeight.w400,
+                    ),
+                  ),
+                ],
+              ),
+            ),
+        ],
+      ),
+    ],
+  );
+}
+
+// ── E-ink (7.47, 7.48) ────────────────────────────────────────────────
+
+bool get einkOn => appPref(key: 'eink') == 'on';
+
+Widget _einkRow(String icon, String text) => Padding(
+  padding: const EdgeInsets.only(bottom: 10),
+  child: Row(
+    children: [
+      BtIcon(icon, size: 18, color: Paper.fg2),
+      const SizedBox(width: 10),
+      Expanded(
+        child: Text(text, style: Txt.body.copyWith(fontSize: 15, fontWeight: FontWeight.w500)),
+      ),
+    ],
+  ),
+);
+
+/// Set up Booktale for E-ink? (Figma 7.47) and Turn off E-ink mode? (7.48). True when something changed.
+Future<bool> showEinkSheet(BuildContext context) async {
+  final on = einkOn;
+  final pick = await showPlainSheet<String>(
+    context,
+    (context, _) => Column(
+      key: Key(on ? 'eink-off-sheet' : 'eink-sheet'),
+      mainAxisSize: MainAxisSize.min,
+      crossAxisAlignment: CrossAxisAlignment.start,
+      children: [
+        Text(on ? 'Turn off E-ink mode?' : 'Set up Booktale for E-ink?', style: Txt.section),
+        const SizedBox(height: 10),
+        Text(
+          on
+              ? 'You can keep the page turns and quieter motion, or go back to how things were before.'
+              : 'Makes pages easy to read on Kindle-style screens. Your current settings are saved first.',
+          style: Txt.body.copyWith(color: Paper.fg2),
+        ),
+        const SizedBox(height: 14),
+        if (!on)
+          Container(
+            padding: const EdgeInsets.fromLTRB(16, 14, 16, 4),
+            decoration: BoxDecoration(color: Paper.bg, borderRadius: BorderRadius.circular(18)),
+            child: Column(
+              children: [
+                _einkRow('moon', 'Black-and-white pages'),
+                _einkRow('book-open', 'Turn pages instead of scrolling'),
+                _einkRow('list', 'Page buttons at the edges'),
+                _einkRow('pause', 'No page-turn animation'),
+              ],
+            ),
+          ),
+        const SizedBox(height: 18),
+        on
+            ? _buttons(
+                context,
+                ('Keep Settings', const Key('eink-keep'), () => Navigator.of(context).pop('keep')),
+                ('Restore Mine', const Key('eink-restore'), () => Navigator.of(context).pop('restore'), Paper.inverse),
+              )
+            : _buttons(
+                context,
+                ('Theme Only', const Key('eink-theme'), () => Navigator.of(context).pop('theme')),
+                ('Turn On', const Key('eink-on'), () => Navigator.of(context).pop('on'), Paper.inverse),
+              ),
+      ],
+    ),
+  );
+  if (pick == null) return false;
+  final s = await readerSettings();
+  switch (pick) {
+    case 'theme' || 'on':
+      await setAppPref(
+        key: 'eink.saved',
+        value: jsonEncode({
+          'theme': s.theme,
+          'night': s.nightInDarkMode,
+          'paged': s.paged,
+          'turn': s.pageTurn,
+          'edges': s.tapEdges,
+        }),
+      );
+      await setReaderSettings(
+        settings: pick == 'theme'
+            ? s.copy(theme: 'focus', nightInDarkMode: false)
+            : s.copy(theme: 'focus', nightInDarkMode: false, paged: true, pageTurn: 'none', tapEdges: true),
+      );
+      await setAppPref(key: 'eink', value: 'on');
+    case 'restore':
+      final j = jsonDecode(appPref(key: 'eink.saved') ?? '{}') as Map;
+      await setReaderSettings(
+        settings: s.copy(
+          theme: j['theme'] as String?,
+          nightInDarkMode: j['night'] as bool?,
+          paged: j['paged'] as bool?,
+          pageTurn: j['turn'] as String?,
+          tapEdges: j['edges'] as bool?,
+        ),
+      );
+      await setAppPref(key: 'eink', value: 'off');
+    case 'keep':
+      await setAppPref(key: 'eink', value: 'off');
+  }
+  return true;
+}

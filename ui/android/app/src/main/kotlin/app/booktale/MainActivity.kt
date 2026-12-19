@@ -238,6 +238,18 @@ class MainActivity : FlutterFragmentActivity() {
                         getSystemService(android.app.KeyguardManager::class.java).isDeviceSecure
                     )
                     "unlock" -> unlock(call.arguments as String, result)
+                    "setAppIcon" -> {
+                        // Enable the chosen launcher alias first, then turn the rest off.
+                        val pick = call.arguments as String
+                        val names = listOf("Paper", "Cream", "Midnight", "Mist", "Sage", "Harbor")
+                        for (n in names.sortedBy { it != pick }) packageManager.setComponentEnabledSetting(
+                            android.content.ComponentName(packageName, "app.booktale.Icon$n"),
+                            if (n == pick) android.content.pm.PackageManager.COMPONENT_ENABLED_STATE_ENABLED
+                            else android.content.pm.PackageManager.COMPONENT_ENABLED_STATE_DISABLED,
+                            android.content.pm.PackageManager.DONT_KILL_APP,
+                        )
+                        result.success(true)
+                    }
                     "excludeGestures" -> {
                         val d = resources.displayMetrics.density
                         @Suppress("UNCHECKED_CAST")

@@ -5,6 +5,7 @@ import 'package:material_ui/material_ui.dart';
 import '../../src/rust/api/library.dart' show appPref, setAppPref;
 import '../../theme/components.dart';
 import '../../theme/paper.dart';
+import '../more/settings_extras.dart' show AddProviderPage, aiProviders, aiServiceName;
 import '../more/settings_pages.dart' show SwitchRow;
 import '../reader/chapter_image.dart' show ImageViewer;
 
@@ -1169,9 +1170,32 @@ class _AiHelpersPageState extends State<AiHelpersPage> {
       Panel(
         indent: 16,
         radius: 20,
-        children: [OptionRow(label: 'Add a provider', color: Paper.fg2)],
+        children: [
+          for (final id in aiProviders().keys)
+            OptionRow(
+              key: Key('ai-provider-$id'),
+              label: aiServiceName(id),
+              trailing: Text('Key saved', style: Txt.body.copyWith(color: Paper.fg2)),
+            ),
+          OptionRow(
+            key: const Key('ai-add-provider'),
+            label: 'Add a provider',
+            color: Paper.accent,
+            onTap: () async {
+              final done = await Navigator.of(context)
+                  .push(MaterialPageRoute<String>(builder: (_) => const AddProviderPage()));
+              if (!context.mounted) return;
+              setState(() {});
+              if (done != null) Toast.show(context, done, icon: 'check-circle');
+            },
+          ),
+        ],
       ),
-      pageNote('Providers (Gemini, OpenAI, Claude, Ollama) and image providers arrive in a later update.'),
+      // ponytail: keys are checked and saved; helpers start using them when the AI system lands (docs/later.md).
+      pageNote(
+        'Works with Gemini, OpenAI, Claude, or Ollama on your own computer. Keys stay on this device. Image '
+        'providers come later.',
+      ),
     ],
   );
 }

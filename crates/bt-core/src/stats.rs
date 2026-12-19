@@ -173,7 +173,8 @@ impl Store {
     /// Every day from the first day you read to `today`, marked (oldest first), and the streak.
     // ponytail: walks the whole history on each call; fine for years of days (365 rows/year).
     pub fn streak(&self, today: i64) -> Result<(Vec<(i64, DayMark)>, Streak)> {
-        let goal = self.stats_prefs()?.goal_minutes * 60;
+        // No Goal (0, Figma 7.9): any reading counts.
+        let goal = (self.stats_prefs()?.goal_minutes * 60).max(1);
         let first: Option<String> = self.conn.query_row("SELECT MIN(day) FROM reading_time", [], |r| r.get(0))?;
         let Some(first) = first.as_deref().and_then(day_number) else {
             return Ok((Vec::new(), Streak { current: 0, best: 0, rest_used: 0 }));
@@ -224,6 +225,26 @@ pub struct Period {
     pub top_hour: Option<u32>,
     /// `(book id, seconds)`, most first, hidden novels left out.
     pub most_read: Vec<(i64, u32)>,
+    /// `(genre, seconds)`, most first: each novel's time split evenly over its genres (Figma 7.6 Top Genres).
+    pub genres: Vec<(String, u32)>,
+}
+
+/// A month in reading (Figma 7.10 Reading Recap).
+#[derive(Debug, Clone, PartialEq, Default)]
+pub struct Recap {
+    pub chapters: u32,
+    /// Chapters the month before.
+    pub previous_chapters: u32,
+    pub seconds: u32,
+    /// Novels whose last chapter was read this month.
+    pub finished: u32,
+    /// Most days in a row this month that met the goal.
+    pub longest_streak: u32,
+    pub top_genre: Option<String>,
+    /// `(book id, chapters, seconds)` of the novel read longest.
+    pub most_read: Option<(i64, u32, u32)>,
+    /// Chapters in days 1–7, 8–14, 15–21 and 22 to the end.
+    pub weeks: [u32; 4],
 }
 
 /// An award (Figma 7.6 Awards, 7.7, 7.8): `progress` of `target`; earned when they meet.
@@ -267,7 +288,81 @@ impl Store {
              GROUP BY t.book_id ORDER BY 2 DESC LIMIT 5",
         )?;
         p.most_read = st.query_map(params![a, b], |r| Ok((r.get(0)?, r.get(1)?)))?.collect::<rusqlite::Result<_>>()?;
+        let mut st = self.conn.prepare(
+            "SELECT COALESCE(m.genres, '[]'), SUM(t.seconds) FROM reading_time t JOIN books b ON b.id = t.book_id
+             LEFT JOIN novel_meta m ON m.book_id = t.book_id
+             WHERE t.day BETWEEN ?1 AND ?2 AND b.hidden_at IS NULL GROUP BY t.book_id",
+        )?;
+        let mut genres: Vec<(String, u32)> = Vec::new();
+        for row in st.query_map(params![a, b], |r| Ok((r.get::<_, String>(0)?, r.get::<_, u32>(1)?)))? {
+            let (json, secs) = row?;
+            let list: Vec<String> = serde_json::from_str(&json).unwrap_or_default();
+            let list: Vec<&str> = list.iter().map(|g| g.trim()).filter(|g| !g.is_empty()).collect();
+            for g in &list {
+                let share = secs / list.len() as u32;
+                match genres.iter_mut().find(|(n, _)| n.eq_ignore_ascii_case(g)) {
+                    Some((_, s)) => *s += share,
+                    None => genres.push(((*g).to_string(), share)),
+                }
+            }
+        }
+        genres.sort_by(|x, y| y.1.cmp(&x.1).then_with(|| x.0.cmp(&y.0)));
+        p.genres = genres;
         Ok(p)
+    }
+
+    /// The month `from..=to` against `prev_from..from` (Figma 7.10).
+    pub fn recap(&self, from: i64, to: i64, prev_from: i64) -> Result<Recap> {
+        let chapters_between = |a: i64, b: i64| -> Result<u32> {
+            Ok(self.conn.query_row(
+                "SELECT COUNT(*) FROM chapter_reads WHERE day BETWEEN ?1 AND ?2",
+                params![day_name(a), day_name(b)],
+                |r| r.get(0),
+            )?)
+        };
+        let p = self.period(from, to)?;
+        let goal = (self.stats_prefs()?.goal_minutes * 60).max(1);
+        let (mut run, mut longest) = (0u32, 0u32);
+        for s in self.seconds_by_day(from, to)? {
+            run = if s >= goal { run + 1 } else { 0 };
+            longest = longest.max(run);
+        }
+        let (a, b) = (day_name(from), day_name(to));
+        let finished = self.conn.query_row(
+            "SELECT COUNT(DISTINCT b.id) FROM chapter_reads r JOIN chapters c ON c.id = r.chapter_id
+             JOIN books b ON b.id = r.book_id
+             WHERE r.day BETWEEN ?1 AND ?2 AND b.total_chapters > 0 AND c.chapter_index = b.total_chapters - 1",
+            params![a, b],
+            |r| r.get(0),
+        )?;
+        let most_read = match p.most_read.first() {
+            Some(&(book, secs)) => Some((
+                book,
+                self.conn.query_row(
+                    "SELECT COUNT(*) FROM chapter_reads WHERE book_id = ?1 AND day BETWEEN ?2 AND ?3",
+                    params![book, a, b],
+                    |r| r.get(0),
+                )?,
+                secs,
+            )),
+            None => None,
+        };
+        let mut weeks = [0u32; 4];
+        for (i, w) in weeks.iter_mut().enumerate() {
+            let start = from + 7 * i as i64;
+            let end = if i == 3 { to } else { start + 6 };
+            *w = chapters_between(start, end)?;
+        }
+        Ok(Recap {
+            chapters: p.chapters,
+            previous_chapters: chapters_between(prev_from, from - 1)?,
+            seconds: p.seconds,
+            finished,
+            longest_streak: longest,
+            top_genre: p.genres.first().map(|g| g.0.clone()),
+            most_read,
+            weeks,
+        })
     }
 
     /// All awards with progress. Just for fun: nothing expires or is taken away.
@@ -375,6 +470,11 @@ mod tests {
         assert_eq!((p.seconds, p.chapters, p.novels, p.top_hour), (900, 1, 1, Some(23)));
         assert_eq!(p.parts_of_day, [300, 0, 0, 600]);
         assert_eq!(p.most_read, [(book, 900)]);
+        assert!(p.genres.is_empty(), "an imported TXT has no genres");
+        store.conn.execute("INSERT INTO novel_meta(book_id, genres, fetched_at) VALUES (?1, '[\"Fantasy\",\"Action\"]', 0)", [book]).unwrap();
+        assert_eq!(store.period(1, 3).unwrap().genres, [("Action".to_string(), 450), ("Fantasy".to_string(), 450)]);
+        let r = store.recap(0, 6, -7).unwrap();
+        assert_eq!((r.chapters, r.seconds, r.weeks, r.most_read), (1, 900, [1, 0, 0, 0], Some((book, 1, 900))));
         let night = store.awards(3).unwrap().into_iter().find(|a| a.id == "night-owl").unwrap();
         assert_eq!((night.progress, night.target), (1, 20));
         store.set_history_paused(true).unwrap();

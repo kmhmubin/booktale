@@ -154,6 +154,33 @@ impl Store {
         Ok(())
     }
 
+    /// Bytes of chapter text kept for online novels you opened but didn't add (Settings › Cached Pages, 7.42).
+    pub fn cached_bytes(&self) -> Result<u64> {
+        Ok(self.conn.query_row(
+            "SELECT COALESCE(SUM(c.byte_size), 0) FROM chapters c JOIN books b ON b.id = c.book_id
+             WHERE b.in_library = 0 AND b.file_rel_path IS NULL AND c.content_rel_path IS NOT NULL",
+            [],
+            |r| r.get::<_, i64>(0),
+        )? as u64)
+    }
+
+    /// Drop that text (7.43); it is fetched again if the novel is opened. Downloads in the library stay.
+    pub fn clear_cached(&self) -> Result<u64> {
+        let bytes = self.cached_bytes()?;
+        let ids: Vec<i64> = {
+            let mut st = self.conn.prepare("SELECT id FROM books WHERE in_library = 0 AND file_rel_path IS NULL")?;
+            st.query_map([], |r| r.get(0))?.collect::<rusqlite::Result<_>>()?
+        };
+        for id in &ids {
+            self.conn.execute(
+                "UPDATE chapters SET content_rel_path = NULL, content_sha256 = NULL, byte_size = NULL, fetched_at = NULL WHERE book_id = ?1",
+                [id],
+            )?;
+            let _ = std::fs::remove_dir_all(self.path(&format!("content/{id}")));
+        }
+        Ok(bytes)
+    }
+
     /// Move books onto (`true`) or off (`false`) the Hidden Shelf. Also used for Undo.
     pub fn set_hidden(&self, book_ids: &[i64], hidden: bool) -> Result<()> {
         let tx = self.conn.unchecked_transaction()?;

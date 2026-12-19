@@ -46,7 +46,7 @@ pub struct ReaderSettings {
     pub hide_status_bar: bool,
     /// Pages mode instead of scrolling (Figma 3.32, 3.66 Customize › Mode).
     pub paged: bool,
-    /// How a page turns in Pages mode: slide, curl, fade (3.66).
+    /// How a page turns in Pages mode: slide, curl, fade (3.66), or none (E-ink, 7.47).
     pub page_turn: String,
 }
 
@@ -73,7 +73,7 @@ impl Default for ReaderSettings {
 }
 
 pub const THEMES: [&str; 6] = ["paper", "sepia", "focus", "quiet", "night", "black"];
-pub const PAGE_TURNS: [&str; 3] = ["slide", "curl", "fade"];
+pub const PAGE_TURNS: [&str; 4] = ["slide", "curl", "fade", "none"];
 pub const TEXT_SCALE: (f64, f64) = (0.7, 2.0);
 
 impl ReaderSettings {

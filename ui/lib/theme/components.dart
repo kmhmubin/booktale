@@ -1260,15 +1260,18 @@ class Swipe extends StatelessWidget {
 
 /// White rounded card of rows with inset separators (Figma 5.22 source list, 5.27 extension list).
 class Panel extends StatelessWidget {
-  const Panel({super.key, required this.children, this.indent = 66, this.radius = 16});
+  const Panel({super.key, required this.children, this.indent = 66, this.radius = 16, this.color});
 
   final List<Widget> children;
   final double indent, radius;
 
+  /// Fill; [Paper.panel] by default ([Paper.selected] inside a sheet).
+  final Color? color;
+
   @override
   Widget build(BuildContext context) => Container(
     clipBehavior: Clip.antiAlias, // swipe rows paint to the edge
-    decoration: BoxDecoration(color: Paper.panel, borderRadius: BorderRadius.circular(radius)),
+    decoration: BoxDecoration(color: color ?? Paper.panel, borderRadius: BorderRadius.circular(radius)),
     child: Column(
       children: [
         for (var i = 0; i < children.length; i++) ...[

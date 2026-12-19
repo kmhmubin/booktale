@@ -21,6 +21,7 @@ import '../../theme/paper.dart';
 import 'appearance.dart';
 import 'chapter_image.dart';
 import 'fonts.dart';
+import '../more/stats_extras.dart' show MilestonePage, milestones;
 import '../more/streak_page.dart' show DayCompletePage;
 import 'marks.dart';
 import 'rail.dart';
@@ -166,7 +167,9 @@ class _ReaderPageState extends State<ReaderPage> with SingleTickerProviderStateM
       if (!mounted) return;
       Navigator.of(context).push(
         PageRouteBuilder<void>(
-          pageBuilder: (_, _, _) => DayCompletePage(streak: streak, week: v.week),
+          // Streak — Milestone (7.14) on day 7, 30 and 100.
+          pageBuilder: (_, _, _) =>
+              milestones.contains(streak) ? MilestonePage(days: streak) : DayCompletePage(streak: streak, week: v.week),
           transitionsBuilder: (_, a, _, child) => FadeTransition(opacity: a, child: child),
         ),
       );
@@ -470,7 +473,10 @@ class _ReaderPageState extends State<ReaderPage> with SingleTickerProviderStateM
         : MarkedParagraph(
             key: _paraKeys[it] ??= GlobalKey(),
             text: b.text,
-            names: [for (final (blk, r, _) in _names(it.chapter)) if (blk == it.block) r],
+            names: [
+              for (final (blk, r, _) in _names(it.chapter))
+                if (blk == it.block) r,
+            ],
             onName: (i) => _openName(it, i),
             found: [
               for (final h in _search?.hits ?? const <SearchHit>[])
@@ -501,11 +507,7 @@ class _ReaderPageState extends State<ReaderPage> with SingleTickerProviderStateM
     if (card != null) {
       text = Column(
         crossAxisAlignment: CrossAxisAlignment.stretch,
-        children: [
-          text,
-          const SizedBox(height: 16),
-          _cardFor(card),
-        ],
+        children: [text, const SizedBox(height: 16), _cardFor(card)],
       );
     }
     if (open != null) {
@@ -606,12 +608,7 @@ class _ReaderPageState extends State<ReaderPage> with SingleTickerProviderStateM
         final entry = _whosWho?.where((e) => e.name == text).firstOrNull;
         final chapter = it.chapter + 1;
         if (entry == null) {
-          return WhosWhoNotBuiltCard(
-            name: text,
-            chapter: chapter,
-            onBuild: () => _whosWhoPage(chapter),
-            onHide: hide,
-          );
+          return WhosWhoNotBuiltCard(name: text, chapter: chapter, onBuild: () => _whosWhoPage(chapter), onHide: hide);
         }
         return CharacterCard(
           entry: entry,
@@ -634,12 +631,18 @@ class _ReaderPageState extends State<ReaderPage> with SingleTickerProviderStateM
     if (who == null || who.isEmpty) return const [];
     final cached = _mentions[chapter];
     if (cached != null) return cached;
-    final blocks = [for (final i in [..._before.reversed, ..._after]) if (i.chapter == chapter) i.data.text];
+    final blocks = [
+      for (final i in [..._before.reversed, ..._after])
+        if (i.chapter == chapter) i.data.text,
+    ];
     return _mentions[chapter] = nameMentions(blocks, who);
   }
 
   void _openName(_Item it, int i) {
-    final names = [for (final n in _names(it.chapter)) if (n.$1 == it.block) n];
+    final names = [
+      for (final n in _names(it.chapter))
+        if (n.$1 == it.block) n,
+    ];
     if (i >= names.length) return;
     Toast.hide();
     setState(() {
@@ -670,6 +673,7 @@ class _ReaderPageState extends State<ReaderPage> with SingleTickerProviderStateM
           MarkItem(
             id: m.id,
             chapterId: m.chapterId,
+            chapterIndex: m.chapterIndex,
             paragraphIndex: m.paragraphIndex,
             startOffset: max(m.startOffset, a) - a,
             endOffset: min(m.endOffset, z) - a,
@@ -1014,7 +1018,10 @@ class _ReaderPageState extends State<ReaderPage> with SingleTickerProviderStateM
       return _clearSel();
     }
     final (origin, width) = box;
-    final media = jsonEncode({'w': width, 'strokes': [for (final st in _scribble.strokes) st.toJson(origin)]});
+    final media = jsonEncode({
+      'w': width,
+      'strokes': [for (final st in _scribble.strokes) st.toJson(origin)],
+    });
     _scribble.clear();
     await _addMark(colour: _scribble.colour, media: media);
   }
@@ -1556,71 +1563,76 @@ class _ReaderPageState extends State<ReaderPage> with SingleTickerProviderStateM
                         child: KeyedSubtree(
                           key: ValueKey(('pages', _anchorGen)),
                           child: _Pages(
-                          key: _pagesKey,
-                          items: [..._before.reversed, ..._after],
-                          titleOf: (c) => _chapters[c].title,
-                          total: _chapters.length,
-                          spec: (
-                            size: Size(width - 2 * side, MediaQuery.sizeOf(context).height - pageTop - pageBottom),
-                            body: text.body,
-                            heading: text.heading,
-                            kicker: kicker,
-                            align: text.align,
-                            scaler: MediaQuery.textScalerOf(context),
+                            key: _pagesKey,
+                            items: [..._before.reversed, ..._after],
+                            titleOf: (c) => _chapters[c].title,
+                            total: _chapters.length,
+                            spec: (
+                              size: Size(width - 2 * side, MediaQuery.sizeOf(context).height - pageTop - pageBottom),
+                              body: text.body,
+                              heading: text.heading,
+                              kicker: kicker,
+                              align: text.align,
+                              scaler: MediaQuery.textScalerOf(context),
+                            ),
+                            turn: settings.pageTurn,
+                            bg: look.bg,
+                            start: _pStart,
+                            slice: (sl, align) => _slice(sl, align, text.body, text.heading),
+                            onPage: _onPage,
+                            onTap: _pagedTap,
+                            onEdge: _pagedEdge,
                           ),
-                          turn: settings.pageTurn,
-                          bg: look.bg,
-                          start: _pStart,
-                          slice: (sl, align) => _slice(sl, align, text.body, text.heading),
-                          onPage: _onPage,
-                          onTap: _pagedTap,
-                          onEdge: _pagedEdge,
-                        ),
                         ),
                       )
                     : GestureDetector(
-                  onTap: _pageTap,
-                  child: NotificationListener<ScrollNotification>(
-                    onNotification: _onScroll,
-                    child: LayoutBuilder(
-                      builder: (context, box) => CustomScrollView(
-                        key: _listKey,
-                        controller: _scroll,
-                        center: ValueKey(_anchorGen),
-                        // The anchor block starts at the Figma text top; blocks before it fill upwards with no gap.
-                        anchor: (_anchorY / box.maxHeight).clamp(0.0, 0.5),
-                        slivers: [
-                          SliverPadding(
-                            padding: EdgeInsets.symmetric(horizontal: side),
-                            sliver: SliverList.builder(
-                              itemCount: _before.length,
-                              itemBuilder: (context, i) {
-                                if (i >= _before.length - _prefetch) _wantPrev();
-                                return block(_before[i]);
-                              },
+                        onTap: _pageTap,
+                        child: NotificationListener<ScrollNotification>(
+                          onNotification: _onScroll,
+                          child: LayoutBuilder(
+                            builder: (context, box) => CustomScrollView(
+                              key: _listKey,
+                              controller: _scroll,
+                              center: ValueKey(_anchorGen),
+                              // The anchor block starts at the Figma text top; blocks before it fill upwards with no gap.
+                              anchor: (_anchorY / box.maxHeight).clamp(0.0, 0.5),
+                              slivers: [
+                                SliverPadding(
+                                  padding: EdgeInsets.symmetric(horizontal: side),
+                                  sliver: SliverList.builder(
+                                    itemCount: _before.length,
+                                    itemBuilder: (context, i) {
+                                      if (i >= _before.length - _prefetch) _wantPrev();
+                                      return block(_before[i]);
+                                    },
+                                  ),
+                                ),
+                                SliverPadding(
+                                  key: ValueKey(_anchorGen),
+                                  padding: EdgeInsets.fromLTRB(
+                                    side,
+                                    0,
+                                    side,
+                                    _nextError != null ? 0 : insets.bottom + 96,
+                                  ),
+                                  sliver: SliverList.builder(
+                                    itemCount: _after.length,
+                                    itemBuilder: (context, i) {
+                                      if (i >= _after.length - _prefetch) _wantNext();
+                                      return block(_after[i]);
+                                    },
+                                  ),
+                                ),
+                                if (_nextError case final err?)
+                                  SliverPadding(
+                                    padding: EdgeInsets.fromLTRB(side, 0, side, insets.bottom + 96),
+                                    sliver: SliverToBoxAdapter(child: _nextFailed(p, err)),
+                                  ),
+                              ],
                             ),
                           ),
-                          SliverPadding(
-                            key: ValueKey(_anchorGen),
-                            padding: EdgeInsets.fromLTRB(side, 0, side, _nextError != null ? 0 : insets.bottom + 96),
-                            sliver: SliverList.builder(
-                              itemCount: _after.length,
-                              itemBuilder: (context, i) {
-                                if (i >= _after.length - _prefetch) _wantNext();
-                                return block(_after[i]);
-                              },
-                            ),
-                          ),
-                          if (_nextError case final err?)
-                            SliverPadding(
-                              padding: EdgeInsets.fromLTRB(side, 0, side, insets.bottom + 96),
-                              sliver: SliverToBoxAdapter(child: _nextFailed(p, err)),
-                            ),
-                        ],
+                        ),
                       ),
-                    ),
-                  ),
-                ),
               ),
               // Scroll edges: text fades under the controls and the chapter capsule (Figma 3.3, 3.60).
               _Edge(top: true, color: look.bg, visible: _chrome),
@@ -1996,7 +2008,10 @@ class _ReaderPageState extends State<ReaderPage> with SingleTickerProviderStateM
       chapters: _chapters,
       current: current,
       fraction: _fraction,
-      notes: {for (final m in _hl) if (m.note.isNotEmpty || m.media.isNotEmpty) ?ids[m.chapterId]},
+      notes: {
+        for (final m in _hl)
+          if (m.note.isNotEmpty || m.media.isNotEmpty) ?ids[m.chapterId],
+      },
       bookmarks: {for (final m in _marks) ?ids[m.chapterId]},
       bg: ReaderLook.of(_settings!.value, Paper.t.dark ? Brightness.dark : Brightness.light).bg,
     );

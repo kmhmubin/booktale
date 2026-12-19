@@ -20,6 +20,8 @@ import '../listen/listen.dart';
 import '../listen/voice_page.dart';
 import '../recent/update_settings.dart';
 import 'downloads_page.dart';
+import 'notes_page.dart';
+import 'settings_extras.dart';
 import 'stats_page.dart';
 import 'settings_pages.dart';
 
@@ -157,7 +159,8 @@ class _MorePageState extends State<MorePage> {
             IconRow(
               icon: 'note',
               label: 'Notes & Highlights',
-              onTap: () => _open(const SoonPage('Notes & Highlights')),
+              key: const Key('more-notes'),
+              onTap: () => _open(const NotesPage()),
             ),
           ],
         ),
@@ -244,9 +247,6 @@ class _SettingsPageState extends State<SettingsPage> {
     _load();
   }
 
-  IconRow _soon(String icon, String label, {String? value, Color? color}) =>
-      IconRow(icon: icon, label: label, value: value, color: color, onTap: () => _open(SoonPage(label)));
-
   @override
   Widget build(BuildContext context) {
     final u = _updates, r = _reader, l = _listen;
@@ -267,7 +267,13 @@ class _SettingsPageState extends State<SettingsPage> {
               value: '${cap(appLook.theme)}${appLook.mode == 'system' ? '' : ' · ${cap(appLook.mode)}'}',
               onTap: () => _open(const AppearancePage()),
             ),
-            _soon('globe', 'Language', value: 'English'),
+            IconRow(
+              key: const Key('settings-language'),
+              icon: 'globe',
+              label: 'Language',
+              value: 'English',
+              onTap: () => _open(const LanguagePage()),
+            ),
           ],
         ),
         pageLabel('Library'),
@@ -334,7 +340,12 @@ class _SettingsPageState extends State<SettingsPage> {
           indent: 56,
           radius: 20,
           children: [
-            _soon('bookmark', 'Tracking'),
+            IconRow(
+              key: const Key('settings-tracking'),
+              icon: 'bookmark',
+              label: 'Tracking',
+              onTap: () => _open(const TrackingPage()),
+            ),
             IconRow(
               key: const Key('settings-ai'),
               icon: 'sparkles',
@@ -349,10 +360,25 @@ class _SettingsPageState extends State<SettingsPage> {
           indent: 56,
           radius: 20,
           children: [
-            _soon('eye', 'App Lock', value: 'Off'),
-            _soon('delete', 'Erase All Data', color: Paper.danger),
+            IconRow(
+              key: const Key('settings-lock'),
+              icon: 'eye',
+              label: 'App Lock',
+              value: appLockOn ? 'On' : 'Off',
+              onTap: () => _open(const AppLockPage()),
+            ),
+            IconRow(
+              key: const Key('settings-erase'),
+              icon: 'delete',
+              label: 'Erase All Data',
+              color: Paper.danger,
+              onTap: () => showEraseAll(context),
+            ),
           ],
         ),
+        pageLabel('Storage'),
+        Panel(indent: 56, radius: 20, children: const [CachedPagesRow()]),
+        pageNote('Pages saved while browsing sources. Downloaded chapters aren’t affected.'),
       ],
     );
   }
@@ -364,7 +390,6 @@ class AboutPage extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    void soon(String title) => _push(context, SoonPage(title));
     Widget row(String label, {String? value, String icon = 'chev-right', VoidCallback? onTap}) => OptionRow(
       label: label,
       onTap: onTap,
@@ -395,8 +420,24 @@ class AboutPage extends StatelessWidget {
           indent: 16,
           radius: 20,
           children: [
-            row('What’s New', onTap: () => soon('What’s New')),
-            row('App Updates', value: 'Up to Date'),
+            row('What’s New', onTap: () => showWhatsNew(context, appVersion)),
+            row(
+              'App Updates',
+              value: 'Check',
+              onTap: () async {
+                try {
+                  final r = await latestRelease(appVersion);
+                  if (!context.mounted) return;
+                  if (r == null) {
+                    Toast.show(context, 'Booktale is up to date', icon: 'check-circle');
+                  } else {
+                    await showUpdateAvailable(context, appVersion, r);
+                  }
+                } catch (_) {
+                  if (context.mounted) Toast.show(context, 'Couldn’t check for updates', icon: 'wifi-off');
+                }
+              },
+            ),
           ],
         ),
         pageLabel('Community'),
@@ -405,7 +446,7 @@ class AboutPage extends StatelessWidget {
           radius: 20,
           children: [
             row('Source Code', value: 'GitHub', icon: 'external', onTap: () => openInBrowser(_repo)),
-            row('Report a Problem', onTap: () => openInBrowser('$_repo/issues')),
+            row('Report a Problem', onTap: () => showReportProblem(context, appVersion)),
           ],
         ),
         const SizedBox(height: 22),
@@ -413,12 +454,8 @@ class AboutPage extends StatelessWidget {
           indent: 16,
           radius: 20,
           children: [
-            row('Privacy', onTap: () => soon('Privacy')),
-            row(
-              'Open-Source Licenses',
-              onTap: () =>
-                  showLicensePage(context: context, applicationName: 'Booktale', applicationVersion: appVersion),
-            ),
+            row('Privacy', onTap: () => _push(context, const PrivacyPage())),
+            row('Open-Source Licenses', onTap: () => _push(context, const LicensesPage(version: appVersion))),
           ],
         ),
         pageNote('Free and open source. Made by readers, for readers.'),

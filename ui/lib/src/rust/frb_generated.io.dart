@@ -83,6 +83,9 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
   ListenState dco_decode_box_autoadd_listen_state(dynamic raw);
 
   @protected
+  MostRead dco_decode_box_autoadd_most_read(dynamic raw);
+
+  @protected
   MoveChoices dco_decode_box_autoadd_move_choices(dynamic raw);
 
   @protected
@@ -152,6 +155,9 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
   FilterPick dco_decode_filter_pick(dynamic raw);
 
   @protected
+  GenreShare dco_decode_genre_share(dynamic raw);
+
+  @protected
   HistoryItem dco_decode_history_item(dynamic raw);
 
   @protected
@@ -212,6 +218,9 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
   List<FilterPick> dco_decode_list_filter_pick(dynamic raw);
 
   @protected
+  List<GenreShare> dco_decode_list_genre_share(dynamic raw);
+
+  @protected
   List<HistoryItem> dco_decode_list_history_item(dynamic raw);
 
   @protected
@@ -222,6 +231,9 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
 
   @protected
   List<MarkItem> dco_decode_list_mark_item(dynamic raw);
+
+  @protected
+  List<MarkedBook> dco_decode_list_marked_book(dynamic raw);
 
   @protected
   List<MostRead> dco_decode_list_most_read(dynamic raw);
@@ -287,6 +299,9 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
   MarkItem dco_decode_mark_item(dynamic raw);
 
   @protected
+  MarkedBook dco_decode_marked_book(dynamic raw);
+
+  @protected
   MostRead dco_decode_most_read(dynamic raw);
 
   @protected
@@ -335,6 +350,9 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
   ListenState? dco_decode_opt_box_autoadd_listen_state(dynamic raw);
 
   @protected
+  MostRead? dco_decode_opt_box_autoadd_most_read(dynamic raw);
+
+  @protected
   NovelInfo? dco_decode_opt_box_autoadd_novel_info(dynamic raw);
 
   @protected
@@ -354,6 +372,9 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
 
   @protected
   ReadingPosition dco_decode_reading_position(dynamic raw);
+
+  @protected
+  RecapView dco_decode_recap_view(dynamic raw);
 
   @protected
   (String, int) dco_decode_record_string_u_32(dynamic raw);
@@ -489,6 +510,9 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
   ListenState sse_decode_box_autoadd_listen_state(SseDeserializer deserializer);
 
   @protected
+  MostRead sse_decode_box_autoadd_most_read(SseDeserializer deserializer);
+
+  @protected
   MoveChoices sse_decode_box_autoadd_move_choices(SseDeserializer deserializer);
 
   @protected
@@ -568,6 +592,9 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
   FilterPick sse_decode_filter_pick(SseDeserializer deserializer);
 
   @protected
+  GenreShare sse_decode_genre_share(SseDeserializer deserializer);
+
+  @protected
   HistoryItem sse_decode_history_item(SseDeserializer deserializer);
 
   @protected
@@ -636,6 +663,9 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
   List<FilterPick> sse_decode_list_filter_pick(SseDeserializer deserializer);
 
   @protected
+  List<GenreShare> sse_decode_list_genre_share(SseDeserializer deserializer);
+
+  @protected
   List<HistoryItem> sse_decode_list_history_item(SseDeserializer deserializer);
 
   @protected
@@ -646,6 +676,9 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
 
   @protected
   List<MarkItem> sse_decode_list_mark_item(SseDeserializer deserializer);
+
+  @protected
+  List<MarkedBook> sse_decode_list_marked_book(SseDeserializer deserializer);
 
   @protected
   List<MostRead> sse_decode_list_most_read(SseDeserializer deserializer);
@@ -717,6 +750,9 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
   MarkItem sse_decode_mark_item(SseDeserializer deserializer);
 
   @protected
+  MarkedBook sse_decode_marked_book(SseDeserializer deserializer);
+
+  @protected
   MostRead sse_decode_most_read(SseDeserializer deserializer);
 
   @protected
@@ -771,6 +807,9 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
   );
 
   @protected
+  MostRead? sse_decode_opt_box_autoadd_most_read(SseDeserializer deserializer);
+
+  @protected
   NovelInfo? sse_decode_opt_box_autoadd_novel_info(
     SseDeserializer deserializer,
   );
@@ -796,6 +835,9 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
 
   @protected
   ReadingPosition sse_decode_reading_position(SseDeserializer deserializer);
+
+  @protected
+  RecapView sse_decode_recap_view(SseDeserializer deserializer);
 
   @protected
   (String, int) sse_decode_record_string_u_32(SseDeserializer deserializer);
@@ -947,6 +989,12 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
   );
 
   @protected
+  void sse_encode_box_autoadd_most_read(
+    MostRead self,
+    SseSerializer serializer,
+  );
+
+  @protected
   void sse_encode_box_autoadd_move_choices(
     MoveChoices self,
     SseSerializer serializer,
@@ -1055,6 +1103,9 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
   void sse_encode_filter_pick(FilterPick self, SseSerializer serializer);
 
   @protected
+  void sse_encode_genre_share(GenreShare self, SseSerializer serializer);
+
+  @protected
   void sse_encode_history_item(HistoryItem self, SseSerializer serializer);
 
   @protected
@@ -1148,6 +1199,12 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
   );
 
   @protected
+  void sse_encode_list_genre_share(
+    List<GenreShare> self,
+    SseSerializer serializer,
+  );
+
+  @protected
   void sse_encode_list_history_item(
     List<HistoryItem> self,
     SseSerializer serializer,
@@ -1167,6 +1224,12 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
 
   @protected
   void sse_encode_list_mark_item(List<MarkItem> self, SseSerializer serializer);
+
+  @protected
+  void sse_encode_list_marked_book(
+    List<MarkedBook> self,
+    SseSerializer serializer,
+  );
 
   @protected
   void sse_encode_list_most_read(List<MostRead> self, SseSerializer serializer);
@@ -1268,6 +1331,9 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
   void sse_encode_mark_item(MarkItem self, SseSerializer serializer);
 
   @protected
+  void sse_encode_marked_book(MarkedBook self, SseSerializer serializer);
+
+  @protected
   void sse_encode_most_read(MostRead self, SseSerializer serializer);
 
   @protected
@@ -1334,6 +1400,12 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
   );
 
   @protected
+  void sse_encode_opt_box_autoadd_most_read(
+    MostRead? self,
+    SseSerializer serializer,
+  );
+
+  @protected
   void sse_encode_opt_box_autoadd_novel_info(
     NovelInfo? self,
     SseSerializer serializer,
@@ -1368,6 +1440,9 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
     ReadingPosition self,
     SseSerializer serializer,
   );
+
+  @protected
+  void sse_encode_recap_view(RecapView self, SseSerializer serializer);
 
   @protected
   void sse_encode_record_string_u_32(

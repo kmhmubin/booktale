@@ -10,6 +10,15 @@ import 'package:flutter_rust_bridge/flutter_rust_bridge_for_generated.dart';
 
 // These functions are ignored because they are not marked as `pub`: `mark`, `stats_view_on`
 
+/// The month before this one (`previous`) or this month so far.
+Future<RecapView> statsRecap({
+  required bool previous,
+  required int offsetMinutes,
+}) => RustLib.instance.api.crateApiStatsStatsRecap(
+  previous: previous,
+  offsetMinutes: offsetMinutes,
+);
+
 /// Add reading time (the reader sends it every half minute of active reading and when it closes). Returns the
 /// streak when this met today's goal, for Day Complete (7.13).
 Future<int?> statsRecord({
@@ -89,6 +98,24 @@ class AwardItem {
           target == other.target;
 }
 
+class GenreShare {
+  final String name;
+  final int seconds;
+
+  const GenreShare({required this.name, required this.seconds});
+
+  @override
+  int get hashCode => name.hashCode ^ seconds.hashCode;
+
+  @override
+  bool operator ==(Object other) =>
+      identical(this, other) ||
+      other is GenreShare &&
+          runtimeType == other.runtimeType &&
+          name == other.name &&
+          seconds == other.seconds;
+}
+
 class MostRead {
   final BookItem book;
   final int seconds;
@@ -105,6 +132,68 @@ class MostRead {
           runtimeType == other.runtimeType &&
           book == other.book &&
           seconds == other.seconds;
+}
+
+/// Reading Recap (Figma 7.10).
+class RecapView {
+  final int year;
+
+  /// 1–12.
+  final int month;
+  final int chapters;
+  final int previousChapters;
+  final int seconds;
+  final int finished;
+  final int longestStreak;
+  final String? topGenre;
+  final MostRead? mostRead;
+  final int mostReadChapters;
+  final Uint32List weeks;
+
+  const RecapView({
+    required this.year,
+    required this.month,
+    required this.chapters,
+    required this.previousChapters,
+    required this.seconds,
+    required this.finished,
+    required this.longestStreak,
+    this.topGenre,
+    this.mostRead,
+    required this.mostReadChapters,
+    required this.weeks,
+  });
+
+  @override
+  int get hashCode =>
+      year.hashCode ^
+      month.hashCode ^
+      chapters.hashCode ^
+      previousChapters.hashCode ^
+      seconds.hashCode ^
+      finished.hashCode ^
+      longestStreak.hashCode ^
+      topGenre.hashCode ^
+      mostRead.hashCode ^
+      mostReadChapters.hashCode ^
+      weeks.hashCode;
+
+  @override
+  bool operator ==(Object other) =>
+      identical(this, other) ||
+      other is RecapView &&
+          runtimeType == other.runtimeType &&
+          year == other.year &&
+          month == other.month &&
+          chapters == other.chapters &&
+          previousChapters == other.previousChapters &&
+          seconds == other.seconds &&
+          finished == other.finished &&
+          longestStreak == other.longestStreak &&
+          topGenre == other.topGenre &&
+          mostRead == other.mostRead &&
+          mostReadChapters == other.mostReadChapters &&
+          weeks == other.weeks;
 }
 
 /// "Yesterday was a rest day" (7.15): shown once, on the first open of the day after a rest day.
@@ -200,6 +289,9 @@ class StatsView {
   final List<MostRead> mostRead;
   final List<AwardItem> awards;
 
+  /// Top genres (Figma 7.6): `(name, seconds)`, most first.
+  final List<GenreShare> genres;
+
   const StatsView({
     required this.today,
     required this.todaySeconds,
@@ -219,6 +311,7 @@ class StatsView {
     this.topHour,
     required this.mostRead,
     required this.awards,
+    required this.genres,
   });
 
   @override
@@ -240,7 +333,8 @@ class StatsView {
       partsOfDay.hashCode ^
       topHour.hashCode ^
       mostRead.hashCode ^
-      awards.hashCode;
+      awards.hashCode ^
+      genres.hashCode;
 
   @override
   bool operator ==(Object other) =>
@@ -264,7 +358,8 @@ class StatsView {
           partsOfDay == other.partsOfDay &&
           topHour == other.topHour &&
           mostRead == other.mostRead &&
-          awards == other.awards;
+          awards == other.awards &&
+          genres == other.genres;
 }
 
 /// A streak day: `done`, `rest`, `missed` or `open` (today not met yet, or still to come).

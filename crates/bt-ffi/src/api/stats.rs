@@ -70,6 +70,59 @@ pub struct StatsView {
     pub top_hour: Option<u32>,
     pub most_read: Vec<MostRead>,
     pub awards: Vec<AwardItem>,
+    /// Top genres (Figma 7.6): `(name, seconds)`, most first.
+    pub genres: Vec<GenreShare>,
+}
+
+pub struct GenreShare {
+    pub name: String,
+    pub seconds: u32,
+}
+
+/// Reading Recap (Figma 7.10).
+pub struct RecapView {
+    pub year: i32,
+    /// 1–12.
+    pub month: u32,
+    pub chapters: u32,
+    pub previous_chapters: u32,
+    pub seconds: u32,
+    pub finished: u32,
+    pub longest_streak: u32,
+    pub top_genre: Option<String>,
+    pub most_read: Option<MostRead>,
+    pub most_read_chapters: u32,
+    pub weeks: Vec<u32>,
+}
+
+/// The month before this one (`previous`) or this month so far.
+pub fn stats_recap(previous: bool, offset_minutes: i32) -> Result<RecapView, String> {
+    let today = local(bt_core::storage::now(), offset_minutes).0;
+    let (y, m, _) = civil(today);
+    let (y, m) = if !previous { (y, m) } else if m == 1 { (y - 1, 12) } else { (y, m - 1) };
+    let first = days_from_civil(y, m, 1);
+    let (ny, nm) = if m == 12 { (y + 1, 1) } else { (y, m + 1) };
+    let (py, pm) = if m == 1 { (y - 1, 12) } else { (y, m - 1) };
+    let r = with(|s| s.recap(first, days_from_civil(ny, nm, 1) - 1, days_from_civil(py, pm, 1)))?;
+    let mut most_read = None;
+    let mut most_read_chapters = 0;
+    if let Some((id, chapters, seconds)) = r.most_read {
+        most_read = book_item(id)?.map(|book| MostRead { book, seconds });
+        most_read_chapters = chapters;
+    }
+    Ok(RecapView {
+        year: y,
+        month: m,
+        chapters: r.chapters,
+        previous_chapters: r.previous_chapters,
+        seconds: r.seconds,
+        finished: r.finished,
+        longest_streak: r.longest_streak,
+        top_genre: r.top_genre,
+        most_read,
+        most_read_chapters,
+        weeks: r.weeks.to_vec(),
+    })
 }
 
 fn mark(m: DayMark) -> String {
@@ -207,5 +260,6 @@ fn stats_view_on(range: StatsRange, today: i64) -> Result<StatsView, String> {
             .into_iter()
             .map(|a| AwardItem { id: a.id.into(), title: a.title.into(), goal: a.goal, progress: a.progress, target: a.target })
             .collect(),
+        genres: p.genres.into_iter().map(|(name, seconds)| GenreShare { name, seconds }).collect(),
     })
 }

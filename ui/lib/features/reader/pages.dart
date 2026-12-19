@@ -355,6 +355,7 @@ class _PagesState extends State<_Pages> with SingleTickerProviderStateMixin {
     final t = Curves.easeOut.transform(_a.value);
     Widget face(_Page p) => ColoredBox(color: widget.bg, child: _pageView(p));
     if (other == null || t == 0) return face(page);
+    if (widget.turn == 'none') return face(other); // E-ink (Figma 7.47): no animation
     final w = size.width;
     switch (widget.turn) {
       case 'fade':

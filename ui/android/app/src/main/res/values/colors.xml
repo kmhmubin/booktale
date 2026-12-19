@@ -1,5 +1,10 @@
 <?xml version="1.0" encoding="utf-8"?>
 <resources>
     <color name="splash_bg">#F6F1E7</color>
+    <color name="icon_bg_cream">#F6F1E7</color>
+    <color name="icon_bg_midnight">#0C0C10</color>
+    <color name="icon_bg_mist">#6F63C9</color>
+    <color name="icon_bg_sage">#4F7356</color>
+    <color name="icon_bg_harbor">#46688C</color>
     <color name="icon_bg">#9C4128</color>
 </resources>

@@ -503,6 +503,8 @@ pub fn book_bookmarks(book_id: i64) -> Result<Vec<BookmarkItem>, String> {
 pub struct MarkItem {
     pub id: i64,
     pub chapter_id: i64,
+    /// Position in the book's chapter list.
+    pub chapter_index: u32,
     pub paragraph_index: u32,
     /// Character offsets into the paragraph, `start..end`.
     pub start_offset: u32,
@@ -545,6 +547,51 @@ pub fn restore_mark(id: i64) -> Result<(), String> {
     with(|s| s.restore_mark(id))
 }
 
+/// A novel with highlights (Figma 7.22 Notes & Highlights).
+pub struct MarkedBook {
+    pub book: BookItem,
+    pub count: u32,
+}
+
+/// Novels with highlights, most recently marked first.
+pub fn marked_books() -> Result<Vec<MarkedBook>, String> {
+    let mut out = Vec::new();
+    for (id, count) in with(|s| s.marked_books())? {
+        if let Some(book) = book_item(id)? {
+            out.push(MarkedBook { book, count });
+        }
+    }
+    Ok(out)
+}
+
+/// Settings › Cached Pages (Figma 7.42): text kept for online novels that aren't in the library.
+pub fn cached_bytes() -> Result<u64, String> {
+    with(|s| s.cached_bytes())
+}
+
+/// Clear it (7.43); returns the bytes freed.
+pub fn clear_cached() -> Result<u64, String> {
+    super::sources::forget_all_lists();
+    with(|s| s.clear_cached())
+}
+
+/// Erase All Data (Figma 7.44): delete the whole library folder and start a fresh, empty one.
+pub fn erase_all_data() -> Result<(), String> {
+    let root = {
+        let mut guard = store()?;
+        let root = guard.as_ref().unwrap().path("");
+        *guard = None; // close the database before its files go
+        root
+    };
+    for entry in std::fs::read_dir(&root).map_err(|e| e.to_string())? {
+        let path = entry.map_err(|e| e.to_string())?.path();
+        let gone = if path.is_dir() { std::fs::remove_dir_all(&path) } else { std::fs::remove_file(&path) };
+        gone.map_err(|e| format!("{}: {e}", path.display()))?;
+    }
+    super::sources::forget_all_lists();
+    library_open(root.display().to_string()).map(|_| ())
+}
+
 /// Reading order.
 pub fn book_marks(book_id: i64) -> Result<Vec<MarkItem>, String> {
     with(|s| s.marks(book_id)).map(|list| {
@@ -552,6 +599,7 @@ pub fn book_marks(book_id: i64) -> Result<Vec<MarkItem>, String> {
             .map(|m| MarkItem {
                 id: m.id,
                 chapter_id: m.chapter_id,
+                chapter_index: m.chapter_index,
                 paragraph_index: m.paragraph_index,
                 start_offset: m.start_offset,
                 end_offset: m.end_offset,

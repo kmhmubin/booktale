@@ -7,6 +7,7 @@ import '../../src/rust/api/updates.dart';
 import '../../theme/components.dart';
 import '../../theme/look.dart';
 import '../../theme/paper.dart';
+import 'settings_extras.dart' show AppIconPage, appIcon, einkOn, showEinkSheet;
 import '../reader/appearance.dart' show ReaderSettingsCopy;
 import '../recent/update_settings.dart';
 import 'downloads_page.dart' show kickDownloads, sizeOf;
@@ -502,6 +503,38 @@ class _AppearancePageState extends State<AppearancePage> {
               on: appLook.theme == id,
               onTap: () => _set(theme: id),
             ),
+        ],
+      ),
+      const SizedBox(height: 22),
+      Panel(
+        indent: 16,
+        radius: 20,
+        children: [
+          OptionRow(
+            key: const Key('appearance-icon'),
+            label: 'App Icon',
+            onTap: () async {
+              await Navigator.of(context).push(MaterialPageRoute<void>(builder: (_) => const AppIconPage()));
+              if (mounted) setState(() {});
+            },
+            trailing: Row(
+              mainAxisSize: MainAxisSize.min,
+              children: [
+                Text(appIcon, style: Txt.body.copyWith(color: Paper.fg2)),
+                const SizedBox(width: 8),
+                BtIcon('chev-right', size: 15, color: Paper.fg2),
+              ],
+            ),
+          ),
+          SwitchRow(
+            key: const Key('appearance-eink'),
+            label: 'E-ink screen',
+            detail: 'Black and white, page turns, no motion',
+            on: einkOn,
+            onTap: () async {
+              if (await showEinkSheet(context) && mounted) setState(() {});
+            },
+          ),
         ],
       ),
     ],

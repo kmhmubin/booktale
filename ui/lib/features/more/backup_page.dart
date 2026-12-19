@@ -1,3 +1,5 @@
+import 'dart:io';
+
 import 'package:file_picker/file_picker.dart';
 import 'package:material_ui/material_ui.dart';
 
@@ -5,10 +7,12 @@ import '../../main.dart' show restartApp;
 import '../../src/rust/api/backup.dart';
 import '../../theme/components.dart';
 import '../../theme/paper.dart';
+import 'import_kothagolp.dart';
+import 'settings_extras.dart' show showPlainSheet;
 import 'settings_pages.dart' show SwitchRow;
 
 /// More › Backup & Sync (Figma 7.30, 7.31, 7.36–7.38).
-// ponytail: Sync (7.32–7.35) waits for a Google Drive client ID; Import (7.39–7.41) is the next slice.
+// ponytail: Sync (7.32–7.35) shows its screens but sign-in waits for a Google Drive client ID (docs/later.md).
 class BackupPage extends StatefulWidget {
   const BackupPage({super.key});
 
@@ -53,6 +57,20 @@ class _BackupPageState extends State<BackupPage> {
       children: [
         pageTitle('Backup & Sync'),
         if (s != null) ...[
+          pageLabel('Sync'),
+          Panel(
+            indent: 16,
+            children: [
+              SwitchRow(
+                key: const Key('sync-toggle'),
+                label: 'Sync Across Devices',
+                detail: 'Google Drive',
+                on: false,
+                onTap: () => showSyncSheet(context),
+              ),
+            ],
+          ),
+          pageNote('Uses your own Google Drive. Nothing goes to a Booktale server.'),
           pageLabel('Backup'),
           Panel(
             indent: 16,
@@ -82,9 +100,96 @@ class _BackupPageState extends State<BackupPage> {
             ],
           ),
           pageNote('Your library, progress and notes. Downloaded chapters aren’t included; they download again.'),
+          pageLabel('Import'),
+          Panel(
+            indent: 16,
+            children: [
+              OptionRow(
+                key: const Key('import-kothagolp'),
+                label: 'From Kothagolp',
+                onTap: _importKothagolp,
+                trailing: Text('.json', style: Txt.body.copyWith(color: Paper.fg2)),
+              ),
+            ],
+          ),
+          pageNote('Your library, progress and notes come with you.'),
+          const KothagolpProgressCard(),
         ],
       ],
     );
+  }
+}
+
+extension on _BackupPageState {
+  Future<void> _importKothagolp() async {
+    if (kothagolpProgress.value != null) return;
+    final f = (await FilePicker.pickFiles()).firstOrNull;
+    if (f?.path == null || !mounted) return;
+    try {
+      final b = KothagolpBackup.parse(await File(f!.path!).readAsString());
+      if (mounted) await showKothagolpImport(context, f.name, b);
+    } on FormatException {
+      if (mounted) Toast.show(context, 'That file isn’t a Kothagolp backup', icon: 'alert');
+    }
+  }
+}
+
+/// Sync (Figma 7.34).
+Future<void> showSyncSheet(BuildContext context) async {
+  final go = await showPlainSheet<bool>(
+    context,
+    (context, _) => Column(
+      key: const Key('sync-sheet'),
+      mainAxisSize: MainAxisSize.min,
+      crossAxisAlignment: CrossAxisAlignment.start,
+      children: [
+        Text('Sync', style: Txt.section),
+        const SizedBox(height: 10),
+        Text(
+          'Keep your library, progress and notes the same on your phone and computer.',
+          style: Txt.body.copyWith(color: Paper.fg2),
+        ),
+        const SizedBox(height: 14),
+        for (final (icon, title, text) in const [
+          ('folder', 'Saved in your own Google Drive', 'In a private app folder only Booktale can see.'),
+          ('eye-off', 'Nothing goes to a Booktale server', 'There isn’t one.'),
+        ])
+          Padding(
+            padding: const EdgeInsets.only(bottom: 12),
+            child: Row(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                BtIcon(icon, size: 20, color: Paper.accent),
+                const SizedBox(width: 12),
+                Expanded(
+                  child: Column(
+                    crossAxisAlignment: CrossAxisAlignment.start,
+                    children: [
+                      Text(title, style: Txt.headline),
+                      Text(text, style: Txt.footnote),
+                    ],
+                  ),
+                ),
+              ],
+            ),
+          ),
+        const SizedBox(height: 6),
+        SizedBox(
+          width: double.infinity,
+          child: PillButton(
+            key: const Key('sync-continue'),
+            label: 'Continue with Google Drive',
+            height: 50,
+            onTap: () => Navigator.of(context).pop(true),
+          ),
+        ),
+        const SizedBox(height: 12),
+        Text('You can turn sync off any time. Your backups stay in your Drive.', style: Txt.footnote),
+      ],
+    ),
+  );
+  if (go == true && context.mounted) {
+    Toast.show(context, 'Google Drive sign-in isn’t set up in this build yet', icon: 'alert');
   }
 }
 

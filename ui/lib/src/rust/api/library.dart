@@ -285,6 +285,22 @@ Future<void> deleteMark({required PlatformInt64 id}) =>
 Future<void> restoreMark({required PlatformInt64 id}) =>
     RustLib.instance.api.crateApiLibraryRestoreMark(id: id);
 
+/// Novels with highlights, most recently marked first.
+Future<List<MarkedBook>> markedBooks() =>
+    RustLib.instance.api.crateApiLibraryMarkedBooks();
+
+/// Settings › Cached Pages (Figma 7.42): text kept for online novels that aren't in the library.
+Future<BigInt> cachedBytes() =>
+    RustLib.instance.api.crateApiLibraryCachedBytes();
+
+/// Clear it (7.43); returns the bytes freed.
+Future<BigInt> clearCached() =>
+    RustLib.instance.api.crateApiLibraryClearCached();
+
+/// Erase All Data (Figma 7.44): delete the whole library folder and start a fresh, empty one.
+Future<void> eraseAllData() =>
+    RustLib.instance.api.crateApiLibraryEraseAllData();
+
 /// Reading order.
 Future<List<MarkItem>> bookMarks({required PlatformInt64 bookId}) =>
     RustLib.instance.api.crateApiLibraryBookMarks(bookId: bookId);
@@ -551,6 +567,9 @@ enum Margins { narrow, normal, wide }
 class MarkItem {
   final PlatformInt64 id;
   final PlatformInt64 chapterId;
+
+  /// Position in the book's chapter list.
+  final int chapterIndex;
   final int paragraphIndex;
 
   /// Character offsets into the paragraph, `start..end`.
@@ -571,6 +590,7 @@ class MarkItem {
   const MarkItem({
     required this.id,
     required this.chapterId,
+    required this.chapterIndex,
     required this.paragraphIndex,
     required this.startOffset,
     required this.endOffset,
@@ -585,6 +605,7 @@ class MarkItem {
   int get hashCode =>
       id.hashCode ^
       chapterId.hashCode ^
+      chapterIndex.hashCode ^
       paragraphIndex.hashCode ^
       startOffset.hashCode ^
       endOffset.hashCode ^
@@ -601,6 +622,7 @@ class MarkItem {
           runtimeType == other.runtimeType &&
           id == other.id &&
           chapterId == other.chapterId &&
+          chapterIndex == other.chapterIndex &&
           paragraphIndex == other.paragraphIndex &&
           startOffset == other.startOffset &&
           endOffset == other.endOffset &&
@@ -609,6 +631,25 @@ class MarkItem {
           text == other.text &&
           media == other.media &&
           createdAt == other.createdAt;
+}
+
+/// A novel with highlights (Figma 7.22 Notes & Highlights).
+class MarkedBook {
+  final BookItem book;
+  final int count;
+
+  const MarkedBook({required this.book, required this.count});
+
+  @override
+  int get hashCode => book.hashCode ^ count.hashCode;
+
+  @override
+  bool operator ==(Object other) =>
+      identical(this, other) ||
+      other is MarkedBook &&
+          runtimeType == other.runtimeType &&
+          book == other.book &&
+          count == other.count;
 }
 
 class ReaderSettings {

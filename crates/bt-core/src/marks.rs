@@ -76,6 +76,16 @@ impl Store {
         Ok(())
     }
 
+    /// Books with marks, most recently marked first: `(book id, count)` (Figma 7.22). Hidden novels left out.
+    pub fn marked_books(&self) -> Result<Vec<(i64, u32)>> {
+        let mut st = self.conn.prepare(
+            "SELECT m.book_id, COUNT(*) FROM marks m JOIN books b ON b.id = m.book_id
+             WHERE m.deleted_at IS NULL AND b.hidden_at IS NULL AND b.deleted_at IS NULL
+             GROUP BY m.book_id ORDER BY MAX(m.created_at) DESC",
+        )?;
+        Ok(st.query_map([], |r| Ok((r.get(0)?, r.get(1)?)))?.collect::<rusqlite::Result<_>>()?)
+    }
+
     /// A book's marks in reading order.
     pub fn marks(&self, book_id: i64) -> Result<Vec<Mark>> {
         let mut st = self.conn.prepare(
