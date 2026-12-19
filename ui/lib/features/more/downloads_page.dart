@@ -8,6 +8,7 @@ import 'package:material_ui/material_ui.dart';
 import '../../src/rust/api/downloads.dart';
 import '../../src/rust/api/library.dart';
 import '../../theme/components.dart';
+import '../../theme/golpo.dart';
 import '../../theme/paper.dart';
 import '../library/library_page.dart' show BookCover, libraryChanged;
 
@@ -139,7 +140,7 @@ class _DownloadsPageState extends State<DownloadsPage> {
             padding: const EdgeInsets.only(top: 120),
             child: StateView(
               key: const Key('downloads-empty'),
-              art: const StateIcon('download'),
+              art: const Golpo('Offline'),
               title: 'No Downloads',
               text: 'Download chapters from a novel’s page to read them offline.',
             ),

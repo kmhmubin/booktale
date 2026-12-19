@@ -4,6 +4,7 @@ import 'package:material_ui/material_ui.dart';
 
 import '../../src/rust/api/library.dart' show appPref, setAppPref;
 import '../../theme/components.dart';
+import '../../theme/golpo.dart';
 import '../../theme/paper.dart';
 import '../more/settings_extras.dart' show AddProviderPage, aiProviders, aiServiceName;
 import '../more/settings_pages.dart' show SwitchRow;
@@ -1070,7 +1071,7 @@ class _WhosWhoPageState extends State<WhosWhoPage> {
         else if (all == null) ...[
           // 2.39
           const SizedBox(height: 24),
-          const Center(child: GolpoArt('search', width: 120, height: 120)),
+          const Center(child: Golpo('Search', size: 120)),
           const SizedBox(height: 16),
           Text('Build Who’s Who', style: Txt.section, textAlign: TextAlign.center),
           const SizedBox(height: 8),

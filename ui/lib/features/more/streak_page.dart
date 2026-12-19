@@ -4,6 +4,7 @@ import 'package:material_ui/material_ui.dart';
 
 import '../../src/rust/api/stats.dart';
 import '../../theme/components.dart';
+import '../../theme/golpo.dart';
 import '../../theme/paper.dart';
 import 'stats_page.dart' show StatsPrefsCopy, tzOffset;
 
@@ -611,7 +612,7 @@ Future<void> showRestDayNotice(BuildContext context) async {
       child: Column(
         mainAxisSize: MainAxisSize.min,
         children: [
-          GolpoArt('rest', width: 110, height: 110),
+          Golpo('Rest', size: 110),
           const SizedBox(height: 12),
           Text('Yesterday was a rest day', style: Txt.headline),
           const SizedBox(height: 8),

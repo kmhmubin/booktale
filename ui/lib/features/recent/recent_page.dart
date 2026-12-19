@@ -7,6 +7,7 @@ import 'package:material_ui/material_ui.dart';
 import '../../src/rust/api/library.dart';
 import '../../src/rust/api/updates.dart';
 import '../../theme/components.dart';
+import '../../theme/golpo.dart';
 import '../more/downloads_page.dart' show startDownloads;
 import '../../src/rust/api/downloads.dart' show downloadQueue, QueueRow;
 import '../../theme/paper.dart';
@@ -827,7 +828,7 @@ class RecentPageState extends State<RecentPage> {
           padding: const EdgeInsets.only(top: 60),
           child: StateView(
             key: const Key('recent-empty'),
-            art: GolpoArt('rest', width: 150, height: 150),
+            art: const Golpo('Caught Up'),
             title: 'Nothing New Yet',
             text: empty
                 ? 'Add novels to your library and their new chapters will show up here.'
@@ -892,7 +893,7 @@ class RecentPageState extends State<RecentPage> {
           padding: const EdgeInsets.only(top: 60),
           child: StateView(
             key: const Key('history-empty'),
-            art: GolpoArt('rest', width: 150, height: 150),
+            art: const Golpo('Reading'),
             title: 'No Reading History',
             text: 'Chapters you open will show up here, newest first.',
           ),
@@ -1412,7 +1413,7 @@ class _KeepChecking extends StatelessWidget {
           child: Column(
             mainAxisSize: MainAxisSize.min,
             children: [
-              GolpoArt('rest', width: 120, height: 120),
+              Golpo('Notify', size: 120),
               const SizedBox(height: 14),
               Text('Keep checking for new chapters?', textAlign: TextAlign.center, style: Txt.section),
               const SizedBox(height: 14),

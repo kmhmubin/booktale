@@ -6,6 +6,7 @@ import 'package:path_provider/path_provider.dart';
 
 import '../../src/rust/api/library.dart';
 import '../../theme/components.dart';
+import '../../theme/golpo.dart';
 import '../../theme/paper.dart';
 import '../library/library_page.dart' show BookCover;
 import '../reader/marks.dart' show markFill, markInk;
@@ -122,7 +123,7 @@ class _NotesPageState extends State<NotesPage> {
             child: Column(
               key: const Key('notes-empty'),
               children: [
-                GolpoArt('notes', width: 150, height: 150),
+                Golpo('Notes'),
                 const SizedBox(height: 14),
                 Text('No Notes Yet', style: Txt.section),
                 const SizedBox(height: 10),

@@ -11,6 +11,7 @@ import '../../main.dart' show restartApp;
 import '../../src/rust/api/backup.dart';
 import '../../src/rust/api/library.dart';
 import '../../theme/components.dart';
+import '../../theme/golpo.dart';
 import '../../theme/paper.dart';
 import '../browse/browse.dart' show openInBrowser;
 import '../reader/appearance.dart' show ReaderSettingsCopy;
@@ -1153,7 +1154,7 @@ class ErrorScreen extends StatelessWidget {
         child: Column(
           crossAxisAlignment: CrossAxisAlignment.start,
           children: [
-            Center(child: GolpoArt('no-connection', width: 200, height: 200)),
+            Center(child: Golpo('No Connection', size: 200)),
             const SizedBox(height: 18),
             Text('Booktale ran into a problem', style: Txt.largeTitle),
             const SizedBox(height: 12),

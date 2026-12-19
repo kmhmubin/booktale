@@ -6,6 +6,7 @@ import 'package:material_ui/material_ui.dart';
 import '../../src/rust/api/library.dart' show appPref, setAppPref;
 import '../../src/rust/api/stats.dart';
 import '../../theme/components.dart';
+import '../../theme/golpo.dart';
 import '../../theme/paper.dart';
 import '../library/library_page.dart' show BookCover;
 import 'stats_page.dart' show StatsPrefsCopy, hoursMinutes, tzOffset;
@@ -346,7 +347,7 @@ class _RecapPageState extends State<RecapPage> {
           decoration: BoxDecoration(color: Paper.panel, borderRadius: BorderRadius.circular(24)),
           child: Row(
             children: [
-              GolpoArt('celebrate', width: 96, height: 96),
+              Golpo('Celebrate', size: 96),
               const SizedBox(width: 14),
               Expanded(
                 child: Column(
@@ -514,7 +515,7 @@ class MilestonePage extends StatelessWidget {
         child: Column(
           children: [
             const Spacer(),
-            GolpoArt('celebrate', width: 200, height: 200),
+            Golpo('Celebrate', size: 200),
             const SizedBox(height: 14),
             Text('$days-day streak', style: Txt.largeTitle),
             const SizedBox(height: 14),

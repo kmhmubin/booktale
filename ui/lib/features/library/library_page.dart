@@ -9,6 +9,7 @@ import 'package:material_ui/material_ui.dart';
 import '../../spike/spikes_page.dart';
 import '../../src/rust/api/library.dart';
 import '../../theme/components.dart';
+import '../../theme/golpo.dart';
 import '../../theme/paper.dart';
 import '../../src/rust/api/sources.dart';
 import '../../src/rust/api/updates.dart' show UpdateProblemItem, updateProblems;
@@ -586,7 +587,7 @@ class _LibraryPageState extends State<LibraryPage> {
         child: Column(
           mainAxisSize: MainAxisSize.min,
           children: [
-            const Golpo(size: 150),
+            const Golpo('Welcome'),
             const SizedBox(height: 16),
             Text(title, style: Txt.section, textAlign: TextAlign.center),
             const SizedBox(height: 10),
@@ -1091,35 +1092,6 @@ class TextCover extends StatelessWidget {
                   ),
                 ),
               ),
-      ),
-    );
-  }
-}
-
-/// Golpo the cat with a bookshelf (Figma "Golpo/Welcome"), for empty states.
-class Golpo extends StatelessWidget {
-  const Golpo({super.key, required this.size});
-
-  final double size;
-
-  @override
-  Widget build(BuildContext context) {
-    // Layer insets from the Figma component, as fractions of the 240 frame (left, top, right, bottom).
-    Widget layer(String name, double l, double t, double r, double b) => Positioned(
-      left: size * l,
-      top: size * t,
-      right: size * r,
-      bottom: size * b,
-      child: GolpoArt(name, fit: BoxFit.fill),
-    );
-    return SizedBox.square(
-      dimension: size,
-      child: Stack(
-        children: [
-          layer('accent', .305, .1125, .32, .5125),
-          layer('bookshelf', .3325, .4275, .3425, .155),
-          layer('cat', .4175, .1481, .2825, .4327),
-        ],
       ),
     );
   }

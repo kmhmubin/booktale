@@ -6,6 +6,7 @@ import 'package:material_ui/material_ui.dart';
 
 import '../../src/rust/api/sources.dart';
 import '../../theme/components.dart';
+import '../../theme/golpo.dart';
 import '../search/search_page.dart' show SearchPage;
 import '../../theme/paper.dart';
 
@@ -689,7 +690,7 @@ class _SourcePageState extends State<SourcePage> {
                           // No Matches (5.44).
                           ? StateView(
                               key: const Key('source-no-match'),
-                              art: GolpoArt('search', width: 150, height: 150),
+                              art: Golpo('Search'),
                               title: 'No Novels Match',
                               text: '${widget.source.name} has nothing for these filters. Try removing one.',
                               action: 'Reset Filters',
@@ -700,7 +701,7 @@ class _SourcePageState extends State<SourcePage> {
                             )
                           : StateView(
                               key: const Key('source-empty'),
-                              art: GolpoArt('search', width: 150, height: 150),
+                              art: Golpo('Search'),
                               title: _query == null ? 'Nothing Here Yet' : 'No Results for “$_query”',
                               text: _query == null
                                   ? '${widget.source.name} has no novels to show.'

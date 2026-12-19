@@ -14,6 +14,7 @@ dependencies:
   flutter_svg: ^2.5.1
   material_ui: ^1.1.0
   path_provider: ^2.1.6
+  rive: ^0.14.11
   rust_lib_booktale:
     path: rust_builder
 
@@ -32,6 +33,7 @@ flutter:
     - assets/spike/
     - assets/icons/
     - assets/golpo/
+    - assets/golpo.riv
   fonts:
     - family: Inter
       fonts:

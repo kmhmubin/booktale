@@ -4,6 +4,7 @@ import 'package:material_ui/material_ui.dart';
 
 import '../../src/rust/api/library.dart';
 import '../../theme/components.dart';
+import '../../theme/golpo.dart';
 import '../../theme/paper.dart';
 
 /// What the reader shows after a pick: every hit of [query] in the searched scope, [index] the one to show.
@@ -273,7 +274,7 @@ class _Empty extends StatelessWidget {
       padding: const EdgeInsets.only(top: 40),
       child: Column(
         children: [
-          GolpoArt('search', width: 150, height: 150),
+          Golpo('Search'),
           const SizedBox(height: 8),
           Text(
             'No Results for “$query”',
