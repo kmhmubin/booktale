@@ -26,8 +26,7 @@ Each opens a "Coming in a later update" page today.
   needs ICU placeholders and a hand review, since some capitalised strings there are data (font and pose names).
 - About › Help Translate opens the repo (no translation site yet); real build number. Language (7.49) lists only
   English until translations exist. Update Available (7.72) opens the GitHub release; no in-app download.
-- Statistics leftovers: milestone rewards (7.14 Night Ink / Golden Pages themes, Lamp icon) and their theme preview;
-  rest-day check on app resume (start only now). Recap "Share Recap" shares text, not an image.
+- Statistics: the 100-day Lamp app icon reward (7.14) needs its icon art; that milestone celebrates with Share only.
 - Downloads: no Undo after Delete (Figma 7.21 shows none; the files are gone, the confirm alert is the guard).
 - Backup & Sync leftovers (Phase 5; Backup / Restore and From Kothagolp 7.30–7.41 are built):
   Google Drive sync sign-in (7.32–7.35 screens are built and end at "isn't set up"; needs a Google OAuth client

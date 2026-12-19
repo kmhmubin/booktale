@@ -1,6 +1,7 @@
 import 'dart:convert';
 import 'dart:io';
 import 'dart:typed_data' show BytesBuilder;
+import 'dart:ui' as ui;
 
 import 'package:booktale/features/more/backup_page.dart';
 import 'package:booktale/features/more/import_backup.dart';
@@ -14,6 +15,7 @@ import 'package:booktale/src/rust/api/library.dart';
 import 'package:booktale/src/rust/frb_generated.dart';
 import 'package:booktale/theme/look.dart';
 import 'package:booktale/theme/paper.dart';
+import 'package:flutter/rendering.dart' show RenderRepaintBoundary;
 import 'package:flutter/services.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:integration_test/integration_test.dart';
@@ -153,12 +155,36 @@ void main() {
 
     await tester.pumpWidget(app(const RecapPage(previous: false)));
     await until(tester, find.textContaining('in Reading'));
+    // Share Recap sends the card as a picture (the share sheet itself isn't opened here: it takes the focus).
+    final card = find
+        .ancestor(of: find.byKey(const Key('recap-chapters')), matching: find.byType(RepaintBoundary))
+        .first;
+    final png = await tester.runAsync(() async {
+      final image = await tester.renderObject<RenderRepaintBoundary>(card).toImage(pixelRatio: 1);
+      return image.toByteData(format: ui.ImageByteFormat.png);
+    });
+    expect(png!.lengthInBytes, greaterThan(1000));
     await shot();
 
+    // Day 7 unlocks Night Ink (7.14): Try puts it on, and Appearance lists it.
     await tester.pumpWidget(app(const MilestonePage(days: 7)));
     await pump(tester);
     expect(find.text('7-day streak'), findsOneWidget);
+    expect(find.text('Try Night Ink'), findsOneWidget);
     await shot();
+    await tester.tap(find.byKey(const Key('milestone-try')));
+    await pump(tester);
+    expect(appLook.theme, 'nightink');
+    expect(Paper.t, Tokens.nightInk);
+    await tester.pumpWidget(app(const AppearancePage()));
+    await pump(tester);
+    expect(find.byKey(const Key('theme-nightink')), findsOneWidget);
+    expect(find.byKey(const Key('theme-golden')), findsNothing, reason: 'needs a 30-day streak');
+    await shot();
+    await appLook.set(theme: 'paper');
+    await tester.pumpWidget(app(const MilestonePage(days: 100)));
+    await pump(tester);
+    expect(find.byKey(const Key('milestone-done')), findsOneWidget);
   });
 
   testWidgets('Settings: storage, erase sheet, language, lock, tracking, AI key, icon, e-ink', (tester) async {

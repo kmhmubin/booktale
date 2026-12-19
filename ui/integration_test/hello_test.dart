@@ -984,6 +984,9 @@ void main() {
     expect((await tts.invokeMapMethod<String, Object?>('state'))?['playing'], isFalse);
     // Voice menu › More Voices… › Voice page (7.53): Read Chapter Titles is saved.
     await tester.tap(find.byKey(const Key('now-playing-voice')));
+    for (var i = 0; i < 50 && find.byKey(const Key('more-voices')).evaluate().isEmpty; i++) {
+      await tester.pump(const Duration(milliseconds: 100)); // the menu waits on the voice list
+    }
     await tester.pumpAndSettle();
     await tester.tap(find.byKey(const Key('more-voices')));
     await tester.pumpAndSettle();

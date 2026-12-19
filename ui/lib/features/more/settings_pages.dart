@@ -4,6 +4,8 @@ import 'package:material_ui/material_ui.dart';
 
 import '../../src/rust/api/downloads.dart';
 import '../../src/rust/api/library.dart';
+import '../../src/rust/api/stats.dart' show statsView, StatsRange;
+import 'stats_page.dart' show tzOffset;
 import '../../src/rust/api/updates.dart';
 import '../../theme/components.dart';
 import '../../theme/look.dart';
@@ -730,11 +732,23 @@ class AppearancePage extends StatefulWidget {
 
 class _AppearancePageState extends State<AppearancePage> {
   static const _modes = ['light', 'dark', 'system'];
+  int _best = 0; // best streak: earned themes show (Figma 7.14)
+
+  @override
+  void initState() {
+    super.initState();
+    statsView(range: StatsRange.week, offsetMinutes: tzOffset).then((v) {
+      if (mounted) setState(() => _best = v.bestStreak);
+    }).catchError((_) {});
+  }
+
   static Map<String, (String, String)> get _names => {
     'paper': (l10n.paper, l10n.midnight),
     'mist': (l10n.mist, l10n.mistDark),
     'sage': (l10n.sage, l10n.sageDark),
     'harbor': (l10n.harbor, l10n.harborDark),
+    'nightink': ('Night Ink', ''),
+    'golden': ('Golden Pages', 'Golden Dark'),
   };
 
   Future<void> _set({String? theme, String? mode}) async {
@@ -793,14 +807,15 @@ class _AppearancePageState extends State<AppearancePage> {
         childAspectRatio: 0.98,
         children: [
           for (final MapEntry(key: id, value: (name, dark)) in _names.entries)
-            _ThemeCard(
-              key: Key('theme-$id'),
-              tokens: Paper.t.dark ? Tokens.themes[id]!.$2 : Tokens.themes[id]!.$1,
-              name: name,
-              detail: '$dark when dark',
-              on: appLook.theme == id,
-              onTap: () => _set(theme: id),
-            ),
+            if (_best >= (Tokens.rewards[id] ?? 0) || appLook.theme == id)
+              _ThemeCard(
+                key: Key('theme-$id'),
+                tokens: Paper.t.dark ? Tokens.themes[id]!.$2 : Tokens.themes[id]!.$1,
+                name: name,
+                detail: dark.isEmpty ? 'Always dark' : '$dark when dark',
+                on: appLook.theme == id,
+                onTap: () => _set(theme: id),
+              ),
         ],
       ),
       const SizedBox(height: 22),

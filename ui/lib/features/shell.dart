@@ -27,7 +27,7 @@ class HomeShell extends StatefulWidget {
   State<HomeShell> createState() => _HomeShellState();
 }
 
-class _HomeShellState extends State<HomeShell> {
+class _HomeShellState extends State<HomeShell> with WidgetsBindingObserver {
   int _tab = 0;
   final _hiddenShelf = ValueNotifier(false);
 
@@ -54,9 +54,16 @@ class _HomeShellState extends State<HomeShell> {
         })
         .catchError((_) {});
     // ponytail: checked at start only; a check on resume would catch phones left open overnight.
+    WidgetsBinding.instance.addObserver(this);
     WidgetsBinding.instance.addPostFrameCallback((_) {
       if (mounted) showRestDayNotice(context);
     });
+  }
+
+  // Back to the app on a new day: "Yesterday was a rest day" (7.15) shows then too, not only at start.
+  @override
+  void didChangeAppLifecycleState(AppLifecycleState state) {
+    if (state == AppLifecycleState.resumed && mounted) showRestDayNotice(context);
   }
 
   final _recent = GlobalKey<RecentPageState>();
@@ -91,6 +98,7 @@ class _HomeShellState extends State<HomeShell> {
 
   @override
   void dispose() {
+    WidgetsBinding.instance.removeObserver(this);
     _hiddenShelf.dispose();
     _selecting.dispose();
     super.dispose();

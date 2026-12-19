@@ -173,12 +173,67 @@ class Tokens {
   );
 
   /// Theme id -> (light, dark).
+  // Streak rewards (Figma 7.14): Night Ink at 7 days, Golden Pages at 30.
+  static const nightInk = Tokens(
+    dark: true,
+    bg: Color(0xFF1C2140),
+    raised: Color(0xFF262C4F),
+    glass: Color(0x94323A63),
+    selected: Color(0x14FFFFFF),
+    accent: Color(0xFFE9B864),
+    inverse: Color(0xFFF1E9D8),
+    fg: Color(0xFFF1E9D8),
+    fg2: Color(0xFFA6A8C0),
+    textAccent: Color(0xFFE9B864),
+    onInverse: Color(0xFF1C2140),
+    danger: Color(0xFFFF7A7A),
+    sep: Color(0x1AFFFFFF),
+    glassBorder: Color(0x1FFFFFFF),
+  );
+  static const goldenPages = Tokens(
+    dark: false,
+    bg: Color(0xFFF6EAD0),
+    raised: Color(0xFFFFF8E8),
+    glass: Color(0xB8FFF8E8),
+    selected: Color(0x122A2112),
+    accent: Color(0xFFA66F0E),
+    inverse: Color(0xFF2A2112),
+    fg: Color(0xFF2A2112),
+    fg2: Color(0xFF6E5B36),
+    textAccent: Color(0xFF94620B),
+    onInverse: Color(0xFFF6EAD0),
+    danger: Color(0xFFC4302B),
+    sep: Color(0xFFE6D3A8),
+    glassBorder: Color(0xF2FFFFFF),
+  );
+  static const goldenDark = Tokens(
+    dark: true,
+    bg: Color(0xFF15120C),
+    raised: Color(0xFF221D14),
+    glass: Color(0x94332B1E),
+    selected: Color(0x14FFFFFF),
+    accent: Color(0xFFE9B864),
+    inverse: Color(0xFFF3EBDA),
+    fg: Color(0xFFF3EBDA),
+    fg2: Color(0xFFA39880),
+    textAccent: Color(0xFFE9B864),
+    onInverse: Color(0xFF15120C),
+    danger: Color(0xFFFF6B6B),
+    sep: Color(0x14FFFFFF),
+    glassBorder: Color(0x1FFFFFFF),
+  );
+
   static const themes = {
     'paper': (paper, midnight),
     'mist': (mist, mistDark),
     'sage': (sage, sageDark),
     'harbor': (harbor, harborDark),
+    'nightink': (nightInk, nightInk), // dark only
+    'golden': (goldenPages, goldenDark),
   };
+
+  /// Themes earned with a streak: theme → best streak needed (Figma 7.14).
+  static const rewards = {'nightink': 7, 'golden': 30};
 }
 
 /// The app's current colours (Figma "Booktale Color", `--kg-*`). Read at build time; [AppLook] swaps them and
