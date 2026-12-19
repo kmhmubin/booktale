@@ -212,17 +212,22 @@ pub struct NovelNews {
 }
 
 /// Check every library novel (background worker). Hidden novels are checked but left out of the summary.
-// ponytail: one novel at a time; per-source concurrency (spec §9.8) when libraries get big.
+/// Sources are checked side by side (spec §9.8), each source's novels one after another; `net` paces every host.
 #[cfg_attr(not(target_os = "android"), allow(dead_code))] // jni_updates only
 pub(crate) fn check_all() -> Result<CheckSummary, String> {
     let started = bt_core::storage::now();
-    let mut failed = 0;
     let prefs = with(|s| s.update_prefs())?;
+    let mut by_source: std::collections::HashMap<String, Vec<i64>> = std::collections::HashMap::new();
     for t in with(|s| s.update_targets(&prefs))?.0 {
-        if update_book(t.book_id).is_err() {
-            failed += 1;
-        }
+        by_source.entry(t.source_id).or_default().push(t.book_id);
     }
+    let failed: u32 = std::thread::scope(|scope| {
+        let checks: Vec<_> = by_source
+            .into_values()
+            .map(|books| scope.spawn(move || books.into_iter().filter(|&id| update_book(id).is_err()).count() as u32))
+            .collect();
+        checks.into_iter().map(|c| c.join().unwrap_or(0)).sum()
+    });
     with(|s| s.set_updates_checked(bt_core::storage::now()))?;
     // A failed automatic backup is retried next check; the worker tells the user (Settings › Notifications).
     let backup_failed = with(|s| s.backup_if_due()).is_err();

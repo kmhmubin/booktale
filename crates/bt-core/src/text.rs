@@ -4,9 +4,8 @@ use std::ops::Range;
 
 /// Decode a text file's bytes to a `String` with `\n` line endings.
 ///
-/// BOM (UTF-8/16) wins, then valid UTF-8, then a guess (chardetng: legacy code pages
-/// such as Windows-1252, GBK, Shift_JIS).
-// ponytail: UTF-16 without a BOM is decoded as a guess and will come out wrong; add a NUL-byte check if such files show up.
+/// BOM (UTF-8/16) wins, then UTF-16 told by its zero bytes, then valid UTF-8, then a guess (chardetng: legacy
+/// code pages such as Windows-1252, GBK, Shift_JIS).
 pub fn decode(bytes: &[u8]) -> String {
     decode_as(bytes, None).0
 }
@@ -15,12 +14,30 @@ pub fn decode(bytes: &[u8]) -> String {
 pub fn detect_encoding(bytes: &[u8]) -> &'static encoding_rs::Encoding {
     if let Some((enc, _)) = encoding_rs::Encoding::for_bom(bytes) {
         enc
+    } else if let Some(enc) = utf16_without_bom(bytes) {
+        enc
     } else if std::str::from_utf8(bytes).is_ok() {
         encoding_rs::UTF_8
     } else {
         let mut det = chardetng::EncodingDetector::new(chardetng::Iso2022JpDetection::Deny);
         det.feed(bytes, true);
         det.guess(None, chardetng::Utf8Detection::Allow)
+    }
+}
+
+/// UTF-16 saved without a BOM: text has no zero bytes, but UTF-16 puts one beside every Latin letter, space and
+/// line break. Mostly zeros at odd places is little-endian, at even places big-endian.
+fn utf16_without_bom(bytes: &[u8]) -> Option<&'static encoding_rs::Encoding> {
+    let sample = &bytes[..bytes.len().min(4096) & !1];
+    let pairs = sample.len() / 2;
+    if pairs < 2 {
+        return None;
+    }
+    let (even, odd) = sample.chunks_exact(2).fold((0, 0), |(e, o), p| (e + (p[0] == 0) as usize, o + (p[1] == 0) as usize));
+    match (even * 3 > pairs, odd * 3 > pairs) {
+        (false, true) if even * 20 < pairs => Some(encoding_rs::UTF_16LE),
+        (true, false) if odd * 20 < pairs => Some(encoding_rs::UTF_16BE),
+        _ => None,
     }
 }
 
@@ -108,16 +125,24 @@ pub fn chunk_ranges(paragraph: &str, max_chars: usize) -> Vec<Range<usize>> {
 ///
 /// Ends a sentence after `.`, `!`, `?`, `।` (Bengali dari), `؟` (Arabic) or `…`,
 /// plus any closing quotes/brackets, when followed by whitespace.
-// ponytail: no abbreviation list ("Mr. Smith" splits); add one if TTS pauses sound wrong.
+/// A full stop after a title ("Mr.", "Dr.") or an initial ("J.") doesn't end the sentence.
 pub fn sentences(paragraph: &str) -> Vec<&str> {
+    const TITLES: &[&str] = &["Mr", "Mrs", "Ms", "Dr", "St", "Jr", "Sr", "Prof", "Mt", "vs"];
     const ENDS: &[char] = &['.', '!', '?', '।', '؟', '…'];
     const CLOSERS: &[char] = &['"', '\'', '”', '’', ')', ']', '»'];
     let mut out = Vec::new();
     let mut start = 0;
     let mut chars = paragraph.char_indices().peekable();
-    while let Some((_, c)) = chars.next() {
+    while let Some((i, c)) = chars.next() {
         if !ENDS.contains(&c) {
             continue;
+        }
+        if c == '.' {
+            let word = paragraph[start..i].rsplit(|ch: char| ch.is_whitespace() || ch == '"' || ch == '“').next();
+            let initial = word.is_some_and(|w| w.chars().count() == 1 && w.chars().all(char::is_uppercase));
+            if initial || word.is_some_and(|w| TITLES.contains(&w)) {
+                continue;
+            }
         }
         while let Some(&(_, n)) = chars.peek() {
             if ENDS.contains(&n) || CLOSERS.contains(&n) {
@@ -213,6 +238,7 @@ mod tests {
         assert_eq!(sentences("আমি যাব। তুমি কি আসবে?"), ["আমি যাব।", "তুমি কি আসবে?"]);
         assert_eq!(sentences("ما اسمك؟ اسمي علي."), ["ما اسمك؟", "اسمي علي."]);
         assert_eq!(sentences("3.14 is pi"), ["3.14 is pi"]);
+        assert_eq!(sentences("Mr. Smith met Dr. J. Watson. Then he left."), ["Mr. Smith met Dr. J. Watson.", "Then he left."]);
         assert!(sentences("  ").is_empty());
     }
 
@@ -259,6 +285,11 @@ mod tests {
         use super::decode;
         assert_eq!(decode(b"\xef\xbb\xbfhi\r\nthere\r"), "hi\nthere\n");
         assert_eq!(decode(&[0xff, 0xfe, b'h', 0, b'i', 0]), "hi");
+        // UTF-16 without a BOM, both byte orders.
+        let le: Vec<u8> = "Chapter 1\nIt began.".encode_utf16().flat_map(u16::to_le_bytes).collect();
+        let be: Vec<u8> = "Chapter 1\nIt began.".encode_utf16().flat_map(u16::to_be_bytes).collect();
+        assert_eq!(decode(&le), "Chapter 1\nIt began.");
+        assert_eq!(decode(&be), "Chapter 1\nIt began.");
         assert_eq!(decode("আমি\r\n".as_bytes()), "আমি\n");
         // Windows-1252: "café" with é = 0xE9
         assert_eq!(decode(b"caf\xe9 au lait, tr\xe8s bien"), "café au lait, très bien");

@@ -190,7 +190,7 @@ pub fn parse_epub(bytes: &[u8]) -> Result<ParsedBook, EpubError> {
         Some((bytes, ext.to_string()))
     });
 
-    let toc = toc(&mut zip, &items, spine_node.and_then(|s| s.attribute("toc")));
+    let (toc, frags) = toc(&mut zip, &items, spine_node.and_then(|s| s.attribute("toc")));
 
     // (title, paragraphs). A file with no TOC entry continues the previous chapter
     // (Calibre-style splits) when the book has a TOC at all.
@@ -200,46 +200,48 @@ pub fn parse_epub(bytes: &[u8]) -> Result<ParsedBook, EpubError> {
     for it in spine {
         let Some(raw) = read(&mut zip, &it.href) else { continue };
         let dir = it.href.rfind('/').map_or("", |i| &it.href[..=i]);
-        let mut paras = Vec::new();
-        for (heading, p) in html_paragraphs(&decode(&raw)) {
-            let Some(src) = p.strip_prefix(IMAGE) else {
-                paras.push((heading, p));
-                continue;
-            };
-            let path = resolve(dir, src);
-            if Some(&path) == cover_href.as_ref() {
-                continue; // the cover is shown on the shelf, not as a page
-            }
-            let name = match named.get(&path) {
-                Some(n) => n.clone(),
-                None => {
-                    let Some(bytes) = read(&mut zip, &path) else { continue };
-                    let ext = path.rsplit_once('.').map_or("jpg", |(_, e)| e).to_ascii_lowercase();
-                    let ext = if ext.len() <= 4 && ext.chars().all(|c| c.is_ascii_alphanumeric()) { ext } else { "jpg".into() };
-                    let n = format!("img/{}.{ext}", images.len());
-                    images.push((n.clone(), bytes));
-                    named.insert(path, n.clone());
-                    n
+        let html = decode(&raw);
+        for (part, piece) in pieces(&html, frags.get(it.href.as_str())) {
+            let mut paras = Vec::new();
+            for (heading, p) in html_paragraphs(piece) {
+                let Some(src) = p.strip_prefix(IMAGE) else {
+                    paras.push((heading, p));
+                    continue;
+                };
+                let path = resolve(dir, src);
+                if Some(&path) == cover_href.as_ref() {
+                    continue; // the cover is shown on the shelf, not as a page
                 }
-            };
-            paras.push((false, format!("{IMAGE}{name}")));
-        }
-        let has_text = paras.iter().any(|(_, p)| !p.starts_with(IMAGE));
-        if paras.is_empty() || (!has_text && groups.is_empty()) {
-            continue; // empty page, or pictures before the first chapter (title page, cover)
-        }
-        match (toc.get(it.href.as_str()), groups.last_mut()) {
-            (None, Some((_, prev))) if !toc.is_empty() => prev.extend(paras),
-            (title, _) => {
-                let title = title
-                    .cloned()
-                    .or_else(|| paras.iter().find(|(h, _)| *h).map(|(_, t)| t.clone()))
-                    .unwrap_or_else(|| format!("Section {}", groups.len() + 1));
-                groups.push((title, paras));
+                let name = match named.get(&path) {
+                    Some(n) => n.clone(),
+                    None => {
+                        let Some(bytes) = read(&mut zip, &path) else { continue };
+                        let ext = path.rsplit_once('.').map_or("jpg", |(_, e)| e).to_ascii_lowercase();
+                        let ext = if ext.len() <= 4 && ext.chars().all(|c| c.is_ascii_alphanumeric()) { ext } else { "jpg".into() };
+                        let n = format!("img/{}.{ext}", images.len());
+                        images.push((n.clone(), bytes));
+                        named.insert(path, n.clone());
+                        n
+                    }
+                };
+                paras.push((false, format!("{IMAGE}{name}")));
+            }
+            let has_text = paras.iter().any(|(_, p)| !p.starts_with(IMAGE));
+            if paras.is_empty() || (!has_text && groups.is_empty()) {
+                continue; // empty page, or pictures before the first chapter (title page, cover)
+            }
+            match (part.as_ref().or(toc.get(it.href.as_str())), groups.last_mut()) {
+                (None, Some((_, prev))) if !toc.is_empty() => prev.extend(paras),
+                (title, _) => {
+                    let title = title
+                        .cloned()
+                        .or_else(|| paras.iter().find(|(h, _)| *h).map(|(_, t)| t.clone()))
+                        .unwrap_or_else(|| format!("Section {}", groups.len() + 1));
+                    groups.push((title, paras));
+                }
             }
         }
     }
-    // ponytail: one chapter per spine file; files holding several TOC chapters (#fragments) stay one chapter.
     let chapters = groups.into_iter().map(|(title, paras)| chapter(title, paras)).collect();
     Ok(ParsedBook { title, author, language, cover, images, chapters })
 }
@@ -260,8 +262,21 @@ fn cover<'a>(opf: &Document, items: &'a HashMap<&str, Item>) -> Option<&'a Item>
 }
 
 /// Zip path -> first TOC title pointing into it. EPUB 3 nav first, then EPUB 2 NCX.
-fn toc(zip: &mut Zip, items: &HashMap<&str, Item>, ncx_id: Option<&str>) -> HashMap<String, String> {
+/// The TOC: file → its first entry's title, and file → every `#fragment` entry in it (fragment, title), in order.
+type Toc = (HashMap<String, String>, HashMap<String, Vec<(String, String)>>);
+
+fn toc(zip: &mut Zip, items: &HashMap<&str, Item>, ncx_id: Option<&str>) -> Toc {
     let mut map = HashMap::new();
+    let mut frags: HashMap<String, Vec<(String, String)>> = HashMap::new();
+    let mut add = |map: &mut HashMap<String, String>, base: &str, href: &str, title: String| {
+        let path = resolve(base, href);
+        if let Some((_, frag)) = href.split_once('#')
+            && !frag.is_empty()
+        {
+            frags.entry(path.clone()).or_default().push((percent_decode(frag), title.clone()));
+        }
+        map.entry(path).or_insert(title);
+    };
     if let Some(nav) = items.values().find(|it| it.properties.split_whitespace().any(|p| p == "nav"))
         && let Some(raw) = read(zip, &nav.href)
     {
@@ -275,15 +290,14 @@ fn toc(zip: &mut Zip, items: &HashMap<&str, Item>, ncx_id: Option<&str>) -> Hash
         if let Some(toc_nav) = toc_nav {
             for a in toc_nav.select(&links) {
                 let title = clean(&a.text().collect::<String>());
-                let href = resolve(dir_of(&nav.href), a.value().attr("href").unwrap_or(""));
                 if !title.is_empty() {
-                    map.entry(href).or_insert(title);
+                    add(&mut map, dir_of(&nav.href), a.value().attr("href").unwrap_or(""), title);
                 }
             }
         }
     }
     if !map.is_empty() {
-        return map;
+        return (map, frags);
     }
     let ncx = ncx_id
         .and_then(|id| items.get(id))
@@ -300,12 +314,33 @@ fn toc(zip: &mut Zip, items: &HashMap<&str, Item>, ncx_id: Option<&str>) -> Hash
                     .and_then(|l| child_text(l, "text"));
                 let src = point.children().find(|n| n.tag_name().name() == "content").and_then(|c| c.attribute("src"));
                 if let (Some(label), Some(src)) = (label, src) {
-                    map.entry(resolve(dir_of(&ncx.href), src)).or_insert(label);
+                    add(&mut map, dir_of(&ncx.href), src, label);
                 }
             }
         }
     }
-    map
+    (map, frags)
+}
+
+/// A file holding several TOC chapters (`ch.xhtml#c2`, `#c3`…), cut where each one's element starts. The text
+/// before the second goes with the first. One piece, untitled, when the file has fewer than two.
+fn pieces<'a>(html: &'a str, frags: Option<&Vec<(String, String)>>) -> Vec<(Option<String>, &'a str)> {
+    let mut cuts: Vec<(usize, String)> = Vec::new();
+    for (frag, title) in frags.into_iter().flatten() {
+        let at = [format!("id=\"{frag}\""), format!("id='{frag}'")].iter().find_map(|a| html.find(a.as_str()));
+        if let Some(tag) = at.and_then(|i| html[..i].rfind('<'))
+            && !cuts.iter().any(|(c, _)| *c == tag)
+        {
+            cuts.push((tag, title.clone()));
+        }
+    }
+    if cuts.len() < 2 {
+        return vec![(None, html)];
+    }
+    cuts.sort_by_key(|(c, _)| *c);
+    cuts[0].0 = 0;
+    let ends: Vec<usize> = cuts.iter().skip(1).map(|(c, _)| *c).chain([html.len()]).collect();
+    cuts.into_iter().zip(ends).map(|((start, title), end)| (Some(title), &html[start..end])).collect()
 }
 
 #[cfg(test)]
@@ -370,6 +405,36 @@ pub(crate) mod tests {
             ("OEBPS/images/fig 1.png", b"\x89PNGfig"),
             ("OEBPS/Text/notes.xhtml", &page("<p>Notes</p>")),
         ])
+    }
+
+    #[test]
+    fn one_file_with_several_toc_chapters_is_cut_at_each() {
+        let opf = br#"<?xml version="1.0" encoding="UTF-8"?>
+<package xmlns="http://www.idpf.org/2007/opf" version="3.0" unique-identifier="id">
+  <metadata xmlns:dc="http://purl.org/dc/elements/1.1/"><dc:title>Joined</dc:title></metadata>
+  <manifest>
+    <item id="nav" href="nav.xhtml" media-type="application/xhtml+xml" properties="nav"/>
+    <item id="all" href="all.xhtml" media-type="application/xhtml+xml"/>
+  </manifest>
+  <spine><itemref idref="all"/></spine>
+</package>"#;
+        let nav = page(
+            r#"<nav epub:type="toc"><ol><li><a href="all.xhtml#c1">One</a></li><li><a href="all.xhtml#c2">Two</a></li><li><a href="all.xhtml#c%203">Three</a></li></ol></nav>"#,
+        );
+        let book = parse_epub(&epub(&[
+            ("META-INF/container.xml", CONTAINER),
+            ("OEBPS/content.opf", opf),
+            ("OEBPS/nav.xhtml", &nav),
+            (
+                "OEBPS/all.xhtml",
+                &page(r#"<p>Preface line.</p><h2 id="c1">One</h2><p>a</p><h2 id='c2'>Two</h2><p>b</p><div id="c 3"><h2>Three</h2><p>c</p></div>"#),
+            ),
+        ]))
+        .unwrap();
+        let titles: Vec<_> = book.chapters.iter().map(|c| c.title.as_str()).collect();
+        assert_eq!(titles, ["One", "Two", "Three"]);
+        assert_eq!(book.chapters[0].blocks.len(), 3, "the text before the first chapter goes with it");
+        assert_eq!(book.chapters[2].blocks.len(), 2);
     }
 
     #[test]

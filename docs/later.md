@@ -83,7 +83,6 @@ Each opens a "Coming in a later update" page today.
 - Port the remaining Kothagolp sources (Phase 4); `nsfw` flag in the plugin index like Mihon's.
 
 ## Under the hood
-- Resized cover cache, image pipeline (Phase 4).
-- Per-source concurrency for update checks.
-- TXT Find Chapters: own heading pattern; UTF-16 detection without a BOM; sentence abbreviations ("Mr.").
-- EPUB: SVG covers, several TOC chapters in one file.
+- Covers decode at the size shown (cacheWidth); the files on the device stay as downloaded (Phase 4 image pipeline).
+- TXT Find Chapters: own heading pattern.
+- EPUB: SVG covers (shown as a text cover; drawing SVG needs a package).
