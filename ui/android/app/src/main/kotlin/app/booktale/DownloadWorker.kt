@@ -5,6 +5,7 @@ import android.app.NotificationManager
 import android.content.Context
 import androidx.core.app.NotificationCompat
 import androidx.core.app.NotificationManagerCompat
+import app.booktale.Notify.quietly
 import androidx.work.Constraints
 import androidx.work.ExistingWorkPolicy
 import androidx.work.NetworkType
@@ -70,6 +71,7 @@ class DownloadWorker(context: Context, params: WorkerParameters) : Worker(contex
                 .setContentText(if (titles.size == 1) "Ready to read offline" else titles.joinToString(", "))
                 .setContentIntent(open)
                 .setAutoCancel(true)
+                .quietly(context)
                 .build()
                 .let { NotificationManagerCompat.from(context).notify(ID, it) }
         }

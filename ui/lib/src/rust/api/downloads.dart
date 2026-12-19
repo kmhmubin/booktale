@@ -41,6 +41,12 @@ Future<void> setDownloadPrefs({required DownloadPrefs prefs}) =>
 /// Chapters that may download now: the app starts the worker when this is above 0.
 Future<int> downloadsWaiting() => RustLib.instance.api.crateApiDownloadsDownloadsWaiting();
 
+/// Settings › Downloads › Save to (Figma 7.50): the folder downloaded chapters are in; `None` = the phone.
+Future<String?> contentDir() => RustLib.instance.api.crateApiDownloadsContentDir();
+
+/// Move downloaded chapters to `dir` (the SD card's app folder) or back to the phone (`None`).
+Future<void> setContentDir({String? dir}) => RustLib.instance.api.crateApiDownloadsSetContentDir(dir: dir);
+
 class DeviceBook {
   final PlatformInt64 bookId;
   final String title;

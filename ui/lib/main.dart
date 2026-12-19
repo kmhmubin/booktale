@@ -64,9 +64,12 @@ class BooktaleApp extends StatelessWidget {
       title: 'Booktale',
       theme: Paper.theme(),
       navigatorObservers: [NavFadeObserver()],
-      builder: (context, child) => AnnotatedRegion<SystemUiOverlayStyle>(
-        value: barStyle,
-        child: NavFade(child: AppLockGate(child: child!)),
+      builder: (context, child) => MediaQuery(
+        data: appLook.media(MediaQuery.of(context)),
+        child: AnnotatedRegion<SystemUiOverlayStyle>(
+          value: barStyle,
+          child: NavFade(child: AppLockGate(child: child!)),
+        ),
       ),
       home: Builder(
         builder: (context) {

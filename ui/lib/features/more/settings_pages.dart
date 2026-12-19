@@ -161,7 +161,6 @@ class _ReaderSettingsPageState extends State<ReaderSettingsPage> {
 }
 
 /// Settings › Notifications (Figma 7.51).
-// ponytail: Finished downloads, Backup problems, Reading reminder and Quiet hours join with their features.
 class NotificationsPage extends StatefulWidget {
   const NotificationsPage({super.key});
 
@@ -174,6 +173,7 @@ class _NotificationsPageState extends State<NotificationsPage> with WidgetsBindi
   UpdateSettings? _s;
   DownloadPrefs? _d;
   bool _systemOn = true;
+  NotifyPrefs _n = const NotifyPrefs();
 
   @override
   void initState() {
@@ -198,14 +198,41 @@ class _NotificationsPageState extends State<NotificationsPage> with WidgetsBindi
     final s = await updateSettings();
     final d = await downloadPrefs();
     final on = await _screen.invokeMethod<bool>('notificationsOn').catchError((_) => true) ?? true;
+    final n = await NotifyPrefs.load();
     if (mounted) {
       setState(() {
         _s = s;
         _d = d;
         _systemOn = on;
+        _n = n;
       });
     }
   }
+
+  Future<void> _saveN(NotifyPrefs n) async {
+    final turnedOn = n.reminder >= 0 && _n.reminder < 0;
+    setState(() => _n = n);
+    await n.save();
+    if (turnedOn && !_systemOn) {
+      await _screen.invokeMethod<void>('askNotifications').catchError((_) {});
+      _load();
+    }
+  }
+
+  Future<int?> _timeMenu(Rect anchor, List<int> times, int now) => showPopover<int>(
+    context,
+    anchor: anchor,
+    width: 180,
+    items: (context) => [
+      for (final t in times)
+        MenuRow(
+          key: Key('time-$t'),
+          label: clockTime(t),
+          trailing: t == now ? BtIcon('tick', size: 18, color: Paper.accent) : null,
+          onTap: () => Navigator.of(context).pop(t),
+        ),
+    ],
+  );
 
   Future<void> _save(UpdateSettings s) async {
     setState(() => _s = s);
@@ -267,10 +294,207 @@ class _NotificationsPageState extends State<NotificationsPage> with WidgetsBindi
                 on: s.notifyProblems,
                 onTap: () => _save(s.copy(notifyProblems: !s.notifyProblems)),
               ),
+              SwitchRow(
+                key: const Key('notify-backup'),
+                label: 'Backup problems',
+                on: _n.backup,
+                onTap: () => _saveN(_n.copy(backup: !_n.backup)),
+              ),
+              SwitchRow(
+                key: const Key('notify-reminder'),
+                label: 'Reading reminder',
+                detail: _n.reminder < 0
+                    ? 'Once a day, at the time you choose'
+                    : 'Every day at ${clockTime(_n.reminder)}',
+                on: _n.reminder >= 0,
+                onTap: () => _saveN(_n.copy(reminder: _n.reminder < 0 ? 21 * 60 : -1)),
+              ),
+              if (_n.reminder >= 0)
+                Builder(
+                  builder: (cx) => OptionRow(
+                    key: const Key('notify-reminder-time'),
+                    label: 'Remind me at',
+                    trailing: _chevValue(clockTime(_n.reminder)),
+                    onTap: () async {
+                      final t = await _timeMenu(rectOf(cx), NotifyPrefs.reminderTimes, _n.reminder);
+                      if (t != null) _saveN(_n.copy(reminder: t));
+                    },
+                  ),
+                ),
             ],
           ),
-          pageNote('Everything also waits in Recent, whether or not it notifies you.'),
+          pageLabel('Quiet'),
+          Panel(
+            indent: 16,
+            children: [
+              OptionRow(
+                key: const Key('notify-quiet'),
+                label: 'Quiet hours',
+                trailing: _chevValue(
+                  _n.quietFrom < 0 ? 'Off' : '${clockTime(_n.quietFrom)} – ${clockTime(_n.quietTo)}',
+                ),
+                onTap: () async {
+                  await Navigator.of(context).push(MaterialPageRoute<void>(builder: (_) => const QuietHoursPage()));
+                  _load();
+                },
+              ),
+            ],
+          ),
+          pageNote('No sounds or banners during quiet hours. Everything waits in Recent.'),
         ],
+      ],
+    );
+  }
+}
+
+Widget _chevValue(String value) => Row(
+  mainAxisSize: MainAxisSize.min,
+  children: [
+    Text(value, style: Txt.body.copyWith(color: Paper.fg2)),
+    const SizedBox(width: 6),
+    BtIcon('chev-right', size: 16, color: Paper.fg2),
+  ],
+);
+
+/// "9 PM", "7:30 AM" for minutes after midnight.
+String clockTime(int m) {
+  final h = m ~/ 60 % 24, min = m % 60;
+  final h12 = h % 12 == 0 ? 12 : h % 12;
+  return '$h12${min == 0 ? '' : ':${min.toString().padLeft(2, '0')}'} ${h < 12 ? 'AM' : 'PM'}';
+}
+
+/// Backup problems, Reading reminder, Quiet hours (Figma 7.51). Android keeps them: its workers read them
+/// without the app open. Minutes after midnight; -1 = off.
+class NotifyPrefs {
+  const NotifyPrefs({this.backup = true, this.reminder = -1, this.quietFrom = -1, this.quietTo = 7 * 60});
+
+  final bool backup;
+  final int reminder, quietFrom, quietTo;
+
+  static const reminderTimes = [7 * 60, 8 * 60, 12 * 60, 18 * 60, 20 * 60, 21 * 60, 22 * 60, 23 * 60];
+  static const _channel = MethodChannel('booktale/screen');
+
+  static Future<NotifyPrefs> load() async {
+    final m = await _channel.invokeMapMethod<String, Object?>('notifyPrefs').catchError((_) => null);
+    if (m == null) return const NotifyPrefs();
+    return NotifyPrefs(
+      backup: m['backup'] != false,
+      reminder: m['reminder'] as int? ?? -1,
+      quietFrom: m['quietFrom'] as int? ?? -1,
+      quietTo: m['quietTo'] as int? ?? 7 * 60,
+    );
+  }
+
+  Future<void> save() => _channel
+      .invokeMethod<void>('setNotifyPrefs', {
+        'backup': backup,
+        'reminder': reminder,
+        'quietFrom': quietFrom,
+        'quietTo': quietTo,
+      })
+      .catchError((_) {});
+
+  NotifyPrefs copy({bool? backup, int? reminder, int? quietFrom, int? quietTo}) => NotifyPrefs(
+    backup: backup ?? this.backup,
+    reminder: reminder ?? this.reminder,
+    quietFrom: quietFrom ?? this.quietFrom,
+    quietTo: quietTo ?? this.quietTo,
+  );
+}
+
+/// Settings › Notifications › Quiet hours: on, from, until.
+class QuietHoursPage extends StatefulWidget {
+  const QuietHoursPage({super.key});
+
+  @override
+  State<QuietHoursPage> createState() => _QuietHoursPageState();
+}
+
+class _QuietHoursPageState extends State<QuietHoursPage> {
+  NotifyPrefs? _n;
+  var _from = 22 * 60; // kept while off, so turning on again restores it
+
+  @override
+  void initState() {
+    super.initState();
+    NotifyPrefs.load().then((n) {
+      if (!mounted) return;
+      setState(() {
+        _n = n;
+        if (n.quietFrom >= 0) _from = n.quietFrom;
+      });
+    });
+  }
+
+  Future<void> _save(NotifyPrefs n) async {
+    setState(() => _n = n);
+    await n.save();
+  }
+
+  Future<void> _pick(Rect anchor, List<int> times, int now, NotifyPrefs Function(int) apply) async {
+    final t = await showPopover<int>(
+      context,
+      anchor: anchor,
+      width: 180,
+      items: (context) => [
+        for (final t in times)
+          MenuRow(
+            key: Key('time-$t'),
+            label: clockTime(t),
+            trailing: t == now ? BtIcon('tick', size: 18, color: Paper.accent) : null,
+            onTap: () => Navigator.of(context).pop(t),
+          ),
+      ],
+    );
+    if (t != null) _save(apply(t));
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final n = _n;
+    return TitlePage(
+      key: const Key('quiet-page'),
+      children: [
+        pageTitle('Quiet Hours'),
+        if (n != null)
+          Panel(
+            indent: 16,
+            children: [
+              SwitchRow(
+                key: const Key('quiet-on'),
+                label: 'Quiet hours',
+                on: n.quietFrom >= 0,
+                onTap: () => _save(n.copy(quietFrom: n.quietFrom >= 0 ? -1 : _from)),
+              ),
+              if (n.quietFrom >= 0) ...[
+                Builder(
+                  builder: (cx) => OptionRow(
+                    key: const Key('quiet-from'),
+                    label: 'From',
+                    trailing: _chevValue(clockTime(n.quietFrom)),
+                    onTap: () => _pick(rectOf(cx), const [20 * 60, 21 * 60, 22 * 60, 23 * 60, 0], n.quietFrom, (t) {
+                      _from = t;
+                      return n.copy(quietFrom: t);
+                    }),
+                  ),
+                ),
+                Builder(
+                  builder: (cx) => OptionRow(
+                    key: const Key('quiet-to'),
+                    label: 'Until',
+                    trailing: _chevValue(clockTime(n.quietTo)),
+                    onTap: () => _pick(
+                      rectOf(cx),
+                      const [5 * 60, 6 * 60, 7 * 60, 8 * 60, 9 * 60],
+                      n.quietTo,
+                      (t) => n.copy(quietTo: t),
+                    ),
+                  ),
+                ),
+              ],
+            ],
+          ),
+        pageNote('No sounds or banners during quiet hours. Everything waits in Recent.'),
       ],
     );
   }
@@ -288,6 +512,44 @@ class _DownloadSettingsPageState extends State<DownloadSettingsPage> {
   DownloadPrefs? _p;
   List<ShelfItem> _shelves = const [];
   String _using = '';
+  bool _onCard = false;
+
+  /// Phone storage or the SD card; downloaded chapters move with the choice.
+  Future<void> _saveToMenu(Rect anchor) async {
+    final card = await const MethodChannel('booktale/screen').invokeMethod<String>('sdCard').catchError((_) => null);
+    if (!mounted) return;
+    final pick = await showPopover<bool>(
+      context,
+      anchor: anchor,
+      width: 230,
+      items: (context) => [
+        MenuRow(
+          key: const Key('save-to-phone'),
+          label: 'Phone storage',
+          trailing: _onCard ? null : BtIcon('tick', size: 18, color: Paper.accent),
+          onTap: () => Navigator.of(context).pop(false),
+        ),
+        MenuRow(
+          key: const Key('save-to-card'),
+          label: 'SD card',
+          detail: card == null ? 'No SD card in this phone' : null,
+          trailing: _onCard ? BtIcon('tick', size: 18, color: Paper.accent) : null,
+          onTap: card == null ? null : () => Navigator.of(context).pop(true),
+        ),
+      ],
+    );
+    if (pick == null || pick == _onCard) return;
+    if (!mounted) return;
+    Toast.show(context, 'Moving downloads…', icon: 'download');
+    try {
+      await setContentDir(dir: pick ? card : null);
+      if (!mounted) return;
+      setState(() => _onCard = pick);
+      Toast.show(context, pick ? 'Downloads are on the SD card' : 'Downloads are on the phone', icon: 'check-circle');
+    } catch (_) {
+      if (mounted) Toast.show(context, 'Couldn’t move downloads. They’re still where they were.');
+    }
+  }
 
   @override
   void initState() {
@@ -299,11 +561,13 @@ class _DownloadSettingsPageState extends State<DownloadSettingsPage> {
     final p = await downloadPrefs();
     final shelves = await libraryShelves();
     final books = await deviceBooks();
+    final card = await contentDir();
     if (!mounted) return;
     setState(() {
       _p = p;
       _shelves = shelves;
       _using = sizeOf(books.fold(0, (n, b) => n + b.bytes.toInt()));
+      _onCard = card != null;
     });
   }
 
@@ -434,9 +698,13 @@ class _DownloadSettingsPageState extends State<DownloadSettingsPage> {
           Panel(
             indent: 16,
             children: [
-              OptionRow(
-                label: 'Save to',
-                trailing: Text('Phone storage', style: Txt.body.copyWith(color: Paper.fg2)),
+              Builder(
+                builder: (cx) => OptionRow(
+                  key: const Key('downloads-save-to'),
+                  label: 'Save to',
+                  trailing: _chevValue(_onCard ? 'SD card' : 'Phone storage'),
+                  onTap: () => _saveToMenu(rectOf(cx)),
+                ),
               ),
               OptionRow(
                 label: 'Using',
@@ -450,8 +718,8 @@ class _DownloadSettingsPageState extends State<DownloadSettingsPage> {
   }
 }
 
-/// Settings › Appearance (Figma 7.45): Light / Dark / Match System and the four themes.
-// ponytail: App Icon, Text Size, Reduce Motion, Pure black, E-ink and the Novel page rows come with their features.
+/// Settings › Appearance (Figma 7.45): Light / Dark / Match System, the four themes, text and motion, and how
+/// novel pages look.
 class AppearancePage extends StatefulWidget {
   const AppearancePage({super.key});
 
@@ -470,6 +738,35 @@ class _AppearancePageState extends State<AppearancePage> {
 
   Future<void> _set({String? theme, String? mode}) async {
     await appLook.set(theme: theme, mode: mode);
+    if (mounted) setState(() {});
+  }
+
+  Future<void> _textSizeMenu(Rect anchor) async {
+    final picked = await showPopover<(double?,)>(
+      context,
+      anchor: anchor,
+      width: 220,
+      items: (context) => [
+        for (final MapEntry(key: x, value: label) in AppLook.textScales.entries)
+          MenuRow(
+            key: Key('text-size-${x ?? 'phone'}'),
+            label: label,
+            trailing: x == appLook.textScale ? BtIcon('tick', size: 18, color: Paper.accent) : null,
+            onTap: () => Navigator.of(context).pop((x,)),
+          ),
+      ],
+    );
+    if (picked == null) return;
+    await appLook.setTextScale(picked.$1);
+    if (mounted) setState(() {});
+  }
+
+  /// Novel page (Figma 7.45): Tint from cover, Show Similar tab; both off for a calmer page.
+  Future<void> _novelPref(String key) async {
+    await setAppPref(
+      key: key,
+      value: appPref(key: key) == 'on' ? '' : 'on',
+    );
     if (mounted) setState(() {});
   }
 
@@ -526,6 +823,40 @@ class _AppearancePageState extends State<AppearancePage> {
               ],
             ),
           ),
+          Builder(
+            builder: (cx) => OptionRow(
+              key: const Key('appearance-text-size'),
+              label: 'Text Size',
+              onTap: () => _textSizeMenu(rectOf(cx)),
+              trailing: Row(
+                mainAxisSize: MainAxisSize.min,
+                children: [
+                  Text(AppLook.textScales[appLook.textScale]!, style: Txt.body.copyWith(color: Paper.fg2)),
+                  const SizedBox(width: 8),
+                  BtIcon('chev-right', size: 15, color: Paper.fg2),
+                ],
+              ),
+            ),
+          ),
+          SwitchRow(
+            key: const Key('appearance-reduce-motion'),
+            label: 'Reduce Motion',
+            on: appLook.reduceMotion,
+            onTap: () async {
+              await appLook.setReduceMotion(!appLook.reduceMotion);
+              if (mounted) setState(() {});
+            },
+          ),
+          SwitchRow(
+            key: const Key('appearance-pure-black'),
+            label: 'Pure black when dark',
+            detail: 'Saves battery on OLED screens',
+            on: appLook.pureBlack,
+            onTap: () async {
+              await appLook.setPureBlack(!appLook.pureBlack);
+              if (mounted) setState(() {});
+            },
+          ),
           SwitchRow(
             key: const Key('appearance-eink'),
             label: 'E-ink screen',
@@ -537,6 +868,28 @@ class _AppearancePageState extends State<AppearancePage> {
           ),
         ],
       ),
+      pageLabel('Novel page'),
+      Panel(
+        indent: 16,
+        radius: 20,
+        children: [
+          SwitchRow(
+            key: const Key('appearance-tint'),
+            label: 'Tint from cover',
+            detail: 'Colours each novel page from its cover',
+            on: appPref(key: 'novel.tint') == 'on',
+            onTap: () => _novelPref('novel.tint'),
+          ),
+          SwitchRow(
+            key: const Key('appearance-similar'),
+            label: 'Show Similar tab',
+            detail: 'Similar novels under the description',
+            on: appPref(key: 'novel.similar') == 'on',
+            onTap: () => _novelPref('novel.similar'),
+          ),
+        ],
+      ),
+      pageNote('Both are off for a calmer page.'),
     ],
   );
 }

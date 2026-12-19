@@ -234,6 +234,9 @@ ALTER TABLE marks ADD COLUMN media TEXT NOT NULL DEFAULT '';
 pub struct Store {
     pub(crate) conn: Connection,
     pub(crate) root: PathBuf,
+    /// Where `content/` (downloaded chapters) lives: `root`, or the SD card (Settings › Downloads › Save to,
+    /// Figma 7.50). Kept in `root/content-dir`, outside the database, so a restore doesn't move it.
+    pub(crate) content_base: PathBuf,
     /// Set when a corrupt database was moved aside on open; the UI tells the user.
     pub quarantined: Option<PathBuf>,
 }
@@ -255,6 +258,20 @@ pub(crate) const SCHEMA_VERSION: usize = MIGRATIONS.len();
 
 pub fn now() -> i64 {
     SystemTime::now().duration_since(UNIX_EPOCH).map_or(0, |d| d.as_secs() as i64)
+}
+
+fn copy_dir(from: &Path, to: &Path) -> Result<()> {
+    fs::create_dir_all(to)?;
+    let Ok(entries) = fs::read_dir(from) else { return Ok(()) };
+    for e in entries {
+        let e = e?;
+        if e.file_type()?.is_dir() {
+            copy_dir(&e.path(), &to.join(e.file_name()))?;
+        } else {
+            fs::copy(e.path(), to.join(e.file_name()))?;
+        }
+    }
+    Ok(())
 }
 
 pub(crate) fn hex(bytes: &[u8]) -> String {
@@ -281,7 +298,13 @@ impl Store {
             }
             Err(e) => return Err(e),
         };
-        Ok(Store { conn, root, quarantined })
+        // A card that's gone falls back to the phone: its chapters read as not downloaded and are fetched again.
+        let content_base = fs::read_to_string(root.join("content-dir"))
+            .ok()
+            .map(PathBuf::from)
+            .filter(|p| p.is_dir())
+            .unwrap_or_else(|| root.clone());
+        Ok(Store { conn, root, content_base, quarantined })
     }
 
     fn connect(path: &Path) -> Result<Connection> {
@@ -304,15 +327,45 @@ impl Store {
         let mut f = fs::File::create(&tmp)?;
         f.write_all(bytes)?;
         f.sync_all()?;
-        let dest = self.root.join(rel);
+        let dest = self.path(rel);
         fs::create_dir_all(dest.parent().unwrap())?;
-        fs::rename(&tmp, dest)?;
+        if fs::rename(&tmp, &dest).is_err() {
+            // Another filesystem (the SD card): copy beside the file, then rename there.
+            let near = dest.with_extension("part");
+            fs::copy(&tmp, &near)?;
+            fs::remove_file(&tmp)?;
+            fs::rename(near, dest)?;
+        }
         Ok(())
     }
 
-    /// Absolute path of a stored relative path (covers, book files).
+    /// Absolute path of a stored relative path (covers, book files, chapter content).
     pub fn path(&self, rel: &str) -> PathBuf {
-        self.root.join(rel)
+        if rel == "content" || rel.starts_with("content/") { self.content_base.join(rel) } else { self.root.join(rel) }
+    }
+
+    /// Where downloaded chapters are saved; `None` = the phone (app folder).
+    pub fn content_dir(&self) -> Option<PathBuf> {
+        (self.content_base != self.root).then(|| self.content_base.clone())
+    }
+
+    /// Move downloaded chapters to `dir` (`None`: back to the phone). Copies, then removes the old copies, so
+    /// a failed copy leaves everything where it was.
+    pub fn set_content_dir(&mut self, dir: Option<PathBuf>) -> Result<()> {
+        let to = dir.unwrap_or_else(|| self.root.clone());
+        if to == self.content_base {
+            return Ok(());
+        }
+        let from = self.path("content");
+        copy_dir(&from, &to.join("content"))?;
+        if to == self.root {
+            let _ = fs::remove_file(self.root.join("content-dir"));
+        } else {
+            fs::write(self.root.join("content-dir"), to.to_string_lossy().as_bytes())?;
+        }
+        self.content_base = to;
+        let _ = fs::remove_dir_all(from);
+        Ok(())
     }
 
     /// Import a book file (EPUB or TXT) into the library.
@@ -458,7 +511,7 @@ impl Store {
             .optional()?
             .flatten();
         let rel = rel.ok_or(Error::NotFound)?;
-        let file = self.root.join(rel);
+        let file = self.path(&rel);
         let json = zstd::decode_all(fs::File::open(&file)?)?;
         let mut blocks = serde_json::from_slice::<ChapterDoc>(&json)?.blocks;
         let dir = file.parent().unwrap_or(&self.root);
@@ -569,6 +622,36 @@ mod tests {
         assert_eq!((back.current_chapter_index, back.downloaded), (Some(1), true));
         assert_eq!(store.chapters(id).unwrap()[1].id, ch[1].id);
         assert!(!store.chapter_blocks(ch[1].id).unwrap().is_empty());
+    }
+
+    #[test]
+    fn chapters_move_to_the_sd_card_and_back() {
+        let (dir, mut store, file) = setup();
+        let id = store.import_path(&file).unwrap();
+        let ch = store.chapters(id).unwrap();
+        let card = dir.path().join("card");
+        fs::create_dir_all(&card).unwrap();
+
+        store.set_content_dir(Some(card.clone())).unwrap();
+        assert_eq!(store.content_dir(), Some(card.clone()));
+        assert!(card.join(format!("content/{id}")).is_dir(), "moved to the card");
+        assert!(!store.root.join(format!("content/{id}")).exists(), "and gone from the phone");
+        assert!(!store.chapter_blocks(ch[1].id).unwrap().is_empty());
+        drop(store);
+        let mut store = Store::open(dir.path().join("data")).unwrap();
+        assert_eq!(store.content_dir(), Some(card.clone()), "kept across launches");
+        assert!(!store.chapter_blocks(ch[2].id).unwrap().is_empty());
+
+        store.set_content_dir(None).unwrap();
+        assert_eq!(store.content_dir(), None);
+        assert!(!store.chapter_blocks(ch[1].id).unwrap().is_empty());
+        assert!(!card.join("content").exists());
+
+        // A card that's gone: back to the phone.
+        store.set_content_dir(Some(card.clone())).unwrap();
+        drop(store);
+        fs::remove_dir_all(&card).unwrap();
+        assert_eq!(Store::open(dir.path().join("data")).unwrap().content_dir(), None);
     }
 
     #[test]

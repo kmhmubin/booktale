@@ -1095,7 +1095,7 @@ class _NovelPageState extends State<NovelPage> {
         backgroundColor: Paper.bg,
         body: Stack(
           children: [
-            if (cover != null)
+            if (cover != null && appPref(key: 'novel.tint') == 'on') // Settings › Appearance (7.45)
               ListenableBuilder(
                 listenable: _scroll,
                 builder: (_, _) => _Backdrop(
@@ -1232,7 +1232,15 @@ class _NovelPageState extends State<NovelPage> {
                             ),
                           ],
                           const SizedBox(height: 24),
-                          Segments(labels: const ['Chapters', 'Notes', 'Similar'], index: _tab, onChanged: _setTab),
+                          Segments(
+                            labels: [
+                              'Chapters',
+                              'Notes',
+                              if (appPref(key: 'novel.similar') == 'on') 'Similar',
+                            ],
+                            index: _tab,
+                            onChanged: _setTab,
+                          ),
                           const SizedBox(height: 8),
                           if (_tab == 0) ...[
                             SizedBox(

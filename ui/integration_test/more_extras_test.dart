@@ -9,8 +9,10 @@ import 'package:booktale/features/more/notes_page.dart';
 import 'package:booktale/features/more/settings_extras.dart';
 import 'package:booktale/features/more/settings_pages.dart';
 import 'package:booktale/features/more/stats_extras.dart';
+import 'package:booktale/src/rust/api/downloads.dart' show contentDir;
 import 'package:booktale/src/rust/api/library.dart';
 import 'package:booktale/src/rust/frb_generated.dart';
+import 'package:booktale/theme/look.dart';
 import 'package:booktale/theme/paper.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_test/flutter_test.dart';
@@ -213,11 +215,8 @@ void main() {
 
     await tester.pumpWidget(app(const AppearancePage()));
     await pump(tester);
-    await tester.scrollUntilVisible(
-      find.byKey(const Key('appearance-eink')),
-      200,
-      scrollable: find.byType(Scrollable).first,
-    );
+    await tester.ensureVisible(find.byKey(const Key('appearance-eink')));
+    await pump(tester);
     await tester.tap(find.byKey(const Key('appearance-eink')));
     await pump(tester);
     expect(find.text('Set up Booktale for E-ink?'), findsOneWidget);
@@ -290,6 +289,79 @@ void main() {
     u16(out, 0);
     return out.takeBytes();
   }
+
+  testWidgets('Notifications and Appearance rows (7.51, 7.45)', (tester) async {
+    Future<void> tap(String key) async {
+      await tester.ensureVisible(find.byKey(Key(key)));
+      await pump(tester);
+      await tester.tap(find.byKey(Key(key)));
+      await pump(tester, 400);
+    }
+
+    // Notifications: Backup problems, Reading reminder with its time, Quiet hours. Android keeps them.
+    // The reminder starts on: turning it on asks for notification permission, and that system dialog would
+    // take the app's focus for the rest of the run.
+    await const NotifyPrefs(reminder: 21 * 60).save();
+    await tester.pumpWidget(app(const NotificationsPage()));
+    await until(tester, find.byKey(const Key('notify-backup')));
+    await tap('notify-backup');
+    expect((await NotifyPrefs.load()).backup, isFalse);
+    expect(find.text('Every day at 9 PM'), findsOneWidget);
+    await tap('notify-reminder-time');
+    await tap('time-${20 * 60}');
+    expect((await NotifyPrefs.load()).reminder, 20 * 60);
+    expect(find.text('Every day at 8 PM'), findsOneWidget);
+    await shot();
+    await tap('notify-quiet');
+    await until(tester, find.byKey(const Key('quiet-on')));
+    await tap('quiet-on');
+    await tap('quiet-to');
+    await tap('time-${8 * 60}');
+    expect((await NotifyPrefs.load()).quietFrom, 22 * 60);
+    expect((await NotifyPrefs.load()).quietTo, 8 * 60);
+    await shot();
+    await tester.binding.handlePopRoute();
+    await pump(tester, 600);
+    expect(find.text('10 PM – 8 AM'), findsOneWidget);
+    await tap('notify-reminder');
+    await tap('notify-backup');
+    await const NotifyPrefs().save();
+
+    // Downloads › Save to: this test phone has no SD card, so the card row says so and stays put.
+    await tester.pumpWidget(app(const DownloadSettingsPage()));
+    await until(tester, find.byKey(const Key('downloads-save-to')));
+    await tap('downloads-save-to');
+    expect(find.text('No SD card in this phone'), findsOneWidget);
+    await shot();
+    await tap('save-to-card');
+    await tap('save-to-phone');
+    expect(await contentDir(), isNull);
+
+    // Appearance: Text Size, Reduce Motion, Pure black, and the novel page switches.
+    await tester.pumpWidget(app(const AppearancePage()));
+    await pump(tester);
+    await tap('appearance-text-size');
+    await tap('text-size-1.15');
+    expect(appLook.textScale, 1.15);
+    expect(find.text('Larger'), findsOneWidget);
+    expect(appLook.media(const MediaQueryData()).textScaler, const TextScaler.linear(1.15));
+    await tap('appearance-reduce-motion');
+    expect(appLook.media(const MediaQueryData()).disableAnimations, isTrue);
+    await appLook.set(mode: 'dark');
+    await tap('appearance-pure-black');
+    expect(Paper.t.bg, const Color(0xFF000000));
+    await shot();
+    await tap('appearance-tint');
+    await tap('appearance-similar');
+    expect(appPref(key: 'novel.tint'), 'on');
+    expect(appPref(key: 'novel.similar'), 'on');
+    // Put everything back for the other tests.
+    await appLook.setPureBlack(false);
+    expect(Paper.t.bg, isNot(const Color(0xFF000000)));
+    await appLook.set(mode: 'light');
+    await appLook.setReduceMotion(false);
+    await appLook.setTextScale(null);
+  });
 
   testWidgets('LNReader and QuickNovel backups come over from their sources (7.39)', (tester) async {
     final dir = await Directory.systemTemp.createTemp('bt-import');

@@ -40,6 +40,7 @@ void main() {
     // The New Chapters ask (Figma 0.20) has its own test (onboarding_test).
     await setAppPref(key: 'ask.newChapters', value: 'done');
     await setAppPref(key: 'browse.tab', value: 'sources'); // these tests browse sources, not For You
+    await setAppPref(key: 'novel.similar', value: 'on'); // Similar is off by default (Figma 7.45)
   });
 
   testWidgets('Flutter reaches the Rust core', (tester) async {

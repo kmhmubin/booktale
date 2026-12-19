@@ -175,3 +175,13 @@ pub(crate) fn queue_new(chapters: &[(i64, i64)]) -> Result<u32, String> {
     }
     with(|s| s.enqueue_downloads(&ids))
 }
+
+/// Settings › Downloads › Save to (Figma 7.50): the folder downloaded chapters are in; `None` = the phone.
+pub fn content_dir() -> Result<Option<String>, String> {
+    with(|s| Ok(s.content_dir().map(|p| p.display().to_string())))
+}
+
+/// Move downloaded chapters to `dir` (the SD card's app folder) or back to the phone (`None`).
+pub fn set_content_dir(dir: Option<String>) -> Result<(), String> {
+    with(|s| s.set_content_dir(dir.map(std::path::PathBuf::from)))
+}

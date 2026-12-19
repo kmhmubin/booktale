@@ -17,13 +17,57 @@ class AppLook with WidgetsBindingObserver {
   /// light, dark, system.
   String mode = 'system';
 
+  /// Text Size: null follows the phone, else a fixed scale (Figma 7.45).
+  double? textScale;
+
+  /// Reduce Motion: on top of the phone's own setting; everything that checks
+  /// `MediaQuery.disableAnimationsOf` calms down.
+  bool reduceMotion = false;
+
+  /// Pure black when dark: the dark themes' page becomes black (OLED).
+  bool pureBlack = false;
+
+  static final textScales = <double?, String>{
+    null: 'Follows your phone',
+    0.9: 'Smaller',
+    1.15: 'Larger',
+    1.3: 'Largest',
+  };
+
   /// Read the saved choice; call once after the library is open.
   void load() {
     theme = appPref(key: 'theme') ?? theme;
     mode = appPref(key: 'mode') ?? mode;
+    textScale = double.tryParse(appPref(key: 'textScale') ?? '');
+    reduceMotion = appPref(key: 'reduceMotion') == 'on';
+    pureBlack = appPref(key: 'pureBlack') == 'on';
     WidgetsBinding.instance.addObserver(this);
-    _apply();
+    _apply(force: true);
   }
+
+  Future<void> setTextScale(double? x) async {
+    textScale = x;
+    _apply(force: true);
+    await setAppPref(key: 'textScale', value: x?.toString() ?? '');
+  }
+
+  Future<void> setReduceMotion(bool on) async {
+    reduceMotion = on;
+    _apply(force: true);
+    await setAppPref(key: 'reduceMotion', value: on ? 'on' : '');
+  }
+
+  Future<void> setPureBlack(bool on) async {
+    pureBlack = on;
+    _apply(force: true);
+    await setAppPref(key: 'pureBlack', value: on ? 'on' : '');
+  }
+
+  /// The text scale and motion setting applied over the phone's (MaterialApp builder).
+  MediaQueryData media(MediaQueryData m) => m.copyWith(
+    textScaler: textScale == null ? m.textScaler : TextScaler.linear(textScale!),
+    disableAnimations: m.disableAnimations || reduceMotion,
+  );
 
   Future<void> set({String? theme, String? mode}) async {
     this.theme = theme ?? this.theme;
@@ -38,13 +82,13 @@ class AppLook with WidgetsBindingObserver {
     if (mode == 'system') _apply();
   }
 
-  void _apply() {
+  void _apply({bool force = false}) {
     final pair = Tokens.themes[theme] ?? Tokens.themes['paper']!;
     final dark =
         mode == 'dark' ||
         mode == 'system' && WidgetsBinding.instance.platformDispatcher.platformBrightness == Brightness.dark;
-    final next = dark ? pair.$2 : pair.$1;
-    if (identical(next, Paper.t)) return;
+    final next = dark ? (pureBlack ? pair.$2.black : pair.$2) : pair.$1;
+    if (!force && identical(next, Paper.t)) return;
     Paper.t = next;
     SystemChrome.setSystemUIOverlayStyle(barStyle);
     final root = WidgetsBinding.instance.rootElement;

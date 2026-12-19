@@ -182,6 +182,20 @@ class MainActivity : FlutterFragmentActivity() {
                         )
                         result.success(null)
                     }
+                    // Settings › Downloads › Save to (Figma 7.50): this app's folder on a removable SD card.
+                    "sdCard" -> result.success(
+                        getExternalFilesDirs(null).filterNotNull()
+                            .firstOrNull { android.os.Environment.isExternalStorageRemovable(it) }?.path
+                    )
+                    // Settings › Notifications (Figma 7.51).
+                    "notifyPrefs" -> result.success(Notify.get(this))
+                    "setNotifyPrefs" -> {
+                        Notify.set(
+                            this, call.argument<Boolean>("backup")!!, call.argument<Int>("reminder")!!,
+                            call.argument<Int>("quietFrom")!!, call.argument<Int>("quietTo")!!,
+                        )
+                        result.success(null)
+                    }
                     // Figma 4.30 Notifications Off.
                     "notificationsOn" -> result.success(
                         androidx.core.app.NotificationManagerCompat.from(this).areNotificationsEnabled()

@@ -23,6 +23,25 @@ class Tokens {
   final bool dark;
   final Color bg, raised, glass, selected, accent, inverse, fg, fg2, textAccent, onInverse, danger, sep, glassBorder;
 
+  /// Pure black when dark (Figma 7.45): a black page, raised surfaces a step above it.
+  Tokens get black => _black[this] ??= Tokens(
+    dark: dark,
+    bg: const Color(0xFF000000),
+    raised: Color.lerp(const Color(0xFF000000), raised, 0.6)!,
+    glass: glass,
+    selected: selected,
+    accent: accent,
+    inverse: inverse,
+    fg: fg,
+    fg2: fg2,
+    textAccent: textAccent,
+    onInverse: const Color(0xFF000000),
+    danger: danger,
+    sep: sep,
+    glassBorder: glassBorder,
+  );
+  static final _black = Expando<Tokens>();
+
   // Light and dark of each theme (Figma 7.45: "Midnight when dark", "Mist Dark when dark"…).
   static const paper = Tokens(
     dark: false,

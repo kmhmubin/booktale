@@ -18,21 +18,20 @@ The core pages (More, Settings, Search, About) are built first; each item below 
 
 ## More / Settings rows not built yet
 Each opens a "Coming in a later update" page today.
-- Settings › Notifications (7.51): Backup problems, Reading reminder, Quiet hours (each with
-  its feature: backup, a daily reminder worker, a quiet-hours check in UpdateWorker).
-- Settings › Storage › Save to SD card (7.50).
+- Save to SD card (7.50) is built but untested on a phone with a card (the test phone has none).
+- Reading reminder always says "Time to read"; it doesn't skip days you already read.
 - About › Help Translate opens the repo (no translation site yet); real build number. Language (7.49) lists only
   English until translations exist. Update Available (7.72) opens the GitHub release; no in-app download.
 - Statistics leftovers: milestone rewards (7.14 Night Ink / Golden Pages themes, Lamp icon) and their theme preview;
   rest-day check on app resume (start only now). Recap "Share Recap" shares text, not an image.
-- Downloads: foreground "Downloading…" notification for long queues; Save to SD card (7.50 Storage); undo after
+- Downloads: foreground "Downloading…" notification for long queues; undo after
   Delete (7.21); "Showing 5 of 42" paging on a novel's downloads (7.19).
 - Backup & Sync leftovers (Phase 5; Backup / Restore and From Kothagolp 7.30–7.41 are built):
   Google Drive sync sign-in (7.32–7.35 screens are built and end at "isn't set up"; needs a Google OAuth client
   ID), the Couldn't sync banner (7.33) and Turn Off Sync alert (7.35); a backup copy outside the app folder (backups are lost if the app is uninstalled);
-  automatic backup when update checks are off (it runs after each background check today); backup problem notice.
-- Settings › Appearance rows (7.45): Text Size, Reduce Motion, Pure black, Novel page tint/Similar. E-ink mode
-  (7.47) changes the reader only (theme, pages, edge taps, no page-turn animation), not app-wide motion.
+  automatic backup when update checks are off (it runs after each background check today).
+- E-ink mode (7.47) changes the reader only (theme, pages, edge taps, no page-turn animation), not app-wide motion.
+  Reduce Motion calms what checks the motion setting (Golpo, sheets); page transitions still slide.
 - Tracking sign-in (7.56–7.59): the page and Connect sheet are built; connecting needs tracker client IDs.
 - AI Helpers: image provider and Privacy sections (7.60); keys are checked and kept in app prefs, not the Android
   Keystore; Other (OpenAI-compatible) provider (7.61).

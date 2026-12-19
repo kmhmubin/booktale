@@ -171,9 +171,8 @@ impl Store {
             }
         }
         tx.commit()?;
-        for dir in ["content", "covers"] {
-            remove_unlisted(&self.root, &self.path(dir), &kept);
-        }
+        remove_unlisted(&self.content_base, &self.path("content"), &kept);
+        remove_unlisted(&self.root, &self.path("covers"), &kept);
         Ok(())
     }
 }
