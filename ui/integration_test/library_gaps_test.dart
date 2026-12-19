@@ -11,6 +11,7 @@ import 'package:booktale/src/rust/api/library.dart';
 import 'package:booktale/src/rust/api/sources.dart';
 import 'package:booktale/src/rust/frb_generated.dart';
 import 'package:booktale/theme/paper.dart';
+import 'package:booktale/theme/golpo.dart';
 import 'package:flutter_rust_bridge/flutter_rust_bridge_for_generated.dart' show Int64List;
 import 'package:flutter_test/flutter_test.dart';
 import 'package:integration_test/integration_test.dart';
@@ -20,6 +21,7 @@ import 'package:material_ui/material_ui.dart';
 void main() {
   IntegrationTestWidgetsFlutterBinding.ensureInitialized();
   setUpAll(() async {
+    Golpo.animate = false; // the screens below settle; Golpo's idle loop never would
     await RustLib.init();
     await libraryOpen(dataDir: (await Directory.systemTemp.createTemp('bt-gaps')).path);
   });

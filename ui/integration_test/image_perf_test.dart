@@ -2,6 +2,7 @@ import 'dart:convert';
 import 'dart:io';
 
 import 'package:booktale/spike/image_spike.dart';
+import 'package:booktale/theme/golpo.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:integration_test/integration_test.dart';
@@ -21,6 +22,7 @@ void main() {
   late List<String> paragraphs;
 
   setUpAll(() async {
+    Golpo.animate = false; // the screens below settle; Golpo's idle loop never would
     final client = HttpClient();
     Future<List<int>> get(String path) async {
       final res = await (await client.getUrl(Uri.parse('$server$path'))).close();

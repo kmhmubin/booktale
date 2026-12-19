@@ -7,6 +7,7 @@ import 'package:booktale/features/reader/page_curl.dart';
 import 'package:booktale/main.dart';
 import 'package:booktale/src/rust/api/library.dart';
 import 'package:booktale/src/rust/frb_generated.dart';
+import 'package:booktale/theme/golpo.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:integration_test/integration_test.dart';
@@ -24,6 +25,7 @@ void main() {
     report(details, description);
   };
   setUpAll(() async {
+    Golpo.animate = false; // the screens below settle; Golpo's idle loop never would
     await RustLib.init();
     await libraryOpen(dataDir: (await Directory.systemTemp.createTemp('bt-rx')).path);
     final text = StringBuffer();

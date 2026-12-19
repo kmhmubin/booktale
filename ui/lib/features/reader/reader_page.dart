@@ -198,7 +198,14 @@ class _ReaderPageState extends State<ReaderPage> with SingleTickerProviderStateM
 
   @override
   void dispose() {
-    navFadeColor.value = null;
+    // After this frame: the tree is locked during dispose and NavFade listens. Only if it's still ours, so a reader
+    // opened meanwhile keeps its colour.
+    final mine = navFadeColor.value;
+    WidgetsBinding.instance
+      ..addPostFrameCallback((_) {
+        if (navFadeColor.value == mine) navFadeColor.value = null;
+      })
+      ..ensureVisualUpdate();
     _save();
     _clock?.cancel();
     _flushTime();

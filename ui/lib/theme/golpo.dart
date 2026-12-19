@@ -17,6 +17,11 @@ class Golpo extends StatefulWidget {
   final String pose;
   final double size;
 
+  /// Tests that wait for the screen to settle turn this off: Golpo's idle loop never stops, so pumpAndSettle would
+  /// wait out its 10 minute timeout. Off shows the still pose, as reduced motion does; nothing else changes.
+  @visibleForTesting
+  static bool animate = true;
+
   @override
   State<Golpo> createState() => _GolpoState();
 }
@@ -62,7 +67,7 @@ class _GolpoState extends State<Golpo> {
     _sync();
   }
 
-  bool get _still => MediaQuery.disableAnimationsOf(context);
+  bool get _still => !Golpo.animate || MediaQuery.disableAnimationsOf(context);
 
   /// Theme colours in, and the story once Golpo is visible.
   void _sync() {

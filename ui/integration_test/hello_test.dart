@@ -16,6 +16,7 @@ import 'package:booktale/src/rust/api/tts.dart';
 import 'package:booktale/src/rust/api/updates.dart';
 import 'package:booktale/src/rust/frb_generated.dart';
 import 'package:booktale/theme/components.dart';
+import 'package:booktale/theme/golpo.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_rust_bridge/flutter_rust_bridge_for_generated.dart' show Int64List;
 import 'package:flutter_test/flutter_test.dart';
@@ -32,10 +33,12 @@ void main() {
     report(details, description);
   };
   setUpAll(() async {
+    Golpo.animate = false; // the screens below settle; Golpo's idle loop never would
     await RustLib.init();
     await libraryOpen(dataDir: (await Directory.systemTemp.createTemp('bt-it')).path);
     // The New Chapters ask (Figma 0.20) has its own test (onboarding_test).
     await setAppPref(key: 'ask.newChapters', value: 'done');
+    await setAppPref(key: 'browse.tab', value: 'sources'); // these tests browse sources, not For You
   });
 
   testWidgets('Flutter reaches the Rust core', (tester) async {
@@ -514,7 +517,7 @@ void main() {
     await tester.testTextInput.receiveAction(TextInputAction.search);
     await until(find.byKey(const Key('source-empty')));
     expect(find.text('No Results for “zzqxwvk”'), findsOneWidget);
-    await tester.tap(find.text('Cancel'));
+    await tester.tap(find.byKey(const Key('source-search-close')));
     await until(find.byKey(const Key('novel-0')));
 
     // Sort & Filter (Figma 5.41–5.43): a genre applies live, the header names it, the badge counts it; sort no
@@ -1124,7 +1127,7 @@ void main() {
     await tester.pumpAndSettle();
     await tester.tap(find.text('Tracking'));
     await tester.pumpAndSettle();
-    expect(find.text('Coming in a later update.'), findsOneWidget);
+    expect(find.text('AniList'), findsOneWidget);
     await tester.binding.handlePopRoute();
     await tester.pumpAndSettle();
     await tester.binding.handlePopRoute();
@@ -1301,13 +1304,15 @@ void main() {
     expect(tester.widget<Text>(find.byKey(const Key('stats-today'))).data, '25');
     expect(find.text('Start a streak'), findsOneWidget, reason: '25 of 30 minutes: not met yet');
 
-    // Lower the goal to 20 minutes: today counts, a 1-day streak.
+    // Lower the goal to 15 minutes: today counts, a 1-day streak.
     await tester.tap(find.byKey(const Key('stats-adjust-goal')));
     await tester.pumpAndSettle();
-    await tester.tap(find.byKey(const Key('goal-20')));
+    await tester.tap(find.byKey(const Key('goal-15')));
+    await tester.pumpAndSettle();
+    await tester.tap(find.byKey(const Key('goal-save')));
     await tester.pumpAndSettle();
     expect(tester.widget<Text>(find.byKey(const Key('stats-streak'))).data, '1 day in a row');
-    expect(find.text('of 20 min'), findsOneWidget);
+    expect(find.text('of 15 min'), findsOneWidget);
     expect(find.byKey(const Key('stats-chart')), findsOneWidget);
 
     await tester.tap(find.text('Month'));
