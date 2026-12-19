@@ -28,9 +28,12 @@ void main() {
 
   Future<void> shot() => Future<void>.delayed(Duration(seconds: const bool.fromEnvironment('SHOTS') ? 4 : 0));
 
+  // Fixed frames, not pumpAndSettle: Golpo (Rive) never stops moving, so settling waits out its 10 minute timeout.
   Future<void> pump(WidgetTester tester, [int ms = 200]) async {
     await tester.runAsync(() => Future<void>.delayed(Duration(milliseconds: ms)));
-    await tester.pumpAndSettle();
+    for (var i = 0; i < 12; i++) {
+      await tester.pump(const Duration(milliseconds: 50));
+    }
   }
 
   Future<void> until(WidgetTester tester, Finder f, {int seconds = 20}) async {
@@ -403,12 +406,11 @@ void main() {
     await pump(tester);
     expect(find.text('Booktale is licensed under GPL-3.0.'), findsOneWidget);
 
-    // Golpo moves for ever here, so fixed frames, not pumpAndSettle.
     await tester.pumpWidget(app(const ErrorScreen(details: 'boom')));
-    await tester.pump(const Duration(milliseconds: 300));
+    await pump(tester);
     expect(find.text('Booktale ran into a problem'), findsOneWidget);
     await tester.tap(find.text('Copy Details'));
-    await tester.pump(const Duration(milliseconds: 300));
+    await pump(tester);
     expect((await Clipboard.getData('text/plain'))?.text, 'boom');
     await shot();
   });
