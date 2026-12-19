@@ -78,6 +78,45 @@ class MainActivity : FlutterFragmentActivity() {
         }
     }
 
+    private var previewTts: android.speech.tts.TextToSpeech? = null
+
+    /** Voice page ▷: one line in [name]'s voice, on its own engine so read-aloud carries on untouched. */
+    private fun preview(name: String) {
+        previewTts?.shutdown()
+        var engine: android.speech.tts.TextToSpeech? = null
+        engine = android.speech.tts.TextToSpeech(this) { status ->
+            val e = engine ?: return@TextToSpeech
+            if (status != android.speech.tts.TextToSpeech.SUCCESS) return@TextToSpeech
+            val v = e.voices.orEmpty().firstOrNull { it.name == name } ?: return@TextToSpeech
+            e.voice = v
+            e.speak(previewLine(v.locale.language), android.speech.tts.TextToSpeech.QUEUE_FLUSH, null, "preview")
+        }
+        previewTts = engine
+    }
+
+    override fun onDestroy() {
+        previewTts?.shutdown()
+        previewTts = null
+        super.onDestroy()
+    }
+
+    private fun previewLine(language: String) = when (language) {
+        "es" -> "Así suena esta voz al leer tus historias."
+        "fr" -> "Voici comment cette voix lit vos histoires."
+        "de" -> "So klingt diese Stimme, wenn sie deine Geschichten liest."
+        "it" -> "Ecco come suona questa voce mentre legge le tue storie."
+        "pt" -> "É assim que esta voz soa lendo as suas histórias."
+        "id", "in" -> "Beginilah suara ini saat membacakan ceritamu."
+        "ru" -> "Так этот голос будет читать ваши истории."
+        "hi" -> "यह आवाज़ आपकी कहानियाँ ऐसे पढ़ेगी।"
+        "bn" -> "এই কণ্ঠ আপনার গল্প এভাবেই পড়বে।"
+        "ja" -> "この声であなたの物語を読み上げます。"
+        "zh" -> "这个声音会这样为你朗读故事。"
+        "ko" -> "이 목소리로 이야기를 읽어 드릴게요."
+        "vi" -> "Đây là giọng sẽ đọc truyện của bạn."
+        else -> "This is how this voice sounds reading your stories."
+    }
+
     override fun configureFlutterEngine(flutterEngine: FlutterEngine) {
         super.configureFlutterEngine(flutterEngine)
         MethodChannel(flutterEngine.dartExecutor.binaryMessenger, "booktale/tts")
@@ -104,6 +143,10 @@ class MainActivity : FlutterFragmentActivity() {
                     }
                     "speed", "next", "previous", "pause", "play", "voice", "sleep", "restart" -> {
                         TtsService.instance?.control(call.method, call.arguments)
+                        result.success(null)
+                    }
+                    "preview" -> {
+                        preview(call.arguments as String)
                         result.success(null)
                     }
                     "stats" -> result.success(TtsService.instance?.stats())

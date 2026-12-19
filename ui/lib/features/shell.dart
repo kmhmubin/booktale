@@ -6,12 +6,16 @@ import 'search/search_page.dart';
 import 'package:flutter/services.dart' show MethodChannel;
 import 'package:material_ui/material_ui.dart';
 
+import '../src/rust/api/library.dart' show BookItem;
 import '../theme/components.dart';
 import '../theme/paper.dart';
 import 'browse/browse.dart';
 import 'browse/links.dart' show openLink;
 import 'library/hidden_shelf.dart';
 import 'library/library_page.dart';
+import 'listen/listen.dart';
+import 'listen/now_playing.dart';
+import 'reader/reader_page.dart' show NowPlayingBar;
 import 'recent/recent_page.dart';
 
 /// App shell (Figma 1.1 "Tab bar"): floating glass tab pill (Library · Recent · Browse · More)
@@ -114,32 +118,86 @@ class _HomeShellState extends State<HomeShell> {
     _hiddenShelf.value = show;
   }
 
+  /// Touch and hold the mini player: Stop Reading Aloud.
+  Future<void> _miniHold(Rect anchor) async {
+    final stop = await showPopover<bool>(
+      context,
+      anchor: anchor,
+      width: 230,
+      above: true,
+      items: (context) => [
+        MenuRow(
+          key: const Key('mini-stop'),
+          label: 'Stop Reading Aloud',
+          icon: 'stop',
+          onTap: () => Navigator.of(context).pop(true),
+        ),
+      ],
+    );
+    if (stop == true) await listening.stop();
+  }
+
   @override
   Widget build(BuildContext context) {
     final bottom = MediaQuery.paddingOf(context).bottom;
+    // Read-aloud with the reader closed: the mini player sits on the tab bar, and the pages end above it so their
+    // last rows and floating bits stay clear (they're laid out for the tab bar alone).
+    return ListenableBuilder(
+      listenable: Listenable.merge([listening, _selecting]),
+      builder: (context, _) {
+        final book = listening.book, mini = book != null && !_selecting.value;
+        return _body(context, bottom, mini ? book : null);
+      },
+    );
+  }
+
+  static const _miniSpace = 56.0 + 10;
+
+  Widget _body(BuildContext context, double bottom, BookItem? mini) {
     return Scaffold(
       body: Stack(
         children: [
-          IndexedStack(
-            index: _tab,
-            children: [
-              LibraryPage(hiddenShelf: _hiddenShelf, selecting: _selecting),
-              RecentPage(key: _recent, visible: _tab == 1, onBrowse: () => _goTab(2), selecting: _selecting),
-              const BrowsePage(),
-              MorePage(visible: _tab == 3),
-            ],
+          Padding(
+            padding: EdgeInsets.only(bottom: mini == null ? 0 : _miniSpace),
+            child: IndexedStack(
+              index: _tab,
+              children: [
+                LibraryPage(hiddenShelf: _hiddenShelf, selecting: _selecting),
+                RecentPage(key: _recent, visible: _tab == 1, onBrowse: () => _goTab(2), selecting: _selecting),
+                const BrowsePage(),
+                MorePage(visible: _tab == 3),
+              ],
+            ),
           ),
           // Content fades out under the tab bar. Select mode draws its own under its toolbar.
           Positioned(
             left: 0,
             right: 0,
             bottom: 0,
-            height: 150 + bottom,
+            height: 150 + bottom + (mini == null ? 0 : _miniSpace),
             child: ValueListenableBuilder(
               valueListenable: _selecting,
               builder: (context, selecting, _) => selecting ? const SizedBox.shrink() : const BottomFade(),
             ),
           ),
+          if (mini != null)
+            Positioned(
+              left: 0,
+              right: 0,
+              bottom: barBottom(context) + barHeight + 10,
+              child: Center(
+                child: NowPlayingBar(
+                  key: const Key('mini-player'),
+                  book: mini,
+                  chapter: listening.state?.chapterIndex ?? 0,
+                  title: listening.state?.chapterTitle ?? mini.title,
+                  speaking: listening.playing,
+                  onPlayPause: listening.playPause,
+                  onOpen: () => NowPlayingPage.open(context),
+                  onHold: _miniHold,
+                ),
+              ),
+            ),
           Positioned(
             left: 10 + MediaQuery.paddingOf(context).left,
             right: 10 + MediaQuery.paddingOf(context).right,

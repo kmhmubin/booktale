@@ -232,6 +232,7 @@ class _SettingsPageState extends State<SettingsPage> {
     final u = await updateSettings();
     final r = await readerSettings();
     final l = await listenSettings();
+    await listening.voices(); // so the Voice row can name the voice
     final d = await downloadPrefs();
     if (!mounted) return;
     setState(() {

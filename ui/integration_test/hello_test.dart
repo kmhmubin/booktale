@@ -1,6 +1,7 @@
 import 'dart:convert';
 import 'dart:io';
 
+import 'package:booktale/features/listen/listen.dart' show listening;
 import 'package:booktale/features/browse/browse.dart' show NovelCell;
 import 'package:booktale/features/browse/novel_page.dart';
 import 'package:booktale/features/library/library_page.dart' show LibraryPage;
@@ -921,6 +922,7 @@ void main() {
     const text =
         'Chapter 1\n\nThe bell rang once.\n\nShe looked up.\n\n'
         'Chapter 2\n\nThe road was long.\n\nNobody spoke on the way home that night.';
+    addTearDown(listening.stop); // a failure mustn't leave the mini player over later tests
     final id = await importBook(fileName: 'Two Bells.txt', bytes: Uint8List.fromList(utf8.encode(text)));
     final chapters = await bookChapters(bookId: id);
     expect(chapters.length, 2);
@@ -996,6 +998,28 @@ void main() {
     expect((await listenSettings()).readTitles, isTrue);
     await tester.tap(find.byKey(const Key('voice-read-titles')));
     await tester.pumpAndSettle();
+    // Voices are numbered within their language, with a ▷ preview each; the Language row lists the phone's.
+    expect(
+      tester
+          .widget<Text>(find.descendant(of: find.byKey(const Key('voice-language')), matching: find.byType(Text)).last)
+          .data,
+      'English',
+    );
+    expect(find.text('Voice 1'), findsWidgets);
+    final preview = find.byWidgetPredicate(
+      (w) => w.key is ValueKey<String> && (w.key! as ValueKey<String>).value.startsWith('voice-preview-'),
+    );
+    await tester.scrollUntilVisible(preview.first, -300, scrollable: find.byType(Scrollable).last);
+    await tester.tap(preview.first);
+    await tester.pump(const Duration(seconds: 1));
+    await tester.ensureVisible(find.byKey(const Key('voice-language')));
+    await tester.pumpAndSettle();
+    await Future<void>.delayed(Duration(seconds: const bool.fromEnvironment('SHOTS') ? 4 : 0));
+    await tester.tap(find.byKey(const Key('voice-language')));
+    await tester.pumpAndSettle();
+    expect(find.byKey(const Key('voice-lang-English')), findsOneWidget);
+    await tester.tap(find.byKey(const Key('voice-lang-English')));
+    await tester.pumpAndSettle();
     await tester.binding.handlePopRoute();
     await tester.pumpAndSettle();
 
@@ -1014,9 +1038,19 @@ void main() {
     expect(find.text('Continue in Reader'), findsOneWidget);
     await tester.tap(find.byKey(const Key('now-playing-close')));
     await tester.pumpAndSettle();
-    await tester.tap(find.byKey(const Key('reader-listen')));
+
+    // Leaving the reader keeps it going: the mini player sits on the tab bar; touch and hold › Stop.
+    await tester.binding.handlePopRoute();
     await tester.pumpAndSettle();
-    expect(find.byKey(const Key('listen-open')), findsNothing);
+    expect(find.byKey(const Key('mini-player')), findsOneWidget);
+    await Future<void>.delayed(Duration(seconds: const bool.fromEnvironment('SHOTS') ? 4 : 0));
+    expect(await tts.invokeMapMethod<String, Object?>('state'), isNotNull, reason: 'still reading aloud');
+    await tester.longPress(find.byKey(const Key('mini-player')));
+    await tester.pumpAndSettle();
+    await tester.tap(find.byKey(const Key('mini-stop')));
+    await tester.pumpAndSettle();
+    expect(find.byKey(const Key('mini-player')), findsNothing);
+    expect(await tts.invokeMapMethod<String, Object?>('state'), isNull);
   });
 
   testWidgets('Extensions: uninstall, install again, invalid repository link', (tester) async {

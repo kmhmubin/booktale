@@ -9,10 +9,9 @@ The core pages (More, Settings, Search, About) are built first; each item below 
 
 ## Read-aloud (Phase 3 leftovers)
 - Cloud voices: Azure Speech (own key) and Microsoft Edge (opt-in), with failover per sentence. Spec §9.3; not in Figma.
-- Keep listening after leaving the reader: a mini player outside the reader (Library / Recent). Today leaving the reader stops.
-- Friendly voice names (Figma "Aria · Warm") — Android only gives codes ("Tpf"); needs a per-engine name table.
-- Voices for languages other than English (per-book language).
-- Voice preview ▷ in the voice menu (3.39).
+- Friendly voice names (Figma "Aria · Warm"): engines only give codes, so voices show as "Voice 1, Voice 2" per language.
+  Real names need a per-engine table.
+- A book's language comes from its source; books from files count as English. No per-book override yet.
 - Compressed audio cache (opus) so re-listening costs nothing.
 - Re-run the read-aloud stress suite (`mise run tts-stress`) against the new engine.
 - Countdown card shows the next chapter at 0:00 instead of "Chapter finished" (3.41b).

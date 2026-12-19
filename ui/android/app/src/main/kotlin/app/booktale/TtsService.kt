@@ -412,7 +412,15 @@ class TtsService : MediaSessionService() {
         fun voiceList(tts: TextToSpeech): List<Map<String, Any>> = tts.voices.orEmpty()
             .filter { !it.features.contains(TextToSpeech.Engine.KEY_FEATURE_NOT_INSTALLED) }
             .sortedWith(compareBy({ it.locale.toLanguageTag() }, { it.name }))
-            .map { mapOf("name" to it.name, "lang" to it.locale.toLanguageTag(), "network" to it.isNetworkConnectionRequired) }
+            .map {
+                mapOf(
+                    "name" to it.name,
+                    "lang" to it.locale.toLanguageTag(),
+                    // In English, like the rest of the app for now.
+                    "language" to it.locale.getDisplayLanguage(Locale.ENGLISH),
+                    "network" to it.isNetworkConnectionRequired,
+                )
+            }
 
         /** Running service, for the spike's debug channel calls. */
         var instance: TtsService? = null

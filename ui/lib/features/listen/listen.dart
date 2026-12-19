@@ -123,13 +123,25 @@ class Listening extends ChangeNotifier {
     notifyListeners();
   }
 
-  /// Installed device voices: (name, language tag, needs network).
-  Future<List<({String name, String lang, bool network})>> voices() async {
+  /// Installed device voices, by language tag then name. Kept for [voiceName].
+  Future<List<Voice>> voices() async {
     final list = await channel.invokeListMethod<Map<Object?, Object?>>('voices').catchError((_) => null) ?? [];
-    return [
-      for (final v in list) (name: v['name'] as String, lang: v['lang'] as String, network: v['network'] == true),
+    return known = [
+      for (final v in list)
+        (
+          name: v['name'] as String,
+          lang: v['lang'] as String,
+          language: '${v['language'] ?? v['lang']}',
+          network: v['network'] == true,
+        ),
     ];
   }
+
+  /// The voices from the last [voices] call.
+  List<Voice> known = const [];
+
+  /// Say a line in [name]'s voice (Voice page ▷). Doesn't touch what's being read aloud.
+  Future<void> preview(String name) => channel.invokeMethod<void>('preview', name).catchError((_) {});
 
   Future<void> _refresh() async {
     final m = await channel.invokeMapMethod<String, Object?>('state').catchError((_) => null);
@@ -166,29 +178,34 @@ String clock(double seconds) {
 /// "1.2×"
 String speedLabel(double x) => '${x == x.roundToDouble() ? x.toInt() : x}×';
 
-/// "English (US) · On device" for a voice's language tag.
-String voiceDetail(String lang, bool network) {
-  final region = lang.contains('-') ? lang.split('-').last.toUpperCase() : '';
-  final name = switch (lang.split('-').first) {
-    'en' => 'English',
-    'bn' => 'Bengali',
-    'hi' => 'Hindi',
-    'es' => 'Spanish',
-    'fr' => 'French',
-    'de' => 'German',
-    'ja' => 'Japanese',
-    'zh' => 'Chinese',
-    'ko' => 'Korean',
-    final l => l,
-  };
-  return '$name${region.isEmpty ? '' : ' (${region == 'GB' ? 'UK' : region})'} · ${network ? 'Online' : 'On device'}';
+/// A device voice: engine name, language tag ("en-US"), language name from the phone ("English").
+typedef Voice = ({String name, String lang, String language, bool network});
+
+/// "English (US) · On device".
+String voiceDetail(Voice v) {
+  final region = v.lang.contains('-') ? v.lang.split('-').last.toUpperCase() : '';
+  final place = region.isEmpty || region.length > 3 ? '' : ' (${region == 'GB' ? 'UK' : region})';
+  return '${v.language}$place · ${v.network ? 'Online' : 'On device'}';
 }
 
-/// A short name for a device voice: "en-us-x-tpf-local" → "Tpf".
-// ponytail: engines only give codes; friendly names (Aria, Ryan) would need a per-engine table.
-String voiceName(String name) {
+/// Engines name voices with codes ("en-us-x-tpf-local") and no official names, so a voice is numbered within its
+/// language and region: "Voice 2". Before the list is known, the code ("Tpf").
+String voiceName(String name, [List<Voice>? all]) {
   if (name.isEmpty) return 'System Voice';
+  final list = all ?? listening.known;
+  final me = list.where((v) => v.name == name).firstOrNull;
+  if (me != null) return 'Voice ${list.where((v) => v.lang == me.lang).toList().indexOf(me) + 1}';
   final parts = name.split('-');
   final code = parts.length >= 4 && parts[2] == 'x' ? parts[3] : name;
   return code.isEmpty ? name : code[0].toUpperCase() + code.substring(1);
+}
+
+/// The voices to offer first for a book in [lang] ("en", "id"): its language's, or English when the phone has none.
+List<Voice> voicesFor(String lang, List<Voice> all) {
+  final on = [
+    for (final v in all)
+      if (!v.network) v,
+  ];
+  final mine = on.where((v) => v.lang.split('-').first == lang).toList();
+  return mine.isNotEmpty ? mine : on.where((v) => v.lang.startsWith('en')).toList();
 }

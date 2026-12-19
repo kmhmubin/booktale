@@ -3,6 +3,7 @@ import 'dart:math';
 import 'package:material_ui/material_ui.dart';
 
 import '../../src/rust/api/library.dart';
+import '../../src/rust/api/sources.dart' show sourcesList;
 import '../../src/rust/api/tts.dart';
 import '../../theme/components.dart';
 import '../../theme/paper.dart';
@@ -169,12 +170,13 @@ class _NowPlayingPageState extends State<NowPlayingPage> {
 
   Future<void> _voiceMenu(Rect anchor) async {
     final all = await listening.voices();
+    // The book's language is its source's; books from files are taken as English.
+    final source = listening.book?.sourceId;
+    final lang = source == null
+        ? 'en'
+        : (await sourcesList()).where((s) => s.id == source).firstOrNull?.lang.split('-').first ?? 'en';
     if (!mounted) return;
-    // The book's language first; ponytail: English books only until per-book language is stored.
-    final shown = [
-      for (final v in all)
-        if (v.lang.startsWith('en') && !v.network) v,
-    ].take(4).toList();
+    final shown = voicesFor(lang, all).take(4).toList();
     final v = await showPopover<String>(
       context,
       anchor: anchor,
@@ -191,8 +193,8 @@ class _NowPlayingPageState extends State<NowPlayingPage> {
         ),
         for (final x in shown)
           MenuRow(
-            label: voiceName(x.name),
-            detail: voiceDetail(x.lang, x.network),
+            label: voiceName(x.name, all),
+            detail: voiceDetail(x),
             leading: _check(listening.voice == x.name),
             onTap: () => Navigator.of(context).pop(x.name),
           ),

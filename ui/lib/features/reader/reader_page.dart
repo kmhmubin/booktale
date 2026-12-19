@@ -219,8 +219,7 @@ class _ReaderPageState extends State<ReaderPage> with SingleTickerProviderStateM
     _keys.setMethodCallHandler(null);
     if (_volumeKeys) _screen.invokeMethod<void>('volumeKeys', false).ignore();
     if (_keepOn) _screen.invokeMethod<void>('keepOn', false).ignore();
-    // ponytail: leaving the reader stops read-aloud; a Library mini player would let it keep going.
-    if (_listening) listening.stop();
+    // Read-aloud keeps going after the reader closes: the mini player above the tab bar carries it (HomeShell).
     _exclude(null);
     SystemChrome.setEnabledSystemUIMode(SystemUiMode.edgeToEdge);
     super.dispose();
@@ -1987,7 +1986,7 @@ class _ReaderPageState extends State<ReaderPage> with SingleTickerProviderStateM
                   right: 0,
                   bottom: _chrome ? barBottom(context) + 52 + 10 : 28,
                   child: Center(
-                    child: _NowPlaying(
+                    child: NowPlayingBar(
                       book: widget.book,
                       chapter: (_spokenNow ?? _top)?.chapter ?? current,
                       title: _chapters[(_spokenNow ?? _top)?.chapter ?? current].title,
@@ -2247,15 +2246,18 @@ class _PillButton extends StatelessWidget {
   );
 }
 
-/// Figma "Now playing" mini player: cover, chapter title, pause/play, skip.
-class _NowPlaying extends StatelessWidget {
-  const _NowPlaying({
+/// Figma "Now playing" mini player: cover, chapter title, pause/play, open Now Playing. In the reader, and above
+/// the tab bar while a book is read aloud with the reader closed ([onHold]: Stop).
+class NowPlayingBar extends StatelessWidget {
+  const NowPlayingBar({
+    super.key,
     required this.book,
     required this.chapter,
     required this.title,
     required this.speaking,
     required this.onPlayPause,
     required this.onOpen,
+    this.onHold,
   });
 
   final BookItem book;
@@ -2263,12 +2265,21 @@ class _NowPlaying extends StatelessWidget {
   final String title;
   final bool speaking;
   final VoidCallback onPlayPause, onOpen;
+  final ValueChanged<Rect>? onHold;
 
   @override
   Widget build(BuildContext context) {
     final p = Palette.of(context);
-    return Glass(
+    return GestureDetector(
       key: const Key('now-playing'),
+      onTap: onOpen,
+      onLongPress: onHold == null ? null : () => onHold!(rectOf(context)),
+      child: _bar(context, p),
+    );
+  }
+
+  Widget _bar(BuildContext context, Palette p) {
+    return Glass(
       radius: 28,
       color: p.raised,
       child: SizedBox(

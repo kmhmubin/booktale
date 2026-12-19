@@ -15,7 +15,8 @@ class VoicePage extends StatefulWidget {
 
 class _VoicePageState extends State<VoicePage> {
   ListenSettings? _s;
-  List<({String name, String lang, bool network})> _voices = const [];
+  List<Voice> _all = const [];
+  String? _lang; // the language shown: the chosen voice's, else English
 
   @override
   void initState() {
@@ -25,15 +26,15 @@ class _VoicePageState extends State<VoicePage> {
 
   Future<void> _load() async {
     final s = await listenSettings();
-    // ponytail: English voices on the device; other languages come with per-book language.
-    final v = [
+    final all = [
       for (final x in await listening.voices())
-        if (x.lang.startsWith('en') && !x.network) x,
+        if (!x.network) x,
     ];
     if (!mounted) return;
     setState(() {
       _s = s;
-      _voices = v;
+      _all = all;
+      _lang ??= all.where((v) => v.name == s.voice).firstOrNull?.language ?? 'English';
     });
   }
 
@@ -61,9 +62,41 @@ class _VoicePageState extends State<VoicePage> {
     _load();
   }
 
+  /// Every language with a voice on this phone (Figma 7.53 Language row).
+  Future<void> _pickLanguage() async {
+    final langs = {for (final v in _all) v.language}.toList()..sort();
+    final picked = await Navigator.of(context).push<String>(
+      MaterialPageRoute(
+        builder: (context) => TitlePage(
+          key: const Key('voice-languages'),
+          children: [
+            pageTitle('Language'),
+            Panel(
+              indent: 16,
+              children: [
+                for (final l in langs)
+                  OptionRow(
+                    key: Key('voice-lang-$l'),
+                    label: l,
+                    trailing: l == _lang ? BtIcon('tick', size: 18, color: Paper.accent) : const SizedBox(),
+                    onTap: () => Navigator.of(context).pop(l),
+                  ),
+              ],
+            ),
+          ],
+        ),
+      ),
+    );
+    if (picked != null && mounted) setState(() => _lang = picked);
+  }
+
   @override
   Widget build(BuildContext context) {
     final s = _s;
+    final shown = [
+      for (final v in _all)
+        if (v.language == _lang) v,
+    ];
     Widget voice(String name, String label, String detail) => GestureDetector(
       key: Key('voice-${name.isEmpty ? 'system' : name}'),
       behavior: HitTestBehavior.opaque,
@@ -85,6 +118,20 @@ class _VoicePageState extends State<VoicePage> {
               ),
             ),
             if (s?.voice == name) BtIcon('tick', size: 18, color: Paper.accent),
+            if (name.isNotEmpty)
+              GestureDetector(
+                key: Key('voice-preview-$name'),
+                behavior: HitTestBehavior.opaque,
+                onTap: () => listening.preview(name),
+                child: Semantics(
+                  button: true,
+                  label: 'Preview $label',
+                  child: Padding(
+                    padding: const EdgeInsets.only(left: 14),
+                    child: BtIcon('play', size: 18, color: Paper.accent),
+                  ),
+                ),
+              ),
           ],
         ),
       ),
@@ -97,7 +144,20 @@ class _VoicePageState extends State<VoicePage> {
         Panel(
           indent: 16,
           children: [
-            for (final v in _voices) voice(v.name, voiceName(v.name), voiceDetail(v.lang, v.network)),
+            OptionRow(
+              key: const Key('voice-language'),
+              label: 'Language',
+              trailing: Row(
+                mainAxisSize: MainAxisSize.min,
+                children: [
+                  Text(_lang ?? '', style: Txt.body.copyWith(color: Paper.fg2)),
+                  const SizedBox(width: 6),
+                  BtIcon('chev-right', size: 16, color: Paper.fg2),
+                ],
+              ),
+              onTap: _all.isEmpty ? null : _pickLanguage,
+            ),
+            for (final v in shown) voice(v.name, voiceName(v.name, _all), voiceDetail(v)),
             voice('', 'System Voice', 'Uses your phone’s text-to-speech'),
           ],
         ),
