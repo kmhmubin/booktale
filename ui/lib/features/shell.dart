@@ -132,60 +132,66 @@ class _HomeShellState extends State<HomeShell> {
             ),
           ),
           Positioned(
-            left: 10,
-            right: 10,
-            bottom: bottom + 32,
-            child: ValueListenableBuilder(
-              valueListenable: _selecting,
-              builder: (context, selecting, bar) => selecting ? const SizedBox.shrink() : bar!,
-              child: Row(
-                children: [
-                  Expanded(
-                    child: Glass(
-                      radius: 32,
-                      child: SizedBox(
-                        height: 64,
-                        child: Padding(
-                          padding: const EdgeInsets.symmetric(horizontal: 4),
-                          child: Row(
-                            children: [
-                              for (var i = 0; i < _tabs.length; i++)
-                                Expanded(
-                                  child: Builder(
-                                    builder: (tabContext) => ValueListenableBuilder(
-                                      valueListenable: recentBadge,
-                                      builder: (_, badge, _) => _TabCell(
-                                        key: Key('tab-${_tabs[i].$1.toLowerCase()}'),
-                                        label: _tabs[i].$1,
-                                        icon: _tabs[i].$2,
-                                        selected: _tab == i,
-                                        badge: i == 1 ? badge : 0,
-                                        onTap: () => _goTab(i),
-                                        onLongPress: i == 0 ? () => _libraryHold(tabContext) : null,
+            left: 10 + MediaQuery.paddingOf(context).left,
+            right: 10 + MediaQuery.paddingOf(context).right,
+            bottom: barBottom(context),
+            // Phone width; on tablets and in landscape the bar stays a pill in the middle.
+            child: Center(
+              child: ConstrainedBox(
+                constraints: const BoxConstraints(maxWidth: 480),
+                child: ValueListenableBuilder(
+                  valueListenable: _selecting,
+                  builder: (context, selecting, bar) => selecting ? const SizedBox.shrink() : bar!,
+                  child: Row(
+                    children: [
+                      Expanded(
+                        child: Glass(
+                          radius: 32,
+                          child: SizedBox(
+                            height: barHeight,
+                            child: Padding(
+                              padding: const EdgeInsets.symmetric(horizontal: 4),
+                              child: Row(
+                                children: [
+                                  for (var i = 0; i < _tabs.length; i++)
+                                    Expanded(
+                                      child: Builder(
+                                        builder: (tabContext) => ValueListenableBuilder(
+                                          valueListenable: recentBadge,
+                                          builder: (_, badge, _) => _TabCell(
+                                            key: Key('tab-${_tabs[i].$1.toLowerCase()}'),
+                                            label: _tabs[i].$1,
+                                            icon: _tabs[i].$2,
+                                            selected: _tab == i,
+                                            badge: i == 1 ? badge : 0,
+                                            onTap: () => _goTab(i),
+                                            onLongPress: i == 0 ? () => _libraryHold(tabContext) : null,
+                                          ),
+                                        ),
                                       ),
                                     ),
-                                  ),
-                                ),
-                            ],
+                                ],
+                              ),
+                            ),
                           ),
                         ),
                       ),
-                    ),
-                  ),
-                  const SizedBox(width: 10),
-                  GlassButton(
-                    key: const Key('tab-search'),
-                    icon: 'search',
-                    label: 'Search',
-                    size: 64,
-                    onTap: () => Navigator.of(context).push(
-                      PageRouteBuilder<void>(
-                        pageBuilder: (_, _, _) => const SearchPage(),
-                        transitionsBuilder: (_, a, _, child) => FadeTransition(opacity: a, child: child),
+                      const SizedBox(width: 10),
+                      GlassButton(
+                        key: const Key('tab-search'),
+                        icon: 'search',
+                        label: 'Search',
+                        size: barHeight,
+                        onTap: () => Navigator.of(context).push(
+                          PageRouteBuilder<void>(
+                            pageBuilder: (_, _, _) => const SearchPage(),
+                            transitionsBuilder: (_, a, _, child) => FadeTransition(opacity: a, child: child),
+                          ),
+                        ),
                       ),
-                    ),
+                    ],
                   ),
-                ],
+                ),
               ),
             ),
           ),

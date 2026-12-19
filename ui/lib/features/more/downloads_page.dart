@@ -199,7 +199,6 @@ class _DownloadsPageState extends State<DownloadsPage> {
       ],
     );
     if (!_editing) return page;
-    final pad = MediaQuery.paddingOf(context);
     return Material(
       type: MaterialType.transparency,
       child: Stack(
@@ -208,7 +207,7 @@ class _DownloadsPageState extends State<DownloadsPage> {
           Positioned(
             left: 16,
             right: 16,
-            bottom: pad.bottom + 20,
+            bottom: barBottom(context),
             child: Glass(
               radius: 30,
               color: Paper.raised,

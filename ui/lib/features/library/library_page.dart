@@ -630,7 +630,7 @@ class _LibraryPageState extends State<LibraryPage> {
                 bottom: false,
                 sliver: SliverToBoxAdapter(
                   child: Padding(
-                    padding: const EdgeInsets.fromLTRB(20, 19, 16, 16),
+                    padding: const EdgeInsets.fromLTRB(20, 16, 16, 16),
                     child: Row(
                       children: [
                         Expanded(
@@ -733,7 +733,7 @@ class _LibraryPageState extends State<LibraryPage> {
             Positioned(
               left: 16,
               right: 16,
-              bottom: bottom + 32,
+              bottom: barBottom(context),
               child: SelectBar(
                 count: _sel!.length,
                 onAction: _act,
@@ -752,14 +752,14 @@ class _LibraryPageState extends State<LibraryPage> {
             Positioned(
               left: 12,
               right: 12,
-              bottom: bottom + 108,
+              bottom: aboveBar(context),
               child: _BrokenBanner(problems: _broken, onFix: _fixBroken),
             ),
           if (_hidden && _sel == null)
             Positioned(
               left: 0,
               right: 0,
-              bottom: bottom + 108,
+              bottom: aboveBar(context),
               child: Center(
                 child: _HiddenPill(count: books?.length ?? 0, onHide: () => widget.hiddenShelf.value = false),
               ),

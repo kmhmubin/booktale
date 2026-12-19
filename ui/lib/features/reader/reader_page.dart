@@ -198,6 +198,7 @@ class _ReaderPageState extends State<ReaderPage> with SingleTickerProviderStateM
 
   @override
   void dispose() {
+    navFadeColor.value = null;
     _save();
     _clock?.cancel();
     _flushTime();
@@ -1523,6 +1524,11 @@ class _ReaderPageState extends State<ReaderPage> with SingleTickerProviderStateM
     final pageTop = max(insets.top, 24.0) + 40; // Figma 3.32: kicker at 72 on a 917 screen
     final pageBottom = insets.bottom + 64; // room for "3 of 14"
     Widget block(_Item it) => _block(it, text.body, text.heading, kicker, text.align);
+    if (navFadeColor.value != look.bg) {
+      WidgetsBinding.instance.addPostFrameCallback((_) {
+        if (mounted) navFadeColor.value = look.bg;
+      });
+    }
 
     return AnnotatedRegion<SystemUiOverlayStyle>(
       // Not the .light/.dark presets: they paint the navigation bar black.
@@ -1956,7 +1962,7 @@ class _ReaderPageState extends State<ReaderPage> with SingleTickerProviderStateM
                 Positioned(
                   left: 0,
                   right: 0,
-                  bottom: MediaQuery.paddingOf(context).bottom + 28,
+                  bottom: barBottom(context),
                   child: Center(
                     child: MatchBar(
                       state: _search!,
@@ -1972,7 +1978,7 @@ class _ReaderPageState extends State<ReaderPage> with SingleTickerProviderStateM
                   curve: Curves.easeOutCubic,
                   left: 0,
                   right: 0,
-                  bottom: _chrome ? MediaQuery.paddingOf(context).bottom + 28 + 52 + 10 : 28,
+                  bottom: _chrome ? barBottom(context) + 52 + 10 : 28,
                   child: Center(
                     child: _NowPlaying(
                       book: widget.book,
@@ -2147,7 +2153,7 @@ class _Chrome extends StatelessWidget {
       top: top ? pad.top : null,
       left: 0,
       right: 0,
-      bottom: top ? null : pad.bottom + 28,
+      bottom: top ? null : barBottom(context),
       child: IgnorePointer(
         ignoring: !visible,
         child: AnimatedOpacity(

@@ -1490,7 +1490,7 @@ class _NovelPageState extends State<NovelPage> {
               Positioned(
                 left: 16,
                 right: 16,
-                bottom: pad.bottom + 16,
+                bottom: barBottom(context),
                 child: SelectBar(
                   count: _sel!.length,
                   onAction: _act,

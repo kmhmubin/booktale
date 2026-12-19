@@ -672,7 +672,7 @@ class RecentPageState extends State<RecentPage> {
             onRefresh: _check,
             child: ListView(
               physics: const AlwaysScrollableScrollPhysics(),
-              padding: EdgeInsets.fromLTRB(16, pad.top + 10, 16, pad.bottom + 140),
+              padding: EdgeInsets.fromLTRB(16, pad.top + 18, 16, pad.bottom + 140),
               children: [
                 Padding(
                   padding: const EdgeInsets.only(left: 4, right: 56),
@@ -764,7 +764,7 @@ class RecentPageState extends State<RecentPage> {
             ),
           ),
           Positioned(
-            top: pad.top + 5,
+            top: pad.top + 16,
             right: 16,
             child: _sel != null
                 ? GestureDetector(
@@ -787,11 +787,11 @@ class RecentPageState extends State<RecentPage> {
                   ),
           ),
           if (_bgPaused && !_notNow && _sel == null && _tab == 0 && _targets > 0)
-            // 4.28: floats 8 above the tab bar (shell: 64 tall, 32 up).
+            // 4.28: floats 8 above the tab bar.
             Positioned(
               left: 16,
               right: 16,
-              bottom: pad.bottom + 104,
+              bottom: barBottom(context) + barHeight + 8,
               child: _PausedNotice(onFix: _keepChecking),
             ),
           if (_sel != null) ...[
@@ -799,7 +799,7 @@ class RecentPageState extends State<RecentPage> {
             Positioned(
               left: 16,
               right: 16,
-              bottom: pad.bottom + 32,
+              bottom: barBottom(context),
               child: SelectBar(
                 count: _sel!.length,
                 onAction: _selectAct,

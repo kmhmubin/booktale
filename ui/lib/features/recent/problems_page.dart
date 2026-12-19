@@ -297,7 +297,7 @@ class _ProblemsPageState extends State<ProblemsPage> {
               Positioned(
                 left: 16,
                 right: 16,
-                bottom: pad.bottom + 32,
+                bottom: barBottom(context),
                 child: SelectBar(
                   count: _sel!.length,
                   onAction: _selectAct,

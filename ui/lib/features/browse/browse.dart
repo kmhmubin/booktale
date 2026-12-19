@@ -137,7 +137,7 @@ class _BrowsePageState extends State<BrowsePage> {
     return ColoredBox(
       color: Paper.bg,
       child: ListView(
-        padding: EdgeInsets.fromLTRB(16, top + 10, 16, 140),
+        padding: EdgeInsets.fromLTRB(16, top + 15, 16, 140),
         children: [
           Row(
             children: [
@@ -147,33 +147,34 @@ class _BrowsePageState extends State<BrowsePage> {
                   child: Text('Browse', style: Txt.largeTitle),
                 ),
               ),
-              // Extensions (5.22 → 5.27), badge = updates waiting.
-              GestureDetector(
-                key: const Key('browse-extensions'),
-                onTap: _extensions,
-                child: SizedBox(
-                  width: 44,
-                  height: 44,
-                  child: Stack(
-                    clipBehavior: Clip.none,
-                    alignment: Alignment.center,
-                    children: [
-                      const BtIcon('extension', size: 24),
-                      if (_ext?.updates.length case final n? when n > 0)
-                        Positioned(
-                          top: 2,
-                          right: 0,
-                          child: Container(
-                            constraints: const BoxConstraints(minWidth: 18),
-                            height: 18,
-                            alignment: Alignment.center,
-                            padding: const EdgeInsets.symmetric(horizontal: 5),
-                            decoration: BoxDecoration(color: Paper.accent, borderRadius: BorderRadius.circular(9)),
-                            child: Text('$n', style: Txt.label.copyWith(color: Paper.onInverse)),
-                          ),
+              // Extensions (5.22 → 5.27), badge = updates waiting. Glass like the other header buttons.
+              SizedBox(
+                width: 44,
+                height: 44,
+                child: Stack(
+                  clipBehavior: Clip.none,
+                  alignment: Alignment.center,
+                  children: [
+                    GlassButton(
+                      key: const Key('browse-extensions'),
+                      icon: 'extension',
+                      label: 'Extensions',
+                      onTap: _extensions,
+                    ),
+                    if (_ext?.updates.length case final n? when n > 0)
+                      Positioned(
+                        top: 2,
+                        right: 0,
+                        child: Container(
+                          constraints: const BoxConstraints(minWidth: 18),
+                          height: 18,
+                          alignment: Alignment.center,
+                          padding: const EdgeInsets.symmetric(horizontal: 5),
+                          decoration: BoxDecoration(color: Paper.accent, borderRadius: BorderRadius.circular(9)),
+                          child: Text('$n', style: Txt.label.copyWith(color: Paper.onInverse)),
                         ),
-                    ],
-                  ),
+                      ),
+                  ],
                 ),
               ),
             ],
@@ -758,7 +759,7 @@ class _SourcePageState extends State<SourcePage> {
             Positioned(
               left: 16,
               right: 16,
-              bottom: MediaQuery.viewInsetsOf(context).bottom > 0 ? 8 : pad.bottom + 24,
+              bottom: MediaQuery.viewInsetsOf(context).bottom > 0 ? 8 : barBottom(context),
               child: _SearchBar(
                 controller: _field,
                 onSubmit: (q) => _search(q.trim().isEmpty ? null : q.trim()),
@@ -774,7 +775,7 @@ class _SourcePageState extends State<SourcePage> {
             Positioned(
               left: 0,
               right: 0,
-              bottom: pad.bottom + 24,
+              bottom: barBottom(context),
               child: Center(
                 child: _ToolPill(
                   filters: _groups.isEmpty ? null : _active.length,

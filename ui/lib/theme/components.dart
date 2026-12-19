@@ -2,6 +2,8 @@ import 'dart:async';
 import 'dart:math' show max;
 import 'dart:ui' show ImageFilter;
 
+import 'package:flutter/foundation.dart' show TargetPlatform, defaultTargetPlatform;
+
 import 'package:flutter_svg/flutter_svg.dart';
 import 'package:material_ui/material_ui.dart';
 
@@ -766,6 +768,94 @@ Rect rectOf(BuildContext context) {
 double sheetGap(BuildContext context) =>
     8 + max(MediaQuery.viewInsetsOf(context).bottom, MediaQuery.paddingOf(context).bottom);
 
+/// Bottom edge of floating glass bars (tab bar, select bars, reader pill), from the screen edge.
+/// iOS: inside the home-indicator inset, like the system tab bar (22 above the edge on Face ID phones).
+/// Android 3-button navigation (inset 48): 8 clear of the buttons. Gesture navigation (inset 24): 10
+/// clear of the handle, as iOS leaves over the home indicator. No inset at all: 20.
+double barBottom(BuildContext context) {
+  final inset = MediaQuery.paddingOf(context).bottom;
+  if (defaultTargetPlatform == TargetPlatform.iOS) return max(inset - 12, 20);
+  return inset >= 40 ? inset + 8 : max(inset + 4, 20);
+}
+
+/// Colour of [NavFade] (null = the page background). The reader sets its own paper.
+final navFadeColor = ValueNotifier<Color?>(null);
+
+/// Counts open sheets, menus and dialogs that dim the screen: the dim covers the navigation buttons, so [NavFade] steps aside.
+class NavFadeObserver extends NavigatorObserver {
+  static final overlays = ValueNotifier(0);
+
+  static bool _counts(Route<dynamic> r) => r is ModalRoute && !r.opaque && (r.barrierColor?.a ?? 0) > 0;
+
+  @override
+  void didPush(Route<dynamic> route, Route<dynamic>? previousRoute) {
+    if (_counts(route)) overlays.value++;
+  }
+
+  @override
+  void didPop(Route<dynamic> route, Route<dynamic>? previousRoute) {
+    if (_counts(route)) overlays.value--;
+  }
+
+  @override
+  void didRemove(Route<dynamic> route, Route<dynamic>? previousRoute) {
+    if (_counts(route)) overlays.value--;
+  }
+}
+
+/// Soft fade behind Android's 3-button navigation, so scrolling text never sits under ◁ ○ □.
+/// Gesture navigation and iOS keep content running to the edge, as on iPhone.
+class NavFade extends StatelessWidget {
+  const NavFade({super.key, required this.child});
+
+  final Widget child;
+
+  @override
+  Widget build(BuildContext context) {
+    final inset = MediaQuery.paddingOf(context).bottom;
+    if (defaultTargetPlatform != TargetPlatform.android || inset < 40) return child;
+    return Stack(
+      children: [
+        child,
+        Positioned(
+          left: 0,
+          right: 0,
+          bottom: 0,
+          height: inset,
+          child: IgnorePointer(
+            child: ListenableBuilder(
+              listenable: Listenable.merge([navFadeColor, NavFadeObserver.overlays]),
+              builder: (context, _) {
+                final bg = navFadeColor.value ?? Paper.bg;
+                return AnimatedOpacity(
+                  opacity: NavFadeObserver.overlays.value > 0 ? 0 : 1,
+                  duration: const Duration(milliseconds: 200),
+                  child: DecoratedBox(
+                    decoration: BoxDecoration(
+                      gradient: LinearGradient(
+                        begin: Alignment.topCenter,
+                        end: Alignment.bottomCenter,
+                        colors: [bg.withValues(alpha: 0), bg],
+                        stops: const [0, 0.6],
+                      ),
+                    ),
+                  ),
+                );
+              },
+            ),
+          ),
+        ),
+      ],
+    );
+  }
+}
+
+/// Height of the tab bar and select bars.
+const barHeight = 64.0;
+
+/// Bottom edge for things that float just above a bar (banners, toasts): 12 over it.
+double aboveBar(BuildContext context) => barBottom(context) + barHeight + 12;
+
 /// Inset sheet (Figma "Sheet"): ✕ · title · ✓ header. ✓ is hidden when [onConfirm] is null.
 Future<T?> showBtSheet<T>(
   BuildContext context, {
@@ -1018,14 +1108,14 @@ abstract final class Toast {
   static Timer? _timer;
 
   /// [undo] adds a dimmed action after the text, labelled [action]. [bottom] overrides the distance
-  /// from the bottom inset (default clears the tab bar and reader pill).
+  /// from the bottom inset (default: just above the tab bar and reader pill).
   static void show(
     BuildContext context,
     String text, {
     String? icon,
     VoidCallback? undo,
     String action = 'Undo',
-    double bottom = 108,
+    double? bottom,
     Widget? leading,
   }) {
     hide();
@@ -1034,7 +1124,7 @@ abstract final class Toast {
       builder: (context) => Positioned(
         left: 16,
         right: 16,
-        bottom: MediaQuery.paddingOf(context).bottom + bottom,
+        bottom: bottom == null ? aboveBar(context) : MediaQuery.paddingOf(context).bottom + bottom,
         child: Center(
           child: Material(
             type: MaterialType.transparency,

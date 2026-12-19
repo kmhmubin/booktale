@@ -422,7 +422,6 @@ class _StreakGoalPageState extends State<StreakGoalPage> {
 
   @override
   Widget build(BuildContext context) {
-    final pad = MediaQuery.paddingOf(context);
     return Stack(
       children: [
         TitlePage(
@@ -480,7 +479,7 @@ class _StreakGoalPageState extends State<StreakGoalPage> {
         Positioned(
           left: 16,
           right: 16,
-          bottom: pad.bottom + 20,
+          bottom: barBottom(context),
           child: PillButton(
             key: const Key('streak-goal-set'),
             label: 'Set Goal',
