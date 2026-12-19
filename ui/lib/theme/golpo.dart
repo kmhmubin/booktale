@@ -68,12 +68,9 @@ class _GolpoState extends State<Golpo> {
   void _sync() {
     final vm = _vm;
     if (vm == null) return;
-    final p = Palette.of(context);
     // Reduced motion: the first frame paints the resting pose, then the idle loop stops.
     _controller?.active = !_still;
-    vm.color('ink')?.value = p.fg;
-    // fill/accent-tint: 12% accent on light paper, 16% on dark.
-    vm.color('accent')?.value = p.accent.withValues(alpha: p.fg.computeLuminance() > 0.5 ? 0.16 : 0.12);
+    _colour();
     if (!Visibility.of(context) || _shown || _waiting) return;
     // One frame at opacity 0 first, so the entrance has something to animate from.
     _waiting = true;
@@ -91,6 +88,20 @@ class _GolpoState extends State<Golpo> {
   }
 
   bool _waiting = false;
+  Color? _ink, _accent;
+
+  /// Theme colours in. Runs from build too: a theme switch rebuilds every element but doesn't call
+  /// didChangeDependencies, so a Golpo already on screen would keep the old ink.
+  void _colour() {
+    final vm = _vm;
+    if (vm == null) return;
+    final p = Palette.of(context);
+    // fill/accent-tint: 12% accent on light paper, 16% on dark.
+    final ink = p.fg, accent = p.accent.withValues(alpha: ink.computeLuminance() > 0.5 ? 0.16 : 0.12);
+    if (ink == _ink && accent == _accent) return;
+    vm.color('ink')?.value = _ink = ink;
+    vm.color('accent')?.value = _accent = accent;
+  }
 
   @override
   void dispose() {
@@ -101,6 +112,7 @@ class _GolpoState extends State<Golpo> {
 
   @override
   Widget build(BuildContext context) {
+    _colour();
     final c = _controller;
     final visible = Visibility.of(context);
     final still = _still;
