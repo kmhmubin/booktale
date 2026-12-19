@@ -33,6 +33,26 @@
               android:name="io.flutter.embedding.android.NormalTheme"
               android:resource="@style/NormalTheme"
               />
+            <!-- Opening a Link (Figma 5.60): novel links from the browser or another app. Sites of the community
+                 sources are offered here; any other link can come through Share. -->
+            <intent-filter>
+                <action android:name="android.intent.action.VIEW"/>
+                <category android:name="android.intent.category.DEFAULT"/>
+                <category android:name="android.intent.category.BROWSABLE"/>
+                <data android:scheme="https"/>
+                <data android:scheme="http"/>
+                <data android:host="novelbin.me"/>
+                <data android:host="freewebnovel.com"/>
+                <data android:host="royalroad.com"/>
+                <data android:host="www.royalroad.com"/>
+            </intent-filter>
+            <intent-filter>
+                <action android:name="android.intent.action.SEND"/>
+                <category android:name="android.intent.category.DEFAULT"/>
+                <data android:mimeType="text/plain"/>
+            </intent-filter>
+            <!-- Links are handled in Dart (openLink), not as Flutter routes. -->
+            <meta-data android:name="flutter_deeplinking_enabled" android:value="false"/>
         </activity>
         <!-- App Icon (Figma 7.46): one launcher entry per icon colour, only the chosen one enabled. -->
         <activity-alias

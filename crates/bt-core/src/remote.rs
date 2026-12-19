@@ -50,6 +50,27 @@ pub struct SavedNovel {
     pub meta: Option<NovelMeta>,
 }
 
+/// A saved novel as For You sees it (Figma 5.3): what the reader's taste and picks are built from.
+#[derive(Debug, Clone, PartialEq)]
+pub struct TasteRow {
+    pub book_id: i64,
+    pub title: String,
+    pub author: Option<String>,
+    pub source_id: Option<String>,
+    pub url: Option<String>,
+    pub cover_url: Option<String>,
+    pub cover_rel_path: Option<String>,
+    pub in_library: bool,
+    pub genres: Vec<String>,
+    /// The source's related novels, JSON as saved (see [NovelMeta::similar]).
+    pub similar: String,
+    pub rating: Option<f32>,
+    /// Chapters marked read.
+    pub read: u32,
+    /// Last time the reading position moved (unix s).
+    pub last_read: Option<i64>,
+}
+
 fn key(source_id: &str, url: &str) -> String {
     format!("src:{source_id}:{url}")
 }
@@ -185,6 +206,35 @@ impl Store {
             n.meta = Some(NovelMeta { status, genres, chapter_count, more_chapters, similar, rating, rating_count });
         }
         Ok(Some(n))
+    }
+
+    /// Every saved novel that isn't hidden (library ones and online ones only opened), for For You (Figma 5.3).
+    pub fn taste_rows(&self) -> Result<Vec<TasteRow>> {
+        let mut st = self.conn.prepare(
+            "SELECT b.id, b.title, b.author, b.source_id, b.remote_id, b.cover_url, b.cover_rel_path, b.in_library,
+                    COALESCE(m.genres, '[]'), COALESCE(m.similar, '[]'), m.rating,
+                    (SELECT count(*) FROM chapters c WHERE c.book_id = b.id AND c.is_read = 1), p.updated_at
+             FROM books b LEFT JOIN novel_meta m ON m.book_id = b.id LEFT JOIN reading_progress p ON p.book_id = b.id
+             WHERE b.deleted_at IS NULL AND b.hidden_at IS NULL",
+        )?;
+        let rows = st.query_map([], |r| {
+            Ok(TasteRow {
+                book_id: r.get(0)?,
+                title: r.get(1)?,
+                author: r.get(2)?,
+                source_id: r.get(3)?,
+                url: r.get(4)?,
+                cover_url: r.get(5)?,
+                cover_rel_path: r.get(6)?,
+                in_library: r.get(7)?,
+                genres: serde_json::from_str(&r.get::<_, String>(8)?).unwrap_or_default(),
+                similar: r.get(9)?,
+                rating: r.get(10)?,
+                read: r.get(11)?,
+                last_read: r.get(12)?,
+            })
+        })?;
+        Ok(rows.collect::<std::result::Result<_, _>>()?)
     }
 
     /// Edit Novel (Figma 2.42): the user's details replace the source's until [Store::reset_book_info].
@@ -345,6 +395,23 @@ mod tests {
             cover_url: Some("https://x.example/a.jpg".into()),
             chapters: (1..=chapters).map(|i| (format!("Chapter {i}"), format!("https://x.example/a/{i}"))).collect(),
         }
+    }
+
+    #[test]
+    fn taste_rows_carry_genres_reads_and_similar() {
+        let dir = tempfile::tempdir().unwrap();
+        let store = Store::open(dir.path()).unwrap();
+        let id = store.save_remote(&novel(3)).unwrap();
+        let meta = NovelMeta { genres: vec!["Mystery".into()], similar: r#"[{"title":"B","url":"u"}]"#.into(), ..Default::default() };
+        store.save_meta(id, &meta).unwrap();
+        store.conn.execute("UPDATE chapters SET is_read = 1 WHERE book_id = ?1 AND chapter_index < 2", [id]).unwrap();
+        let rows = store.taste_rows().unwrap();
+        assert_eq!(rows.len(), 1);
+        let r = &rows[0];
+        assert_eq!((r.book_id, r.in_library, r.read, r.author.as_deref()), (id, false, 2, Some("Ann")));
+        assert_eq!((r.genres.clone(), r.similar.as_str()), (vec!["Mystery".to_owned()], meta.similar.as_str()));
+        store.conn.execute("UPDATE books SET hidden_at = 1 WHERE id = ?1", [id]).unwrap();
+        assert!(store.taste_rows().unwrap().is_empty(), "Hidden Shelf novels stay out of For You");
     }
 
     #[test]

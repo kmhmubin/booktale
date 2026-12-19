@@ -68,7 +68,9 @@ Each opens a "Coming in a later update" page today.
 - Per-chapter download percentage (4.18 shows "40%"); a chapter downloads in one request today.
 
 ## Browse & sources
-- For You (5.1–5.21).
+- For You: AI Picks (5.14–5.16) ends at "isn't set up" until AI providers exist; Minimum Rating (5.13b) only
+  knows novels opened before (source lists carry no ratings).
+- Source sign-in banner (5.62–5.64): built; shows on the phone once `booktale-cli plugins-index` re-signs the index.
 - Site check ladder steps 2–3 (solve, replay).
 - Editable source website (5.30).
 - Port the remaining Kothagolp sources (Phase 4); `nsfw` flag in the plugin index like Mihon's.

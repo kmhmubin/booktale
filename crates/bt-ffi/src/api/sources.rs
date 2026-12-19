@@ -102,6 +102,8 @@ pub struct SourceInfo {
     pub pinned: bool,
     /// When the source was last opened (unix seconds).
     pub last_used: Option<i64>,
+    /// The site's sign-in page when some chapters need an account (Figma 5.62); None: no banner.
+    pub sign_in_url: Option<String>,
 }
 
 pub struct FilterGroup {
@@ -163,6 +165,7 @@ pub fn sources_list() -> Result<Vec<SourceInfo>, String> {
                 name: s.name,
                 base_url: s.base_url,
                 lang: s.lang,
+                sign_in_url: s.sign_in_url,
                 filters,
             })
         })
@@ -248,6 +251,57 @@ pub fn source_novels(
 // ponytail: in memory, unbounded within a run; a session browses tens of pages. Evict by age if that grows.
 static LISTS: LazyLock<Mutex<HashMap<String, (Instant, bt_sources::NovelPage)>>> = LazyLock::new(Mutex::default);
 const LIST_TTL: Duration = Duration::from_secs(5 * 60);
+
+/// A saved novel For You learns from (Figma 5.3): library novels and online ones only opened.
+pub struct TasteBook {
+    pub book_id: i64,
+    pub title: String,
+    pub author: Option<String>,
+    pub source_id: Option<String>,
+    pub url: Option<String>,
+    pub cover: Option<String>,
+    /// The cover kept on the device, shown before `cover`.
+    pub cover_path: Option<String>,
+    pub in_library: bool,
+    pub genres: Vec<String>,
+    pub rating: Option<f32>,
+    /// Chapters marked read.
+    pub read: u32,
+    /// When the reading position last moved (unix s).
+    pub last_read: Option<i64>,
+    /// The source's related novels ("More Like", 5.3), with In Library marks.
+    pub similar: Vec<NovelCard>,
+}
+
+/// Everything For You builds picks from, without the network (Figma 5.3, 5.12, 5.17).
+pub fn for_you_seed() -> Result<Vec<TasteBook>, String> {
+    let (rows, root) = with(|s| Ok((s.taste_rows()?, s.path(""))))?;
+    rows.into_iter()
+        .map(|r| {
+            let similar = match &r.source_id {
+                Some(src) if r.in_library => {
+                    cards(src, serde_json::from_str::<Vec<NovelItem>>(&r.similar).unwrap_or_default())?
+                }
+                _ => Vec::new(),
+            };
+            Ok(TasteBook {
+                book_id: r.book_id,
+                title: r.title,
+                author: r.author,
+                source_id: r.source_id,
+                url: r.url,
+                cover: r.cover_url,
+                cover_path: r.cover_rel_path.map(|rel| root.join(rel).display().to_string()),
+                in_library: r.in_library,
+                genres: r.genres,
+                rating: r.rating,
+                read: r.read,
+                last_read: r.last_read,
+                similar,
+            })
+        })
+        .collect()
+}
 
 pub struct NovelInfo {
     /// Saved book id: Start Reading opens it, Add to Library adds it.

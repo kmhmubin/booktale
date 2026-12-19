@@ -9,6 +9,7 @@ import 'package:material_ui/material_ui.dart';
 import '../theme/components.dart';
 import '../theme/paper.dart';
 import 'browse/browse.dart';
+import 'browse/links.dart' show openLink;
 import 'library/hidden_shelf.dart';
 import 'library/library_page.dart';
 import 'recent/recent_page.dart';
@@ -38,8 +39,16 @@ class _HomeShellState extends State<HomeShell> {
     // A New Chapters notification (Figma 4.35) opens Recent, from a cold start or while running.
     _screen.setMethodCallHandler((call) async {
       if (call.method == 'openTab') _openTab(call.arguments as String?);
+      if (call.method == 'openLink' && mounted) openLink(context, call.arguments as String);
     });
     _screen.invokeMethod<String>('launchTab').then(_openTab).catchError((_) {});
+    // Opened from a novel link (Figma 5.60).
+    _screen
+        .invokeMethod<String>('launchLink')
+        .then((url) {
+          if (url != null && mounted) openLink(context, url);
+        })
+        .catchError((_) {});
     // ponytail: checked at start only; a check on resume would catch phones left open overnight.
     WidgetsBinding.instance.addPostFrameCallback((_) {
       if (mounted) showRestDayNotice(context);

@@ -77,6 +77,8 @@ function defineHtmlSource(c) {
     /** Least ms between requests to the site (default 350, the host's pace). */
     rate: c.rate ?? null,
     allowedDomains: c.allowedDomains || [],
+    /** The site's sign-in page when some chapters need an account (Figma 5.62). */
+    signInUrl: c.signInUrl ?? null,
     popular: (page) => list(c.popularUrl(page)),
     /** Sort & Filter (Figma 5.41): `[{ id, label, kind: 'chips'│'segments'│'multi', optional?, disabledBy?, options }]`. */
     filters: c.filters || [],

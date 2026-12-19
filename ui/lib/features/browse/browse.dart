@@ -12,18 +12,19 @@ import '../../theme/paper.dart';
 
 import 'package:flutter_rust_bridge/flutter_rust_bridge_for_generated.dart' show Int64List;
 
-import '../../src/rust/api/library.dart' show removeBooks, restoreBooks;
+import '../../src/rust/api/library.dart' show appPref, removeBooks, restoreBooks, setAppPref;
 import '../library/library_page.dart' show BookCover, libraryChanged;
 import '../../src/rust/api/extensions.dart' show ExtensionsView, extensionsView, extensionsRefresh, extensionsUpdateAll;
 import 'extensions.dart';
+import 'for_you.dart';
+import 'links.dart';
 import 'move_source.dart' show checkAlreadyInLibrary;
 import 'novel_page.dart';
 
 /// Grid or list (5.40), kept in settings; read once per run.
 bool? _listView;
 
-/// Browse tab (Figma 5.22): For You | Sources.
-// ponytail: For You (5.1–5.21) needs reading history and recommendations.
+/// Browse tab (Figma 5.3, 5.22): For You | Sources.
 class BrowsePage extends StatefulWidget {
   const BrowsePage({super.key});
 
@@ -32,7 +33,8 @@ class BrowsePage extends StatefulWidget {
 }
 
 class _BrowsePageState extends State<BrowsePage> {
-  var _tab = 1;
+  var _tab = appPref(key: 'browse.tab') == 'sources' ? 1 : 0;
+  final _forYou = GlobalKey<ForYouViewState>();
   List<SourceInfo>? _sources;
   ExtensionsView? _ext;
   static var _refreshed = false; // repository indexes fetched once per app run
@@ -148,47 +150,80 @@ class _BrowsePageState extends State<BrowsePage> {
                   child: Text('Browse', style: Txt.largeTitle),
                 ),
               ),
-              // Extensions (5.22 → 5.27), badge = updates waiting. Glass like the other header buttons.
-              SizedBox(
-                width: 44,
-                height: 44,
-                child: Stack(
-                  clipBehavior: Clip.none,
-                  alignment: Alignment.center,
-                  children: [
-                    GlassButton(
-                      key: const Key('browse-extensions'),
-                      icon: 'extension',
-                      label: 'Extensions',
-                      onTap: _extensions,
-                    ),
-                    if (_ext?.updates.length case final n? when n > 0)
-                      Positioned(
-                        top: 2,
-                        right: 0,
-                        child: Container(
-                          constraints: const BoxConstraints(minWidth: 18),
-                          height: 18,
-                          alignment: Alignment.center,
-                          padding: const EdgeInsets.symmetric(horizontal: 5),
-                          decoration: BoxDecoration(color: Paper.accent, borderRadius: BorderRadius.circular(9)),
-                          child: Text('$n', style: Txt.label.copyWith(color: Paper.onInverse)),
-                        ),
+              if (_tab == 0)
+                // For You menu (5.6).
+                Builder(
+                  builder: (b) => GlassButton(
+                    key: const Key('foryou-menu'),
+                    icon: 'more',
+                    label: 'For You Options',
+                    onTap: () => _forYou.currentState?.menu(rectOf(b)),
+                  ),
+                )
+              else
+                // Extensions (5.22 → 5.27), badge = updates waiting.
+                // Glass like the For You menu in the same spot, so switching tabs doesn't swap styles.
+                SizedBox(
+                  width: 44,
+                  height: 44,
+                  child: Stack(
+                    clipBehavior: Clip.none,
+                    alignment: Alignment.center,
+                    children: [
+                      GlassButton(
+                        key: const Key('browse-extensions'),
+                        icon: 'extension',
+                        label: 'Extensions',
+                        onTap: _extensions,
                       ),
-                  ],
+                      if (_ext?.updates.length case final n? when n > 0)
+                        Positioned(
+                          top: 2,
+                          right: 0,
+                          child: Container(
+                            constraints: const BoxConstraints(minWidth: 18),
+                            height: 18,
+                            alignment: Alignment.center,
+                            padding: const EdgeInsets.symmetric(horizontal: 5),
+                            decoration: BoxDecoration(color: Paper.accent, borderRadius: BorderRadius.circular(9)),
+                            child: Text('$n', style: Txt.label.copyWith(color: Paper.onInverse)),
+                          ),
+                        ),
+                    ],
+                  ),
                 ),
-              ),
             ],
           ),
           const SizedBox(height: 16),
-          Segments(labels: const ['For You', 'Sources'], index: _tab, onChanged: (i) => setState(() => _tab = i)),
+          Segments(
+            labels: const ['For You', 'Sources'],
+            index: _tab,
+            onChanged: (i) {
+              setState(() => _tab = i);
+              setAppPref(key: 'browse.tab', value: i == 1 ? 'sources' : 'foryou').ignore();
+            },
+          ),
           if (_tab == 0)
+            if (_sources == null)
+              const SizedBox.shrink()
+            else
+              ForYouView(
+                key: _forYou,
+                sources: sources,
+                onFindNovels: () => setState(() => _tab = 1),
+                onFindSources: _extensions,
+              )
+          else if (_sources != null && sources.isEmpty)
+            // No Sources (5.26).
             Padding(
-              padding: const EdgeInsets.fromLTRB(24, 80, 24, 0),
-              child: Text(
-                'Picks for you arrive after you have read a few novels.',
-                textAlign: TextAlign.center,
-                style: Txt.subhead.copyWith(color: Paper.fg2),
+              padding: const EdgeInsets.only(top: 110),
+              child: StateView(
+                key: const Key('no-sources'),
+                art: Golpo('Add Source'),
+                title: 'No Sources Yet',
+                text: 'Sources load novels from websites. Booktale doesn’t host any novels.',
+                action: 'Find Sources',
+                onAction: _extensions,
               ),
             )
           else ...[
@@ -334,6 +369,14 @@ class _SourcePageState extends State<SourcePage> {
   Timer? _live; // picks reload the grid behind the sheet (5.42), a moment after the last tap
 
   late var _pinned = widget.source.pinned;
+  late var _signedIn = signedIn(widget.source); // 5.62 banner until signed in
+
+  Future<void> _signIn() async {
+    if (await signIn(context, widget.source) && mounted) {
+      setState(() => _signedIn = true);
+      _restart(); // the signed-in list (5.64)
+    }
+  }
 
   List<FilterGroup> get _groups => widget.source.filters;
 
@@ -569,8 +612,16 @@ class _SourcePageState extends State<SourcePage> {
           onTap: () => Navigator.of(context).pop('pin'),
         ),
         MenuRow(label: 'Open Website', icon: 'globe', onTap: () => Navigator.of(context).pop('web')),
+        if (widget.source.signInUrl != null)
+          MenuRow(
+            key: const Key('source-menu-sign-in'),
+            label: _signedIn ? 'Sign In Again' : 'Sign In',
+            icon: 'user',
+            onTap: () => Navigator.of(context).pop('sign-in'),
+          ),
       ],
     );
+    if (v == 'sign-in') _signIn();
     if (v == 'view') {
       setState(() => _listView = !(_listView ?? false));
       setBrowseListView(on_: _listView!).ignore();
@@ -755,6 +806,13 @@ class _SourcePageState extends State<SourcePage> {
               ),
             ),
           ),
+          if (widget.source.signInUrl != null && !_signedIn && !_searching)
+            Positioned(
+              left: 16,
+              right: 16,
+              bottom: barBottom(context) + 70,
+              child: SignInBanner(source: widget.source, onSignIn: _signIn),
+            ),
           if (_searching)
             // Search (5.47–5.49): a glass bar at the bottom, 8 above the keyboard while typing.
             Positioned(

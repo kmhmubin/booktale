@@ -13,8 +13,10 @@ defineHtmlSource({
   name: 'Royal Road',
   baseUrl: 'https://www.royalroad.com',
   lang: 'en',
-  version: '1.1.0',
+  version: '1.2.0',
   allowedDomains: ['www.royalroad.com', 'royalroad.com'],
+  // Some fictions need an account (Figma 5.62).
+  signInUrl: 'https://www.royalroad.com/account/login',
   rate: 500,
   popularUrl: (page) => `https://www.royalroad.com/fictions/best-rated${page > 1 ? '?page=' + page : ''}`,
   searchUrl: (q, page) =>

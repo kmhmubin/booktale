@@ -46,11 +46,15 @@ class ChallengeActivity : Activity() {
     private lateinit var url: String
     private lateinit var placeholder: TextView
 
+    /** Sign In on a source's site (Figma 5.63): no automatic finish; Done returns the account's cookies. */
+    private var signIn = false
+
     @SuppressLint("SetJavaScriptEnabled")
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
         url = intent.getStringExtra(EXTRA_URL) ?: return finish()
         val name = intent.getStringExtra(EXTRA_NAME) ?: Uri.parse(url).host.orEmpty()
+        signIn = intent.getBooleanExtra(EXTRA_SIGN_IN, false)
         if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.P && !suffixSet) {
             WebView.setDataDirectorySuffix("web") // required: a second process may not share the main one's
             suffixSet = true
@@ -88,12 +92,28 @@ class ChallengeActivity : Activity() {
         root.addView(
             sheet,
             FrameLayout.LayoutParams(MATCH_PARENT, MATCH_PARENT).apply {
-                setMargins(dp(8), (resources.displayMetrics.heightPixels * 0.16).toInt(), dp(8), dp(8))
+                setMargins(dp(8), (resources.displayMetrics.heightPixels * if (signIn) 0.06 else 0.16).toInt(), dp(8), dp(8))
             },
         )
 
         val header = LinearLayout(this).apply { gravity = Gravity.CENTER_VERTICAL }
-        header.addView(Circle(this, GLASS, Icon.CLOSE, FG, border = true).apply {
+        if (signIn) {
+            // Figma 5.63: Cancel · host · Done, as text.
+            header.addView(text("Cancel", 16f, 400, FG2).apply {
+                setOnClickListener { cancel() }
+                setPadding(0, dp(10), dp(12), dp(10))
+            }, LinearLayout.LayoutParams(dp(76), WRAP_CONTENT))
+            header.addView(text(host, 17f, 600, FG).apply {
+                gravity = Gravity.CENTER
+                maxLines = 1
+                ellipsize = android.text.TextUtils.TruncateAt.END
+            }, LinearLayout.LayoutParams(0, WRAP_CONTENT, 1f))
+            header.addView(text("Done", 17f, 600, ACCENT).apply {
+                gravity = Gravity.END
+                setOnClickListener { done(manual = true) }
+                setPadding(dp(12), dp(10), 0, dp(10))
+            }, LinearLayout.LayoutParams(dp(76), WRAP_CONTENT))
+        } else header.addView(Circle(this, GLASS, Icon.CLOSE, FG, border = true).apply {
             contentDescription = "Close"
             setOnClickListener { cancel() }
         }, LinearLayout.LayoutParams(dp(40), dp(40)).apply { marginEnd = dp(48) })
@@ -102,7 +122,7 @@ class ChallengeActivity : Activity() {
             maxLines = 1
             ellipsize = android.text.TextUtils.TruncateAt.END
         }, LinearLayout.LayoutParams(0, WRAP_CONTENT, 1f))
-        header.addView(Circle(this, ACCENT, Icon.TICK, ON_ACCENT).apply {
+        if (!signIn) header.addView(Circle(this, ACCENT, Icon.TICK, ON_ACCENT).apply {
             contentDescription = "Done"
             setOnClickListener { done(manual = true) }
         }, LinearLayout.LayoutParams(dp(40), dp(40)).apply { marginStart = dp(48) })
@@ -116,13 +136,17 @@ class ChallengeActivity : Activity() {
             }
             clipToOutline = true
         }
-        placeholder = text("The site’s check appears here", 14f, 400, FG2).apply { gravity = Gravity.CENTER }
+        placeholder = text(if (signIn) "$name’s sign-in page appears here" else "The site’s check appears here", 14f, 400, FG2).apply { gravity = Gravity.CENTER }
         page.addView(placeholder, FrameLayout.LayoutParams(MATCH_PARENT, MATCH_PARENT))
         page.addView(web, FrameLayout.LayoutParams(MATCH_PARENT, MATCH_PARENT))
         sheet.addView(page, LinearLayout.LayoutParams(MATCH_PARENT, 0, 1f).apply { topMargin = dp(14) })
 
         sheet.addView(
-            text("$name asks visitors to pass a quick check. Complete it, then tap Done.", 13f, 400, FG2)
+            text(
+                if (signIn) "This is $name’s own page. Booktale never sees your password, only keeps the sign-in on this phone."
+                else "$name asks visitors to pass a quick check. Complete it, then tap Done.",
+                13f, 400, FG2,
+            )
                 .apply { setLineSpacing(0f, 1.2f) },
             LinearLayout.LayoutParams(MATCH_PARENT, WRAP_CONTENT).apply { topMargin = dp(14) },
         )
@@ -133,13 +157,13 @@ class ChallengeActivity : Activity() {
 
     private fun poll() {
         if (isFinishing) return
-        if (SystemClock.elapsedRealtime() - started > TIMEOUT_MS) return cancel()
+        if (!signIn && SystemClock.elapsedRealtime() - started > TIMEOUT_MS) return cancel()
         check()
         main.postDelayed(::poll, 500)
     }
 
     private fun check() {
-        if (isFinishing) return
+        if (isFinishing || signIn) return
         val cookie = CookieManager.getInstance().getCookie(url) ?: return
         val stillChallenge = web.title.orEmpty().contains("Just a moment", ignoreCase = true)
         if ("cf_clearance=" in cookie && !stillChallenge) done(manual = false)
@@ -248,6 +272,7 @@ class ChallengeActivity : Activity() {
         const val EXTRA_URL = "url"
         const val EXTRA_NAME = "name"
         const val EXTRA_FRESH = "fresh"
+        const val EXTRA_SIGN_IN = "signIn"
         private const val TIMEOUT_MS = 180_000L
         private var suffixSet = false
 

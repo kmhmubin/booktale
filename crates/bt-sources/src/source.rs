@@ -142,6 +142,8 @@ pub struct Source {
     /// Plugin version ("1.0.0" when unset); the repository index carries it too.
     pub version: String,
     pub allowed_domains: Vec<String>,
+    /// The site's own sign-in page, when some of its chapters need an account (Figma 5.62).
+    pub sign_in_url: Option<String>,
 }
 
 impl Source {
@@ -157,6 +159,7 @@ impl Source {
             lang: Option<String>,
             version: Option<String>,
             allowed_domains: Vec<String>,
+            sign_in_url: Option<String>,
         }
         let mut s = Self {
             code: code.to_owned(),
@@ -168,12 +171,14 @@ impl Source {
             lang: String::new(),
             version: String::new(),
             allowed_domains: Vec::new(),
+            sign_in_url: None,
         };
         let m: Meta = s.call(
             "({ id: __source.id, name: __source.name, baseUrl: __source.baseUrl, rate: __source.rate, lang: __source.lang, \
-             version: __source.version, allowedDomains: __source.allowedDomains })",
+             version: __source.version, allowedDomains: __source.allowedDomains, signInUrl: __source.signInUrl })",
         )?;
         (s.id, s.name, s.base_url, s.rate, s.allowed_domains) = (m.id, m.name, m.base_url, m.rate, m.allowed_domains);
+        s.sign_in_url = m.sign_in_url;
         s.lang = m.lang.unwrap_or_else(|| "en".into());
         s.version = m.version.unwrap_or_else(|| "1.0.0".into());
         Ok(s)

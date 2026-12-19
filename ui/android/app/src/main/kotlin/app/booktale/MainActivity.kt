@@ -18,6 +18,16 @@ class MainActivity : FlutterFragmentActivity() {
     private var pendingChallenge: MethodChannel.Result? = null
     private var screen: MethodChannel? = null
 
+    /** A novel link the app was opened with (Figma 5.60), until Dart asks for it. */
+    private var pendingLink: String? = null
+
+    /** The web link in a VIEW or SEND intent, if any. */
+    private fun linkOf(i: Intent?): String? = when (i?.action) {
+        Intent.ACTION_VIEW -> i.dataString?.takeIf { it.startsWith("http") }
+        Intent.ACTION_SEND -> i.getStringExtra(Intent.EXTRA_TEXT)?.let { Regex("https?://\\S+").find(it)?.value }
+        else -> null
+    }
+
     /** Reader with Volume Buttons Turn Page on (Figma 7.52): the keys go to it, not to the volume. */
     private var volumeKeys = false
     private var keys: MethodChannel? = null
@@ -110,6 +120,12 @@ class MainActivity : FlutterFragmentActivity() {
         screen!!.setMethodCallHandler { call, result ->
                 when (call.method) {
                     // Notification tap (Figma 4.35 Open Recent): the tab to open, once.
+                    // Opened from a link (Figma 5.60): the link, once.
+                    "launchLink" -> {
+                        result.success(pendingLink ?: linkOf(intent))
+                        pendingLink = null
+                        intent.action = Intent.ACTION_MAIN
+                    }
                     "launchTab" -> {
                         if (intent.hasExtra(EXTRA_TAB)) cancelNews()
                         result.success(intent.getStringExtra(EXTRA_TAB))
@@ -277,14 +293,15 @@ class MainActivity : FlutterFragmentActivity() {
             }
         MethodChannel(flutterEngine.dartExecutor.binaryMessenger, "booktale/challenge")
             .setMethodCallHandler { call, result ->
-                if (call.method != "solve") return@setMethodCallHandler result.notImplemented()
+                if (call.method != "solve" && call.method != "signIn") return@setMethodCallHandler result.notImplemented()
                 pendingChallenge?.success(null) // a newer request replaces an unanswered one
                 pendingChallenge = result
                 startActivityForResult(
                     Intent(this, ChallengeActivity::class.java)
                         .putExtra(ChallengeActivity.EXTRA_URL, call.argument<String>("url"))
                         .putExtra(ChallengeActivity.EXTRA_NAME, call.argument<String>("name"))
-                        .putExtra(ChallengeActivity.EXTRA_FRESH, call.argument<Boolean>("fresh") ?: false),
+                        .putExtra(ChallengeActivity.EXTRA_FRESH, call.argument<Boolean>("fresh") ?: false)
+                        .putExtra(ChallengeActivity.EXTRA_SIGN_IN, call.method == "signIn"),
                     REQUEST_CHALLENGE,
                 )
             }
@@ -352,6 +369,7 @@ class MainActivity : FlutterFragmentActivity() {
 
     override fun onNewIntent(intent: Intent) {
         super.onNewIntent(intent)
+        linkOf(intent)?.let { link -> screen?.invokeMethod("openLink", link) ?: run { pendingLink = link } }
         intent.getStringExtra(EXTRA_TAB)?.let {
             cancelNews()
             screen?.invokeMethod("openTab", it)
