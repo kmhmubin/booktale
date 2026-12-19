@@ -12,7 +12,7 @@ import '../../theme/components.dart';
 import '../../theme/golpo.dart';
 import '../../theme/paper.dart';
 import '../browse/for_you.dart' show contentOn, mainGenres, setContent, setTaste, tastePicks, webGenres;
-import '../more/import_kothagolp.dart';
+import '../more/import_backup.dart';
 
 // Onboarding (Figma 0.1–0.21): Welcome, then Bring From Another App, Restore My Booktale Library or Start Fresh,
 // Keep It Safe on every path, and the New Chapters asks after the first novel is added.
@@ -337,7 +337,7 @@ class _Start extends StatelessWidget {
         key: const Key('ob-bring'),
         icon: 'folder',
         title: 'Bring From Another App',
-        text: 'A Kothagolp backup file (.json)',
+        text: 'Kothagolp, LNReader and other apps',
         onTap: () => _pickImport(context, done),
       ),
       _Choice(
@@ -378,12 +378,12 @@ Future<String?> _pickFile() async =>
 /// Bring From Another App: what to bring and how (0.4) first, then the system picker (0.3). [ask] false skips the
 /// explanation (Choose Another File).
 Future<void> _pickImport(BuildContext context, _Done done, {bool ask = true}) async {
-  if (ask && await _bringHow(context) != true) return;
+  if (ask && await showBringHow(context) != true) return;
   final path = await _pickFile();
   if (path == null || !context.mounted) return;
-  KothagolpBackup b;
+  AppBackup b;
   try {
-    b = KothagolpBackup.parse(await File(path).readAsString());
+    b = await AppBackup.read(path);
   } catch (_) {
     if (context.mounted) _go(context, _CouldntRead(done: done));
     return;
@@ -400,11 +400,13 @@ Future<void> _pickImport(BuildContext context, _Done done, {bool ask = true}) as
 String _key(String s) => s.toLowerCase().replaceAll(RegExp('[^a-z0-9]'), '');
 
 /// Sources the backup's novels come from that aren't installed but can be (0.7), with their novel counts.
-Future<List<(ExtensionRow, int)>> _missingSources(KothagolpBackup b) async {
-  final have = {for (final s in await sourcesList()) _key(s.name)};
+Future<List<(ExtensionRow, int)>> _missingSources(AppBackup b) async {
+  final have = {
+    for (final s in await sourcesList()) ...{_key(s.name), _key(s.id)},
+  };
   final counts = <String, int>{};
   for (final n in b.novels) {
-    final k = _key('${n['apiName'] ?? ''}');
+    final k = sourceKey('${n['apiName'] ?? ''}');
     if (!have.contains(k)) counts[k] = (counts[k] ?? 0) + 1;
   }
   if (counts.isEmpty) return [];
@@ -413,84 +415,111 @@ Future<List<(ExtensionRow, int)>> _missingSources(KothagolpBackup b) async {
   );
   return [
     for (final e in view.available)
-      if (counts[_key(e.name)] case final n?) (e, n),
+      if (counts[_key(e.name)] ?? counts[_key(e.id)] case final n?) (e, n),
   ];
 }
 
-/// Make a Backup in Your Old App (0.4), before the picker opens: which files Booktale reads and how to get one.
-Future<bool?> _bringHow(BuildContext context) => showBtSheet<bool>(
-  context,
-  title: 'Bring your Kothagolp library',
-  header: (context, _) => Padding(
-    padding: const EdgeInsets.only(left: 16, top: 4),
-    child: Text('Bring your Kothagolp library', style: Txt.section.copyWith(color: Palette.of(context).fg)),
-  ),
-  builder: (context, _) {
-    final p = Palette.of(context);
-    Widget step(int n, String text) => Padding(
-      padding: const EdgeInsets.symmetric(vertical: 7),
-      child: Row(
-        children: [
-          Container(
-            width: 24,
-            height: 24,
-            alignment: Alignment.center,
-            decoration: BoxDecoration(color: Paper.accentTint, shape: BoxShape.circle),
-            child: Text('$n', style: Txt.caption.copyWith(color: Paper.accent)),
+/// Make a Backup in Your Old App (0.4), before the picker opens: the apps Booktale reads, and how to make a backup in
+/// the one picked ([app] indexes [AppBackup.apps]). Also More › Backup & Sync › Import. True: Choose Backup File.
+Future<bool?> showBringHow(BuildContext context, {int app = 0}) {
+  var at = app;
+  return showBtSheet<bool>(
+    context,
+    title: 'Bring your library',
+    header: (context, _) => Padding(
+      padding: const EdgeInsets.only(left: 16, top: 4),
+      child: Text('Bring your library', style: Txt.section.copyWith(color: Palette.of(context).fg)),
+    ),
+    builder: (context, _) => StatefulBuilder(
+      builder: (context, setState) {
+        final p = Palette.of(context);
+        final a = AppBackup.apps[at];
+        Widget step(int n, String text) => Padding(
+          padding: const EdgeInsets.symmetric(vertical: 7),
+          child: Row(
+            children: [
+              Container(
+                width: 24,
+                height: 24,
+                alignment: Alignment.center,
+                decoration: BoxDecoration(color: Paper.accentTint, shape: BoxShape.circle),
+                child: Text('$n', style: Txt.caption.copyWith(color: Paper.accent)),
+              ),
+              const SizedBox(width: 12),
+              Expanded(
+                child: Text(text, style: Txt.subhead.copyWith(color: p.fg)),
+              ),
+            ],
           ),
-          const SizedBox(width: 12),
-          Expanded(
-            child: Text(text, style: Txt.subhead.copyWith(color: p.fg)),
+        );
+        return Padding(
+          key: const Key('ob-where'),
+          padding: const EdgeInsets.fromLTRB(16, 4, 16, 16),
+          child: Column(
+            mainAxisSize: MainAxisSize.min,
+            crossAxisAlignment: CrossAxisAlignment.stretch,
+            children: [
+              Text(
+                'Booktale reads backups from these apps. Pick yours to see how to make one.',
+                style: Txt.subhead.copyWith(color: p.fg2),
+              ),
+              const SizedBox(height: 12),
+              // Chips, not Segments: four app names don't fit equal segments on a phone.
+              Wrap(
+                spacing: 8,
+                runSpacing: 8,
+                children: [
+                  for (final (i, a) in AppBackup.apps.indexed)
+                    OptionChip(
+                      key: Key('ob-app-${a.name.toLowerCase()}'),
+                      label: a.name,
+                      on: i == at,
+                      onTap: () => setState(() => at = i),
+                    ),
+                ],
+              ),
+              const SizedBox(height: 12),
+              Container(
+                key: Key('ob-where-${a.name.toLowerCase()}'),
+                padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 6),
+                decoration: BoxDecoration(color: Paper.panel, borderRadius: BorderRadius.circular(16)),
+                child: Column(
+                  children: [
+                    step(1, 'Open ${a.name}, then ${a.where}'),
+                    step(2, 'Tap ${a.button} and save the file'),
+                    step(3, 'Come back here and choose that file'),
+                  ],
+                ),
+              ),
+              const SizedBox(height: 12),
+              Text(
+                a.file.startsWith('.')
+                    ? 'The file ends in ${a.file}. Booktale reads it on this phone; nothing is uploaded.'
+                    : 'The file starts with ${a.file}. Booktale reads it on this phone; nothing is uploaded.',
+                style: Txt.footnote,
+              ),
+              const SizedBox(height: 16),
+              PillButton(
+                key: const Key('ob-where-ok'),
+                label: 'Choose Backup File',
+                height: 52,
+                onTap: () => Navigator.of(context).pop(true),
+              ),
+              Center(
+                child: _TextLink(
+                  key: const Key('ob-where-no'),
+                  label: 'Not Now',
+                  quiet: true,
+                  onTap: () => Navigator.of(context).pop(false),
+                ),
+              ),
+            ],
           ),
-        ],
-      ),
-    );
-    return Padding(
-      key: const Key('ob-where'),
-      padding: const EdgeInsets.fromLTRB(16, 4, 16, 16),
-      child: Column(
-        mainAxisSize: MainAxisSize.min,
-        crossAxisAlignment: CrossAxisAlignment.stretch,
-        children: [
-          Text(
-            'Booktale reads Kothagolp backups, the .json file Kothagolp saves. LNReader and Mihon backups '
-            'aren’t supported yet.',
-            style: Txt.subhead.copyWith(color: p.fg2),
-          ),
-          const SizedBox(height: 12),
-          Container(
-            padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 6),
-            decoration: BoxDecoration(color: Paper.panel, borderRadius: BorderRadius.circular(16)),
-            child: Column(
-              children: [
-                step(1, 'Open Kothagolp, then More › Backup & Restore'),
-                step(2, 'Tap Create Backup and save it to Downloads'),
-                step(3, 'Come back here and choose that file'),
-              ],
-            ),
-          ),
-          const SizedBox(height: 12),
-          Text('Booktale reads the file on this phone. Nothing is uploaded.', style: Txt.footnote),
-          const SizedBox(height: 16),
-          PillButton(
-            key: const Key('ob-where-ok'),
-            label: 'Choose Backup File',
-            height: 52,
-            onTap: () => Navigator.of(context).pop(true),
-          ),
-          Center(
-            child: _TextLink(
-              key: const Key('ob-where-no'),
-              label: 'Not Now',
-              quiet: true,
-              onTap: () => Navigator.of(context).pop(false),
-            ),
-          ),
-        ],
-      ),
-    );
-  },
-);
+        );
+      },
+    ),
+  );
+}
 
 /// Couldn't Read File (0.6).
 class _CouldntRead extends StatelessWidget {
@@ -504,9 +533,7 @@ class _CouldntRead extends StatelessWidget {
     centre: true,
     art: Golpo('No Connection', size: 110),
     title: 'We couldn’t read\nthis file',
-    text:
-        'Booktale reads Kothagolp backups (.json) for now. Choose the file Kothagolp saved from More › Backup & '
-        'Restore.',
+    text: 'Booktale reads backups from Kothagolp, Novery, LNReader and QuickNovel. Choose the file one of them saved.',
     link: 'Start Fresh Instead',
     accentLink: true,
     onLink: () => _swap(context, _Sources(done: done)),
@@ -522,7 +549,7 @@ class _CouldntRead extends StatelessWidget {
 class _NeedSources extends StatefulWidget {
   const _NeedSources({required this.backup, required this.missing, required this.done});
 
-  final KothagolpBackup backup;
+  final AppBackup backup;
   final List<(ExtensionRow, int)> missing;
   final _Done done;
 
@@ -605,7 +632,7 @@ class _NeedSourcesState extends State<_NeedSources> {
 class _Bringing extends StatefulWidget {
   const _Bringing({required this.backup, required this.done});
 
-  final KothagolpBackup backup;
+  final AppBackup backup;
   final _Done done;
 
   @override
@@ -622,7 +649,7 @@ class _BringingState extends State<_Bringing> {
   }
 
   Future<void> _run() async {
-    final r = await importKothagolp(widget.backup, stop: () => _stop);
+    final r = await importAppBackup(widget.backup, stop: () => _stop);
     if (!mounted || _stop) return;
     final sources = {for (final n in widget.backup.novels) '${n['apiName']}'}.length - r.missingSources.length;
     _swap(
@@ -638,7 +665,7 @@ class _BringingState extends State<_Bringing> {
 
   @override
   Widget build(BuildContext context) => ValueListenableBuilder(
-    valueListenable: kothagolpProgress,
+    valueListenable: importProgress,
     builder: (context, v, _) {
       final (done, total) = v ?? (0, widget.backup.novels.length);
       return _Step(
@@ -647,7 +674,7 @@ class _BringingState extends State<_Bringing> {
         centre: true,
         art: Golpo('Moving', size: 110),
         title: 'Bringing your library…',
-        text: '$done of $total novels · Kothagolp backup',
+        text: '$done of $total novels · ${widget.backup.app} backup',
         body: [
           const _Progress(label: 'Reading your backup', state: 1),
           _Progress(label: 'Finding novels on their sources', state: done < total ? 0 : 1),

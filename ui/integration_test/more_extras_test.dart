@@ -1,8 +1,9 @@
 import 'dart:convert';
 import 'dart:io';
+import 'dart:typed_data' show BytesBuilder;
 
 import 'package:booktale/features/more/backup_page.dart';
-import 'package:booktale/features/more/import_kothagolp.dart';
+import 'package:booktale/features/more/import_backup.dart';
 import 'package:booktale/features/more/more_page.dart';
 import 'package:booktale/features/more/notes_page.dart';
 import 'package:booktale/features/more/settings_extras.dart';
@@ -227,16 +228,160 @@ void main() {
     expect((await readerSettings(bookId: null)).pageTurn, isNot('none'));
   });
 
+  /// A stored (uncompressed) zip of [files], as LNReader's backup is a zip.
+  List<int> zipOf(Map<String, String> files) {
+    final table = List<int>.generate(256, (n) {
+      var c = n;
+      for (var k = 0; k < 8; k++) {
+        c = c & 1 != 0 ? 0xEDB88320 ^ (c >> 1) : c >> 1;
+      }
+      return c;
+    });
+    int crc(List<int> bytes) {
+      var c = 0xFFFFFFFF;
+      for (final x in bytes) {
+        c = table[(c ^ x) & 0xFF] ^ (c >> 8);
+      }
+      return c ^ 0xFFFFFFFF;
+    }
+
+    final out = BytesBuilder(), central = BytesBuilder();
+    void u16(BytesBuilder b, int v) => b.add([v & 255, v >> 8 & 255]);
+    void u32(BytesBuilder b, int v) => b.add([v & 255, v >> 8 & 255, v >> 16 & 255, v >> 24 & 255]);
+    for (final MapEntry(:key, :value) in files.entries) {
+      final name = utf8.encode(key), data = utf8.encode(value), c = crc(data), at = out.length;
+      u32(out, 0x04034b50);
+      for (final v in [20, 0, 0, 0, 0]) {
+        u16(out, v);
+      }
+      for (final v in [c, data.length, data.length]) {
+        u32(out, v);
+      }
+      u16(out, name.length);
+      u16(out, 0);
+      out
+        ..add(name)
+        ..add(data);
+      u32(central, 0x02014b50);
+      for (final v in [20, 20, 0, 0, 0, 0]) {
+        u16(central, v);
+      }
+      for (final v in [c, data.length, data.length]) {
+        u32(central, v);
+      }
+      for (final v in [name.length, 0, 0, 0, 0]) {
+        u16(central, v);
+      }
+      u32(central, 0);
+      u32(central, at);
+      central.add(name);
+    }
+    final cd = central.takeBytes(), start = out.length;
+    out.add(cd);
+    u32(out, 0x06054b50);
+    for (final v in [0, 0, files.length, files.length]) {
+      u16(out, v);
+    }
+    u32(out, cd.length);
+    u32(out, start);
+    u16(out, 0);
+    return out.takeBytes();
+  }
+
+  testWidgets('LNReader and QuickNovel backups come over from their sources (7.39)', (tester) async {
+    final dir = await Directory.systemTemp.createTemp('bt-import');
+    Future<int> bring(String path, String app) async {
+      final b = await AppBackup.read(path);
+      expect(b.app, app);
+      final r = await importAppBackup(b);
+      expect(r.missingSources, isEmpty);
+      return r.imported;
+    }
+
+    Future<BookItem> book(String title) async =>
+        (await libraryBooks(hidden: false)).firstWhere((b) => b.title.contains(title));
+
+    // LNReader: a FreeWebNovel novel (its plugin is "FWN.com") kept as a path relative to the site, two chapters
+    // read, the second bookmarked.
+    final zip = File('${dir.path}/lnreader_backup_2026-12-19.zip')
+      ..writeAsBytesSync(
+        zipOf({
+          'Version.json': '{"appVersion":"2.1.0","formatVersion":2,"sections":{}}',
+          'Category.json': jsonEncode([
+            {
+              'id': 2,
+              'name': 'Favourites',
+              'sort': 1,
+              'novelIds': [5],
+            },
+          ]),
+          'NovelAndChapters/5.json': jsonEncode({
+            'id': 5,
+            'path': 'novel/martial-peak',
+            'pluginId': 'FWN.com',
+            'name': 'Martial Peak',
+            'inLibrary': true,
+            'chapters': [
+              {'path': 'c0', 'name': '1', 'unread': false, 'bookmark': false, 'readTime': '2026-01-01 10:00:00'},
+              {'path': 'c1', 'name': '2', 'unread': false, 'bookmark': true, 'readTime': '2026-01-02 10:00:00'},
+              {'path': 'c2', 'name': '3', 'unread': true, 'bookmark': false, 'readTime': null},
+            ],
+          }),
+        }),
+      );
+    expect(await tester.runAsync(() => bring(zip.path, 'LNReader')), 1);
+    final mol = (await tester.runAsync(() => book('Martial Peak')))!;
+    final molChapters = (await tester.runAsync(() => bookChapters(bookId: mol.id)))!;
+    expect([for (final c in molChapters.take(3)) c.isRead], [true, true, false]);
+    expect(molChapters[1].bookmarked, isTrue);
+    final favourites = (await tester.runAsync(libraryShelves))!.firstWhere((s) => s.name == 'Favourites');
+    expect([
+      for (final x in (await tester.runAsync(() => bookShelfIds(bookId: mol.id)))!) x.toInt(),
+    ], contains(favourites.id.toInt()));
+
+    // QuickNovel: a completed FreeWebNovel novel read to chapter 3, values stored as JSON text.
+    final qn = File('${dir.path}/QN_Backup_2026-12-19')
+      ..writeAsStringSync(
+        jsonEncode({
+          'datastore': {
+            '_String': {
+              'result_bookmarked/1': jsonEncode({
+                'source': 'https://freewebnovel.com/novel/shadow-slave',
+                'name': 'Shadow Slave',
+                'apiName': 'FreeWebNovel',
+                'id': 1,
+              }),
+              'result_bookmarked_state/1': '3',
+              'reader_epub_position/Shadow Slave': '2',
+            },
+          },
+          'settings': {},
+        }),
+      );
+    expect(await tester.runAsync(() => bring(qn.path, 'QuickNovel')), 1);
+    final slave = (await tester.runAsync(() => book('Shadow Slave')))!;
+    final slaveChapters = (await tester.runAsync(() => bookChapters(bookId: slave.id)))!;
+    expect([for (final c in slaveChapters.take(3)) c.isRead], [true, true, false]);
+    final completed = (await tester.runAsync(libraryShelves))!.firstWhere((s) => s.name == 'Completed');
+    expect([
+      for (final x in (await tester.runAsync(() => bookShelfIds(bookId: slave.id)))!) x.toInt(),
+    ], contains(completed.id.toInt()));
+
+    // Not a backup any app makes.
+    final photo = File('${dir.path}/photo.zip')..writeAsBytesSync(zipOf({'img.txt': 'x'}));
+    expect(() => AppBackup.read(photo.path), throwsFormatException);
+  });
+
   testWidgets('Backup import sheet, About sheets, crash screen', (tester) async {
     await tester.pumpWidget(app(const BackupPage()));
     await until(tester, find.byKey(const Key('import-kothagolp')));
     expect(find.text('Sync Across Devices'), findsOneWidget);
     await shot();
 
-    final b = KothagolpBackup.parse(
+    final b = AppBackup.parse(
       '{"library": [{"url": "https://example.com/n", "name": "N", "apiName": "NoSuchSource", "readingStatus": "READING"}]}',
     );
-    final r = await tester.runAsync(() => importKothagolp(b));
+    final r = await tester.runAsync(() => importAppBackup(b));
     expect(r!.imported, 0);
     expect(r.missingSources, ['NoSuchSource']);
 
@@ -258,11 +403,12 @@ void main() {
     await pump(tester);
     expect(find.text('Booktale is licensed under GPL-3.0.'), findsOneWidget);
 
+    // Golpo moves for ever here, so fixed frames, not pumpAndSettle.
     await tester.pumpWidget(app(const ErrorScreen(details: 'boom')));
-    await pump(tester);
+    await tester.pump(const Duration(milliseconds: 300));
     expect(find.text('Booktale ran into a problem'), findsOneWidget);
     await tester.tap(find.text('Copy Details'));
-    await pump(tester);
+    await tester.pump(const Duration(milliseconds: 300));
     expect((await Clipboard.getData('text/plain'))?.text, 'boom');
     await shot();
   });

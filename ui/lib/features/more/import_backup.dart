@@ -1,0 +1,413 @@
+import 'dart:convert';
+import 'dart:io';
+
+import 'package:flutter_rust_bridge/flutter_rust_bridge_for_generated.dart' show Int64List;
+import 'package:material_ui/material_ui.dart';
+
+import '../../src/rust/api/backup.dart' show LnreaderBackup, readLnreaderBackup;
+import '../../src/rust/api/library.dart';
+import '../../src/rust/api/sources.dart';
+import '../../theme/components.dart';
+import '../../theme/paper.dart';
+
+/// Another reading app's backup as Booktale reads it. Every app's file is turned into Kothagolp's shape (Novery's
+/// BackupData, which Kothagolp forked): `library` novels with url, apiName, readingStatus, lastReadChapterIndex,
+/// `readChapters` and `bookmarks`. Apps that only know chapter positions add `readIndexes` to a novel, and
+/// `chapterIndex` to a bookmark, in place of chapter links.
+class AppBackup {
+  AppBackup(Map<String, dynamic> j, {this.app = 'Kothagolp'})
+    : novels = [
+        for (final n in (j['library'] as List? ?? const []).cast<Map>())
+          if (n['deletedAt'] == null && n['url'] is String) n.cast<String, dynamic>(),
+      ],
+      bookmarks = (j['bookmarks'] as List? ?? const []).cast<Map>(),
+      readChapters = [
+        for (final r in (j['readChapters'] as List? ?? const []).cast<Map>())
+          if (r['unreadAt'] == null) r,
+      ];
+
+  /// Kothagolp, Novery, LNReader or QuickNovel.
+  final String app;
+  final List<Map<String, dynamic>> novels;
+  final List<Map> bookmarks, readChapters;
+
+  /// The apps Booktale reads, with where each one makes a backup and what the file is called.
+  static const apps = [
+    (name: 'Kothagolp', where: 'More › Storage & Backup', button: 'Create Backup', file: '.kothagolp'),
+    (name: 'Novery', where: 'More › Storage & Backup', button: 'Create Backup', file: '.novery'),
+    (name: 'LNReader', where: 'More › Settings › Backup', button: 'Create backup', file: '.zip'),
+    (name: 'QuickNovel', where: 'Settings', button: 'Backup data', file: 'QN_Backup'),
+  ];
+
+  /// Read the backup at [path], whichever app made it. Throws FormatException when no app's backup is there.
+  static Future<AppBackup> read(String path) async {
+    final bytes = await File(path).readAsBytes();
+    if (bytes.length > 1 && bytes[0] == 0x50 && bytes[1] == 0x4b) {
+      try {
+        return lnreader(await readLnreaderBackup(path: path));
+      } catch (_) {
+        throw const FormatException('Not a backup Booktale reads');
+      }
+    }
+    return parse(utf8.decode(bytes, allowMalformed: true), name: path.split('/').last);
+  }
+
+  /// A JSON backup: Kothagolp, Novery or QuickNovel. [name] is the file's name, which tells Novery's apart.
+  static AppBackup parse(String text, {String name = ''}) {
+    final Object? j;
+    try {
+      j = jsonDecode(text);
+    } on FormatException {
+      throw const FormatException('Not a backup Booktale reads');
+    }
+    if (j is Map<String, dynamic> && j['datastore'] is Map) return quickNovel(j);
+    if (j is! Map<String, dynamic> || j['library'] is! List) throw const FormatException('Not a backup Booktale reads');
+    final novery = name.toLowerCase().endsWith('.novery') || name.toLowerCase().startsWith('novery');
+    return AppBackup(j, app: novery ? 'Novery' : 'Kothagolp');
+  }
+
+  /// QuickNovel keeps everything as SharedPreferences strings, each value itself JSON (BackupUtils.kt, DataStore.kt).
+  /// Its library is what's bookmarked (with a reading list) and what's downloaded.
+  static AppBackup quickNovel(Map<String, dynamic> j) {
+    final strings = ((j['datastore'] as Map)['_String'] as Map? ?? const {}).cast<String, dynamic>();
+    Object? value(String key) {
+      final v = strings[key];
+      if (v is! String) return null;
+      try {
+        return jsonDecode(v);
+      } catch (_) {
+        return v;
+      }
+    }
+
+    // ReadType.kt: 1 plan to read, 2 dropped, 3 completed, 4 on hold, 5 reading.
+    const lists = {1: 'PLAN_TO_READ', 2: 'DROPPED', 3: 'COMPLETED', 4: 'ON_HOLD', 5: 'READING'};
+    final byUrl = <String, Map<String, dynamic>>{};
+    for (final key in strings.keys) {
+      final m = RegExp(r'^(result_bookmarked|downloads_data)/(-?\d+)$').firstMatch(key);
+      final n = m == null ? null : value(key);
+      if (n is! Map || n['source'] is! String || n['name'] is! String) continue;
+      final state = m![1] == 'result_bookmarked' ? value('result_bookmarked_state/${m[2]}') : null;
+      final novel = byUrl.putIfAbsent(n['source'] as String, () {
+        final name = n['name'] as String;
+        final read = [
+          for (final k in strings.keys)
+            if (k.startsWith('reader_epub_position_read/$name/'))
+              ?int.tryParse(k.substring('reader_epub_position_read/$name/'.length)),
+        ];
+        final at = value('reader_epub_position/$name');
+        return {
+          'url': n['source'],
+          'name': name,
+          'apiName': n['apiName'] ?? '',
+          'lastReadChapterIndex': at is int ? at : (read.isEmpty ? -1 : read.reduce((a, b) => a > b ? a : b)),
+          'readIndexes': read,
+        };
+      });
+      if (lists[state is int ? state : int.tryParse('$state')] case final list?) novel['readingStatus'] = list;
+    }
+    return AppBackup({'library': byUrl.values.toList()}, app: 'QuickNovel');
+  }
+
+  /// LNReader writes one `NovelAndChapters/{id}.json` per novel (its NovelInfo plus `chapters`) and `Category.json`
+  /// (categories with `novelIds`), see services/backup/utils.ts. A novel's `path` is relative to its plugin's site.
+  static AppBackup lnreader(LnreaderBackup b) {
+    final categories = <int, String>{};
+    try {
+      for (final c in (jsonDecode(b.categories.isEmpty ? '[]' : b.categories) as List).cast<Map>()) {
+        final name = '${c['name'] ?? ''}';
+        if (name.isEmpty || name == 'Default' || name == 'Local') continue;
+        for (final id in (c['novelIds'] as List? ?? const [])) {
+          if (id is int) categories.putIfAbsent(id, () => name);
+        }
+      }
+    } catch (_) {} // categories are a nicety: the novels still come over
+    final library = <Map<String, dynamic>>[], bookmarks = <Map<String, dynamic>>[];
+    for (final text in b.novels) {
+      final Map n;
+      try {
+        n = jsonDecode(text) as Map;
+      } catch (_) {
+        continue;
+      }
+      if (n['isLocal'] == true || n['inLibrary'] == false || n['path'] is! String || n['pluginId'] is! String) continue;
+      final chapters = (n['chapters'] as List? ?? const []).cast<Map>();
+      final read = [
+        for (final (i, c) in chapters.indexed)
+          if (c['unread'] == false || c['unread'] == 0) i,
+      ];
+      // The last chapter opened is the one read most recently; with no times, the furthest one read.
+      var at = read.isEmpty ? -1 : read.last;
+      String latest = '';
+      for (final (i, c) in chapters.indexed) {
+        final t = '${c['readTime'] ?? ''}';
+        if (t.compareTo(latest) > 0) (latest, at) = (t, i);
+      }
+      final url = n['path'] as String;
+      library.add({
+        'url': url,
+        'name': n['name'] ?? '',
+        'apiName': n['pluginId'],
+        'readingStatus': ?categories[n['id']],
+        'lastReadChapterIndex': at,
+        'readIndexes': read,
+      });
+      for (final (i, c) in chapters.indexed) {
+        if (c['bookmark'] == true || c['bookmark'] == 1) bookmarks.add({'novelUrl': url, 'chapterIndex': i});
+      }
+    }
+    return AppBackup({'library': library, 'bookmarks': bookmarks}, app: 'LNReader');
+  }
+
+  int get progressChapters =>
+      novels.fold(0, (s, n) => s + ((n['lastReadChapterIndex'] as int? ?? -1) + 1)).clamp(readChapters.length, 1 << 30);
+  int get notes => bookmarks.where((b) => '${b['textSnippet'] ?? ''}'.trim().isNotEmpty).length;
+  Set<String> get statuses => {for (final n in novels) shelfName('${n['readingStatus'] ?? ''}')}..remove('');
+}
+
+/// READING / ON_HOLD / PlanToRead → "Reading", "On Hold", "Plan To Read". "None" and "" → "".
+String shelfName(String status) {
+  final words = status
+      .replaceAllMapped(RegExp('([a-z])([A-Z])'), (m) => '${m[1]} ${m[2]}')
+      .split(RegExp(r'[_\s]+'))
+      .where((w) => w.isNotEmpty)
+      .map((w) => w[0].toUpperCase() + w.substring(1).toLowerCase())
+      .join(' ');
+  return words == 'None' ? '' : words;
+}
+
+/// Kothagolp's highlight colour (a name or hex) → Booktale's 0 yellow, 1 red, 2 green, 3 blue.
+int markColour(String? c) {
+  final s = (c ?? '').toLowerCase();
+  if (s.contains('red') || s.contains('pink') || s.contains('orange')) return 1;
+  if (s.contains('green')) return 2;
+  if (s.contains('blue') || s.contains('purple')) return 3;
+  final hex = RegExp(r'#?(?:ff)?([0-9a-f]{6})$').firstMatch(s)?[1];
+  if (hex == null) return 0;
+  final v = int.parse(hex, radix: 16), r = v >> 16, g = (v >> 8) & 255, b = v & 255;
+  if (r > 200 && g > 180) return 0;
+  if (r >= g && r >= b) return 1;
+  return g >= b ? 2 : 3;
+}
+
+String _key(String s) => s.toLowerCase().replaceAll(RegExp('[^a-z0-9]'), '');
+
+/// Other apps' names for a source, as Booktale's. LNReader's FreeWebNovel plugin is "FWN.com".
+const _aliases = {'fwncom': 'freewebnovel'};
+
+/// A source name or id from another app, comparable with [_key] of Booktale's source names and ids.
+String sourceKey(String api) => _aliases[_key(api)] ?? _key(api);
+
+/// [url]'s path on [site]: the same novel on Booktale's copy of a site that moved, or a relative LNReader path.
+String onSite(String url, String site) {
+  final u = Uri.tryParse(url);
+  final path = u != null && u.hasScheme ? u.path + (u.hasQuery ? '?${u.query}' : '') : '/$url';
+  return site.replaceFirst(RegExp(r'/+$'), '') + path.replaceFirst(RegExp('^/+'), '/');
+}
+
+String _path(String url) => (Uri.tryParse(url)?.path ?? url).replaceAll(RegExp(r'^/+|/+$'), '');
+
+/// (done, total) while an import runs (Figma 7.40).
+final importProgress = ValueNotifier<(int, int)?>(null);
+
+/// Import another app's backup sheet (Figma 7.39). Starts the import in the background on Import.
+Future<void> showAppImport(BuildContext context, String fileName, AppBackup b) async {
+  final go = await showBtSheet<bool>(
+    context,
+    title: 'Import',
+    confirmKey: const Key('kg-import'),
+    onConfirm: (context) async => Navigator.of(context).pop(true),
+    builder: (context, _) => Column(
+      key: const Key('kg-sheet'),
+      mainAxisSize: MainAxisSize.min,
+      crossAxisAlignment: CrossAxisAlignment.start,
+      children: [
+        Text('${b.app} · $fileName', style: Txt.footnote, maxLines: 1, overflow: TextOverflow.ellipsis),
+        const SizedBox(height: 10),
+        Panel(
+          indent: 16,
+          radius: 14,
+          color: Paper.selected,
+          children: [
+            for (final (label, value) in [
+              ('Novels', '${b.novels.length}'),
+              ('Reading Progress', '${b.progressChapters} chapters'),
+              ('Notes & Highlights', '${b.notes}'),
+              if (b.statuses.isNotEmpty) ('Reading Lists', '${b.statuses.length} → Shelves'),
+            ])
+              OptionRow(
+                label: label,
+                trailing: Text(value, style: Txt.body.copyWith(color: Paper.fg2)),
+              ),
+          ],
+        ),
+        const SizedBox(height: 12),
+        Text(
+          'Novels already in your library are merged, not duplicated. Novels from sources you don’t have yet are '
+          'listed after import.',
+          style: Txt.footnote,
+        ),
+      ],
+    ),
+  );
+  if (go != true || !context.mounted) return;
+  final root = Navigator.of(context, rootNavigator: true).context;
+  final r = await importAppBackup(b);
+  if (!root.mounted) return;
+  final missing = r.missingSources.isEmpty
+      ? ''
+      : ' · ${r.missingSources.length} need sources: ${r.missingSources.join(', ')}';
+  final failed = r.failed == 0 ? '' : ' · ${r.failed} couldn’t load';
+  Toast.show(root, 'Imported ${r.imported} novel${r.imported == 1 ? '' : 's'}$failed$missing', icon: 'check-circle');
+}
+
+/// Bring the backup's novels into the library from their sources, with progress, notes and reading lists.
+// ponytail: one novel at a time; fine for a few hundred, parallel fetches if imports feel slow.
+/// [stop] ends it early (Cancel, Figma 0.5); novels already brought stay.
+Future<({int imported, int failed, List<String> missingSources})> importAppBackup(
+  AppBackup b, {
+  bool Function()? stop,
+}) async {
+  final sources = {
+    for (final s in await sourcesList()) ...{_key(s.name): s, _key(s.id): s},
+  };
+  final shelves = <String, int>{for (final s in await libraryShelves()) s.name.toLowerCase(): s.id};
+  final missing = <String>{};
+  var imported = 0, failed = 0;
+  importProgress.value = (0, b.novels.length);
+  for (final (i, n) in b.novels.indexed) {
+    if (stop?.call() ?? false) break;
+    try {
+      final api = '${n['apiName'] ?? ''}';
+      final source = sources[sourceKey(api)];
+      if (source == null) {
+        missing.add(api);
+        continue;
+      }
+      final url = n['url'] as String;
+      // The other app's link first; when its site moved (or LNReader's path is relative), the same path on ours.
+      NovelInfo info;
+      try {
+        if (!url.startsWith('http')) throw const FormatException('relative');
+        info = await sourceNovel(sourceId: source.id, url: url);
+      } catch (_) {
+        final here = onSite(url, source.baseUrl);
+        if (here == url) rethrow;
+        info = await sourceNovel(sourceId: source.id, url: here);
+      }
+      final id = info.bookId;
+      await restoreBooks(bookIds: Int64List.fromList([id]));
+      final shelf = shelfName('${n['readingStatus'] ?? ''}');
+      if (shelf.isNotEmpty) {
+        final sid = shelves[shelf.toLowerCase()] ??= await createShelf(name: shelf);
+        final on = [for (final x in await bookShelfIds(bookId: id)) x.toInt()];
+        if (!on.contains(sid)) await setBookShelves(bookId: id, shelfIds: Int64List.fromList([...on, sid]));
+      }
+      final chapters = await bookChapters(bookId: id);
+      // By path, so a chapter still matches when the other app reads the site from another domain.
+      final byPath = {for (final c in chapters) _path(c.url ?? ''): c};
+      final readPaths = {
+        for (final r in b.readChapters)
+          if (r['novelUrl'] == url) _path('${r['chapterUrl']}'),
+      };
+      final readIndexes = {...(n['readIndexes'] as List? ?? const []).whereType<int>()};
+      var at = n['lastReadChapterIndex'] as int? ?? -1;
+      if (byPath[_path('${n['lastChapterUrl'] ?? ''}')] case final c?) at = c.index;
+      final read = [
+        for (final c in chapters)
+          if (!c.isRead && (readPaths.contains(_path(c.url ?? '')) || readIndexes.contains(c.index) || c.index < at))
+            c.id,
+      ];
+      if (read.isNotEmpty) await setChaptersRead(chapterIds: Int64List.fromList(read), read: true);
+      if (at >= 0 && at < chapters.length && await readingPosition(bookId: id) == null) {
+        await saveReadingPosition(
+          bookId: id,
+          chapterId: chapters[at].id,
+          paragraphIndex: 0,
+          charOffset: 0,
+          fraction: 0,
+        );
+      }
+      for (final m in b.bookmarks.where((m) => m['novelUrl'] == url)) {
+        final i = m['chapterIndex'];
+        final c = i is int ? chapters.where((c) => c.index == i).firstOrNull : byPath[_path('${m['chapterUrl']}')];
+        if (c == null) continue;
+        final snippet = '${m['textSnippet'] ?? ''}'.trim();
+        if (snippet.isEmpty) {
+          await setChaptersBookmarked(chapterIds: Int64List.fromList([c.id]), on_: true);
+          continue;
+        }
+        // Find the line in the chapter (fetched now if needed) so the highlight lands on it.
+        try {
+          final blocks = await chapterBlocks(chapterId: c.id);
+          for (final (p, bl) in blocks.indexed) {
+            final s = bl.text.indexOf(snippet);
+            if (s < 0) continue;
+            await addMark(
+              bookId: id,
+              chapterId: c.id,
+              paragraphIndex: p,
+              start: s,
+              end: s + snippet.length,
+              colour: markColour(m['color'] as String?),
+              note: '${m['note'] ?? ''}'.trim(),
+              text: snippet,
+              media: '',
+            );
+            break;
+          }
+        } catch (_) {} // chapter didn't load: the novel still imports
+      }
+      imported++;
+    } catch (e) {
+      debugPrint(
+        'import ${n['apiName']} ${n['url']}: ${e is SourceFailure ? '${e.problem} ${e.url} ${e.message}' : e}',
+      );
+      failed++;
+    } finally {
+      importProgress.value = (i + 1, b.novels.length);
+    }
+  }
+  importProgress.value = null;
+  return (imported: imported, failed: failed, missingSources: missing.toList()..sort());
+}
+
+/// Importing… with a bar (Figma 7.40), shown on Backup & Sync while an import runs.
+class ImportProgressCard extends StatelessWidget {
+  const ImportProgressCard({super.key});
+
+  @override
+  Widget build(BuildContext context) => ValueListenableBuilder(
+    valueListenable: importProgress,
+    builder: (context, p, _) => p == null
+        ? const SizedBox.shrink()
+        : Padding(
+            padding: const EdgeInsets.only(top: 14),
+            child: Container(
+              key: const Key('kg-progress'),
+              padding: const EdgeInsets.all(16),
+              decoration: BoxDecoration(color: Paper.panel, borderRadius: BorderRadius.circular(20)),
+              child: Column(
+                crossAxisAlignment: CrossAxisAlignment.start,
+                children: [
+                  Text('Importing', style: Txt.headline),
+                  const SizedBox(height: 10),
+                  ClipRRect(
+                    borderRadius: BorderRadius.circular(4),
+                    child: LinearProgressIndicator(
+                      value: p.$2 == 0 ? 0 : p.$1 / p.$2,
+                      minHeight: 8,
+                      color: Paper.accent,
+                      backgroundColor: Paper.selected,
+                    ),
+                  ),
+                  const SizedBox(height: 8),
+                  Text('${p.$1} of ${p.$2} novels', style: Txt.footnote),
+                  const SizedBox(height: 4),
+                  Text('You can keep using the app. Importing continues in the background.', style: Txt.footnote),
+                ],
+              ),
+            ),
+          ),
+  );
+}

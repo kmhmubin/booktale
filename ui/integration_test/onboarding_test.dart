@@ -92,7 +92,7 @@ void main() {
     await setAppPref(key: 'onboarded', value: '');
   });
 
-  testWidgets('Bring From Another App: how first, a wrong file, then a Kothagolp backup (0.3–0.9, 0.19)', (
+  testWidgets('Bring From Another App: each app’s how first, a wrong file, then a Kothagolp backup (0.3–0.9, 0.19)', (
     tester,
   ) async {
     final closed = await start(tester);
@@ -105,9 +105,16 @@ void main() {
     };
     await tap(tester, 'ob-bring');
     expect(find.byKey(const Key('ob-where')), findsOneWidget);
-    expect(find.textContaining('Create Backup'), findsOneWidget);
-    expect(find.textContaining('.json file Kothagolp saves'), findsOneWidget);
-    expect(find.textContaining('LNReader and Mihon backups'), findsOneWidget);
+    expect(find.textContaining('Open Kothagolp, then More › Storage & Backup'), findsOneWidget);
+    expect(find.textContaining('ends in .kothagolp'), findsOneWidget);
+    // Each app has its own steps and file.
+    await tap(tester, 'ob-app-lnreader');
+    expect(find.textContaining('Open LNReader, then More › Settings › Backup'), findsOneWidget);
+    expect(find.textContaining('ends in .zip'), findsOneWidget);
+    await tap(tester, 'ob-app-quicknovel');
+    expect(find.textContaining('Tap Backup data'), findsOneWidget);
+    expect(find.textContaining('starts with QN_Backup'), findsOneWidget);
+    await shot(tester);
     await tap(tester, 'ob-where-no');
     expect(picked, 0, reason: 'the picker waits for Choose Backup File');
     await tap(tester, 'ob-bring');
@@ -115,7 +122,7 @@ void main() {
     expect(picked, 1);
     expect(find.byKey(const Key('ob-start')), findsOneWidget, reason: 'a cancelled picker stays put');
 
-    // 0.6: not a Kothagolp backup, then Start Fresh Instead.
+    // 0.6: not a backup any app makes, then Start Fresh Instead.
     final photo = await file('holiday.json', '{"photo": true}');
     pickFileForTest = () async => photo;
     await tap(tester, 'ob-bring');

@@ -1,5 +1,3 @@
-import 'dart:io';
-
 import 'package:file_picker/file_picker.dart';
 import 'package:material_ui/material_ui.dart';
 
@@ -7,7 +5,8 @@ import '../../main.dart' show restartApp;
 import '../../src/rust/api/backup.dart';
 import '../../theme/components.dart';
 import '../../theme/paper.dart';
-import 'import_kothagolp.dart';
+import '../onboarding/onboarding.dart' show showBringHow;
+import 'import_backup.dart';
 import 'settings_extras.dart' show showPlainSheet;
 import 'settings_pages.dart' show SwitchRow;
 
@@ -104,16 +103,17 @@ class _BackupPageState extends State<BackupPage> {
           Panel(
             indent: 16,
             children: [
-              OptionRow(
-                key: const Key('import-kothagolp'),
-                label: 'From Kothagolp',
-                onTap: _importKothagolp,
-                trailing: Text('.json', style: Txt.body.copyWith(color: Paper.fg2)),
-              ),
+              for (final (i, a) in AppBackup.apps.indexed)
+                OptionRow(
+                  key: Key('import-${a.name.toLowerCase()}'),
+                  label: 'From ${a.name}',
+                  onTap: () => _importAppBackup(i),
+                  trailing: Text(a.file, style: Txt.body.copyWith(color: Paper.fg2)),
+                ),
             ],
           ),
           pageNote('Your library, progress and notes come with you.'),
-          const KothagolpProgressCard(),
+          const ImportProgressCard(),
         ],
       ],
     );
@@ -121,15 +121,17 @@ class _BackupPageState extends State<BackupPage> {
 }
 
 extension on _BackupPageState {
-  Future<void> _importKothagolp() async {
-    if (kothagolpProgress.value != null) return;
+  /// How to make a backup in [app] first (the same sheet as onboarding 0.4), then the picker. Any app's file works.
+  Future<void> _importAppBackup(int app) async {
+    if (importProgress.value != null) return;
+    if (await showBringHow(context, app: app) != true || !mounted) return;
     final f = (await FilePicker.pickFiles()).firstOrNull;
     if (f?.path == null || !mounted) return;
     try {
-      final b = KothagolpBackup.parse(await File(f!.path!).readAsString());
-      if (mounted) await showKothagolpImport(context, f.name, b);
+      final b = await AppBackup.read(f!.path!);
+      if (mounted) await showAppImport(context, f.name, b);
     } on FormatException {
-      if (mounted) Toast.show(context, 'That file isn’t a Kothagolp backup', icon: 'alert');
+      if (mounted) Toast.show(context, 'That isn’t a Kothagolp, Novery, LNReader or QuickNovel backup', icon: 'alert');
     }
   }
 }

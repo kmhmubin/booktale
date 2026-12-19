@@ -30,7 +30,7 @@ Each opens a "Coming in a later update" page today.
   Delete (7.21); "Showing 5 of 42" paging on a novel's downloads (7.19).
 - Backup & Sync leftovers (Phase 5; Backup / Restore and From Kothagolp 7.30–7.41 are built):
   Google Drive sync sign-in (7.32–7.35 screens are built and end at "isn't set up"; needs a Google OAuth client
-  ID), the Couldn't sync banner (7.33) and Turn Off Sync alert (7.35); From LNReader import; a backup copy outside the app folder (backups are lost if the app is uninstalled);
+  ID), the Couldn't sync banner (7.33) and Turn Off Sync alert (7.35); a backup copy outside the app folder (backups are lost if the app is uninstalled);
   automatic backup when update checks are off (it runs after each background check today); backup problem notice.
 - Settings › Appearance rows (7.45): Text Size, Reduce Motion, Pure black, Novel page tint/Similar. E-ink mode
   (7.47) changes the reader only (theme, pages, edge taps, no page-turn animation), not app-wide motion.
@@ -38,8 +38,10 @@ Each opens a "Coming in a later update" page today.
 - AI Helpers: image provider and Privacy sections (7.60); keys are checked and kept in app prefs, not the Android
   Keystore; Other (OpenAI-compatible) provider (7.61).
 - Report a Problem (7.69) sends device details, not app logs (there is no log file yet).
-- Onboarding: built. Still to come: LNReader and Mihon backups (0.2 lists Kothagolp only; their files get 0.6),
-  Check These Matches (0.8, title matching across sources), Google Drive restore and backup (0.10–0.12, 0.19 row
+- Onboarding: built. Imports Kothagolp, Novery, LNReader and QuickNovel backups (onboarding and Backup & Sync).
+  Import doesn't bring reader settings, reading stats or LNReader's downloaded chapters; QuickNovel and LNReader
+  progress is by chapter position, so a source that orders chapters differently marks the wrong ones read.
+  Still to come: Check These Matches (0.8, title matching across sources), Google Drive restore and backup (0.10–0.12, 0.19 row
   shown as "later") once Drive has an OAuth client ID.
 - Home-screen widgets (section 8).
 

@@ -296,6 +296,9 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
   ListenState dco_decode_listen_state(dynamic raw);
 
   @protected
+  LnreaderBackup dco_decode_lnreader_backup(dynamic raw);
+
+  @protected
   Margins dco_decode_margins(dynamic raw);
 
   @protected
@@ -719,6 +722,9 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
   ListenState sse_decode_listen_state(SseDeserializer deserializer);
 
   @protected
+  LnreaderBackup sse_decode_lnreader_backup(SseDeserializer deserializer);
+
+  @protected
   Margins sse_decode_margins(SseDeserializer deserializer);
 
   @protected
@@ -1140,6 +1146,9 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
 
   @protected
   void sse_encode_listen_state(ListenState self, SseSerializer serializer);
+
+  @protected
+  void sse_encode_lnreader_backup(LnreaderBackup self, SseSerializer serializer);
 
   @protected
   void sse_encode_margins(Margins self, SseSerializer serializer);

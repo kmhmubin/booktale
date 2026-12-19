@@ -7,6 +7,8 @@ import '../frb_generated.dart';
 
 import 'package:flutter_rust_bridge/flutter_rust_bridge_for_generated.dart';
 
+// These functions are ignored because they are not marked as `pub`: `lnreader_entries`
+
 Future<BackupState> backupState() => RustLib.instance.api.crateApiBackupBackupState();
 
 Future<void> setBackupAuto({required bool enabled}) =>
@@ -20,6 +22,10 @@ Future<int> backupNow() => RustLib.instance.api.crateApiBackupBackupNow();
 
 /// Replace the library with the backup at `path`. Returns its novel count.
 Future<int> restoreBackup({required String path}) => RustLib.instance.api.crateApiBackupRestoreBackup(path: path);
+
+/// Read the LNReader backup zip at `path`. Older LNReader nests the same entries in a `data.zip` inside it.
+Future<LnreaderBackup> readLnreaderBackup({required String path}) =>
+    RustLib.instance.api.crateApiBackupReadLnreaderBackup(path: path);
 
 class BackupItem {
   final String path;
@@ -60,4 +66,23 @@ class BackupState {
   bool operator ==(Object other) =>
       identical(this, other) ||
       other is BackupState && runtimeType == other.runtimeType && auto == other.auto && last == other.last;
+}
+
+/// An LNReader backup's library: its `Category.json` ("" when absent) and each `NovelAndChapters/*.json`.
+class LnreaderBackup {
+  final String categories;
+  final List<String> novels;
+
+  const LnreaderBackup({required this.categories, required this.novels});
+
+  @override
+  int get hashCode => categories.hashCode ^ novels.hashCode;
+
+  @override
+  bool operator ==(Object other) =>
+      identical(this, other) ||
+      other is LnreaderBackup &&
+          runtimeType == other.runtimeType &&
+          categories == other.categories &&
+          novels == other.novels;
 }
