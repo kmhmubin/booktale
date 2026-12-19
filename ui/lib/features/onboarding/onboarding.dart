@@ -654,12 +654,15 @@ class _BringingState extends State<_Bringing> {
     final sources = {for (final n in widget.backup.novels) '${n['apiName']}'}.length - r.missingSources.length;
     _swap(
       context,
-      _WelcomeBack(
-        text:
-            '${r.imported} novel${r.imported == 1 ? '' : 's'}, $sources source${sources == 1 ? '' : 's'} and all your '
-            'reading progress are here.',
-        next: () => _KeepSafe(done: widget.done),
-      ),
+      r.checks.isEmpty
+          ? _welcomeBack(r.imported, sources, widget.done)
+          : _Matches(
+              backup: widget.backup,
+              checks: r.checks,
+              imported: r.imported,
+              sources: sources,
+              done: widget.done,
+            ),
     );
   }
 
@@ -688,6 +691,71 @@ class _BringingState extends State<_Bringing> {
       );
     },
   );
+}
+
+Widget _welcomeBack(int imported, int sources, _Done done) => _WelcomeBack(
+  text:
+      '$imported novel${imported == 1 ? '' : 's'}, $sources source${sources == 1 ? '' : 's'} and all your '
+      'reading progress are here.',
+  next: () => _KeepSafe(done: done),
+);
+
+/// Check These Matches (0.8): close titles found on the backup's sources; only "Same novel" ones are joined.
+class _Matches extends StatefulWidget {
+  const _Matches({
+    required this.backup,
+    required this.checks,
+    required this.imported,
+    required this.sources,
+    required this.done,
+  });
+
+  final AppBackup backup;
+  final List<MatchCheck> checks;
+  final int imported, sources;
+  final _Done done;
+
+  @override
+  State<_Matches> createState() => _MatchesState();
+}
+
+class _MatchesState extends State<_Matches> {
+  late final _same = List.filled(widget.checks.length, true);
+  var _busy = false;
+
+  @override
+  Widget build(BuildContext context) {
+    final n = widget.checks.length;
+    return _Step(
+      key: const Key('ob-matches'),
+      back: false,
+      title: 'Check $n match${n == 1 ? '' : 'es'}',
+      text: 'These look like the same novel under a slightly different name. We only join them if you say so.',
+      body: [
+        for (final (i, c) in widget.checks.indexed)
+          Padding(
+            padding: const EdgeInsets.only(bottom: 12),
+            child: MatchCard(
+              key: Key('match-$i'),
+              check: c,
+              same: _same[i],
+              onChanged: (v) => setState(() => _same[i] = v),
+            ),
+          ),
+      ],
+      action: _busy ? 'Joining…' : 'Done',
+      onAction: _busy
+          ? null
+          : () async {
+              setState(() => _busy = true);
+              final joined = await joinMatches(widget.backup, [
+                for (final (i, c) in widget.checks.indexed)
+                  if (_same[i]) c,
+              ]);
+              if (mounted) _swap(this.context, _welcomeBack(widget.imported + joined, widget.sources, widget.done));
+            },
+    );
+  }
 }
 
 /// Welcome Back (0.9, 0.13b).

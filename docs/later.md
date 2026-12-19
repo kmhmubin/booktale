@@ -41,8 +41,9 @@ Each opens a "Coming in a later update" page today.
 - Onboarding: built. Imports Kothagolp, Novery, LNReader and QuickNovel backups (onboarding and Backup & Sync).
   Import doesn't bring reader settings, reading stats or LNReader's downloaded chapters; QuickNovel and LNReader
   progress is by chapter position, so a source that orders chapters differently marks the wrong ones read.
-  Still to come: Check These Matches (0.8, title matching across sources), Google Drive restore and backup (0.10–0.12, 0.19 row
-  shown as "later") once Drive has an OAuth client ID.
+  A novel whose link no longer opens is found by title on its own source; close titles go to Check These Matches
+  (0.8). Finding it on a different source isn't done. Still to come: Google Drive restore and backup (0.10–0.12,
+  0.19 row shown as "later") once Drive has an OAuth client ID.
 - Home-screen widgets (section 8).
 
 ## Library
@@ -76,8 +77,9 @@ Each opens a "Coming in a later update" page today.
 - For You: AI Picks (5.14–5.16) ends at "isn't set up" until AI providers exist; Minimum Rating (5.13b) only
   knows novels opened before (source lists carry no ratings).
 - Source sign-in banner (5.62–5.64): built; shows on the phone once `booktale-cli plugins-index` re-signs the index.
-- Site check ladder steps 2–3 (solve, replay).
-- Editable source website (5.30).
+- Site check ladder step 4 (the WebView request proxy, spec §9.1) for hosts that stay checked after a solve;
+  no current source needs it. Steps 2–3 (solve, replay) are built.
+- A moved source website (5.30) redirects requests; covers already saved keep the old address until a refresh.
 - Port the remaining Kothagolp sources (Phase 4); `nsfw` flag in the plugin index like Mihon's.
 
 ## Under the hood

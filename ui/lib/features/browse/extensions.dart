@@ -1,9 +1,10 @@
 import 'package:material_ui/material_ui.dart';
 
 import '../../src/rust/api/extensions.dart';
-import '../../src/rust/api/sources.dart' show sourcesList;
+import '../../src/rust/api/sources.dart' show setSourceWebsite, sourceWebsite, sourcesList;
 import '../../theme/components.dart';
 import '../../theme/paper.dart';
+import '../library/shelves.dart' show showShelfNameDialog;
 import 'browse.dart' show SourcePage, openInBrowser;
 
 const _langs = {
@@ -549,17 +550,36 @@ class _ExtensionDetailPageState extends State<ExtensionDetailPage> {
   }
 }
 
-/// Source Settings (Figma 5.30–5.32).
-// ponytail: Website and Language are shown, not editable; a moved site waits for a plugin update.
-class SourceSettingsPage extends StatelessWidget {
+/// Source Settings (Figma 5.30–5.32). Website can move the source to a new address; Language is the plugin's.
+class SourceSettingsPage extends StatefulWidget {
   const SourceSettingsPage({super.key, required this.detail});
 
   final ExtensionDetail detail;
 
   @override
+  State<SourceSettingsPage> createState() => _SourceSettingsPageState();
+}
+
+class _SourceSettingsPageState extends State<SourceSettingsPage> {
+  Future<void> _website() async {
+    final d = widget.detail;
+    await showShelfNameDialog(
+      context,
+      title: 'Website',
+      message: 'Where ${d.name} lives now. Leave empty to use ${Uri.tryParse(d.baseUrl)?.host ?? d.baseUrl}.',
+      action: 'Save',
+      hint: 'novel-site.com',
+      initial: sourceWebsite(id: d.id) ?? d.baseUrl,
+      save: (v) => setSourceWebsite(id: d.id, url: v.trim() == d.baseUrl ? '' : v),
+    );
+    if (mounted) setState(() {});
+  }
+
+  @override
   Widget build(BuildContext context) {
-    final d = detail;
-    final host = Uri.tryParse(d.baseUrl)?.host.replaceFirst('www.', '') ?? d.baseUrl;
+    final d = widget.detail;
+    final site = sourceWebsite(id: d.id) ?? d.baseUrl;
+    final host = Uri.tryParse(site)?.host.replaceFirst('www.', '') ?? site;
     Widget action(String label, Future<void> Function() onTap, Key key) =>
         OptionRow(key: key, label: label, color: Paper.accent, onTap: onTap);
     return TitlePage(
@@ -568,8 +588,10 @@ class SourceSettingsPage extends StatelessWidget {
         Group(
           children: [
             OptionRow(
+              key: const Key('source-website'),
               label: 'Website',
               trailing: Text(host, style: Txt.body.copyWith(color: Paper.fg2)),
+              onTap: _website,
             ),
             OptionRow(
               label: 'Language',

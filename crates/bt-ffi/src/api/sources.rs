@@ -18,10 +18,41 @@ fn installed_code() -> Result<Vec<String>, String> {
 pub(crate) fn source(id: &str) -> Result<Source, String> {
     let i = super::extensions::state()?.installed.remove(id).filter(|i| i.trusted);
     let s = Source::load(&i.ok_or_else(|| format!("source {id} is not installed"))?.code).map_err(|e| e.to_string())?;
-    if let (Some(ms), Ok(u)) = (s.rate, bt_core::net::Url::parse(&s.base_url)) {
-        bt_core::net::set_rate(u.host_str().unwrap_or_default(), ms);
+    if let Ok(u) = bt_core::net::Url::parse(&s.base_url) {
+        let host = u.host_str().unwrap_or_default();
+        if let Some(ms) = s.rate {
+            bt_core::net::set_rate(host, ms);
+        }
+        bt_core::net::set_moved(host, source_website(s.id.clone()).as_deref());
     }
     Ok(s)
+}
+
+/// The address a source moved to (Source Settings › Website, Figma 5.30), or None for the plugin's own.
+#[flutter_rust_bridge::frb(sync)]
+pub fn source_website(id: String) -> Option<String> {
+    super::library::app_pref(format!("source.{id}.website")).filter(|w| !w.is_empty())
+}
+
+/// Send the source's requests to a new website (`novelbin.com` or `https://…`); empty goes back to the
+/// plugin's own. Saved novels keep working: only where requests go changes.
+// ponytail: covers the library already saved stay on the old address until the novel is refreshed.
+pub fn set_source_website(id: String, url: String) -> Result<(), String> {
+    let url = url.trim();
+    let origin = if url.is_empty() {
+        String::new()
+    } else {
+        let full = if url.contains("://") { url.to_owned() } else { format!("https://{url}") };
+        match bt_core::net::Url::parse(&full) {
+            Ok(u) if matches!(u.scheme(), "http" | "https") && u.host_str().is_some_and(|h| h.contains('.')) => {
+                u.origin().ascii_serialization()
+            }
+            _ => return Err("That isn't a website address.".into()),
+        }
+    };
+    super::library::set_app_pref(format!("source.{id}.website"), origin)?;
+    forget_lists(&id);
+    source(&id).map(|_| ())
 }
 
 /// Drop every source's cached list pages (after a restore).
@@ -84,7 +115,7 @@ impl From<String> for SourceFailure {
 /// Keep the cookie and User-Agent from a passed browser check (Verify Site, Figma 5.24) for `url`'s host;
 /// every later request to that host replays them.
 pub fn save_clearance(url: String, cookie: String, user_agent: String) -> Result<(), String> {
-    let u = bt_core::net::Url::parse(&url).map_err(|e| e.to_string())?;
+    let u = bt_core::net::Url::parse(&bt_core::net::moved(&url)).map_err(|e| e.to_string())?;
     let host = u.host_str().ok_or("no host")?.trim_start_matches("www.").to_owned();
     bt_core::net::set_clearance(&host, &cookie, &user_agent);
     with(|s| s.set_clearance(&host, &cookie, &user_agent))

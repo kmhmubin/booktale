@@ -3,6 +3,7 @@ import 'dart:io';
 import 'dart:typed_data' show BytesBuilder;
 import 'dart:ui' as ui;
 
+import 'package:booktale/features/browse/extensions.dart' show SourceSettingsPage;
 import 'package:booktale/features/more/backup_page.dart';
 import 'package:booktale/features/more/import_backup.dart';
 import 'package:booktale/features/more/more_page.dart';
@@ -11,7 +12,9 @@ import 'package:booktale/features/more/settings_extras.dart';
 import 'package:booktale/features/more/settings_pages.dart';
 import 'package:booktale/features/more/stats_extras.dart';
 import 'package:booktale/src/rust/api/downloads.dart' show contentDir;
+import 'package:booktale/src/rust/api/extensions.dart' show extensionDetail;
 import 'package:booktale/src/rust/api/library.dart';
+import 'package:booktale/src/rust/api/sources.dart' show setSourceWebsite, sourceWebsite;
 import 'package:booktale/src/rust/frb_generated.dart';
 import 'package:booktale/theme/look.dart';
 import 'package:booktale/theme/paper.dart';
@@ -471,6 +474,49 @@ void main() {
     // Not a backup any app makes.
     final photo = File('${dir.path}/photo.zip')..writeAsBytesSync(zipOf({'img.txt': 'x'}));
     expect(() => AppBackup.read(photo.path), throwsFormatException);
+
+    // Links that no longer open: the same title joins by itself; a close one waits for Check These Matches (0.8),
+    // and only "Same novel" ones come in.
+    expect(closeTitles('The Regressor’s Tale', 'A Regressor’s Tale of Cultivation'), isTrue);
+    expect(closeTitles('Hollow Star', 'Bright Moon Rising'), isFalse);
+    final moved = AppBackup.parse(
+      jsonEncode({
+        'library': [
+          {'url': 'https://gone.example/novel/mp', 'apiName': 'FreeWebNovel', 'name': 'MARTIAL PEAK'},
+          {'url': 'https://gone.example/novel/ss', 'apiName': 'FreeWebNovel', 'name': 'Shadow Slave (Web Novel)'},
+        ],
+      }),
+    );
+    final r = (await tester.runAsync(() => importAppBackup(moved)))!;
+    expect(r.imported, 1, reason: 'Martial Peak by its title');
+    expect([for (final c in r.checks) c.found.title], ['Shadow Slave']);
+    await tester.pumpWidget(app(MatchesPage(backup: moved, checks: r.checks)));
+    await pump(tester);
+    expect(find.text('Check 1 match'), findsOneWidget);
+    expect(find.text('Shadow Slave (Web Novel)'), findsOneWidget);
+    await shot();
+    await tester.tap(find.descendant(of: find.byKey(const Key('match-0')), matching: find.text('Different')));
+    await pump(tester);
+    expect(await tester.runAsync(() => joinMatches(moved, [])), 0);
+    await tester.tap(find.descendant(of: find.byKey(const Key('match-0')), matching: find.text('Same novel')));
+    await pump(tester);
+    expect(await tester.runAsync(() => joinMatches(moved, r.checks)), 1);
+
+    // A source that moved (5.30): its requests go to the new address; empty goes back.
+    await expectLater(setSourceWebsite(id: 'freewebnovel', url: 'not a site'), throwsA(anything));
+    await setSourceWebsite(id: 'freewebnovel', url: 'freewebnovel.com/');
+    expect(sourceWebsite(id: 'freewebnovel'), 'https://freewebnovel.com');
+    final detail = (await tester.runAsync(() => extensionDetail(id: 'freewebnovel')))!;
+    await tester.pumpWidget(app(SourceSettingsPage(detail: detail)));
+    await pump(tester);
+    await tester.tap(find.byKey(const Key('source-website')));
+    await pump(tester);
+    expect(find.text('Website'), findsWidgets);
+    await shot();
+    await tester.enterText(find.byKey(const Key('shelf-name')), '');
+    await tester.tap(find.byKey(const Key('shelf-name-save')));
+    await pump(tester);
+    expect(sourceWebsite(id: 'freewebnovel'), isNull);
   });
 
   testWidgets('Backup import sheet, About sheets, crash screen', (tester) async {

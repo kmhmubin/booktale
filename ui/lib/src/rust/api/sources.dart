@@ -10,6 +10,14 @@ import 'package:flutter_rust_bridge/flutter_rust_bridge_for_generated.dart';
 // These functions are ignored because they are not marked as `pub`: `cards`, `forget_all_lists`, `forget_lists`, `installed_code`, `source`
 // These function are ignored because they are on traits that is not defined in current crate (put an empty `#[frb]` on it to unignore): `clone`, `eq`, `fmt`, `fmt`, `from`, `from`
 
+/// The address a source moved to (Source Settings › Website, Figma 5.30), or None for the plugin's own.
+String? sourceWebsite({required String id}) => RustLib.instance.api.crateApiSourcesSourceWebsite(id: id);
+
+/// Send the source's requests to a new website (`novelbin.com` or `https://…`); empty goes back to the
+/// plugin's own. Saved novels keep working: only where requests go changes.
+Future<void> setSourceWebsite({required String id, required String url}) =>
+    RustLib.instance.api.crateApiSourcesSetSourceWebsite(id: id, url: url);
+
 /// Keep the cookie and User-Agent from a passed browser check (Verify Site, Figma 5.24) for `url`'s host;
 /// every later request to that host replays them.
 Future<void> saveClearance({required String url, required String cookie, required String userAgent}) =>

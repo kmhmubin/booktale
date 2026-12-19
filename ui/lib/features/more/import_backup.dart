@@ -254,17 +254,28 @@ Future<void> showAppImport(BuildContext context, String fileName, AppBackup b) a
   final root = Navigator.of(context, rootNavigator: true).context;
   final r = await importAppBackup(b);
   if (!root.mounted) return;
+  // Close titles to check first (0.8); the ones picked come in too.
+  final joined = r.checks.isEmpty
+      ? 0
+      : await Navigator.of(root).push<int>(
+              MaterialPageRoute(
+                builder: (_) => MatchesPage(backup: b, checks: r.checks),
+              ),
+            ) ??
+            0;
+  if (!root.mounted) return;
   final missing = r.missingSources.isEmpty
       ? ''
       : ' · ${r.missingSources.length} need sources: ${r.missingSources.join(', ')}';
   final failed = r.failed == 0 ? '' : ' · ${r.failed} couldn’t load';
-  Toast.show(root, 'Imported ${r.imported} novel${r.imported == 1 ? '' : 's'}$failed$missing', icon: 'check-circle');
+  final all = r.imported + joined;
+  Toast.show(root, 'Imported $all novel${all == 1 ? '' : 's'}$failed$missing', icon: 'check-circle');
 }
 
 /// Bring the backup's novels into the library from their sources, with progress, notes and reading lists.
 // ponytail: one novel at a time; fine for a few hundred, parallel fetches if imports feel slow.
 /// [stop] ends it early (Cancel, Figma 0.5); novels already brought stay.
-Future<({int imported, int failed, List<String> missingSources})> importAppBackup(
+Future<({int imported, int failed, List<String> missingSources, List<MatchCheck> checks})> importAppBackup(
   AppBackup b, {
   bool Function()? stop,
 }) async {
@@ -273,6 +284,7 @@ Future<({int imported, int failed, List<String> missingSources})> importAppBacku
   };
   final shelves = <String, int>{for (final s in await libraryShelves()) s.name.toLowerCase(): s.id};
   final missing = <String>{};
+  final checks = <MatchCheck>[];
   var imported = 0, failed = 0;
   importProgress.value = (0, b.novels.length);
   for (final (i, n) in b.novels.indexed) {
@@ -286,78 +298,31 @@ Future<({int imported, int failed, List<String> missingSources})> importAppBacku
       }
       final url = n['url'] as String;
       // The other app's link first; when its site moved (or LNReader's path is relative), the same path on ours.
+      // Then the title on that source: the same title joins; a close one waits for Check These Matches (0.8).
       NovelInfo info;
       try {
-        if (!url.startsWith('http')) throw const FormatException('relative');
-        info = await sourceNovel(sourceId: source.id, url: url);
+        try {
+          if (!url.startsWith('http')) throw const FormatException('relative');
+          info = await sourceNovel(sourceId: source.id, url: url);
+        } catch (_) {
+          final here = onSite(url, source.baseUrl);
+          if (here == url) rethrow;
+          info = await sourceNovel(sourceId: source.id, url: here);
+        }
       } catch (_) {
-        final here = onSite(url, source.baseUrl);
-        if (here == url) rethrow;
-        info = await sourceNovel(sourceId: source.id, url: here);
-      }
-      final id = info.bookId;
-      await restoreBooks(bookIds: Int64List.fromList([id]));
-      final shelf = shelfName('${n['readingStatus'] ?? ''}');
-      if (shelf.isNotEmpty) {
-        final sid = shelves[shelf.toLowerCase()] ??= await createShelf(name: shelf);
-        final on = [for (final x in await bookShelfIds(bookId: id)) x.toInt()];
-        if (!on.contains(sid)) await setBookShelves(bookId: id, shelfIds: Int64List.fromList([...on, sid]));
-      }
-      final chapters = await bookChapters(bookId: id);
-      // By path, so a chapter still matches when the other app reads the site from another domain.
-      final byPath = {for (final c in chapters) _path(c.url ?? ''): c};
-      final readPaths = {
-        for (final r in b.readChapters)
-          if (r['novelUrl'] == url) _path('${r['chapterUrl']}'),
-      };
-      final readIndexes = {...(n['readIndexes'] as List? ?? const []).whereType<int>()};
-      var at = n['lastReadChapterIndex'] as int? ?? -1;
-      if (byPath[_path('${n['lastChapterUrl'] ?? ''}')] case final c?) at = c.index;
-      final read = [
-        for (final c in chapters)
-          if (!c.isRead && (readPaths.contains(_path(c.url ?? '')) || readIndexes.contains(c.index) || c.index < at))
-            c.id,
-      ];
-      if (read.isNotEmpty) await setChaptersRead(chapterIds: Int64List.fromList(read), read: true);
-      if (at >= 0 && at < chapters.length && await readingPosition(bookId: id) == null) {
-        await saveReadingPosition(
-          bookId: id,
-          chapterId: chapters[at].id,
-          paragraphIndex: 0,
-          charOffset: 0,
-          fraction: 0,
-        );
-      }
-      for (final m in b.bookmarks.where((m) => m['novelUrl'] == url)) {
-        final i = m['chapterIndex'];
-        final c = i is int ? chapters.where((c) => c.index == i).firstOrNull : byPath[_path('${m['chapterUrl']}')];
-        if (c == null) continue;
-        final snippet = '${m['textSnippet'] ?? ''}'.trim();
-        if (snippet.isEmpty) {
-          await setChaptersBookmarked(chapterIds: Int64List.fromList([c.id]), on_: true);
+        final title = '${n['name'] ?? ''}'.trim();
+        if (title.isEmpty) rethrow;
+        final found = (await sourceNovels(sourceId: source.id, query: _bare(title), picked: const [], page: 1)).novels;
+        final same = found.where((c) => _plain(c.title) == _plain(title)).firstOrNull;
+        if (same == null) {
+          final close = found.where((c) => closeTitles(c.title, title)).firstOrNull;
+          if (close == null) rethrow;
+          checks.add((novel: n, source: source, found: close));
           continue;
         }
-        // Find the line in the chapter (fetched now if needed) so the highlight lands on it.
-        try {
-          final blocks = await chapterBlocks(chapterId: c.id);
-          for (final (p, bl) in blocks.indexed) {
-            final s = bl.text.indexOf(snippet);
-            if (s < 0) continue;
-            await addMark(
-              bookId: id,
-              chapterId: c.id,
-              paragraphIndex: p,
-              start: s,
-              end: s + snippet.length,
-              colour: markColour(m['color'] as String?),
-              note: '${m['note'] ?? ''}'.trim(),
-              text: snippet,
-              media: '',
-            );
-            break;
-          }
-        } catch (_) {} // chapter didn't load: the novel still imports
+        info = await sourceNovel(sourceId: source.id, url: same.url);
       }
+      await _bring(b, n, info, shelves);
       imported++;
     } catch (e) {
       debugPrint(
@@ -369,7 +334,176 @@ Future<({int imported, int failed, List<String> missingSources})> importAppBacku
     }
   }
   importProgress.value = null;
-  return (imported: imported, failed: failed, missingSources: missing.toList()..sort());
+  return (imported: imported, failed: failed, missingSources: missing.toList()..sort(), checks: checks);
+}
+
+/// Bring the matches picked as the same novel (Check These Matches, Figma 0.8). Returns how many came in.
+Future<int> joinMatches(AppBackup b, List<MatchCheck> same) async {
+  final shelves = <String, int>{for (final s in await libraryShelves()) s.name.toLowerCase(): s.id};
+  var joined = 0;
+  for (final m in same) {
+    try {
+      await _bring(b, m.novel, await sourceNovel(sourceId: m.source.id, url: m.found.url), shelves);
+      joined++;
+    } catch (e) {
+      debugPrint('join ${m.found.url}: $e');
+    }
+  }
+  return joined;
+}
+
+/// A backup novel whose link didn't open, and a novel with a close title on its source (Figma 0.8).
+typedef MatchCheck = ({Map<String, dynamic> novel, SourceInfo source, NovelCard found});
+
+/// [t] without asides like "(Web Novel)" or "[Remastered]": what a site's search finds.
+String _bare(String t) => t.replaceAll(RegExp(r'\([^)]*\)|\[[^\]]*\]'), ' ').replaceAll(RegExp(r'\s+'), ' ').trim();
+
+String _plain(String t) => t.toLowerCase().replaceAll(RegExp(r'[^\p{L}\p{N}]+', unicode: true), ' ').trim();
+
+/// Close enough to ask about (0.8): most words shared, leaving out asides like "(Web Novel)" and little words.
+bool closeTitles(String a, String b) {
+  Set<String> words(String t) =>
+      _plain(_bare(t)).split(' ').where((w) => w.isNotEmpty && !const {'the', 'a', 'an', 'of'}.contains(w)).toSet();
+  final x = words(a), y = words(b);
+  if (x.isEmpty || y.isEmpty) return false;
+  return x.intersection(y).length / x.union(y).length >= 0.5;
+}
+
+/// One backup novel into the library from [info]: reading list, read chapters, place, bookmarks and notes.
+Future<void> _bring(AppBackup b, Map<String, dynamic> n, NovelInfo info, Map<String, int> shelves) async {
+  final url = n['url'] as String;
+  final id = info.bookId;
+  await restoreBooks(bookIds: Int64List.fromList([id]));
+  final shelf = shelfName('${n['readingStatus'] ?? ''}');
+  if (shelf.isNotEmpty) {
+    final sid = shelves[shelf.toLowerCase()] ??= await createShelf(name: shelf);
+    final on = [for (final x in await bookShelfIds(bookId: id)) x.toInt()];
+    if (!on.contains(sid)) await setBookShelves(bookId: id, shelfIds: Int64List.fromList([...on, sid]));
+  }
+  final chapters = await bookChapters(bookId: id);
+  // By path, so a chapter still matches when the other app reads the site from another domain.
+  final byPath = {for (final c in chapters) _path(c.url ?? ''): c};
+  final readPaths = {
+    for (final r in b.readChapters)
+      if (r['novelUrl'] == url) _path('${r['chapterUrl']}'),
+  };
+  final readIndexes = {...(n['readIndexes'] as List? ?? const []).whereType<int>()};
+  var at = n['lastReadChapterIndex'] as int? ?? -1;
+  if (byPath[_path('${n['lastChapterUrl'] ?? ''}')] case final c?) at = c.index;
+  final read = [
+    for (final c in chapters)
+      if (!c.isRead && (readPaths.contains(_path(c.url ?? '')) || readIndexes.contains(c.index) || c.index < at)) c.id,
+  ];
+  if (read.isNotEmpty) await setChaptersRead(chapterIds: Int64List.fromList(read), read: true);
+  if (at >= 0 && at < chapters.length && await readingPosition(bookId: id) == null) {
+    await saveReadingPosition(bookId: id, chapterId: chapters[at].id, paragraphIndex: 0, charOffset: 0, fraction: 0);
+  }
+  for (final m in b.bookmarks.where((m) => m['novelUrl'] == url)) {
+    final i = m['chapterIndex'];
+    final c = i is int ? chapters.where((c) => c.index == i).firstOrNull : byPath[_path('${m['chapterUrl']}')];
+    if (c == null) continue;
+    final snippet = '${m['textSnippet'] ?? ''}'.trim();
+    if (snippet.isEmpty) {
+      await setChaptersBookmarked(chapterIds: Int64List.fromList([c.id]), on_: true);
+      continue;
+    }
+    // Find the line in the chapter (fetched now if needed) so the highlight lands on it.
+    try {
+      final blocks = await chapterBlocks(chapterId: c.id);
+      for (final (p, bl) in blocks.indexed) {
+        final s = bl.text.indexOf(snippet);
+        if (s < 0) continue;
+        await addMark(
+          bookId: id,
+          chapterId: c.id,
+          paragraphIndex: p,
+          start: s,
+          end: s + snippet.length,
+          colour: markColour(m['color'] as String?),
+          note: '${m['note'] ?? ''}'.trim(),
+          text: snippet,
+          media: '',
+        );
+        break;
+      }
+    } catch (_) {} // chapter didn't load: the novel still imports
+  }
+}
+
+/// One close match (Figma 0.8): the backup's title, the source's, Same novel | Different.
+class MatchCard extends StatelessWidget {
+  const MatchCard({super.key, required this.check, required this.same, required this.onChanged});
+
+  final MatchCheck check;
+  final bool same;
+  final ValueChanged<bool> onChanged;
+
+  @override
+  Widget build(BuildContext context) => Container(
+    padding: const EdgeInsets.fromLTRB(16, 14, 16, 16),
+    decoration: BoxDecoration(color: Paper.panel, borderRadius: BorderRadius.circular(22)),
+    child: Column(
+      crossAxisAlignment: CrossAxisAlignment.start,
+      children: [
+        Text('From your backup', style: Txt.footnote),
+        Text('${check.novel['name'] ?? ''}', style: Txt.headline),
+        const SizedBox(height: 10),
+        Text('On ${check.source.name}', style: Txt.footnote),
+        Text(check.found.title, style: Txt.headline),
+        const SizedBox(height: 12),
+        Segments(labels: const ['Same novel', 'Different'], index: same ? 0 : 1, onChanged: (i) => onChanged(i == 0)),
+      ],
+    ),
+  );
+}
+
+/// Check These Matches (Figma 0.8) after an import from Backup & Sync. Pops with how many novels it joined.
+class MatchesPage extends StatefulWidget {
+  const MatchesPage({super.key, required this.backup, required this.checks});
+
+  final AppBackup backup;
+  final List<MatchCheck> checks;
+
+  @override
+  State<MatchesPage> createState() => _MatchesPageState();
+}
+
+class _MatchesPageState extends State<MatchesPage> {
+  late final _same = List.filled(widget.checks.length, true);
+  var _busy = false;
+
+  @override
+  Widget build(BuildContext context) {
+    final n = widget.checks.length;
+    return TitlePage(
+      key: const Key('matches-page'),
+      children: [
+        pageTitle('Check $n match${n == 1 ? '' : 'es'}'),
+        pageNote('These look like the same novel under a slightly different name. We only join them if you say so.'),
+        const SizedBox(height: 12),
+        for (final (i, c) in widget.checks.indexed) ...[
+          MatchCard(key: Key('match-$i'), check: c, same: _same[i], onChanged: (v) => setState(() => _same[i] = v)),
+          const SizedBox(height: 12),
+        ],
+        const SizedBox(height: 12),
+        PillButton(
+          key: const Key('matches-done'),
+          label: _busy ? 'Joining…' : 'Done',
+          height: 52,
+          onTap: _busy
+              ? null
+              : () async {
+                  setState(() => _busy = true);
+                  final joined = await joinMatches(widget.backup, [
+                    for (final (i, c) in widget.checks.indexed)
+                      if (_same[i]) c,
+                  ]);
+                  if (context.mounted) Navigator.of(context).pop(joined);
+                },
+        ),
+      ],
+    );
+  }
 }
 
 /// Importing… with a bar (Figma 7.40), shown on Backup & Sync while an import runs.

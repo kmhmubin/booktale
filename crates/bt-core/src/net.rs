@@ -95,6 +95,35 @@ fn clearance(url: &str) -> Option<(String, String)> {
     all.iter().find(|(h, _)| host == **h || host.ends_with(&format!(".{h}"))).map(|(_, v)| v.clone())
 }
 
+static MOVED: LazyLock<Mutex<HashMap<String, String>>> = LazyLock::new(Mutex::default);
+
+/// A source's site moved (Figma 5.30): requests to host `from` go to origin `to` (`https://new.example`)
+/// instead; `None` puts it back. Novel and chapter addresses keep the old host, so the library stays the same.
+pub fn set_moved(from: &str, to: Option<&str>) {
+    let mut all = MOVED.lock().unwrap_or_else(|e| e.into_inner());
+    let from = from.trim_start_matches("www.").to_owned();
+    match to {
+        Some(to) => {
+            all.insert(from, to.to_owned());
+        }
+        None => {
+            all.remove(&from);
+        }
+    }
+}
+
+/// `url` on its site's new address, when that site moved.
+pub fn moved(url: &str) -> String {
+    let Ok(mut u) = Url::parse(url) else { return url.to_owned() };
+    let host = u.host_str().unwrap_or_default().trim_start_matches("www.").to_owned();
+    let to = MOVED.lock().unwrap_or_else(|e| e.into_inner()).get(&host).and_then(|t| Url::parse(t).ok());
+    let Some(to) = to else { return url.to_owned() };
+    if u.set_scheme(to.scheme()).is_err() || u.set_host(to.host_str()).is_err() || u.set_port(to.port()).is_err() {
+        return url.to_owned();
+    }
+    u.into()
+}
+
 /// Minimum gap between requests to one host.
 const HOST_GAP: Duration = Duration::from_millis(350);
 static LAST: LazyLock<Mutex<HashMap<String, Instant>>> = LazyLock::new(Mutex::default);
@@ -123,6 +152,7 @@ fn pace(url: &str) {
 /// GET `url`. `cookie` is a ready `Cookie:` header value (e.g. saved `cf_clearance=...`).
 /// Paced per host; a 429 is retried once after the site's `Retry-After` (at most 10 s).
 pub fn get(url: &str, cookie: Option<&str>, user_agent: &str) -> Result<Page, FetchError> {
+    let url = &moved(url);
     let saved = if cookie.is_none() { clearance(url) } else { None };
     let (cookie, user_agent) = match &saved {
         Some((c, ua)) => (Some(c.as_str()), ua.as_str()),
@@ -139,6 +169,7 @@ pub fn get(url: &str, cookie: Option<&str>, user_agent: &str) -> Result<Page, Fe
 
 /// GET an image (a cover): paced and with the host's clearance like `get`, body kept as bytes.
 pub fn get_bytes(url: &str, user_agent: &str) -> Result<Vec<u8>, FetchError> {
+    let url = &moved(url);
     let saved = clearance(url);
     pace(url);
     let mut req = CLIENT.get(url).header("User-Agent", saved.as_ref().map_or(user_agent, |s| s.1.as_str()));
@@ -188,11 +219,18 @@ fn get_once(url: &str, cookie: Option<&str>, user_agent: &str) -> Result<Page, F
 
 #[cfg(test)]
 mod tests {
-    use super::{clearance, is_challenge, set_clearance};
+    use super::{clearance, is_challenge, moved, set_clearance, set_moved};
 
     #[test]
     fn replays_clearance_for_host_and_subdomains() {
         set_clearance("www.cf.example", "cf_clearance=x", "UA/1");
+        // A moved site: same path and query on the new origin; other hosts untouched; None puts it back.
+        set_moved("www.old.example", Some("https://new.example:8443"));
+        assert_eq!(moved("https://old.example/n/1?p=2"), "https://new.example:8443/n/1?p=2");
+        assert_eq!(moved("https://www.old.example/c"), "https://new.example:8443/c");
+        assert_eq!(moved("https://other.example/c"), "https://other.example/c");
+        set_moved("old.example", None);
+        assert_eq!(moved("https://old.example/c"), "https://old.example/c");
         let want = Some(("cf_clearance=x".to_owned(), "UA/1".to_owned()));
         assert_eq!(clearance("https://cf.example/novel/1"), want);
         assert_eq!(clearance("https://m.cf.example/"), want);
