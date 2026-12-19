@@ -59,9 +59,10 @@ Each opens a "Coming in a later update" page today.
 - Export as EPUB before Android 10 (needs storage permission); the file also stays in the app's exports folder.
 
 ## Reader
-- Pages mode: Auto-Scroll is hidden; Scribble shows only on the page where its paragraph starts.
-- Voice notes: no transcript line (3.80 "Transcribed" needs a speech-to-text engine).
-- Translate (3.75): the card and Change Language are built; the translation engine is not.
+- Pages mode: Scribble shows only on the page where its paragraph starts.
+- Voice notes: transcripts need Android 13+ (the phone's speech service, live while recording); older phones
+  record without one.
+- Translate (3.74): ML Kit on the phone; the first use of a language downloads its model (about 30 MB).
 - Fonts: Charter, Lexie Readable, Source Serif/Sans Pro use open stand-ins (Charis SIL, Andika, Source 4/3).
 - Character cards (3.84–3.87) and the chapter recap read Who's Who / AI data, which stays empty until the AI system lands.
 - Chapter images: resize/webp on save (spec §7.4); Save before Android 10 (needs storage permission); image

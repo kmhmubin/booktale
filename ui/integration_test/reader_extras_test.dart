@@ -1,6 +1,7 @@
 import 'dart:convert';
 import 'dart:io';
 
+import 'package:booktale/features/listen/listen.dart';
 import 'package:booktale/features/reader/appearance.dart' show ReaderSettingsCopy, ReaderLook;
 import 'package:booktale/features/reader/marks.dart' show voiceFolder;
 import 'package:booktale/features/reader/page_curl.dart';
@@ -204,6 +205,37 @@ void main() {
       await tester.pumpAndSettle();
       expect(page(), at);
     }
+    // Auto-Scroll in Pages mode turns the pages at the reading pace.
+    await setReaderSettings(settings: (await readerSettings()).copy(pageTurn: 'slide'));
+    await close(tester);
+    await openReader(tester, 'pages-auto');
+    if (find.byKey(const Key('tap-zones-done')).evaluate().isNotEmpty) {
+      await tester.tap(find.byKey(const Key('tap-zones-done')));
+      await tester.pumpAndSettle();
+    }
+    final start = page();
+    // Controls up (a tap in the middle), then Auto-Scroll; again until its capsule shows.
+    for (var i = 0; i < 8 && find.byKey(const Key('auto-faster')).evaluate().isEmpty; i++) {
+      final button = find.byKey(const Key('reader-auto-scroll')).hitTestable();
+      if (button.evaluate().isEmpty) {
+        await tester.tapAt(Offset(size.width / 2, size.height / 2));
+      } else {
+        await tester.tap(button);
+      }
+      await tester.pump(const Duration(milliseconds: 600));
+    }
+    for (var i = 0; i < 7; i++) {
+      await tester.tap(find.byKey(const Key('auto-faster')));
+      await tester.pump(const Duration(milliseconds: 100));
+    }
+    expect(find.text('Speed 10'), findsOneWidget);
+    for (var i = 0; i < 150 && page() == start; i++) {
+      await tester.pump(const Duration(milliseconds: 100));
+    }
+    expect(page(), isNot(start), reason: 'Auto-Scroll turned the page');
+    await shot();
+    await tester.tap(find.byKey(const Key('auto-stop')));
+    await tester.pumpAndSettle();
     await setReaderSettings(settings: (await readerSettings()).copy(paged: false, pageTurn: 'slide'));
     await close(tester);
   });
@@ -348,6 +380,15 @@ void main() {
     await tester.pumpAndSettle();
     expect(find.byKey(const Key('translate-card')), findsOneWidget);
     expect(find.textContaining('Machine translation'), findsOneWidget);
+    // ML Kit on the phone: the first time it gets the Bengali model, then translates.
+    String said() => tester.widget<Text>(find.byKey(const Key('translate-text'))).data!;
+    for (var i = 0; i < 180 && (said().startsWith('Getting') || said().startsWith('Translating')); i++) {
+      await tester.runAsync(() => Future<void>.delayed(const Duration(milliseconds: 500)));
+      await tester.pump();
+    }
+    debugPrint('translated: ${said()}');
+    expect(find.text('Copy'), findsOneWidget, reason: said());
+    expect(said(), isNot(contains('paragraph')));
     await shot();
     await tester.tap(find.byKey(const Key('mark-hide')));
     await tester.pumpAndSettle();
@@ -399,11 +440,38 @@ void main() {
     await tester.pumpAndSettle();
     await eventually(() async => (await bookMarks(bookId: id)).length, 0);
 
-    // Voice mode shows the record button.
-    await select(tester);
+    // Voice mode: record while the phone speaks a line; the note keeps what the phone heard (3.80, 3.81).
+    // The runner grants the microphone (no permission dialog in tests).
+    final at = await select(tester);
     await mode(tester, 'voice');
     expect(find.byKey(const Key('voice-record')), findsOneWidget);
     await shot();
+    await tester.tap(find.byKey(const Key('voice-record')));
+    await tester.pump(const Duration(milliseconds: 600));
+    expect(find.byKey(const Key('voice-recording')), findsOneWidget);
+    final voice = (await listening.voices()).firstWhere((v) => v.lang.startsWith('en') && !v.network);
+    await listening.preview(voice.name);
+    for (var i = 0; i < 70; i++) {
+      await tester.pump(const Duration(milliseconds: 100));
+    }
+    await shot();
+    await tester.tap(find.byKey(const Key('voice-stop')));
+    await tester.pumpAndSettle();
+    await eventually(() async => (await bookMarks(bookId: id)).where((m) => m.media.contains('voice')).length, 1);
+    final note = (await bookMarks(bookId: id)).single;
+    debugPrint('voice note media: ${note.media}');
+    expect((jsonDecode(note.media)['text'] as String? ?? '').length, greaterThan(3), reason: 'transcript');
+    if (find.byKey(const Key('voice-card')).evaluate().isEmpty) {
+      await tester.tapAt(at); // the marked paragraph opens its note (3.81)
+      await tester.pumpAndSettle();
+    }
+    expect(find.byKey(const Key('voice-card')), findsOneWidget);
+    expect(find.textContaining(jsonDecode(note.media)['text'] as String), findsOneWidget);
+    await shot();
+    await tester.tap(find.byKey(const Key('mark-delete')));
+    await tester.pumpAndSettle();
+    await eventually(() async => (await bookMarks(bookId: id)).length, 0);
+    await select(tester);
 
     // Scribble: draw, undo, draw, Done.
     await mode(tester, 'scribble');

@@ -12,6 +12,7 @@ import 'package:flutter/services.dart';
 import 'package:material_ui/material_ui.dart';
 
 import '../../src/rust/api/library.dart';
+import '../../src/rust/api/sources.dart' show sourcesList;
 import '../../src/rust/api/stats.dart';
 import '../browse/browse.dart' show openInBrowser;
 import '../listen/listen.dart';
@@ -118,6 +119,8 @@ class _ReaderPageState extends State<ReaderPage> with SingleTickerProviderStateM
   // Auto-Scroll (3.34, 3.35).
   late final Ticker _ticker = createTicker(_tick);
   bool _auto = false, _autoPaused = false;
+  double _pageDue = 0; // Pages mode: how far Auto-Scroll has "scrolled" since the last page turn
+  String _bookLang = 'en';
   int _speed = 3;
   Duration? _lastTick;
 
@@ -189,6 +192,13 @@ class _ReaderPageState extends State<ReaderPage> with SingleTickerProviderStateM
   @override
   void initState() {
     super.initState();
+    // The book's language, for Translate: its source's; books from files count as English.
+    if (widget.book.sourceId case final id?) {
+      sourcesList().then((all) {
+        final lang = all.where((s) => s.id == id).firstOrNull?.lang.split('-').first;
+        if (lang != null && lang.isNotEmpty) _bookLang = lang;
+      }).catchError((_) {});
+    }
     listening.addListener(_pollListen);
     _clock = Timer.periodic(const Duration(seconds: 1), (_) => _clockTick());
     _keys.setMethodCallHandler((c) async {
@@ -611,7 +621,7 @@ class _ReaderPageState extends State<ReaderPage> with SingleTickerProviderStateM
       case 'lookup':
         return LookUpCard(key: ValueKey(text), word: text, onHide: hide);
       case 'translate':
-        return TranslateCard(key: ValueKey(text), text: text, onHide: hide);
+        return TranslateCard(key: ValueKey(text), text: text, onHide: hide, from: _bookLang);
       default: // a name (3.85)
         final entry = _whosWho?.where((e) => e.name == text).firstOrNull;
         final chapter = it.chapter + 1;
@@ -867,6 +877,7 @@ class _ReaderPageState extends State<ReaderPage> with SingleTickerProviderStateM
       _autoPaused = false;
     });
     _lastTick = null;
+    _pageDue = 0;
     if (!_ticker.isActive) _ticker.start();
   }
 
@@ -879,7 +890,17 @@ class _ReaderPageState extends State<ReaderPage> with SingleTickerProviderStateM
   void _tick(Duration t) {
     final last = _lastTick;
     _lastTick = t;
-    if (last == null || !_auto || _autoPaused || !_scroll.hasClients) return;
+    if (last == null || !_auto || _autoPaused) return;
+    if (_paged) {
+      // Timed page turns at the same reading pace: a page goes by once a page's worth would have scrolled.
+      _pageDue += (t - last).inMicroseconds / 1e6 * _speed * 6;
+      if (_pageDue >= MediaQuery.sizeOf(context).height * 0.8) {
+        _pageDue = 0;
+        _pagesKey.currentState?.turn(1).ignore();
+      }
+      return;
+    }
+    if (!_scroll.hasClients) return;
     final pos = _scroll.position;
     final next = pos.pixels + (t - last).inMicroseconds / 1e6 * _speed * 6;
     if (next >= pos.maxScrollExtent && _last >= _chapters.length - 1) {
@@ -1011,8 +1032,15 @@ class _ReaderPageState extends State<ReaderPage> with SingleTickerProviderStateM
   }
 
   /// Voice note saved (Figma 3.81): a blue mark with the voice glyph, opened inline.
-  Future<void> _addVoice(File file, int seconds) async {
-    final id = await _addMark(colour: 3, media: jsonEncode({'voice': file.uri.pathSegments.last, 'secs': seconds}));
+  Future<void> _addVoice(File file, int seconds, String transcript) async {
+    final id = await _addMark(
+      colour: 3,
+      media: jsonEncode({
+        'voice': file.uri.pathSegments.last,
+        'secs': seconds,
+        if (transcript.isNotEmpty) 'text': transcript,
+      }),
+    );
     if (id != null && mounted) setState(() => _openMark = id);
   }
 
@@ -1825,14 +1853,13 @@ class _ReaderPageState extends State<ReaderPage> with SingleTickerProviderStateM
                           on: _listening,
                           onTap: _toggleListen,
                         ),
-                        // ponytail: no Auto-Scroll in Pages mode; it scrolls. Timed page turns if anyone asks.
-                        if (!settings.paged)
-                          _PillButton(
-                            key: const Key('reader-auto-scroll'),
-                            icon: 'timer',
-                            label: l10n.autoScroll,
-                            onTap: _startAuto,
-                          ),
+                        // In Pages mode Auto-Scroll turns the pages instead.
+                        _PillButton(
+                          key: const Key('reader-auto-scroll'),
+                          icon: 'timer',
+                          label: l10n.autoScroll,
+                          onTap: _startAuto,
+                        ),
                         Builder(
                           builder: (context) => _PillButton(
                             key: const Key('reader-more'),

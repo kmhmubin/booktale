@@ -1,6 +1,7 @@
 import 'dart:convert';
 import 'dart:io';
 
+import 'package:flutter/services.dart';
 import 'package:material_ui/material_ui.dart';
 
 import '../../src/rust/api/library.dart' show appPref, setAppPref;
@@ -282,12 +283,15 @@ const translateLanguages = [
 String get translateTo => appPref(key: 'reader.translateTo') ?? 'bn';
 
 /// Figma 3.74 "Translate — Inline": language · Machine translation, the text, Copy · Change Language · Hide.
-// ponytail: no translation engine yet (on-device ML Kit or a provider, docs/later.md); the card says so.
+/// ML Kit translates on the phone; the first time for a language it downloads that model (about 30 MB).
 class TranslateCard extends StatefulWidget {
-  const TranslateCard({super.key, required this.text, required this.onHide});
+  const TranslateCard({super.key, required this.text, required this.onHide, this.from = 'en'});
 
   final String text;
   final VoidCallback onHide;
+
+  /// The book's language ("en"), from its source.
+  final String from;
 
   @override
   State<TranslateCard> createState() => _TranslateCardState();
@@ -295,6 +299,38 @@ class TranslateCard extends StatefulWidget {
 
 class _TranslateCardState extends State<TranslateCard> {
   String _to = translateTo;
+  String? _result, _error;
+  static const _channel = MethodChannel('booktale/translate');
+  static final _ready = <String>{}; // languages already translated to once: no download note
+
+  @override
+  void initState() {
+    super.initState();
+    _translate();
+  }
+
+  Future<void> _translate() async {
+    setState(() {
+      _result = null;
+      _error = null;
+    });
+    final to = _to;
+    try {
+      final r = await _channel.invokeMethod<String>('translate', {'text': widget.text, 'from': widget.from, 'to': to});
+      _ready.add(to);
+      if (mounted && to == _to) setState(() => _result = r ?? '');
+    } on PlatformException catch (e) {
+      if (mounted && to == _to) {
+        setState(
+          () => _error = e.code == 'language'
+              ? 'This language can’t be translated on the phone.'
+              : 'Couldn’t translate. The first time needs the internet to get the language.',
+        );
+      }
+    } on MissingPluginException {
+      if (mounted) setState(() => _error = 'Translation needs Android.');
+    }
+  }
 
   Future<void> _language(BuildContext anchor) async {
     final pick = await showPopover<String>(
@@ -312,7 +348,9 @@ class _TranslateCardState extends State<TranslateCard> {
     );
     if (pick == null) return;
     await setAppPref(key: 'reader.translateTo', value: pick);
-    if (mounted) setState(() => _to = pick);
+    if (!mounted) return;
+    setState(() => _to = pick);
+    _translate();
   }
 
   @override
@@ -328,13 +366,24 @@ class _TranslateCardState extends State<TranslateCard> {
           Text('$name · Machine translation', style: Txt.caption.copyWith(color: p.fg2)),
           const SizedBox(height: 6),
           Text(
-            'Translation isn’t set up yet. It arrives in a later update.',
-            style: Txt.body.copyWith(fontSize: 15, height: 21 / 15, color: p.fg2),
+            _result ??
+                _error ??
+                (_ready.contains(_to) ? 'Translating…' : 'Getting $name for the phone (about 30 MB, once)…'),
+            key: const Key('translate-text'),
+            style: Txt.body.copyWith(fontSize: 15, height: 21 / 15, color: _result == null ? p.fg2 : p.fg),
           ),
           const SizedBox(height: 6),
           Row(
             children: [
-              Opacity(opacity: 0.4, child: Text('Copy', style: inlineAction(p.accent))),
+              if (_result case final r?)
+                inlineLink('Copy', p.accent, () {
+                  Clipboard.setData(ClipboardData(text: r));
+                  Toast.show(context, 'Copied', icon: 'check-circle');
+                })
+              else if (_error != null)
+                inlineLink('Try Again', p.accent, _translate)
+              else
+                Opacity(opacity: 0.4, child: Text('Copy', style: inlineAction(p.accent))),
               const SizedBox(width: 18),
               Builder(builder: (context) => inlineLink('Change Language', p.accent, () => _language(context))),
               const SizedBox(width: 18),

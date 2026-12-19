@@ -53,4 +53,5 @@ dependencies {
     implementation("androidx.media3:media3-session:1.11.1")
     implementation("androidx.work:work-runtime:2.10.1")
     implementation("androidx.biometric:biometric:1.1.0")
+    implementation("com.google.mlkit:translate:17.0.3") // reader Translate (Figma 3.74): on-device models
 }

@@ -97,6 +97,7 @@ class MainActivity : FlutterFragmentActivity() {
     override fun onDestroy() {
         previewTts?.shutdown()
         previewTts = null
+        Translate.close()
         super.onDestroy()
     }
 
@@ -157,6 +158,8 @@ class MainActivity : FlutterFragmentActivity() {
                     else -> result.notImplemented()
                 }
             }
+        MethodChannel(flutterEngine.dartExecutor.binaryMessenger, "booktale/translate")
+            .setMethodCallHandler { call, result -> Translate.handle(call.method, call.arguments as? Map<*, *>, result) }
         // Reader brightness (Figma 3.22): a window override, so leaving the reader (-1) restores the system level.
         keys = MethodChannel(flutterEngine.dartExecutor.binaryMessenger, "booktale/keys")
         screen = MethodChannel(flutterEngine.dartExecutor.binaryMessenger, "booktale/screen")

@@ -601,7 +601,7 @@ class ModeBar extends StatefulWidget {
   final VoidCallback onCopy, onShare, onLookUp, onTranslate, onScribbleDone;
 
   /// A voice note was recorded: the file and its length in seconds.
-  final void Function(File file, int seconds) onVoice;
+  final void Function(File file, int seconds, String transcript) onVoice;
   final Scribble scribble;
 
   static const modes = ['HIGHLIGHT', 'NOTE', 'VOICE', 'SCRIBBLE', 'LOOK UP', 'TRANSLATE', 'SHARE'];
@@ -914,7 +914,8 @@ Future<Directory> voiceFolder() async =>
 class _VoiceTool extends StatefulWidget {
   const _VoiceTool({required this.onSaved});
 
-  final void Function(File file, int seconds) onSaved;
+  /// The file, its length and what the phone heard (empty when it heard nothing or can't listen).
+  final void Function(File file, int seconds, String transcript) onSaved;
 
   @override
   State<_VoiceTool> createState() => _VoiceToolState();
@@ -962,7 +963,10 @@ class _VoiceToolState extends State<_VoiceTool> {
     _file = null;
     final ms = await _voice.invokeMethod<int>('stop').catchError((_) => null);
     if (f == null || ms == null || !f.existsSync()) return;
-    widget.onSaved(f, max(1, (ms / 1000).round()));
+    // The speech service finishes the last words once the sound ends (3.80).
+    await Future<void>.delayed(const Duration(milliseconds: 1200));
+    final text = await _voice.invokeMethod<String>('transcript').catchError((_) => null) ?? '';
+    widget.onSaved(f, max(1, (ms / 1000).round()), text);
   }
 
   @override
