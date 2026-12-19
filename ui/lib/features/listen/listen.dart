@@ -1,4 +1,5 @@
 import 'dart:async';
+import '../../l10n/l10n.dart';
 
 import 'package:flutter/services.dart';
 import 'package:material_ui/material_ui.dart';
@@ -185,13 +186,13 @@ typedef Voice = ({String name, String lang, String language, bool network});
 String voiceDetail(Voice v) {
   final region = v.lang.contains('-') ? v.lang.split('-').last.toUpperCase() : '';
   final place = region.isEmpty || region.length > 3 ? '' : ' (${region == 'GB' ? 'UK' : region})';
-  return '${v.language}$place · ${v.network ? 'Online' : 'On device'}';
+  return '${v.language}$place · ${v.network ? l10n.online : l10n.onDevice}';
 }
 
 /// Engines name voices with codes ("en-us-x-tpf-local") and no official names, so a voice is numbered within its
 /// language and region: "Voice 2". Before the list is known, the code ("Tpf").
 String voiceName(String name, [List<Voice>? all]) {
-  if (name.isEmpty) return 'System Voice';
+  if (name.isEmpty) return l10n.systemVoice;
   final list = all ?? listening.known;
   final me = list.where((v) => v.name == name).firstOrNull;
   if (me != null) return 'Voice ${list.where((v) => v.lang == me.lang).toList().indexOf(me) + 1}';

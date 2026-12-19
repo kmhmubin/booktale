@@ -1,4 +1,5 @@
 import 'dart:async';
+import '../../l10n/l10n.dart';
 
 import 'package:material_ui/material_ui.dart';
 
@@ -135,7 +136,7 @@ class _SearchSheetState extends State<_SearchSheet> {
                               cursorColor: p.accent,
                               style: Txt.body.copyWith(color: p.fg),
                               decoration: InputDecoration.collapsed(
-                                hintText: 'Search',
+                                hintText: l10n.search,
                                 hintStyle: Txt.body.copyWith(color: p.fg2),
                               ),
                             ),
@@ -161,7 +162,7 @@ class _SearchSheetState extends State<_SearchSheet> {
                     onTap: () => Navigator.of(context).pop(),
                     child: Padding(
                       padding: const EdgeInsets.only(left: 12),
-                      child: Text('Cancel', style: Txt.body.copyWith(color: p.accent)),
+                      child: Text(l10n.cancel, style: Txt.body.copyWith(color: p.accent)),
                     ),
                   ),
                 ],
@@ -169,7 +170,7 @@ class _SearchSheetState extends State<_SearchSheet> {
             ),
             const SizedBox(height: 14),
             Segments(
-              labels: const ['This Chapter', 'Downloaded Chapters'],
+              labels: [l10n.thisChapter, l10n.downloadedChapters],
               index: _all ? 1 : 0,
               onChanged: (i) => _scope(i == 1),
             ),
@@ -190,7 +191,7 @@ class _SearchSheetState extends State<_SearchSheet> {
                     key: Key('search-result-$i'),
                     hit: hits[i],
                     detail: hits[i].heading
-                        ? 'Chapter title'
+                        ? l10n.chapterTitle
                         // ponytail: no pages in a scrolling reader, so the paragraph stands in for Figma's "Page n".
                         : _all
                         ? 'Chapter ${hits[i].chapterIndex + 1}'
@@ -284,8 +285,8 @@ class _Empty extends StatelessWidget {
           const SizedBox(height: 8),
           Text(
             all
-                ? 'Check the spelling, or try fewer words.'
-                : 'Try Downloaded Chapters to search the rest of the novel.',
+                ? l10n.checkTheSpellingOrTryFewer
+                : l10n.tryDownloadedChaptersToSearchThe,
             textAlign: TextAlign.center,
             style: Txt.subhead.copyWith(color: p.fg2),
           ),
@@ -302,7 +303,7 @@ class _Empty extends StatelessWidget {
                   color: p.accent.withValues(alpha: 0.12),
                   borderRadius: BorderRadius.circular(20),
                 ),
-                child: Text('Search Downloaded Chapters', style: Txt.subhead.copyWith(color: p.accent)),
+                child: Text(l10n.searchDownloadedChapters, style: Txt.subhead.copyWith(color: p.accent)),
               ),
             ),
           ],
@@ -359,7 +360,7 @@ class MatchBar extends StatelessWidget {
                 padding: const EdgeInsets.symmetric(horizontal: 14),
                 alignment: Alignment.center,
                 decoration: BoxDecoration(color: p.fg, borderRadius: BorderRadius.circular(18)),
-                child: Text('Done', style: Txt.footnote.copyWith(color: p.sheet.withValues(alpha: 1))),
+                child: Text(l10n.done, style: Txt.footnote.copyWith(color: p.sheet.withValues(alpha: 1))),
               ),
             ),
           ],

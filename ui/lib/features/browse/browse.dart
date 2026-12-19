@@ -1,4 +1,5 @@
 import 'dart:async';
+import '../../l10n/l10n.dart';
 
 import 'package:flutter/foundation.dart' show listEquals, mapEquals;
 import 'package:flutter/services.dart' show MethodChannel;
@@ -70,7 +71,7 @@ class _BrowsePageState extends State<BrowsePage> {
     if (!mounted) return;
     Toast.show(
       context,
-      n == 0 ? 'Couldn’t update' : '$n extension${n == 1 ? '' : 's'} updated',
+      n == 0 ? l10n.couldntUpdate : '$n extension${n == 1 ? '' : 's'} updated',
       icon: n == 0 ? 'alert' : 'tick',
     );
     _reload();
@@ -91,7 +92,7 @@ class _BrowsePageState extends State<BrowsePage> {
       items: (context) => [
         MenuRow(
           key: const Key('source-row-pin'),
-          label: s.pinned ? 'Unpin' : 'Pin',
+          label: s.pinned ? l10n.unpin : l10n.pin,
           icon: 'bookmark',
           onTap: () => Navigator.of(context).pop('pin'),
         ),
@@ -147,7 +148,7 @@ class _BrowsePageState extends State<BrowsePage> {
               Expanded(
                 child: Padding(
                   padding: const EdgeInsets.only(left: 4),
-                  child: Text('Browse', style: Txt.largeTitle),
+                  child: Text(l10n.browse, style: Txt.largeTitle),
                 ),
               ),
               if (_tab == 0)
@@ -156,7 +157,7 @@ class _BrowsePageState extends State<BrowsePage> {
                   builder: (b) => GlassButton(
                     key: const Key('foryou-menu'),
                     icon: 'more',
-                    label: 'For You Options',
+                    label: l10n.forYouOptions,
                     onTap: () => _forYou.currentState?.menu(rectOf(b)),
                   ),
                 )
@@ -173,7 +174,7 @@ class _BrowsePageState extends State<BrowsePage> {
                       GlassButton(
                         key: const Key('browse-extensions'),
                         icon: 'extension',
-                        label: 'Extensions',
+                        label: l10n.extensions,
                         onTap: _extensions,
                       ),
                       if (_ext?.updates.length case final n? when n > 0)
@@ -196,7 +197,7 @@ class _BrowsePageState extends State<BrowsePage> {
           ),
           const SizedBox(height: 16),
           Segments(
-            labels: const ['For You', 'Sources'],
+            labels: [l10n.forYou, l10n.sources],
             index: _tab,
             onChanged: (i) {
               setState(() => _tab = i);
@@ -220,16 +221,16 @@ class _BrowsePageState extends State<BrowsePage> {
               child: StateView(
                 key: const Key('no-sources'),
                 art: Golpo('Add Source'),
-                title: 'No Sources Yet',
-                text: 'Sources load novels from websites. Booktale doesn’t host any novels.',
-                action: 'Find Sources',
+                title: l10n.noSourcesYet,
+                text: l10n.sourcesLoadNovelsFromWebsitesBooktale,
+                action: l10n.findSources,
                 onAction: _extensions,
               ),
             )
           else ...[
             const SizedBox(height: 24),
             // Pinned first (5.22); the list comes pinned-first in pin order.
-            if (sources.any((s) => s.pinned)) _group('Pinned', [...sources.where((s) => s.pinned)]),
+            if (sources.any((s) => s.pinned)) _group(l10n.pinned, [...sources.where((s) => s.pinned)]),
             for (final l in {
               for (final s in sources)
                 if (!s.pinned) s.lang,
@@ -253,7 +254,7 @@ class _BrowsePageState extends State<BrowsePage> {
                             mainAxisAlignment: MainAxisAlignment.center,
                             crossAxisAlignment: CrossAxisAlignment.start,
                             children: [
-                              Text(sources.isEmpty ? 'Find Sources' : 'Get More Sources', style: Txt.body),
+                              Text(sources.isEmpty ? l10n.findSources : l10n.getMoreSources, style: Txt.body),
                               if (_ext?.available.length case final n? when n > 0)
                                 Text('$n available in Extensions', style: Txt.footnote.copyWith(color: Paper.fg2)),
                             ],
@@ -271,7 +272,7 @@ class _BrowsePageState extends State<BrowsePage> {
             Padding(
               padding: const EdgeInsets.symmetric(horizontal: 4),
               child: Text(
-                'Sources are extensions you choose to install. Booktale doesn’t host any novels.',
+                l10n.sourcesAreExtensionsYouChooseTo,
                 style: Txt.caption,
               ),
             ),
@@ -288,8 +289,8 @@ String lastUsed(int secs) {
   final now = DateTime.now();
   final days = DateTime(now.year, now.month, now.day).difference(DateTime(at.year, at.month, at.day)).inDays;
   return switch (days) {
-    <= 0 => 'Last used today',
-    1 => 'Last used yesterday',
+    <= 0 => l10n.lastUsedToday,
+    1 => l10n.lastUsedYesterday,
     < 7 => 'Last used $days days ago',
     _ => 'Last used ${at.day}/${at.month}/${at.year}',
   };
@@ -324,14 +325,14 @@ class _SourceRow extends StatelessWidget {
               children: [
                 Text(source.name, style: Txt.body),
                 if (onUpdate != null)
-                  Text('Update available', style: Txt.footnote.copyWith(color: Paper.accent))
+                  Text(l10n.updateAvailable, style: Txt.footnote.copyWith(color: Paper.accent))
                 else if (source.lastUsed case final t?)
                   Text(lastUsed(t.toInt()), style: Txt.footnote.copyWith(color: Paper.fg2)),
               ],
             ),
           ),
           if (onUpdate != null)
-            TintButton(label: 'Update', onTap: onUpdate)
+            TintButton(label: l10n.update, onTap: onUpdate)
           else
             BtIcon('chev-right', size: 15, color: Paper.fg2),
           const SizedBox(width: 14),
@@ -488,7 +489,7 @@ class _SourcePageState extends State<SourcePage> {
 
     final kept = await showBtSheet<bool>(
       context,
-      title: 'Sort & Filter',
+      title: l10n.sortFilter,
       maxHeight: 0.6, // the grid stays in view and changes as you pick (5.42)
       confirmKey: const Key('filter-done'),
       onConfirm: (context) async => Navigator.of(context).pop(true),
@@ -601,13 +602,13 @@ class _SourcePageState extends State<SourcePage> {
       items: (context) => [
         MenuRow(
           key: const Key('source-menu-view'),
-          label: _listView == true ? 'Show as Grid' : 'Show as List',
+          label: _listView == true ? l10n.showAsGrid : l10n.showAsList,
           icon: _listView == true ? 'grid' : 'list',
           onTap: () => Navigator.of(context).pop('view'),
         ),
         MenuRow(
           key: const Key('source-menu-pin'),
-          label: _pinned ? 'Unpin Source' : 'Pin Source',
+          label: _pinned ? l10n.unpinSource : l10n.pinSource,
           icon: 'bookmark',
           onTap: () => Navigator.of(context).pop('pin'),
         ),
@@ -615,7 +616,7 @@ class _SourcePageState extends State<SourcePage> {
         if (widget.source.signInUrl != null)
           MenuRow(
             key: const Key('source-menu-sign-in'),
-            label: _signedIn ? 'Sign In Again' : 'Sign In',
+            label: _signedIn ? l10n.signInAgain : l10n.signIn,
             icon: 'user',
             onTap: () => Navigator.of(context).pop('sign-in'),
           ),
@@ -680,7 +681,7 @@ class _SourcePageState extends State<SourcePage> {
                       else if (!blank)
                         Text(
                           _query == null
-                              ? 'Sorted by Popular'
+                              ? l10n.sortedByPopular
                               : _novels.isEmpty
                               ? '' // still searching: no count yet
                               : '${_novels.length}${_hasNext ? '+' : ''} results for “$_query”',
@@ -742,9 +743,9 @@ class _SourcePageState extends State<SourcePage> {
                           ? StateView(
                               key: const Key('source-no-match'),
                               art: Golpo('Search'),
-                              title: 'No Novels Match',
+                              title: l10n.noNovelsMatch,
                               text: '${widget.source.name} has nothing for these filters. Try removing one.',
-                              action: 'Reset Filters',
+                              action: l10n.resetFilters,
                               onAction: () {
                                 _picked = {};
                                 _restart();
@@ -753,11 +754,11 @@ class _SourcePageState extends State<SourcePage> {
                           : StateView(
                               key: const Key('source-empty'),
                               art: Golpo('Search'),
-                              title: _query == null ? 'Nothing Here Yet' : 'No Results for “$_query”',
+                              title: _query == null ? l10n.nothingHereYet : 'No Results for “$_query”',
                               text: _query == null
                                   ? '${widget.source.name} has no novels to show.'
-                                  : 'Check the spelling, or search all your sources.',
-                              action: _query == null ? null : 'Search All Sources',
+                                  : l10n.checkTheSpellingOrSearchAll,
+                              action: _query == null ? null : l10n.searchAllSources,
                               onAction: () =>
                                   Navigator.of(context)
                                       .push<void>(MaterialPageRoute(builder: (_) => SearchPage(query: _query))),
@@ -776,8 +777,8 @@ class _SourcePageState extends State<SourcePage> {
                               key: const Key('source-more-failed'),
                               mainAxisSize: MainAxisSize.min,
                               children: [
-                                Text('Couldn’t load more.', style: Txt.footnote),
-                                LinkButton(label: 'Try Again', onTap: _more),
+                                Text(l10n.couldntLoadMore, style: Txt.footnote),
+                                LinkButton(label: l10n.tryAgain, onTap: _more),
                               ],
                             )
                           : _loading && _novels.isNotEmpty
@@ -801,7 +802,7 @@ class _SourcePageState extends State<SourcePage> {
               builder: (b) => GlassButton(
                 key: const Key('source-more'),
                 icon: 'more',
-                label: 'More',
+                label: l10n.more,
                 onTap: () => _moreMenu(rectOf(b)),
               ),
             ),
@@ -880,7 +881,7 @@ class _SearchBar extends StatelessWidget {
                     style: Txt.body,
                     cursorColor: Paper.accent,
                     decoration: InputDecoration.collapsed(
-                      hintText: 'Search',
+                      hintText: l10n.search,
                       hintStyle: Txt.body.copyWith(color: Paper.fg2),
                     ),
                   ),
@@ -895,7 +896,7 @@ class _SearchBar extends StatelessWidget {
       GlassButton(
         key: const Key('source-search-close'),
         icon: 'close',
-        label: 'Close Search',
+        label: l10n.closeSearch,
         size: 52,
         iconSize: 20,
         onTap: onClose,
@@ -910,24 +911,24 @@ class _SearchBar extends StatelessWidget {
   SourceFailure(problem: SourceProblem.check) => (
     'alert',
     '$source Needs a Quick Check',
-    'The site wants to make sure you’re a person. Verify once, then come back.',
+    l10n.theSiteWantsToMakeSure,
   ),
   SourceFailure(problem: SourceProblem.offline) => (
     'wifi-off',
-    'You’re Offline',
+    l10n.youreOffline,
     'Connect to the internet to browse $source. Your library and downloads still work.',
   ),
   SourceFailure(problem: SourceProblem.notResponding) => (
     'wifi-off',
     '$source Isn’t Responding',
-    'The site may be down. Your library and downloads still work.',
+    l10n.theSiteMayBeDownYour,
   ),
   SourceFailure(problem: SourceProblem.gone) => (
     'alert',
     'Not on $source Any More',
-    'The site took this page down. Look for the novel on another source.',
+    l10n.theSiteTookThisPageDown,
   ),
-  _ => ('alert', 'Couldn’t Read $source', 'The site may have changed. The source may need an update.'),
+  _ => ('alert', 'Couldn’t Read $source', l10n.theSiteMayHaveChangedThe),
 };
 
 /// One line for small spaces (the Similar tab).
@@ -952,11 +953,11 @@ class FailureView extends StatelessWidget {
         art: StateIcon(icon),
         title: title,
         text: text,
-        action: 'Verify in Browser',
+        action: l10n.verifyInBrowser,
         onAction: () async {
           if (await verifySite(context, (error as SourceFailure).url ?? url, source)) onRetry();
         },
-        link: 'Try Again',
+        link: l10n.tryAgain,
         onLink: onRetry,
       );
     }
@@ -965,9 +966,9 @@ class FailureView extends StatelessWidget {
       art: StateIcon(icon),
       title: title,
       text: text,
-      action: 'Try Again',
+      action: l10n.tryAgain,
       onAction: onRetry,
-      link: problem == SourceProblem.offline ? null : 'Open in Browser',
+      link: problem == SourceProblem.offline ? null : l10n.openInBrowser,
       onLink: () => openInBrowser(url),
     );
   }
@@ -1021,7 +1022,7 @@ class _ToolPill extends StatelessWidget {
           if (filters != null) ...[
             tap(
               const Key('source-filter'),
-              'Sort & Filter',
+              l10n.sortFilter,
               onFilter,
               n == 0
                   ? const BtIcon('sort', size: 22)
@@ -1105,7 +1106,7 @@ class _NovelRow extends StatelessWidget {
                       children: [
                         BtIcon('tick', size: 12, color: Paper.accent),
                         const SizedBox(width: 4),
-                        Text('In Library', style: Txt.footnote.copyWith(color: Paper.accent)),
+                        Text(l10n.inLibrary, style: Txt.footnote.copyWith(color: Paper.accent)),
                       ],
                     ),
                   ],
@@ -1200,7 +1201,7 @@ class InLibraryBadge extends StatelessWidget {
       children: [
         BtIcon('tick', size: 12, color: Paper.onInverse),
         const SizedBox(width: 4),
-        Text('In Library', style: Txt.label.copyWith(color: Paper.onInverse)),
+        Text(l10n.inLibrary, style: Txt.label.copyWith(color: Paper.onInverse)),
       ],
     ),
   );
@@ -1223,7 +1224,7 @@ Future<void> showCoverMenu(
     items: (context) => [
       MenuRow(
         key: const Key('cover-library'),
-        label: n.inLibrary ? 'Remove from Library' : 'Add to Library',
+        label: n.inLibrary ? l10n.removeFromLibrary : l10n.addToLibrary,
         icon: n.inLibrary ? 'delete' : 'bookmark',
         onTap: () => Navigator.of(context).pop('library'),
       ),
@@ -1277,7 +1278,7 @@ Future<void> setInLibrary(
   if (!context.mounted) return;
   Toast.show(
     context,
-    on ? 'Added to your library' : 'Removed from your library',
+    on ? l10n.addedToYourLibrary : l10n.removedFromYourLibrary,
     icon: on ? 'bookmark' : 'delete',
     undo: () => setInLibrary(context, source, n, !on, mark, checked: true),
   );

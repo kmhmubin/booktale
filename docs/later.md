@@ -20,6 +20,10 @@ The core pages (More, Settings, Search, About) are built first; each item below 
 Each opens a "Coming in a later update" page today.
 - Save to SD card (7.50) is built but untested on a phone with a card (the test phone has none).
 - Reading reminder always says "Time to read"; it doesn't skip days you already read.
+- App text: 415 strings of 22 screens are in `ui/lib/l10n/app_en.arb` (read through the global `l10n`). Still in
+  code: strings with numbers or names in them ("Deleted 3 Chapters"), and the screens the script couldn't move
+  safely (onboarding, For You, library, extensions, fonts, stats, AI, notes, settings extras, recent). Moving them
+  needs ICU placeholders and a hand review, since some capitalised strings there are data (font and pose names).
 - About › Help Translate opens the repo (no translation site yet); real build number. Language (7.49) lists only
   English until translations exist. Update Available (7.72) opens the GitHub release; no in-app download.
 - Statistics leftovers: milestone rewards (7.14 Night Ink / Golden Pages themes, Lamp icon) and their theme preview;

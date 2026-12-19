@@ -1,4 +1,5 @@
 import 'package:flutter_rust_bridge/flutter_rust_bridge_for_generated.dart' show Int64List;
+import '../../l10n/l10n.dart';
 import 'package:material_ui/material_ui.dart';
 
 import '../../src/rust/api/library.dart';
@@ -114,7 +115,7 @@ Future<void> openMoveMany(
 /// "Progress, shelves and notes come along" from Move Options' Bring along.
 String _bringing(MoveOptions o) {
   final on = [if (o.progress) 'progress', if (o.shelves) 'shelves', if (o.notes) 'notes', if (o.cover) 'cover'];
-  if (on.isEmpty) return 'Only the novel moves';
+  if (on.isEmpty) return l10n.onlyTheNovelMoves;
   final list = on.length == 1 ? on.first : '${on.take(on.length - 1).join(', ')} and ${on.last}';
   return '${list[0].toUpperCase()}${list.substring(1)} come${on.length == 1 ? 's' : ''} along';
 }
@@ -198,17 +199,17 @@ class _ChooseSourcePageState extends State<_ChooseSourcePage> {
       key: const Key('move-many-page'),
       children: [
         pageTitle('Move ${_novels(widget.books.length)}', widget.why),
-        pageLabel('Read from'),
+        pageLabel(l10n.readFrom),
         if (sources != null && sources.isEmpty)
-          pageNote('Install another source in Browse › Extensions first.')
+          pageNote(l10n.installAnotherSourceInBrowseExtensions)
         else if (sources != null)
           Panel(
             indent: 48,
             children: [
               _choice(
                 _to == null,
-                'Best match from any source',
-                'Recommended · checks all your sources',
+                l10n.bestMatchFromAnySource,
+                l10n.recommendedChecksAllYourSources,
                 () => setState(() => _to = null),
                 key: const Key('move-many-best'),
               ),
@@ -222,7 +223,7 @@ class _ChooseSourcePageState extends State<_ChooseSourcePage> {
                 ),
             ],
           ),
-        pageLabel('Options'),
+        pageLabel(l10n.options),
         Panel(
           indent: 14,
           children: [
@@ -244,7 +245,7 @@ class _ChooseSourcePageState extends State<_ChooseSourcePage> {
                       child: Column(
                         crossAxisAlignment: CrossAxisAlignment.start,
                         children: [
-                          Text('Move Options', style: Txt.body),
+                          Text(l10n.moveOptions, style: Txt.body),
                           Text(_bringing(_opt), style: Txt.footnote),
                         ],
                       ),
@@ -259,11 +260,11 @@ class _ChooseSourcePageState extends State<_ChooseSourcePage> {
         const SizedBox(height: 24),
         PillButton(
           key: const Key('find-matches'),
-          label: 'Find Matches',
+          label: l10n.findMatches,
           height: 52,
           onTap: sources == null || sources.isEmpty ? null : _find,
         ),
-        pageNote('Nothing moves until you check the matches.'),
+        pageNote(l10n.nothingMovesUntilYouCheckThe),
       ],
     );
   }
@@ -338,7 +339,7 @@ class _JobPageState extends State<_JobPage> {
   List<Widget> _finding() {
     final left = job.left;
     return [
-      pageTitle('Finding Matches'),
+      pageTitle(l10n.findingMatches),
       ClipRRect(
         borderRadius: BorderRadius.circular(3),
         child: LinearProgressIndicator(
@@ -368,17 +369,17 @@ class _JobPageState extends State<_JobPage> {
             _row(
               it,
               it.checking
-                  ? 'Checking…'
+                  ? l10n.checking
                   : !it.found.containsKey(job.targets.first.id)
-                  ? 'Waiting'
+                  ? l10n.waiting
                   : it.pick == null
-                  ? 'Not found'
+                  ? l10n.notFound
                   : 'Found on ${it.pick!.source.name}',
               trailing: it.pick == null ? null : BtIcon('tick', size: 16, color: Paper.accent),
             ),
         ],
       ),
-      pageNote('You can leave this screen. We’ll finish in the background.'),
+      pageNote(l10n.youCanLeaveThisScreenWell),
     ];
   }
 
@@ -395,7 +396,7 @@ class _JobPageState extends State<_JobPage> {
     return switch (it.action) {
       _Do.move => '${m.source.name} · $count',
       _Do.keep => '${m.source.name} · keep both copies',
-      _Do.skip => 'Won’t move',
+      _Do.skip => l10n.wontMove,
     };
   }
 
@@ -430,7 +431,7 @@ class _JobPageState extends State<_JobPage> {
     final reading = (it.book.currentChapterIndex ?? 0) + 1;
     final v = await showBtSheet<String>(
       context,
-      title: 'Choose a match',
+      title: l10n.chooseAMatch,
       maxHeight: 0.85,
       builder: (sheet, setState) => Column(
         mainAxisSize: MainAxisSize.min,
@@ -442,7 +443,7 @@ class _JobPageState extends State<_JobPage> {
             textAlign: TextAlign.center,
             style: Txt.subhead.copyWith(color: Paper.fg2),
           ),
-          pageLabel('Found on'),
+          pageLabel(l10n.foundOn),
           Panel(
             indent: 48,
             children: [
@@ -456,15 +457,15 @@ class _JobPageState extends State<_JobPage> {
                         : '${m.chapters} chapters · ${it.book.totalChapters - m.chapters} behind',
                     () => setState(() => chosen = m),
                   ),
-                  null => Opacity(opacity: 0.5, child: _choice(false, s.name, 'Not found', () {})),
+                  null => Opacity(opacity: 0.5, child: _choice(false, s.name, l10n.notFound, () {})),
                 },
             ],
           ),
-          pageLabel('Not right?'),
+          pageLabel(l10n.notRight),
           Panel(
             children: [
               OptionRow(
-                label: 'Search Manually…',
+                label: l10n.searchManually,
                 onTap: () => Navigator.of(sheet).pop('search'),
                 trailing: BtIcon('chev-right', size: 15, color: Paper.fg2),
               ),
@@ -472,7 +473,7 @@ class _JobPageState extends State<_JobPage> {
           ),
           const SizedBox(height: 16),
           PillButton(
-            label: chosen == null ? 'Use' : 'Use ${chosen!.source.name}',
+            label: chosen == null ? l10n.use : 'Use ${chosen!.source.name}',
             height: 52,
             onTap: chosen == null ? null : () => Navigator.of(sheet).pop('use'),
           ),
@@ -599,7 +600,7 @@ class _JobPageState extends State<_JobPage> {
     final moving = job.moving;
     final n = ready.where((it) => it.action != _Do.skip).length;
     return [
-      pageTitle('Review Matches'),
+      pageTitle(l10n.reviewMatches),
       if (ready.isNotEmpty) ...[
         pageLabel('Ready to move · ${ready.length}'),
         Panel(
@@ -626,7 +627,7 @@ class _JobPageState extends State<_JobPage> {
             child: pageNote('And ${ready.length - 3} more. Tap a novel to pick another match, search, or skip it.'),
           )
         else
-          pageNote('Tap a novel to pick another match, search, or skip it.'),
+          pageNote(l10n.tapANovelToPickAnother),
       ],
       if (open.isNotEmpty) ...[
         pageLabel('Choose a match · ${open.length}'),
@@ -639,7 +640,7 @@ class _JobPageState extends State<_JobPage> {
                 'Found on ${it.found.values.nonNulls.length} '
                 'source${it.found.values.nonNulls.length == 1 ? '' : 's'}',
                 key: Key('review-choose-${it.book.id}'),
-                trailing: LinkButton(label: 'Choose', onTap: moving != null ? null : () => _choose(it)),
+                trailing: LinkButton(label: l10n.choose, onTap: moving != null ? null : () => _choose(it)),
               ),
           ],
         ),
@@ -653,8 +654,8 @@ class _JobPageState extends State<_JobPage> {
             for (final it in missing)
               _row(
                 it,
-                'No source has this yet',
-                trailing: LinkButton(label: 'Search', onTap: moving != null ? null : () => _search(it)),
+                l10n.noSourceHasThisYet,
+                trailing: LinkButton(label: l10n.search, onTap: moving != null ? null : () => _search(it)),
               ),
           ],
         ),
@@ -670,7 +671,7 @@ class _JobPageState extends State<_JobPage> {
       if (n > 0 && moving == null) ...[
         const SizedBox(height: 16),
         Center(
-          child: LinkButton(label: 'Keep Both Copies Instead', onTap: () => _go(keepAll: true)),
+          child: LinkButton(label: l10n.keepBothCopiesInstead, onTap: () => _go(keepAll: true)),
         ),
       ],
       pageNote('${_bringing(job.opt)}. Change this in Move Options.'),

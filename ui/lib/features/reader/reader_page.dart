@@ -1,4 +1,5 @@
 import 'dart:async';
+import '../../l10n/l10n.dart';
 import 'dart:convert';
 import 'dart:io' show File;
 import 'dart:math';
@@ -256,7 +257,7 @@ class _ReaderPageState extends State<ReaderPage> with SingleTickerProviderStateM
         context,
         'Resumed at ${(pos.fraction * 100).round()}%',
         icon: 'history',
-        action: 'Start of Chapter',
+        action: l10n.startOfChapter,
         undo: () => _open(c, 0),
         bottom: 28,
       );
@@ -780,7 +781,7 @@ class _ReaderPageState extends State<ReaderPage> with SingleTickerProviderStateM
       const SizedBox(height: 16),
       PillButton(
         key: const Key('reader-next-retry'),
-        label: 'Try Again',
+        label: l10n.tryAgain,
         onTap: () {
           setState(() => _nextError = null);
           _wantNext();
@@ -850,7 +851,7 @@ class _ReaderPageState extends State<ReaderPage> with SingleTickerProviderStateM
       context,
       'Moved to ${(_fraction * 100).round()}%',
       icon: 'history',
-      action: 'Back',
+      action: l10n.back,
       undo: () => _open(from.chapter, from.block),
       bottom: 28,
     );
@@ -1050,7 +1051,7 @@ class _ReaderPageState extends State<ReaderPage> with SingleTickerProviderStateM
     final voice = MarkMedia.of(m).voice;
     Toast.show(
       _inner,
-      voice != null ? 'Voice note deleted' : 'Scribble deleted',
+      voice != null ? l10n.voiceNoteDeleted : l10n.scribbleDeleted,
       icon: 'delete',
       bottom: 28,
       undo: () async {
@@ -1090,7 +1091,7 @@ class _ReaderPageState extends State<ReaderPage> with SingleTickerProviderStateM
     if (!mounted) return;
     Toast.show(
       context,
-      'Highlight deleted',
+      l10n.highlightDeleted,
       icon: 'delete',
       bottom: 28,
       undo: () async {
@@ -1140,7 +1141,7 @@ class _ReaderPageState extends State<ReaderPage> with SingleTickerProviderStateM
       return Padding(
         padding: const EdgeInsets.only(top: 24),
         child: Text(
-          'Swipe across words to highlight them or add a note.',
+          l10n.swipeAcrossWordsToHighlightThem,
           textAlign: TextAlign.center,
           style: Txt.subhead.copyWith(color: p.fg2),
         ),
@@ -1230,7 +1231,7 @@ class _ReaderPageState extends State<ReaderPage> with SingleTickerProviderStateM
       if (!mounted) return;
       Toast.show(
         context,
-        'Page bookmarked',
+        l10n.pageBookmarked,
         icon: 'bookmark',
         undo: () async {
           await deleteBookmark(id: id);
@@ -1243,7 +1244,7 @@ class _ReaderPageState extends State<ReaderPage> with SingleTickerProviderStateM
       if (!mounted) return;
       Toast.show(
         context,
-        'Bookmark removed',
+        l10n.bookmarkRemoved,
         icon: 'bookmark',
         undo: () async {
           await restoreBookmark(id: mark.id);
@@ -1273,14 +1274,14 @@ class _ReaderPageState extends State<ReaderPage> with SingleTickerProviderStateM
 
     showBtSheet<void>(
       context,
-      title: 'Contents',
+      title: l10n.contents,
       builder: (context, setSheet) => SizedBox(
         height: MediaQuery.sizeOf(context).height * 0.7,
         child: Column(
           crossAxisAlignment: CrossAxisAlignment.stretch,
           children: [
             Segments(
-              labels: const ['Chapters', 'Bookmarks', 'Notes'],
+              labels: [l10n.chapters, l10n.bookmarks, l10n.notes],
               index: tab,
               onChanged: (i) => setSheet(() => tab = i),
             ),
@@ -1314,7 +1315,7 @@ class _ReaderPageState extends State<ReaderPage> with SingleTickerProviderStateM
                                         cursorColor: p.accent,
                                         style: Txt.body.copyWith(color: p.fg),
                                         decoration: InputDecoration.collapsed(
-                                          hintText: 'Search Chapters',
+                                          hintText: l10n.searchChapters,
                                           hintStyle: Txt.body.copyWith(color: p.fg2),
                                         ),
                                       ),
@@ -1403,7 +1404,7 @@ class _ReaderPageState extends State<ReaderPage> with SingleTickerProviderStateM
   Widget _bookmarkList(BuildContext context, StateSetter setSheet) {
     final p = Palette.of(context);
     final hint = Text(
-      'Choose Bookmark Page in the More menu to add one. Swipe left on a bookmark to delete it.',
+      l10n.chooseBookmarkPageInTheMore,
       style: Txt.caption.copyWith(color: p.fg2),
     );
     final marks = [
@@ -1426,7 +1427,7 @@ class _ReaderPageState extends State<ReaderPage> with SingleTickerProviderStateM
                 children: [
                   const BtIcon('delete', size: 18, color: Color(0xFFFFFFFF)),
                   const SizedBox(height: 4),
-                  Text('Delete', style: Txt.caption.copyWith(color: const Color(0xFFFFFFFF))),
+                  Text(l10n.delete, style: Txt.caption.copyWith(color: Color(0xFFFFFFFF))),
                 ],
               ),
             ),
@@ -1505,14 +1506,14 @@ class _ReaderPageState extends State<ReaderPage> with SingleTickerProviderStateM
                     const SizedBox(height: 20),
                     PillButton(
                       key: const Key('reader-retry'),
-                      label: 'Try Again',
+                      label: l10n.tryAgain,
                       onTap: () {
                         setState(() => _error = null);
                         _init();
                       },
                     ),
                     const SizedBox(height: 8),
-                    LinkButton(label: 'Close', onTap: () => Navigator.of(context).pop()),
+                    LinkButton(label: l10n.close, onTap: () => Navigator.of(context).pop()),
                   ],
                 ),
               ),
@@ -1763,7 +1764,7 @@ class _ReaderPageState extends State<ReaderPage> with SingleTickerProviderStateM
                         key: const Key('reader-close'),
                         icon: 'close',
                         iconSize: 22,
-                        label: 'Close',
+                        label: l10n.close,
                         onTap: () => Navigator.of(context).pop(),
                       ),
                       Expanded(
@@ -1805,7 +1806,7 @@ class _ReaderPageState extends State<ReaderPage> with SingleTickerProviderStateM
                         _PillButton(
                           icon: 'back',
                           size: 18,
-                          label: 'Previous Chapter',
+                          label: l10n.previousChapter,
                           onTap: current > 0 ? () => _open(current - 1, 0) : null,
                         ),
                         const _Divider(),
@@ -1813,14 +1814,14 @@ class _ReaderPageState extends State<ReaderPage> with SingleTickerProviderStateM
                           builder: (context) => _PillButton(
                             key: const Key('reader-contents'),
                             icon: 'list',
-                            label: 'Contents',
+                            label: l10n.contents,
                             onTap: () => _showContents(context),
                           ),
                         ),
                         _PillButton(
                           key: const Key('reader-listen'),
                           icon: 'headphones',
-                          label: _listening ? 'Stop Listening' : 'Listen',
+                          label: _listening ? l10n.stopListening : l10n.listen,
                           on: _listening,
                           onTap: _toggleListen,
                         ),
@@ -1829,14 +1830,14 @@ class _ReaderPageState extends State<ReaderPage> with SingleTickerProviderStateM
                           _PillButton(
                             key: const Key('reader-auto-scroll'),
                             icon: 'timer',
-                            label: 'Auto-Scroll',
+                            label: l10n.autoScroll,
                             onTap: _startAuto,
                           ),
                         Builder(
                           builder: (context) => _PillButton(
                             key: const Key('reader-more'),
                             icon: 'more',
-                            label: 'More',
+                            label: l10n.more,
                             onTap: () => _more(context),
                           ),
                         ),
@@ -1844,7 +1845,7 @@ class _ReaderPageState extends State<ReaderPage> with SingleTickerProviderStateM
                         _PillButton(
                           icon: 'chev-right',
                           size: 18,
-                          label: 'Next Chapter',
+                          label: l10n.nextChapter,
                           onTap: current < _chapters.length - 1 ? () => _open(current + 1, 0) : null,
                         ),
                       ],
@@ -1902,7 +1903,7 @@ class _ReaderPageState extends State<ReaderPage> with SingleTickerProviderStateM
                       opacity: _autoPaused ? 1 : 0,
                       duration: const Duration(milliseconds: 200),
                       child: Text(
-                        'Paused · tap ▶ to keep scrolling',
+                        l10n.pausedTapToKeepScrolling,
                         textAlign: TextAlign.center,
                         style: Txt.caption.copyWith(color: p.fg2),
                       ),
@@ -1925,7 +1926,7 @@ class _ReaderPageState extends State<ReaderPage> with SingleTickerProviderStateM
                             _PillButton(
                               key: const Key('auto-play-pause'),
                               icon: _autoPaused ? 'play' : 'pause',
-                              label: _autoPaused ? 'Resume' : 'Pause',
+                              label: _autoPaused ? l10n.resume : l10n.pause,
                               on: _autoPaused,
                               iconColor: _autoPaused ? p.accent : null,
                               onTap: () => setState(() => _autoPaused = !_autoPaused),
@@ -1933,7 +1934,7 @@ class _ReaderPageState extends State<ReaderPage> with SingleTickerProviderStateM
                             const _Divider(),
                             _PillButton(
                               icon: 'chev-down',
-                              label: 'Slower',
+                              label: l10n.slower,
                               onTap: _speed > 1 ? () => setState(() => _speed--) : null,
                             ),
                             SizedBox(
@@ -1948,13 +1949,13 @@ class _ReaderPageState extends State<ReaderPage> with SingleTickerProviderStateM
                             _PillButton(
                               key: const Key('auto-faster'),
                               icon: 'chev-up',
-                              label: 'Faster',
+                              label: l10n.faster,
                               onTap: _speed < 10 ? () => setState(() => _speed++) : null,
                             ),
                             _PillButton(
                               key: const Key('auto-stop'),
                               icon: 'close',
-                              label: 'Stop Auto-Scroll',
+                              label: l10n.stopAutoScroll,
                               onTap: _stopAuto,
                             ),
                           ],
@@ -2064,7 +2065,7 @@ class _ReaderPageState extends State<ReaderPage> with SingleTickerProviderStateM
         if (aiOn) ...[
           MenuRow(
             key: const Key('menu-ai'),
-            label: 'AI Helpers',
+            label: l10n.aiHelpers,
             icon: 'sparkles',
             onTap: () => Navigator.of(context).pop('ai'),
           ),
@@ -2072,13 +2073,13 @@ class _ReaderPageState extends State<ReaderPage> with SingleTickerProviderStateM
         ],
         MenuRow(
           key: const Key('menu-bookmark'),
-          label: mark == null ? 'Bookmark Page' : 'Remove Bookmark',
+          label: mark == null ? l10n.bookmarkPage : l10n.removeBookmark,
           trailing: BtIcon('bookmark', color: mark == null ? null : Palette.of(context).accent),
           onTap: () => Navigator.of(context).pop('bookmark'),
         ),
         MenuRow(
           key: const Key('menu-search'),
-          label: 'Search in Chapter',
+          label: l10n.searchInChapter,
           icon: 'search',
           onTap: () => Navigator.of(context).pop('search'),
         ),
@@ -2087,19 +2088,19 @@ class _ReaderPageState extends State<ReaderPage> with SingleTickerProviderStateM
           const MenuGap(),
           MenuRow(
             key: const Key('menu-share'),
-            label: 'Share Chapter',
+            label: l10n.shareChapter,
             icon: 'share',
             onTap: () => Navigator.of(context).pop('share'),
           ),
           MenuRow(
             key: const Key('menu-reload'),
-            label: 'Reload Chapter',
+            label: l10n.reloadChapter,
             icon: 'refresh',
             onTap: () => Navigator.of(context).pop('reload'),
           ),
           MenuRow(
             key: const Key('menu-web'),
-            label: 'Open in Browser',
+            label: l10n.openInBrowser,
             icon: 'globe',
             onTap: () => Navigator.of(context).pop('web'),
           ),
@@ -2107,7 +2108,7 @@ class _ReaderPageState extends State<ReaderPage> with SingleTickerProviderStateM
         const MenuGap(),
         MenuRow(
           key: const Key('menu-themes'),
-          label: 'Themes & Text',
+          label: l10n.themesText,
           icon: 'text-font',
           onTap: () => Navigator.of(context).pop('themes'),
         ),
@@ -2313,7 +2314,7 @@ class NowPlayingBar extends StatelessWidget {
                 key: const Key('listen-play-pause'),
                 icon: speaking ? 'pause' : 'play',
                 size: 24,
-                label: speaking ? 'Pause' : 'Play',
+                label: speaking ? l10n.pause : l10n.play,
                 iconColor: speaking ? null : p.fg,
                 onTap: onPlayPause,
               ),
@@ -2321,7 +2322,7 @@ class NowPlayingBar extends StatelessWidget {
                 key: const Key('listen-open'),
                 icon: 'chev-right',
                 size: 22,
-                label: 'Now Playing',
+                label: l10n.nowPlaying,
                 onTap: onOpen,
               ),
             ],

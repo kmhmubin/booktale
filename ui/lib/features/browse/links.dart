@@ -1,4 +1,5 @@
 import 'package:flutter/services.dart' show MethodChannel;
+import '../../l10n/l10n.dart';
 import 'package:material_ui/material_ui.dart';
 
 import '../../src/rust/api/library.dart' show appPref, setAppPref;
@@ -56,7 +57,7 @@ Future<void> openLink(BuildContext context, String url) async {
           const SizedBox(height: 18),
           Text('Finding this novel on ${source.name}…', style: Txt.headline, textAlign: TextAlign.center),
           const SizedBox(height: 10),
-          LinkButton(label: 'Cancel', onTap: () => Navigator.of(c).pop()),
+          LinkButton(label: l10n.cancel, onTap: () => Navigator.of(c).pop()),
         ],
       );
     },
@@ -78,7 +79,7 @@ Future<void> openLink(BuildContext context, String url) async {
       context,
       failureText(error ?? 'no novel', source.name),
       icon: 'alert',
-      action: 'Open in Browser',
+      action: l10n.openInBrowser,
       undo: () => openInBrowser(url),
     );
     return;
@@ -104,17 +105,17 @@ Future<void> _noSource(BuildContext context, String url) => showBtSheet<void>(
       const SizedBox(height: 12),
       Center(child: _linkChip(url)),
       const SizedBox(height: 16),
-      Text('No source reads this site yet', style: Txt.section, textAlign: TextAlign.center),
+      Text(l10n.noSourceReadsThisSiteYet, style: Txt.section, textAlign: TextAlign.center),
       const SizedBox(height: 10),
       Text(
-        'Find a community source for it, or read it in your browser for now.',
+        l10n.findACommunitySourceForIt,
         style: Txt.subhead.copyWith(color: Paper.fg2),
         textAlign: TextAlign.center,
       ),
       const SizedBox(height: 20),
       PillButton(
         key: const Key('link-find-source'),
-        label: 'Find a Source',
+        label: l10n.findASource,
         onTap: () {
           Navigator.of(c).pop();
           Navigator.of(context).push(MaterialPageRoute<void>(builder: (_) => const ExtensionsPage()));
@@ -130,7 +131,7 @@ Future<void> _noSource(BuildContext context, String url) => showBtSheet<void>(
           height: 48,
           alignment: Alignment.center,
           decoration: BoxDecoration(color: Paper.selected, borderRadius: BorderRadius.circular(24)),
-          child: Text('Open in Browser', style: Txt.button),
+          child: Text(l10n.openInBrowser, style: Txt.button),
         ),
       ),
     ],
@@ -176,7 +177,7 @@ class SignInBanner extends StatelessWidget {
               children: [
                 Text('Some chapters need a ${source.name} account', style: Txt.headline),
                 const SizedBox(height: 2),
-                Text('Sign in once on their page to read them here.', style: Txt.footnote),
+                Text(l10n.signInOnceOnTheirPage, style: Txt.footnote),
               ],
             ),
           ),

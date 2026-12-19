@@ -1,4 +1,5 @@
 import 'package:flutter/services.dart';
+import '../l10n/l10n.dart';
 import 'package:material_ui/material_ui.dart';
 
 import '../src/rust/api/library.dart' show appPref, setAppPref;
@@ -28,10 +29,10 @@ class AppLook with WidgetsBindingObserver {
   bool pureBlack = false;
 
   static final textScales = <double?, String>{
-    null: 'Follows your phone',
-    0.9: 'Smaller',
-    1.15: 'Larger',
-    1.3: 'Largest',
+    null: l10n.followsYourPhone,
+    0.9: l10n.smaller,
+    1.15: l10n.larger,
+    1.3: l10n.largest,
   };
 
   /// Read the saved choice; call once after the library is open.

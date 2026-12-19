@@ -1,4 +1,5 @@
 import 'dart:io' show File;
+import '../../l10n/l10n.dart';
 import 'dart:math' show max;
 
 import 'package:flutter/services.dart';
@@ -55,7 +56,7 @@ class ChapterImage extends StatelessWidget {
         GestureDetector(
           onTap: onTapText,
           child: Text(
-            online ? 'Tap to view · illustration from the source' : 'Tap to view',
+            online ? l10n.tapToViewIllustrationFromThe : l10n.tapToView,
             style: Txt.footnote.copyWith(color: Palette.of(context).fg2),
           ),
         ),
@@ -131,7 +132,7 @@ class _ImageViewerState extends State<ImageViewer> with SingleTickerProviderStat
     if (!mounted) return;
     Toast.show(
       context,
-      ok == true ? 'Saved to Photos' : 'Couldn’t save the picture',
+      ok == true ? l10n.savedToPhotos : l10n.couldntSaveThePicture,
       icon: ok == true ? 'tick' : 'close',
     );
   }
@@ -262,13 +263,13 @@ class _ImageViewerState extends State<ImageViewer> with SingleTickerProviderStat
                     Row(
                       mainAxisAlignment: MainAxisAlignment.center,
                       children: [
-                        action('save', 'download', 'Save', _save),
+                        action('save', 'download', l10n.save, _save),
                         if (widget.actions == null) ...[
                           const SizedBox(width: 24),
                           action(
                             'share',
                             'share',
-                            'Share',
+                            l10n.share,
                             () => _screen.invokeMethod<void>('shareImage', widget.path).catchError((_) {}),
                           ),
                         ],
@@ -279,7 +280,7 @@ class _ImageViewerState extends State<ImageViewer> with SingleTickerProviderStat
                     ),
                     const SizedBox(height: 32),
                     Text(
-                      'Pinch to zoom · swipe down to close',
+                      l10n.pinchToZoomSwipeDownTo,
                       style: Txt.footnote.copyWith(color: Colors.white.withValues(alpha: 0.5)),
                     ),
                   ],

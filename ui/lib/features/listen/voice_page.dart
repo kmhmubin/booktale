@@ -1,4 +1,5 @@
 import 'package:material_ui/material_ui.dart';
+import '../../l10n/l10n.dart';
 
 import '../../src/rust/api/tts.dart';
 import '../../theme/components.dart';
@@ -34,7 +35,7 @@ class _VoicePageState extends State<VoicePage> {
     setState(() {
       _s = s;
       _all = all;
-      _lang ??= all.where((v) => v.name == s.voice).firstOrNull?.language ?? 'English';
+      _lang ??= all.where((v) => v.name == s.voice).firstOrNull?.language ?? l10n.english;
     });
   }
 
@@ -70,7 +71,7 @@ class _VoicePageState extends State<VoicePage> {
         builder: (context) => TitlePage(
           key: const Key('voice-languages'),
           children: [
-            pageTitle('Language'),
+            pageTitle(l10n.language),
             Panel(
               indent: 16,
               children: [
@@ -139,14 +140,14 @@ class _VoicePageState extends State<VoicePage> {
     return TitlePage(
       key: const Key('voice-page'),
       children: [
-        pageTitle('Voice'),
-        pageLabel('Voice'),
+        pageTitle(l10n.voice),
+        pageLabel(l10n.voice),
         Panel(
           indent: 16,
           children: [
             OptionRow(
               key: const Key('voice-language'),
-              label: 'Language',
+              label: l10n.language,
               trailing: Row(
                 mainAxisSize: MainAxisSize.min,
                 children: [
@@ -158,10 +159,10 @@ class _VoicePageState extends State<VoicePage> {
               onTap: _all.isEmpty ? null : _pickLanguage,
             ),
             for (final v in shown) voice(v.name, voiceName(v.name, _all), voiceDetail(v)),
-            voice('', 'System Voice', 'Uses your phone’s text-to-speech'),
+            voice('', l10n.systemVoice, l10n.usesYourPhonesTextToSpeech),
           ],
         ),
-        pageLabel('Listening'),
+        pageLabel(l10n.listening),
         if (s != null)
           Panel(
             indent: 16,
@@ -169,7 +170,7 @@ class _VoicePageState extends State<VoicePage> {
               Builder(
                 builder: (cx) => OptionRow(
                   key: const Key('voice-speed'),
-                  label: 'Speed',
+                  label: l10n.speed,
                   trailing: Row(
                     mainAxisSize: MainAxisSize.min,
                     children: [
@@ -183,7 +184,7 @@ class _VoicePageState extends State<VoicePage> {
               ),
               OptionRow(
                 key: const Key('voice-keep-playing'),
-                label: 'Keep Playing Next Chapters',
+                label: l10n.keepPlayingNextChapters,
                 trailing: BtSwitch(on: s.keepPlaying),
                 onTap: () => _save(
                   ListenSettings(speed: s.speed, voice: s.voice, keepPlaying: !s.keepPlaying, readTitles: s.readTitles),
@@ -191,7 +192,7 @@ class _VoicePageState extends State<VoicePage> {
               ),
               OptionRow(
                 key: const Key('voice-read-titles'),
-                label: 'Read Chapter Titles',
+                label: l10n.readChapterTitles,
                 trailing: BtSwitch(on: s.readTitles),
                 onTap: () => _save(
                   ListenSettings(speed: s.speed, voice: s.voice, keepPlaying: s.keepPlaying, readTitles: !s.readTitles),
@@ -199,7 +200,7 @@ class _VoicePageState extends State<VoicePage> {
               ),
             ],
           ),
-        pageNote('Voices run on this device. Nothing you listen to is sent anywhere.'),
+        pageNote(l10n.voicesRunOnThisDeviceNothing),
       ],
     );
   }

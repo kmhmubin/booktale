@@ -1,0 +1,1308 @@
+// ignore: unused_import
+import 'package:intl/intl.dart' as intl;
+
+import 'app_localizations.dart';
+
+// ignore_for_file: type=lint
+
+/// The translations for English (`en`).
+class AppLocalizationsEn extends AppLocalizations {
+  AppLocalizationsEn([String locale = 'en']) : super(locale);
+
+  @override
+  String get more => 'More';
+
+  @override
+  String get incognito => 'Incognito';
+
+  @override
+  String get onReadingIsntSavedToHistory =>
+      'On · Reading isn’t saved to History';
+
+  @override
+  String get readingWontBeSavedToHistory => 'Reading won’t be saved to History';
+
+  @override
+  String get yourReading => 'Your Reading';
+
+  @override
+  String get downloads => 'Downloads';
+
+  @override
+  String get notesHighlights => 'Notes & Highlights';
+
+  @override
+  String get libraryData => 'Library & Data';
+
+  @override
+  String get extensions => 'Extensions';
+
+  @override
+  String get settings => 'Settings';
+
+  @override
+  String get about => 'About';
+
+  @override
+  String get booktaleIsOpenSourceEverythingStays =>
+      'Booktale is open source. Everything stays on this device unless you turn on sync.';
+
+  @override
+  String get general => 'General';
+
+  @override
+  String get appearance => 'Appearance';
+
+  @override
+  String get language => 'Language';
+
+  @override
+  String get english => 'English';
+
+  @override
+  String get library => 'Library';
+
+  @override
+  String get updates => 'Updates';
+
+  @override
+  String get wiFiOnly => 'Wi-Fi only';
+
+  @override
+  String get anyNetwork => 'Any network';
+
+  @override
+  String get notifications => 'Notifications';
+
+  @override
+  String get off => 'Off';
+
+  @override
+  String get hiddenShelf => 'Hidden Shelf';
+
+  @override
+  String get locked => 'Locked';
+
+  @override
+  String get readingListening => 'Reading & Listening';
+
+  @override
+  String get reader => 'Reader';
+
+  @override
+  String get voice => 'Voice';
+
+  @override
+  String get system => 'System';
+
+  @override
+  String get services => 'Services';
+
+  @override
+  String get tracking => 'Tracking';
+
+  @override
+  String get aiHelpers => 'AI Helpers';
+
+  @override
+  String get privacy => 'Privacy';
+
+  @override
+  String get appLock => 'App Lock';
+
+  @override
+  String get eraseAllData => 'Erase All Data';
+
+  @override
+  String get storage => 'Storage';
+
+  @override
+  String get pagesSavedWhileBrowsingSourcesDownloaded =>
+      'Pages saved while browsing sources. Downloaded chapters aren’t affected.';
+
+  @override
+  String get booktale => 'Booktale';
+
+  @override
+  String get whatsNew => 'What’s New';
+
+  @override
+  String get appUpdates => 'App Updates';
+
+  @override
+  String get check => 'Check';
+
+  @override
+  String get community => 'Community';
+
+  @override
+  String get reportAProblem => 'Report a Problem';
+
+  @override
+  String get openSourceLicenses => 'Open-Source Licenses';
+
+  @override
+  String get freeAndOpenSourceMadeBy =>
+      'Free and open source. Made by readers, for readers.';
+
+  @override
+  String get comingInALaterUpdate => 'Coming in a later update.';
+
+  @override
+  String get leftRight => 'Left · Right';
+
+  @override
+  String get reading => 'Reading';
+
+  @override
+  String get keepScreenOn => 'Keep Screen On';
+
+  @override
+  String get volumeKeysTurnPages => 'Volume Keys Turn Pages';
+
+  @override
+  String get tapZones => 'Tap Zones';
+
+  @override
+  String get whileReading => 'While Reading';
+
+  @override
+  String get showProgress => 'Show Progress';
+
+  @override
+  String get hideStatusBar => 'Hide Status Bar';
+
+  @override
+  String get themeFontAndTextSizeAre =>
+      'Theme, font and text size are changed in the reader. Tap the page, then ••• › Themes & Text.';
+
+  @override
+  String get tellMeAbout => 'Tell me about';
+
+  @override
+  String get newChapters => 'New chapters';
+
+  @override
+  String get groupedByNovel => 'Grouped by novel';
+
+  @override
+  String get finishedDownloads => 'Finished downloads';
+
+  @override
+  String get updateProblems => 'Update problems';
+
+  @override
+  String get whenASourceStopsWorking => 'When a source stops working';
+
+  @override
+  String get backupProblems => 'Backup problems';
+
+  @override
+  String get readingReminder => 'Reading reminder';
+
+  @override
+  String get onceADayAtTheTime => 'Once a day, at the time you choose';
+
+  @override
+  String get remindMeAt => 'Remind me at';
+
+  @override
+  String get quiet => 'Quiet';
+
+  @override
+  String get quietHours => 'Quiet hours';
+
+  @override
+  String get noSoundsOrBannersDuringQuiet =>
+      'No sounds or banners during quiet hours. Everything waits in Recent.';
+
+  @override
+  String get quietHours2 => 'Quiet Hours';
+
+  @override
+  String get from => 'From';
+
+  @override
+  String get until => 'Until';
+
+  @override
+  String get phoneStorage => 'Phone storage';
+
+  @override
+  String get sdCard => 'SD card';
+
+  @override
+  String get noSdCardInThisPhone => 'No SD card in this phone';
+
+  @override
+  String get couldntMoveDownloadsTheyreStillWhere =>
+      'Couldn’t move downloads. They’re still where they were.';
+
+  @override
+  String get allNovels => 'All Novels';
+
+  @override
+  String get downloadNewChapters => 'Download new chapters';
+
+  @override
+  String get onlyForNovelsOnTheShelves =>
+      'Only for novels on the shelves you pick';
+
+  @override
+  String get shelves => 'Shelves';
+
+  @override
+  String get offByDefaultDownloadsStayManual =>
+      'Off by default. Downloads stay manual unless you turn this on.';
+
+  @override
+  String get whileDownloading => 'While downloading';
+
+  @override
+  String get onlyOnWiFi => 'Only on Wi-Fi';
+
+  @override
+  String get atTheSameTime => 'At the same time';
+
+  @override
+  String get afterReading => 'After reading';
+
+  @override
+  String get deleteReadChapters => 'Delete read chapters';
+
+  @override
+  String get afterReading2 => 'After Reading';
+
+  @override
+  String get never => 'Never';
+
+  @override
+  String get saveTo => 'Save to';
+
+  @override
+  String get using => 'Using';
+
+  @override
+  String get paper => 'Paper';
+
+  @override
+  String get midnight => 'Midnight';
+
+  @override
+  String get mist => 'Mist';
+
+  @override
+  String get mistDark => 'Mist Dark';
+
+  @override
+  String get sage => 'Sage';
+
+  @override
+  String get sageDark => 'Sage Dark';
+
+  @override
+  String get harbor => 'Harbor';
+
+  @override
+  String get harborDark => 'Harbor Dark';
+
+  @override
+  String get light => 'Light';
+
+  @override
+  String get dark => 'Dark';
+
+  @override
+  String get matchSystem => 'Match System';
+
+  @override
+  String get theme => 'Theme';
+
+  @override
+  String get appIcon => 'App Icon';
+
+  @override
+  String get textSize => 'Text Size';
+
+  @override
+  String get reduceMotion => 'Reduce Motion';
+
+  @override
+  String get pureBlackWhenDark => 'Pure black when dark';
+
+  @override
+  String get savesBatteryOnOledScreens => 'Saves battery on OLED screens';
+
+  @override
+  String get eInkScreen => 'E-ink screen';
+
+  @override
+  String get blackAndWhitePageTurnsNo =>
+      'Black and white, page turns, no motion';
+
+  @override
+  String get novelPage => 'Novel page';
+
+  @override
+  String get tintFromCover => 'Tint from cover';
+
+  @override
+  String get coloursEachNovelPageFromIts =>
+      'Colours each novel page from its cover';
+
+  @override
+  String get showSimilarTab => 'Show Similar tab';
+
+  @override
+  String get similarNovelsUnderTheDescription =>
+      'Similar novels under the description';
+
+  @override
+  String get bothAreOffForACalmer => 'Both are off for a calmer page.';
+
+  @override
+  String get somethingWentWrongHere => 'Something went wrong here';
+
+  @override
+  String get yourLibraryFileWasDamagedAnd =>
+      'Your library file was damaged and has been set aside. Starting fresh.';
+
+  @override
+  String get listen => 'Listen';
+
+  @override
+  String get close => 'Close';
+
+  @override
+  String get done => 'Done';
+
+  @override
+  String get cancel => 'Cancel';
+
+  @override
+  String get followsYourPhone => 'Follows your phone';
+
+  @override
+  String get smaller => 'Smaller';
+
+  @override
+  String get larger => 'Larger';
+
+  @override
+  String get largest => 'Largest';
+
+  @override
+  String get recent => 'Recent';
+
+  @override
+  String get browse => 'Browse';
+
+  @override
+  String get stopReadingAloud => 'Stop Reading Aloud';
+
+  @override
+  String get search => 'Search';
+
+  @override
+  String get tryAgain => 'Try Again';
+
+  @override
+  String get description => 'Description';
+
+  @override
+  String get delete => 'Delete';
+
+  @override
+  String get edit => 'Edit';
+
+  @override
+  String get name => 'Name';
+
+  @override
+  String get notesAndHighlights => 'Notes and highlights';
+
+  @override
+  String get title => 'Title';
+
+  @override
+  String get unread => 'Unread';
+
+  @override
+  String get number => 'Number';
+
+  @override
+  String get save => 'Save';
+
+  @override
+  String get share => 'Share';
+
+  @override
+  String get removeFromLibrary => 'Remove from Library';
+
+  @override
+  String get markedAsRead => 'Marked as read';
+
+  @override
+  String get selectAll => 'Select All';
+
+  @override
+  String get move => 'Move';
+
+  @override
+  String get tapToViewIllustrationFromThe =>
+      'Tap to view · illustration from the source';
+
+  @override
+  String get tapToView => 'Tap to view';
+
+  @override
+  String get savedToPhotos => 'Saved to Photos';
+
+  @override
+  String get couldntSaveThePicture => 'Couldn’t save the picture';
+
+  @override
+  String get pinchToZoomSwipeDownTo => 'Pinch to zoom · swipe down to close';
+
+  @override
+  String get thisChapter => 'This Chapter';
+
+  @override
+  String get downloadedChapters => 'Downloaded Chapters';
+
+  @override
+  String get chapterTitle => 'Chapter title';
+
+  @override
+  String get checkTheSpellingOrTryFewer =>
+      'Check the spelling, or try fewer words.';
+
+  @override
+  String get tryDownloadedChaptersToSearchThe =>
+      'Try Downloaded Chapters to search the rest of the novel.';
+
+  @override
+  String get searchDownloadedChapters => 'Search Downloaded Chapters';
+
+  @override
+  String get startOfChapter => 'Start of Chapter';
+
+  @override
+  String get back => 'Back';
+
+  @override
+  String get voiceNoteDeleted => 'Voice note deleted';
+
+  @override
+  String get scribbleDeleted => 'Scribble deleted';
+
+  @override
+  String get highlightDeleted => 'Highlight deleted';
+
+  @override
+  String get swipeAcrossWordsToHighlightThem =>
+      'Swipe across words to highlight them or add a note.';
+
+  @override
+  String get pageBookmarked => 'Page bookmarked';
+
+  @override
+  String get bookmarkRemoved => 'Bookmark removed';
+
+  @override
+  String get contents => 'Contents';
+
+  @override
+  String get chapters => 'Chapters';
+
+  @override
+  String get bookmarks => 'Bookmarks';
+
+  @override
+  String get notes => 'Notes';
+
+  @override
+  String get searchChapters => 'Search Chapters';
+
+  @override
+  String get chooseBookmarkPageInTheMore =>
+      'Choose Bookmark Page in the More menu to add one. Swipe left on a bookmark to delete it.';
+
+  @override
+  String get previousChapter => 'Previous Chapter';
+
+  @override
+  String get stopListening => 'Stop Listening';
+
+  @override
+  String get autoScroll => 'Auto-Scroll';
+
+  @override
+  String get nextChapter => 'Next Chapter';
+
+  @override
+  String get pausedTapToKeepScrolling => 'Paused · tap ▶ to keep scrolling';
+
+  @override
+  String get resume => 'Resume';
+
+  @override
+  String get pause => 'Pause';
+
+  @override
+  String get slower => 'Slower';
+
+  @override
+  String get faster => 'Faster';
+
+  @override
+  String get stopAutoScroll => 'Stop Auto-Scroll';
+
+  @override
+  String get bookmarkPage => 'Bookmark Page';
+
+  @override
+  String get removeBookmark => 'Remove Bookmark';
+
+  @override
+  String get searchInChapter => 'Search in Chapter';
+
+  @override
+  String get shareChapter => 'Share Chapter';
+
+  @override
+  String get reloadChapter => 'Reload Chapter';
+
+  @override
+  String get openInBrowser => 'Open in Browser';
+
+  @override
+  String get themesText => 'Themes & Text';
+
+  @override
+  String get play => 'Play';
+
+  @override
+  String get nowPlaying => 'Now Playing';
+
+  @override
+  String get black => 'Black';
+
+  @override
+  String get note => 'Note';
+
+  @override
+  String get share2 => 'Share…';
+
+  @override
+  String get allChapters => 'All Chapters';
+
+  @override
+  String get tapABlockToOpenIts => 'Tap a block to open its chapters';
+
+  @override
+  String get pinchOutOrTapAChapter => 'Pinch out or tap a chapter to read';
+
+  @override
+  String get allRead => 'All read';
+
+  @override
+  String get youreHere => 'You’re here';
+
+  @override
+  String get bookmark => 'Bookmark';
+
+  @override
+  String get notDownloaded => 'Not downloaded';
+
+  @override
+  String get read => 'Read';
+
+  @override
+  String get notDownloadedYetOpensFromThe =>
+      'Not downloaded yet — opens from the source.';
+
+  @override
+  String get pinchToSeeEveryChapter => 'Pinch to see every chapter';
+
+  @override
+  String get gotIt => 'Got It';
+
+  @override
+  String get youveReachedTheLastChapter => 'You’ve reached the last chapter.';
+
+  @override
+  String get turnThePageToKeepReading => 'Turn the page to keep reading';
+
+  @override
+  String get previousPage => 'Previous Page';
+
+  @override
+  String get showControls => 'Show Controls';
+
+  @override
+  String get nextPage => 'Next Page';
+
+  @override
+  String get swipeAlsoTurnsPages => 'Swipe also turns pages';
+
+  @override
+  String get chapterPosition => 'Chapter position';
+
+  @override
+  String get releaseToJump => 'Release to jump';
+
+  @override
+  String get shareQuote => 'Share Quote';
+
+  @override
+  String get cream => 'Cream';
+
+  @override
+  String get navy => 'Navy';
+
+  @override
+  String get copyText => 'Copy Text';
+
+  @override
+  String get saveImage => 'Save Image';
+
+  @override
+  String get couldntUpdate => 'Couldn’t update';
+
+  @override
+  String get unpin => 'Unpin';
+
+  @override
+  String get pin => 'Pin';
+
+  @override
+  String get forYouOptions => 'For You Options';
+
+  @override
+  String get forYou => 'For You';
+
+  @override
+  String get sources => 'Sources';
+
+  @override
+  String get noSourcesYet => 'No Sources Yet';
+
+  @override
+  String get sourcesLoadNovelsFromWebsitesBooktale =>
+      'Sources load novels from websites. Booktale doesn’t host any novels.';
+
+  @override
+  String get findSources => 'Find Sources';
+
+  @override
+  String get pinned => 'Pinned';
+
+  @override
+  String get getMoreSources => 'Get More Sources';
+
+  @override
+  String get sourcesAreExtensionsYouChooseTo =>
+      'Sources are extensions you choose to install. Booktale doesn’t host any novels.';
+
+  @override
+  String get lastUsedToday => 'Last used today';
+
+  @override
+  String get lastUsedYesterday => 'Last used yesterday';
+
+  @override
+  String get updateAvailable => 'Update available';
+
+  @override
+  String get update => 'Update';
+
+  @override
+  String get sortFilter => 'Sort & Filter';
+
+  @override
+  String get showAsGrid => 'Show as Grid';
+
+  @override
+  String get showAsList => 'Show as List';
+
+  @override
+  String get unpinSource => 'Unpin Source';
+
+  @override
+  String get pinSource => 'Pin Source';
+
+  @override
+  String get signInAgain => 'Sign In Again';
+
+  @override
+  String get signIn => 'Sign In';
+
+  @override
+  String get sortedByPopular => 'Sorted by Popular';
+
+  @override
+  String get noNovelsMatch => 'No Novels Match';
+
+  @override
+  String get resetFilters => 'Reset Filters';
+
+  @override
+  String get nothingHereYet => 'Nothing Here Yet';
+
+  @override
+  String get checkTheSpellingOrSearchAll =>
+      'Check the spelling, or search all your sources.';
+
+  @override
+  String get searchAllSources => 'Search All Sources';
+
+  @override
+  String get couldntLoadMore => 'Couldn’t load more.';
+
+  @override
+  String get closeSearch => 'Close Search';
+
+  @override
+  String get theSiteWantsToMakeSure =>
+      'The site wants to make sure you’re a person. Verify once, then come back.';
+
+  @override
+  String get youreOffline => 'You’re Offline';
+
+  @override
+  String get theSiteMayBeDownYour =>
+      'The site may be down. Your library and downloads still work.';
+
+  @override
+  String get theSiteTookThisPageDown =>
+      'The site took this page down. Look for the novel on another source.';
+
+  @override
+  String get theSiteMayHaveChangedThe =>
+      'The site may have changed. The source may need an update.';
+
+  @override
+  String get verifyInBrowser => 'Verify in Browser';
+
+  @override
+  String get inLibrary => 'In Library';
+
+  @override
+  String get addToLibrary => 'Add to Library';
+
+  @override
+  String get addedToYourLibrary => 'Added to your library';
+
+  @override
+  String get removedFromYourLibrary => 'Removed from your library';
+
+  @override
+  String get inYourLibrary => 'In Your Library';
+
+  @override
+  String get onlyTheNovelMoves => 'Only the novel moves';
+
+  @override
+  String get readFrom => 'Read from';
+
+  @override
+  String get installAnotherSourceInBrowseExtensions =>
+      'Install another source in Browse › Extensions first.';
+
+  @override
+  String get bestMatchFromAnySource => 'Best match from any source';
+
+  @override
+  String get recommendedChecksAllYourSources =>
+      'Recommended · checks all your sources';
+
+  @override
+  String get options => 'Options';
+
+  @override
+  String get moveOptions => 'Move Options';
+
+  @override
+  String get findMatches => 'Find Matches';
+
+  @override
+  String get nothingMovesUntilYouCheckThe =>
+      'Nothing moves until you check the matches.';
+
+  @override
+  String get findingMatches => 'Finding Matches';
+
+  @override
+  String get checking => 'Checking…';
+
+  @override
+  String get waiting => 'Waiting';
+
+  @override
+  String get notFound => 'Not found';
+
+  @override
+  String get youCanLeaveThisScreenWell =>
+      'You can leave this screen. We’ll finish in the background.';
+
+  @override
+  String get wontMove => 'Won’t move';
+
+  @override
+  String get chooseAMatch => 'Choose a match';
+
+  @override
+  String get foundOn => 'Found on';
+
+  @override
+  String get notRight => 'Not right?';
+
+  @override
+  String get searchManually => 'Search Manually…';
+
+  @override
+  String get use => 'Use';
+
+  @override
+  String get reviewMatches => 'Review Matches';
+
+  @override
+  String get tapANovelToPickAnother =>
+      'Tap a novel to pick another match, search, or skip it.';
+
+  @override
+  String get choose => 'Choose';
+
+  @override
+  String get noSourceHasThisYet => 'No source has this yet';
+
+  @override
+  String get keepBothCopiesInstead => 'Keep Both Copies Instead';
+
+  @override
+  String get searchTheseSourcesInOrder => 'Search these sources, in order';
+
+  @override
+  String get dragToReorderBooktaleTriesThe =>
+      'Drag to reorder. Booktale tries the first source first. Tap one to stop searching it.';
+
+  @override
+  String get notSearched => 'Not searched';
+
+  @override
+  String get notSearchedTapToAdd => 'Not searched · tap to add';
+
+  @override
+  String get choosingAMatch => 'Choosing a match';
+
+  @override
+  String get pickTheBestMatchForMe => 'Pick the best match for me';
+
+  @override
+  String get takesTheSourceFurthestAheadIn =>
+      'Takes the source furthest ahead, in your order';
+
+  @override
+  String get letMeChooseEachOne => 'Let me choose each one';
+
+  @override
+  String get showsEveryResultSoYouDecide => 'Shows every result so you decide';
+
+  @override
+  String get bringAlong => 'Bring along';
+
+  @override
+  String get readingProgress => 'Reading progress';
+
+  @override
+  String get customCover => 'Custom cover';
+
+  @override
+  String get afterMoving => 'After moving';
+
+  @override
+  String get deleteOldDownloads => 'Delete old downloads';
+
+  @override
+  String get chaptersDownloadAgainWhenYouRead =>
+      'Chapters download again when you read';
+
+  @override
+  String get fineTuneSearch => 'Fine-tune search';
+
+  @override
+  String get extraSearchWords => 'Extra search words';
+
+  @override
+  String get extraSearchWords2 => 'Extra Search Words';
+
+  @override
+  String get addedToEachTitleWhenSearching =>
+      'Added to each title when searching, e.g. the author’s name.';
+
+  @override
+  String get words => 'Words';
+
+  @override
+  String get optional => 'Optional';
+
+  @override
+  String get onlyMatchesWithNewerChapters => 'Only matches with newer chapters';
+
+  @override
+  String get hideNovelsWithNoMatch => 'Hide novels with no match';
+
+  @override
+  String get moveToNewSource2 => 'Move to New Source';
+
+  @override
+  String get pickTheMatchToReadFrom =>
+      'Pick the match to read from. Your place, notes and shelves move with you.';
+
+  @override
+  String get current => 'Current';
+
+  @override
+  String get otherSources => 'Other Sources';
+
+  @override
+  String get installAnotherSourceInBrowseExtensions2 =>
+      'Install another source in Browse › Extensions to move this novel.';
+
+  @override
+  String get chaptersUnknown => 'Chapters unknown';
+
+  @override
+  String get noMatchFound => 'No match found';
+
+  @override
+  String get searching => 'Searching…';
+
+  @override
+  String get searchWithADifferentTitle => 'Search with a Different Title…';
+
+  @override
+  String get searchManually2 => 'Search Manually';
+
+  @override
+  String get alreadyInYourLibrary => 'Already in Your Library';
+
+  @override
+  String get openInLibrary => 'Open in Library';
+
+  @override
+  String get addAnyway => 'Add Anyway';
+
+  @override
+  String get ratingsReviews => 'Ratings & Reviews';
+
+  @override
+  String get selectedChapters => 'Selected chapters';
+
+  @override
+  String get chaptersIveDownloaded => 'Chapters I’ve downloaded';
+
+  @override
+  String get everythingIveRead => 'Everything I’ve read';
+
+  @override
+  String get chooseChapters => 'Choose chapters…';
+
+  @override
+  String get exportAsEpub => 'Export as EPUB';
+
+  @override
+  String get includeCover => 'Include cover';
+
+  @override
+  String get includeMyNotesAndHighlights => 'Include my notes and highlights';
+
+  @override
+  String get export => 'Export';
+
+  @override
+  String get makesOneEpubFileYouCan =>
+      'Makes one .epub file you can open in any reader. Chapters not on your phone are left out.';
+
+  @override
+  String get leaveEmptyToShowNothing => 'Leave empty to show nothing.';
+
+  @override
+  String get none => 'None';
+
+  @override
+  String get editNovel => 'Edit Novel';
+
+  @override
+  String get cover => 'Cover';
+
+  @override
+  String get chooseAPhoto => 'Choose a Photo';
+
+  @override
+  String get useSourceCover => 'Use Source Cover';
+
+  @override
+  String get details => 'Details';
+
+  @override
+  String get author => 'Author';
+
+  @override
+  String get tags => 'Tags';
+
+  @override
+  String get fromSource => 'From source';
+
+  @override
+  String get changesOnlyShowInYourLibrary =>
+      'Changes only show in your library. Updates from the source never overwrite them.';
+
+  @override
+  String get resetToSourceInfo => 'Reset to Source Info';
+
+  @override
+  String get novelSettings => 'Novel Settings';
+
+  @override
+  String get checkForNewChapters => 'Check for new chapters';
+
+  @override
+  String get notifyMe => 'Notify me';
+
+  @override
+  String get downloadThemAutomatically => 'Download them automatically';
+
+  @override
+  String get sameAsMyOtherNovels => 'Same as my other novels';
+
+  @override
+  String get fontThemeAndSpacingFromSettings =>
+      'Font, theme and spacing from Settings';
+
+  @override
+  String get justForThisNovel => 'Just for this novel';
+
+  @override
+  String get changesInTheReaderStayWith =>
+      'Changes in the reader stay with this novel';
+
+  @override
+  String get chapterList => 'Chapter list';
+
+  @override
+  String get showChapterTitles => 'Show chapter titles';
+
+  @override
+  String get showChapterNumbersOnly => 'Show chapter numbers only';
+
+  @override
+  String get useThisSortForAllNovels => 'Use this sort for all novels';
+
+  @override
+  String get newestFirst2 => 'Newest first';
+
+  @override
+  String get oldestFirst2 => 'Oldest first';
+
+  @override
+  String get deleteDownloadedChapters => 'Delete downloaded chapters';
+
+  @override
+  String get linked => 'Linked';
+
+  @override
+  String get source => 'Source';
+
+  @override
+  String get resetToDefaults => 'Reset to Defaults';
+
+  @override
+  String get goToChapter => 'Go to Chapter';
+
+  @override
+  String get chapterName => 'Chapter name';
+
+  @override
+  String get first1 => 'First · 1';
+
+  @override
+  String get showInList => 'Show in List';
+
+  @override
+  String get openChapter => 'Open Chapter';
+
+  @override
+  String get noSourceReadsThisSiteYet => 'No source reads this site yet';
+
+  @override
+  String get findACommunitySourceForIt =>
+      'Find a community source for it, or read it in your browser for now.';
+
+  @override
+  String get findASource => 'Find a Source';
+
+  @override
+  String get signInOnceOnTheirPage =>
+      'Sign in once on their page to read them here.';
+
+  @override
+  String get youreOffline2 => 'You’re offline';
+
+  @override
+  String get seeAll => 'See All';
+
+  @override
+  String get verify => 'Verify';
+
+  @override
+  String get clear => 'Clear';
+
+  @override
+  String get downloading => 'Downloading';
+
+  @override
+  String get online => 'Online';
+
+  @override
+  String get onDevice => 'On device';
+
+  @override
+  String get systemVoice => 'System Voice';
+
+  @override
+  String get played => 'Played';
+
+  @override
+  String get keepPlayingNextChapters => 'Keep Playing Next Chapters';
+
+  @override
+  String get stopsAtAMissingChapterOr =>
+      'Stops at a missing chapter or the end';
+
+  @override
+  String get chaptersDownloadAheadWhileYouListen =>
+      'Chapters download ahead while you listen.';
+
+  @override
+  String get readingSpeed => 'Reading Speed';
+
+  @override
+  String get usesYourPhonesTextToSpeech => 'Uses your phone’s text-to-speech';
+
+  @override
+  String get moreVoices => 'More Voices…';
+
+  @override
+  String get in1Hour => 'In 1 Hour';
+
+  @override
+  String get atEndOfChapter => 'At End of Chapter';
+
+  @override
+  String get listening => 'Listening';
+
+  @override
+  String get hideReadAlong => 'Hide Read Along';
+
+  @override
+  String get readAlong => 'Read Along';
+
+  @override
+  String get back15Seconds => 'Back 15 Seconds';
+
+  @override
+  String get forward15Seconds => 'Forward 15 Seconds';
+
+  @override
+  String get speed => 'Speed';
+
+  @override
+  String get endOfCh => 'End of Ch.';
+
+  @override
+  String get sleep => 'Sleep';
+
+  @override
+  String get continueInReader => 'Continue in Reader';
+
+  @override
+  String get stopsAtTheEndOfThis => 'Stops at the end of this chapter';
+
+  @override
+  String get readChapterTitles => 'Read Chapter Titles';
+
+  @override
+  String get voicesRunOnThisDeviceNothing =>
+      'Voices run on this device. Nothing you listen to is sent anywhere.';
+
+  @override
+  String get theChaptersDownloadAgainWhenYou =>
+      'The chapters download again when you read them online. Your place and notes stay.';
+
+  @override
+  String get noDownloads => 'No Downloads';
+
+  @override
+  String get downloadChaptersFromANovelsPage =>
+      'Download chapters from a novel’s page to read them offline.';
+
+  @override
+  String get resumeAll => 'Resume All';
+
+  @override
+  String get pauseAll => 'Pause All';
+
+  @override
+  String get onThisDevice => 'On This Device';
+
+  @override
+  String get retry => 'Retry';
+
+  @override
+  String get swipeAChapterToDeleteIt => 'Swipe a chapter to delete it.';
+
+  @override
+  String get deleteAllDownloads => 'Delete All Downloads';
+
+  @override
+  String get deleteAllDownloads2 => 'Delete All Downloads?';
+
+  @override
+  String get on => 'On';
+
+  @override
+  String get allSources => 'All Sources';
+
+  @override
+  String get suggested => 'Suggested';
+
+  @override
+  String get fromSources => 'From Sources';
+
+  @override
+  String get novelsAuthors => 'Novels, authors';
+
+  @override
+  String get incognitoIsOnSearchesWontBe =>
+      'Incognito is on. Searches won’t be saved.';
+
+  @override
+  String get yourTags => 'Your Tags';
+
+  @override
+  String get searchesYourLibraryAndEveryInstalled =>
+      'Searches your library and every installed source.';
+
+  @override
+  String get showingResultsFromYourLibraryOnly =>
+      'Showing results from your library only.';
+
+  @override
+  String get noResults => 'No Results';
+
+  @override
+  String get siteCheckNeededToShowResults =>
+      'Site check needed to show results';
+}

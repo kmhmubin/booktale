@@ -1,4 +1,5 @@
 import 'dart:io' show File;
+import '../../l10n/l10n.dart';
 
 import 'package:file_picker/file_picker.dart';
 import 'package:material_ui/material_ui.dart';
@@ -51,8 +52,8 @@ class _EditNovelPageState extends State<EditNovelPage> {
       showShelfNameDialog(
         context,
         title: label,
-        message: required ? '' : 'Leave empty to show nothing.',
-        action: 'Save',
+        message: required ? '' : l10n.leaveEmptyToShowNothing,
+        action: l10n.save,
         initial: value,
         hint: label,
         save: (v) async {
@@ -88,7 +89,7 @@ class _EditNovelPageState extends State<EditNovelPage> {
     Widget value(String? v) => ConstrainedBox(
       constraints: const BoxConstraints(maxWidth: 190),
       child: Text(
-        v == null || v.isEmpty ? 'None' : v,
+        v == null || v.isEmpty ? l10n.none : v,
         textAlign: TextAlign.right,
         maxLines: 2,
         overflow: TextOverflow.ellipsis,
@@ -103,7 +104,7 @@ class _EditNovelPageState extends State<EditNovelPage> {
       child: TitlePage(
         key: const Key('edit-novel'),
         children: [
-          pageTitle('Edit Novel'),
+          pageTitle(l10n.editNovel),
           Row(
             children: [
               SizedBox(
@@ -127,7 +128,7 @@ class _EditNovelPageState extends State<EditNovelPage> {
                 child: Column(
                   crossAxisAlignment: CrossAxisAlignment.start,
                   children: [
-                    Text('Cover', style: Txt.headline),
+                    Text(l10n.cover, style: Txt.headline),
                     Text('From ${widget.sourceName}', style: Txt.footnote),
                   ],
                 ),
@@ -140,40 +141,40 @@ class _EditNovelPageState extends State<EditNovelPage> {
             children: [
               OptionRow(
                 key: const Key('edit-photo'),
-                label: 'Choose a Photo',
+                label: l10n.chooseAPhoto,
                 trailing: BtIcon('chev-right', size: 16, color: Paper.fg2),
                 onTap: _photo,
               ),
               OptionRow(
                 key: const Key('edit-source-cover'),
-                label: 'Use Source Cover',
+                label: l10n.useSourceCover,
                 trailing: BtIcon('refresh', size: 16, color: Paper.fg2),
                 onTap: _sourceCover,
               ),
             ],
           ),
-          pageLabel('Details'),
+          pageLabel(l10n.details),
           Panel(
             indent: 16,
             children: [
               OptionRow(
                 key: const Key('edit-title'),
-                label: 'Title',
+                label: l10n.title,
                 trailing: value(_title),
                 onTap: () => _text('Title', _title, const Key('edit-title'), (v) => _title = v, required: true),
               ),
               OptionRow(
                 key: const Key('edit-author'),
-                label: 'Author',
+                label: l10n.author,
                 trailing: value(_author),
                 onTap: () => _text('Author', _author ?? '', const Key('edit-author'), (v) => _author = v),
               ),
               OptionRow(
                 key: const Key('edit-tags'),
-                label: 'Tags',
+                label: l10n.tags,
                 trailing: value(_tags.isEmpty ? null : '${_tags.length} tag${_tags.length == 1 ? '' : 's'}'),
                 onTap: () => _text(
-                  'Tags',
+                  l10n.tags,
                   _tags.join(', '),
                   const Key('edit-tags'),
                   (v) => _tags = [
@@ -184,13 +185,13 @@ class _EditNovelPageState extends State<EditNovelPage> {
               ),
               OptionRow(
                 key: const Key('edit-description'),
-                label: 'Description',
-                trailing: value(_synopsis == widget.info.summary && !_edited ? 'From source' : _synopsis),
+                label: l10n.description,
+                trailing: value(_synopsis == widget.info.summary && !_edited ? l10n.fromSource : _synopsis),
                 onTap: () => _text('Description', _synopsis ?? '', const Key('edit-description'), (v) => _synopsis = v),
               ),
             ],
           ),
-          pageNote('Changes only show in your library. Updates from the source never overwrite them.'),
+          pageNote(l10n.changesOnlyShowInYourLibrary),
           if (_edited) ...[
             const SizedBox(height: 18),
             Padding(
@@ -199,7 +200,7 @@ class _EditNovelPageState extends State<EditNovelPage> {
                 alignment: Alignment.centerLeft,
                 child: _Danger(
                   key: const Key('edit-reset'),
-                  label: 'Reset to Source Info',
+                  label: l10n.resetToSourceInfo,
                   onTap: () async {
                     await novelResetInfo(bookId: widget.info.bookId).catchError((_) {});
                     libraryChanged.value++;
@@ -307,66 +308,66 @@ class _NovelSettingsPageState extends State<NovelSettingsPage> {
     return TitlePage(
       key: const Key('novel-settings'),
       children: [
-        pageTitle('Novel Settings'),
+        pageTitle(l10n.novelSettings),
         if (s != null) ...[
-          pageLabel('New chapters'),
+          pageLabel(l10n.newChapters),
           Panel(
             indent: 16,
             children: [
               SwitchRow(
                 key: const Key('ns-check'),
-                label: 'Check for new chapters',
+                label: l10n.checkForNewChapters,
                 on: s.checkUpdates,
                 onTap: () => _set(_copy(check: !s.checkUpdates)),
               ),
               if (s.checkUpdates) ...[
                 SwitchRow(
                   key: const Key('ns-notify'),
-                  label: 'Notify me',
+                  label: l10n.notifyMe,
                   on: s.notify,
                   onTap: () => _set(_copy(notify: !s.notify)),
                 ),
                 SwitchRow(
                   key: const Key('ns-auto'),
-                  label: 'Download them automatically',
+                  label: l10n.downloadThemAutomatically,
                   on: s.autoDownload,
                   onTap: () => _set(_copy(auto: !s.autoDownload)),
                 ),
               ],
             ],
           ),
-          pageLabel('Reader'),
+          pageLabel(l10n.reader),
           Panel(
             indent: 48,
             children: [
               radio(
-                'Same as my other novels',
+                l10n.sameAsMyOtherNovels,
                 !s.ownReader,
                 () => _set(_copy(own: false)),
-                detail: 'Font, theme and spacing from Settings',
+                detail: l10n.fontThemeAndSpacingFromSettings,
                 key: const Key('ns-reader-same'),
               ),
               radio(
-                'Just for this novel',
+                l10n.justForThisNovel,
                 s.ownReader,
                 () => _set(_copy(own: true)),
-                detail: 'Changes in the reader stay with this novel',
+                detail: l10n.changesInTheReaderStayWith,
                 key: const Key('ns-reader-own'),
               ),
             ],
           ),
-          pageLabel('Chapter list'),
+          pageLabel(l10n.chapterList),
           Panel(
             indent: 48,
             children: [
               radio(
-                'Show chapter titles',
+                l10n.showChapterTitles,
                 !s.numbersOnly,
                 () => _set(_copy(numbers: false)),
                 key: const Key('ns-titles'),
               ),
               radio(
-                'Show chapter numbers only',
+                l10n.showChapterNumbersOnly,
                 s.numbersOnly,
                 () => _set(_copy(numbers: true)),
                 key: const Key('ns-numbers'),
@@ -375,8 +376,8 @@ class _NovelSettingsPageState extends State<NovelSettingsPage> {
               radio('Oldest first', !s.newestFirst, () => _set(_copy(newest: false)), key: const Key('ns-oldest')),
               OptionRow(
                 key: const Key('ns-sort-all'),
-                label: 'Use this sort for all novels',
-                trailing: Text(s.newestFirst ? 'Newest first' : 'Oldest first', style: Txt.footnote),
+                label: l10n.useThisSortForAllNovels,
+                trailing: Text(s.newestFirst ? l10n.newestFirst2 : l10n.oldestFirst2, style: Txt.footnote),
                 onTap: () async {
                   await setNovelsNewestFirst(on_: s.newestFirst);
                   if (context.mounted) Toast.show(context, 'Sort saved for all novels', icon: 'sort');
@@ -384,25 +385,25 @@ class _NovelSettingsPageState extends State<NovelSettingsPage> {
               ),
             ],
           ),
-          pageLabel('After reading'),
+          pageLabel(l10n.afterReading),
           Panel(
             indent: 16,
             children: [
               SwitchRow(
                 key: const Key('ns-delete'),
-                label: 'Delete downloaded chapters',
+                label: l10n.deleteDownloadedChapters,
                 on: s.deleteRead,
                 onTap: () => _set(_copy(delete: !s.deleteRead)),
               ),
             ],
           ),
-          pageLabel('Linked'),
+          pageLabel(l10n.linked),
           Panel(
             indent: 16,
             children: [
               OptionRow(
                 key: const Key('ns-source'),
-                label: 'Source',
+                label: l10n.source,
                 trailing: Text(widget.sourceName, style: Txt.body.copyWith(color: Paper.fg2)),
                 onTap: widget.onSource,
               ),
@@ -416,7 +417,7 @@ class _NovelSettingsPageState extends State<NovelSettingsPage> {
               alignment: Alignment.centerLeft,
               child: _Danger(
                 key: const Key('ns-reset'),
-                label: 'Reset to Defaults',
+                label: l10n.resetToDefaults,
                 onTap: () async {
                   await resetNovelSettings(bookId: widget.bookId);
                   await _load();
@@ -447,7 +448,7 @@ Future<(int, bool)?> showGoToChapter(
 
   return showBtSheet<(int, bool)>(
     context,
-    title: 'Go to Chapter',
+    title: l10n.goToChapter,
     builder: (context, setState) {
       Widget chip(String label, int index) => GestureDetector(
         onTap: () => Navigator.of(context).pop((index, true)),
@@ -473,7 +474,7 @@ Future<(int, bool)?> showGoToChapter(
           children: [
             const SizedBox(height: 10),
             Segments(
-              labels: const ['Number', 'Name'],
+              labels: [l10n.number, l10n.name],
               index: byName ? 1 : 0,
               onChanged: (i) => setState(() {
                 byName = i == 1;
@@ -490,7 +491,7 @@ Future<(int, bool)?> showGoToChapter(
               style: byName ? Txt.body : Txt.largeTitle,
               cursorColor: Paper.accent,
               decoration: InputDecoration(
-                hintText: byName ? 'Chapter name' : '${current + 1}',
+                hintText: byName ? l10n.chapterName : '${current + 1}',
                 hintStyle: (byName ? Txt.body : Txt.largeTitle).copyWith(color: Paper.fg2),
                 filled: true,
                 fillColor: Paper.panel,
@@ -519,7 +520,7 @@ Future<(int, bool)?> showGoToChapter(
                   chip('Continue · ${current + 1}', current),
                   if (firstUnread >= 0) chip('First unread · ${firstUnread + 1}', firstUnread),
                   chip('Latest · ${chapters.length}', chapters.length - 1),
-                  chip('First · 1', 0),
+                  chip(l10n.first1, 0),
                 ],
               ),
               const SizedBox(height: 16),
@@ -528,7 +529,7 @@ Future<(int, bool)?> showGoToChapter(
                   Expanded(
                     child: SoftButton(
                       key: const Key('goto-show'),
-                      label: 'Show in List',
+                      label: l10n.showInList,
                       onTap: pick() == null ? null : () => Navigator.of(context).pop((pick()!, false)),
                     ),
                   ),
@@ -536,7 +537,7 @@ Future<(int, bool)?> showGoToChapter(
                   Expanded(
                     child: PillButton(
                       key: const Key('goto-open'),
-                      label: 'Open Chapter',
+                      label: l10n.openChapter,
                       padding: 12,
                       onTap: pick() == null ? null : () => Navigator.of(context).pop((pick()!, true)),
                     ),

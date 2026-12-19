@@ -452,12 +452,12 @@ class _PagesState extends State<_Pages> with SingleTickerProviderStateMixin {
             children: [
               BtIcon('tick', size: 14, color: p.accent),
               const SizedBox(width: 4),
-              Text('Marked as read', style: Txt.caption.copyWith(color: p.accent)),
+              Text(l10n.markedAsRead, style: Txt.caption.copyWith(color: p.accent)),
             ],
           ),
           const SizedBox(height: 30),
           if (next == null)
-            Text('You’ve reached the last chapter.', style: Txt.subhead.copyWith(color: p.fg2))
+            Text(l10n.youveReachedTheLastChapter, style: Txt.subhead.copyWith(color: p.fg2))
           else ...[
             Text(
               'NEXT · CHAPTER ${next + 1}',
@@ -475,7 +475,7 @@ class _PagesState extends State<_Pages> with SingleTickerProviderStateMixin {
             Row(
               mainAxisSize: MainAxisSize.min,
               children: [
-                Text('Turn the page to keep reading', style: Txt.footnote.copyWith(color: p.fg2)),
+                Text(l10n.turnThePageToKeepReading, style: Txt.footnote.copyWith(color: p.fg2)),
                 const SizedBox(width: 4),
                 BtIcon('chev-right', size: 13, color: p.fg2),
               ],
@@ -527,14 +527,14 @@ class _TapZones extends StatelessWidget {
                 child: Row(
                   crossAxisAlignment: CrossAxisAlignment.stretch,
                   children: [
-                    zone('back', 'Previous Page'),
-                    zone('list', 'Show Controls'),
-                    zone('chev-right', 'Next Page'),
+                    zone('back', l10n.previousPage),
+                    zone('list', l10n.showControls),
+                    zone('chev-right', l10n.nextPage),
                   ],
                 ),
               ),
               const SizedBox(height: 16),
-              Text('Swipe also turns pages', style: white),
+              Text(l10n.swipeAlsoTurnsPages, style: white),
               const SizedBox(height: 12),
               PillButton(key: const Key('tap-zones-done'), label: 'Got It', onTap: onDone),
               const SizedBox(height: 60),

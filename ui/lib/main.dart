@@ -1,4 +1,5 @@
 import 'package:flutter/foundation.dart' show kReleaseMode;
+import 'l10n/l10n.dart';
 import 'package:flutter/services.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:path_provider/path_provider.dart';
@@ -28,11 +29,11 @@ Future<void> main() async {
   ErrorWidget.builder = (d) => LayoutBuilder(
     builder: (context, c) => c.hasBoundedHeight && c.maxHeight > 500
         ? ErrorScreen(details: '${d.exceptionAsString()}\n\n${d.stack ?? ''}'.trim())
-        : const Center(child: Text('Something went wrong here')),
+        : Center(child: Text(l10n.somethingWentWrongHere)),
   );
   runApp(
     BooktaleApp(
-      notice: quarantined == null ? null : 'Your library file was damaged and has been set aside. Starting fresh.',
+      notice: quarantined == null ? null : l10n.yourLibraryFileWasDamagedAnd,
     ),
   );
 }
@@ -61,7 +62,7 @@ class BooktaleApp extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     return MaterialApp(
-      title: 'Booktale',
+      title: l10n.booktale,
       theme: Paper.theme(),
       navigatorObservers: [NavFadeObserver()],
       builder: (context, child) => MediaQuery(

@@ -1,4 +1,5 @@
 import 'dart:convert';
+import '../../l10n/l10n.dart';
 
 import 'package:material_ui/material_ui.dart';
 
@@ -147,8 +148,8 @@ class _MoveOptionsPageState extends State<MoveOptionsPage> {
     return TitlePage(
       key: const Key('move-options-page'),
       children: [
-        pageTitle('Move Options'),
-        pageLabel('Search these sources, in order'),
+        pageTitle(l10n.moveOptions),
+        pageLabel(l10n.searchTheseSourcesInOrder),
         Container(
           clipBehavior: Clip.antiAlias,
           decoration: BoxDecoration(color: Paper.panel, borderRadius: BorderRadius.circular(16)),
@@ -205,9 +206,9 @@ class _MoveOptionsPageState extends State<MoveOptionsPage> {
             },
           ),
         ),
-        pageNote('Drag to reorder. Booktale tries the first source first. Tap one to stop searching it.'),
+        pageNote(l10n.dragToReorderBooktaleTriesThe),
         if (rest.isNotEmpty) ...[
-          pageLabel('Not searched'),
+          pageLabel(l10n.notSearched),
           Panel(
             indent: 14,
             children: [
@@ -228,7 +229,7 @@ class _MoveOptionsPageState extends State<MoveOptionsPage> {
                             crossAxisAlignment: CrossAxisAlignment.start,
                             children: [
                               Text(s.name, style: Txt.body),
-                              Text('Not searched · tap to add', style: Txt.footnote),
+                              Text(l10n.notSearchedTapToAdd, style: Txt.footnote),
                             ],
                           ),
                         ),
@@ -240,63 +241,63 @@ class _MoveOptionsPageState extends State<MoveOptionsPage> {
             ],
           ),
         ],
-        pageLabel('Choosing a match'),
+        pageLabel(l10n.choosingAMatch),
         Panel(
           indent: 48,
           children: [
             _choice(
               !o.choose,
-              'Pick the best match for me',
-              'Takes the source furthest ahead, in your order',
+              l10n.pickTheBestMatchForMe,
+              l10n.takesTheSourceFurthestAheadIn,
               () => _set(() => o.choose = false),
             ),
             _choice(
               o.choose,
-              'Let me choose each one',
-              'Shows every result so you decide',
+              l10n.letMeChooseEachOne,
+              l10n.showsEveryResultSoYouDecide,
               () => _set(() => o.choose = true),
             ),
           ],
         ),
-        pageLabel('Bring along'),
+        pageLabel(l10n.bringAlong),
         // ponytail: Tracking (Figma) waits for trackers (7.55); a switch here would do nothing yet.
         Panel(
           indent: 16,
           children: [
-            SwitchRow(label: 'Reading progress', on: o.progress, onTap: () => _set(() => o.progress = !o.progress)),
-            SwitchRow(label: 'Shelves', on: o.shelves, onTap: () => _set(() => o.shelves = !o.shelves)),
-            SwitchRow(label: 'Notes and highlights', on: o.notes, onTap: () => _set(() => o.notes = !o.notes)),
-            SwitchRow(label: 'Custom cover', on: o.cover, onTap: () => _set(() => o.cover = !o.cover)),
+            SwitchRow(label: l10n.readingProgress, on: o.progress, onTap: () => _set(() => o.progress = !o.progress)),
+            SwitchRow(label: l10n.shelves, on: o.shelves, onTap: () => _set(() => o.shelves = !o.shelves)),
+            SwitchRow(label: l10n.notesAndHighlights, on: o.notes, onTap: () => _set(() => o.notes = !o.notes)),
+            SwitchRow(label: l10n.customCover, on: o.cover, onTap: () => _set(() => o.cover = !o.cover)),
           ],
         ),
-        pageLabel('After moving'),
+        pageLabel(l10n.afterMoving),
         Panel(
           indent: 16,
           children: [
             SwitchRow(
               key: const Key('move-options-delete-old'),
-              label: 'Delete old downloads',
-              detail: 'Chapters download again when you read',
+              label: l10n.deleteOldDownloads,
+              detail: l10n.chaptersDownloadAgainWhenYouRead,
               on: o.deleteOld,
               onTap: () => _set(() => o.deleteOld = !o.deleteOld),
             ),
           ],
         ),
-        pageLabel('Fine-tune search'),
+        pageLabel(l10n.fineTuneSearch),
         Panel(
           indent: 16,
           children: [
             OptionRow(
               key: const Key('move-options-words'),
-              label: 'Extra search words',
+              label: l10n.extraSearchWords,
               onTap: () async {
                 final v = await showShelfNameDialog(
                   context,
-                  title: 'Extra Search Words',
-                  message: 'Added to each title when searching, e.g. the author’s name.',
-                  action: 'Save',
+                  title: l10n.extraSearchWords2,
+                  message: l10n.addedToEachTitleWhenSearching,
+                  action: l10n.save,
                   initial: o.words,
-                  hint: 'Words',
+                  hint: l10n.words,
                   save: (_) async {},
                 );
                 if (v != null) _set(() => o.words = v.trim());
@@ -307,7 +308,7 @@ class _MoveOptionsPageState extends State<MoveOptionsPage> {
                   ConstrainedBox(
                     constraints: const BoxConstraints(maxWidth: 140),
                     child: Text(
-                      o.words.isEmpty ? 'Optional' : o.words,
+                      o.words.isEmpty ? l10n.optional : o.words,
                       maxLines: 1,
                       overflow: TextOverflow.ellipsis,
                       style: Txt.body.copyWith(color: Paper.fg2),
@@ -319,12 +320,12 @@ class _MoveOptionsPageState extends State<MoveOptionsPage> {
               ),
             ),
             SwitchRow(
-              label: 'Only matches with newer chapters',
+              label: l10n.onlyMatchesWithNewerChapters,
               on: o.newer,
               onTap: () => _set(() => o.newer = !o.newer),
             ),
             SwitchRow(
-              label: 'Hide novels with no match',
+              label: l10n.hideNovelsWithNoMatch,
               on: o.hideMissing,
               onTap: () => _set(() => o.hideMissing = !o.hideMissing),
             ),

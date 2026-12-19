@@ -1,4 +1,5 @@
 import 'dart:io';
+import '../../l10n/l10n.dart';
 import 'dart:ui' as ui;
 
 import 'package:flutter/rendering.dart' show RenderRepaintBoundary;
@@ -45,7 +46,7 @@ Future<void> showShareQuote(
 
   return showBtSheet<void>(
     context,
-    title: 'Share Quote',
+    title: l10n.shareQuote,
     builder: (context, setSheet) {
       final p = Palette.of(context);
       final (bg, fg) = _cards[card];
@@ -120,7 +121,7 @@ Future<void> showShareQuote(
                           ],
                         ),
                       ),
-                      Text('Booktale', style: Txt.caption.copyWith(color: fg.withValues(alpha: 0.7))),
+                      Text(l10n.booktale, style: Txt.caption.copyWith(color: fg.withValues(alpha: 0.7))),
                     ],
                   ),
                 ],
@@ -135,7 +136,7 @@ Future<void> showShareQuote(
                 Semantics(
                   button: true,
                   selected: i == card,
-                  label: const ['Light', 'Cream', 'Navy', 'Black'][i],
+                  label: [l10n.light, l10n.cream, l10n.navy, l10n.black][i],
                   child: GestureDetector(
                     key: Key('quote-bg-$i'),
                     onTap: () => setSheet(() => card = i),
@@ -156,12 +157,12 @@ Future<void> showShareQuote(
           const SizedBox(height: 16),
           Row(
             children: [
-              action('quote-copy', 'note', 'Copy Text', () {
+              action('quote-copy', 'note', l10n.copyText, () {
                 Clipboard.setData(ClipboardData(text: '“$quote”\n\n$book · $caption'));
                 Toast.show(context, 'Copied', icon: 'tick', bottom: 28);
               }),
               const SizedBox(width: 10),
-              action('quote-save', 'download', 'Save Image', () async {
+              action('quote-save', 'download', l10n.saveImage, () async {
                 final f = await render();
                 final ok = f != null && await _screen.invokeMethod<bool>('saveImage', f.path).catchError((_) => false) == true;
                 if (!context.mounted) return;
@@ -169,7 +170,7 @@ Future<void> showShareQuote(
                 Toast.show(context, ok ? 'Saved to Photos' : 'Couldn’t save the image', icon: ok ? 'tick' : 'alert', bottom: 420);
               }),
               const SizedBox(width: 10),
-              action('quote-share', 'share', 'Share…', () async {
+              action('quote-share', 'share', l10n.share2, () async {
                 final f = await render();
                 if (f != null) await _screen.invokeMethod<void>('shareImage', f.path).catchError((_) {});
               }, primary: true),

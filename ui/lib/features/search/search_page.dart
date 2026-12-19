@@ -1,4 +1,5 @@
 import 'dart:async';
+import '../../l10n/l10n.dart';
 
 import 'package:material_ui/material_ui.dart';
 
@@ -150,7 +151,7 @@ class _SearchPageState extends State<SearchPage> {
       items: (context) => [
         MenuRow(
           key: const Key('search-in-all'),
-          label: 'All Sources',
+          label: l10n.allSources,
           icon: _scope == null ? 'tick' : null,
           onTap: () => Navigator.of(context).pop(''),
         ),
@@ -213,7 +214,7 @@ class _SearchPageState extends State<SearchPage> {
     final remote = _remote.query.toLowerCase() == low ? _remote.titles : const <String>[];
     return [
       if (words.isNotEmpty) ...[
-        pageLabel('Suggested'),
+        pageLabel(l10n.suggested),
         for (final w in words)
           GestureDetector(
             key: Key('search-suggest-$w'),
@@ -235,7 +236,7 @@ class _SearchPageState extends State<SearchPage> {
           ),
       ],
       if (remote.isNotEmpty) ...[
-        pageLabel('From Sources'),
+        pageLabel(l10n.fromSources),
         for (final t in remote)
           GestureDetector(
             key: Key('search-remote-$t'),
@@ -257,7 +258,7 @@ class _SearchPageState extends State<SearchPage> {
           ),
       ],
       if (books.isNotEmpty) ...[
-        pageLabel('In Your Library'),
+        pageLabel(l10n.inYourLibrary),
         Panel(indent: 16, radius: 20, children: [for (final b in books) _LibraryRow(book: b)]),
       ],
     ];
@@ -315,7 +316,7 @@ class _SearchPageState extends State<SearchPage> {
                               style: Txt.body,
                               cursorColor: Paper.accent,
                               decoration: InputDecoration.collapsed(
-                                hintText: 'Novels, authors',
+                                hintText: l10n.novelsAuthors,
                                 hintStyle: Txt.body.copyWith(color: Paper.fg2),
                               ),
                               onChanged: _typed,
@@ -342,7 +343,7 @@ class _SearchPageState extends State<SearchPage> {
                 GlassButton(
                   key: const Key('search-close'),
                   icon: 'close',
-                  label: 'Close',
+                  label: l10n.close,
                   size: 56,
                   onTap: () => Navigator.of(context).pop(),
                 ),
@@ -357,7 +358,7 @@ class _SearchPageState extends State<SearchPage> {
   List<Widget> _start() => [
     Padding(
       padding: const EdgeInsets.only(left: 4, bottom: 4),
-      child: Text('Search', style: Txt.largeTitle),
+      child: Text(l10n.search, style: Txt.largeTitle),
     ),
     if (_incognito)
       Container(
@@ -369,20 +370,20 @@ class _SearchPageState extends State<SearchPage> {
           children: [
             BtIcon('eye-off', size: 16, color: Paper.fg2),
             const SizedBox(width: 10),
-            Expanded(child: Text('Incognito is on. Searches won’t be saved.', style: Txt.footnote)),
+            Expanded(child: Text(l10n.incognitoIsOnSearchesWontBe, style: Txt.footnote)),
           ],
         ),
       ),
     if (_recents.isNotEmpty) ...[
       pageLabel(
-        'Recent',
+        l10n.recent,
         trailing: GestureDetector(
           key: const Key('search-recents-clear'),
           onTap: () async {
             await searchForget();
             _loadRecents();
           },
-          child: Text('Clear', style: Txt.subhead.copyWith(color: Paper.accent)),
+          child: Text(l10n.clear, style: Txt.subhead.copyWith(color: Paper.accent)),
         ),
       ),
       Panel(
@@ -392,7 +393,7 @@ class _SearchPageState extends State<SearchPage> {
           for (final r in _recents)
             Swipe(
               id: 'recent-$r',
-              end: SwipeAction('Delete', 'delete', () async {
+              end: SwipeAction(l10n.delete, 'delete', () async {
                 await searchForget(query: r);
                 _loadRecents();
               }, danger: true),
@@ -405,7 +406,7 @@ class _SearchPageState extends State<SearchPage> {
       ),
     ],
     if (_tags.isNotEmpty) ...[
-      pageLabel('Your Tags'),
+      pageLabel(l10n.yourTags),
       Wrap(
         spacing: 8,
         runSpacing: 8,
@@ -427,7 +428,7 @@ class _SearchPageState extends State<SearchPage> {
         ],
       ),
     ],
-    pageNote('Searches your library and every installed source.'),
+    pageNote(l10n.searchesYourLibraryAndEveryInstalled),
   ];
 
   List<Widget> _resultsView() {
@@ -455,8 +456,8 @@ class _SearchPageState extends State<SearchPage> {
                 child: Column(
                   crossAxisAlignment: CrossAxisAlignment.start,
                   children: [
-                    Text('You’re offline', style: Txt.subhead),
-                    Text('Showing results from your library only.', style: Txt.footnote),
+                    Text(l10n.youreOffline2, style: Txt.subhead),
+                    Text(l10n.showingResultsFromYourLibraryOnly, style: Txt.footnote),
                   ],
                 ),
               ),
@@ -483,7 +484,7 @@ class _SearchPageState extends State<SearchPage> {
                 child: Row(
                   children: [
                     Text(
-                      _scope == null ? 'All Sources' : '${_scope!.length} Source${_scope!.length == 1 ? '' : 's'}',
+                      _scope == null ? l10n.allSources : '${_scope!.length} Source${_scope!.length == 1 ? '' : 's'}',
                       style: Txt.footnote.copyWith(color: Paper.accent),
                     ),
                     const SizedBox(width: 2),
@@ -495,7 +496,7 @@ class _SearchPageState extends State<SearchPage> {
           ],
         ),
       if (_library.isNotEmpty) ...[
-        pageLabel('In Your Library'),
+        pageLabel(l10n.inYourLibrary),
         Panel(indent: 16, radius: 20, children: [for (final b in _library) _LibraryRow(book: b)]),
       ],
       if (!offline)
@@ -506,7 +507,7 @@ class _SearchPageState extends State<SearchPage> {
           child: StateView(
             key: const Key('search-none'),
             art: const StateIcon('search'),
-            title: 'No Results',
+            title: l10n.noResults,
             text: 'Nothing for “$_query” in your library or your sources. Try another spelling.',
           ),
         ),
@@ -545,7 +546,7 @@ class _SearchPageState extends State<SearchPage> {
         header(
           trailing: TintButton(
             key: Key('search-retry-${s.id}'),
-            label: check ? 'Verify' : 'Try Again',
+            label: check ? l10n.verify : l10n.tryAgain,
             onTap: () async {
               if (check && !await verifySite(context, (e).url ?? s.baseUrl, s.name)) return;
               _runSource(s, q, _gen);
@@ -558,7 +559,7 @@ class _SearchPageState extends State<SearchPage> {
             const SizedBox(width: 6),
             Expanded(
               child: Text(
-                check ? 'Site check needed to show results' : failureCopy(e, s.name).$2,
+                check ? l10n.siteCheckNeededToShowResults : failureCopy(e, s.name).$2,
                 style: Txt.footnote.copyWith(color: Paper.danger),
               ),
             ),
@@ -577,7 +578,7 @@ class _SearchPageState extends State<SearchPage> {
           ),
           child: Row(
             children: [
-              Text('See All', style: Txt.subhead.copyWith(color: Paper.accent)),
+              Text(l10n.seeAll, style: Txt.subhead.copyWith(color: Paper.accent)),
               const SizedBox(width: 4),
               BtIcon('chev-right', size: 13, color: Paper.accent),
             ],

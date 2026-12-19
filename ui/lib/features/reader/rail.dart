@@ -1,4 +1,5 @@
 import 'dart:math';
+import '../../l10n/l10n.dart';
 import 'dart:ui' as ui;
 
 import 'package:flutter/foundation.dart' show listEquals;
@@ -164,7 +165,7 @@ class _ChapterRailState extends State<ChapterRail> {
               bottom: -8,
               width: 44,
               child: Semantics(
-                label: 'Chapter position',
+                label: l10n.chapterPosition,
                 value: '${(widget.position / _n * 100).round()}%',
                 slider: true,
                 child: Listener(
@@ -228,7 +229,7 @@ class _Bubble extends StatelessWidget {
                   const SizedBox(width: 6),
                 ],
                 Text(
-                  s == null ? 'Chapter ${chapter + 1} · $percent%' : '${s.note ? 'Note' : 'Bookmark'} · $percent%',
+                  s == null ? 'Chapter ${chapter + 1} · $percent%' : '${s.note ? l10n.note : l10n.bookmark} · $percent%',
                   style: head,
                 ),
               ],
@@ -240,7 +241,7 @@ class _Bubble extends StatelessWidget {
               overflow: TextOverflow.ellipsis,
               style: body,
             ),
-            if (s != null) ...[const SizedBox(height: 2), Text('Release to jump', style: meta)],
+            if (s != null) ...[SizedBox(height: 2), Text(l10n.releaseToJump, style: meta)],
           ],
         ),
       ),

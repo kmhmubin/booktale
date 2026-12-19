@@ -1,4 +1,5 @@
 import 'package:flutter/services.dart';
+import '../../l10n/l10n.dart';
 import 'package:material_ui/material_ui.dart';
 
 import '../../src/rust/api/downloads.dart';
@@ -83,7 +84,7 @@ class _ReaderSettingsPageState extends State<ReaderSettingsPage> {
       anchor: anchor,
       width: 220,
       items: (context) => [
-        for (final (v, label) in const [(true, 'Left · Right'), (false, 'Off')])
+        for (final (v, label) in [(true, l10n.leftRight), (false, l10n.off)])
           MenuRow(
             label: label,
             trailing: v == _s!.tapEdges ? BtIcon('tick', size: 18, color: Paper.accent) : null,
@@ -100,33 +101,33 @@ class _ReaderSettingsPageState extends State<ReaderSettingsPage> {
     return TitlePage(
       key: const Key('reader-settings-page'),
       children: [
-        pageTitle('Reader'),
+        pageTitle(l10n.reader),
         if (s != null) ...[
-          pageLabel('Reading'),
+          pageLabel(l10n.reading),
           Panel(
             indent: 16,
             children: [
               SwitchRow(
                 key: const Key('reader-keep-screen-on'),
-                label: 'Keep Screen On',
+                label: l10n.keepScreenOn,
                 on: s.keepScreenOn,
                 onTap: () => _save(s.copy(keepScreenOn: !s.keepScreenOn)),
               ),
               SwitchRow(
                 key: const Key('reader-volume-keys'),
-                label: 'Volume Keys Turn Pages',
+                label: l10n.volumeKeysTurnPages,
                 on: s.volumeKeys,
                 onTap: () => _save(s.copy(volumeKeys: !s.volumeKeys)),
               ),
               Builder(
                 builder: (cx) => OptionRow(
                   key: const Key('reader-tap-zones'),
-                  label: 'Tap Zones',
+                  label: l10n.tapZones,
                   onTap: () => _tapZones(rectOf(cx)),
                   trailing: Row(
                     mainAxisSize: MainAxisSize.min,
                     children: [
-                      Text(s.tapEdges ? 'Left · Right' : 'Off', style: Txt.body.copyWith(color: Paper.fg2)),
+                      Text(s.tapEdges ? l10n.leftRight : l10n.off, style: Txt.body.copyWith(color: Paper.fg2)),
                       const SizedBox(width: 6),
                       BtIcon('chev-right', size: 15, color: Paper.fg2),
                     ],
@@ -135,25 +136,25 @@ class _ReaderSettingsPageState extends State<ReaderSettingsPage> {
               ),
             ],
           ),
-          pageLabel('While Reading'),
+          pageLabel(l10n.whileReading),
           Panel(
             indent: 16,
             children: [
               SwitchRow(
                 key: const Key('reader-show-progress'),
-                label: 'Show Progress',
+                label: l10n.showProgress,
                 on: s.showProgress,
                 onTap: () => _save(s.copy(showProgress: !s.showProgress)),
               ),
               SwitchRow(
                 key: const Key('reader-hide-status-bar'),
-                label: 'Hide Status Bar',
+                label: l10n.hideStatusBar,
                 on: s.hideStatusBar,
                 onTap: () => _save(s.copy(hideStatusBar: !s.hideStatusBar)),
               ),
             ],
           ),
-          pageNote('Theme, font and text size are changed in the reader. Tap the page, then ••• › Themes & Text.'),
+          pageNote(l10n.themeFontAndTextSizeAre),
         ],
       ],
     );
@@ -250,27 +251,27 @@ class _NotificationsPageState extends State<NotificationsPage> with WidgetsBindi
     return TitlePage(
       key: const Key('notifications-page'),
       children: [
-        pageTitle('Notifications'),
+        pageTitle(l10n.notifications),
         if (s != null) ...[
           if (!_systemOn && (s.notify || s.notifyProblems)) ...[
             NotificationsOff(onTurnOn: () => _screen.invokeMethod<void>('notificationSettings').catchError((_) {})),
             const SizedBox(height: 4),
           ],
-          pageLabel('Tell me about'),
+          pageLabel(l10n.tellMeAbout),
           Panel(
             indent: 16,
             children: [
               SwitchRow(
                 key: const Key('notify-new-chapters'),
-                label: 'New chapters',
-                detail: 'Grouped by novel',
+                label: l10n.newChapters,
+                detail: l10n.groupedByNovel,
                 on: s.notify,
                 onTap: () => _save(s.copy(notify: !s.notify)),
               ),
               if (_d case final d?)
                 SwitchRow(
                   key: const Key('notify-downloads'),
-                  label: 'Finished downloads',
+                  label: l10n.finishedDownloads,
                   on: d.notifyDone,
                   onTap: () async {
                     final n = DownloadPrefs(
@@ -289,22 +290,22 @@ class _NotificationsPageState extends State<NotificationsPage> with WidgetsBindi
                 ),
               SwitchRow(
                 key: const Key('notify-problems'),
-                label: 'Update problems',
-                detail: 'When a source stops working',
+                label: l10n.updateProblems,
+                detail: l10n.whenASourceStopsWorking,
                 on: s.notifyProblems,
                 onTap: () => _save(s.copy(notifyProblems: !s.notifyProblems)),
               ),
               SwitchRow(
                 key: const Key('notify-backup'),
-                label: 'Backup problems',
+                label: l10n.backupProblems,
                 on: _n.backup,
                 onTap: () => _saveN(_n.copy(backup: !_n.backup)),
               ),
               SwitchRow(
                 key: const Key('notify-reminder'),
-                label: 'Reading reminder',
+                label: l10n.readingReminder,
                 detail: _n.reminder < 0
-                    ? 'Once a day, at the time you choose'
+                    ? l10n.onceADayAtTheTime
                     : 'Every day at ${clockTime(_n.reminder)}',
                 on: _n.reminder >= 0,
                 onTap: () => _saveN(_n.copy(reminder: _n.reminder < 0 ? 21 * 60 : -1)),
@@ -313,7 +314,7 @@ class _NotificationsPageState extends State<NotificationsPage> with WidgetsBindi
                 Builder(
                   builder: (cx) => OptionRow(
                     key: const Key('notify-reminder-time'),
-                    label: 'Remind me at',
+                    label: l10n.remindMeAt,
                     trailing: _chevValue(clockTime(_n.reminder)),
                     onTap: () async {
                       final t = await _timeMenu(rectOf(cx), NotifyPrefs.reminderTimes, _n.reminder);
@@ -323,15 +324,15 @@ class _NotificationsPageState extends State<NotificationsPage> with WidgetsBindi
                 ),
             ],
           ),
-          pageLabel('Quiet'),
+          pageLabel(l10n.quiet),
           Panel(
             indent: 16,
             children: [
               OptionRow(
                 key: const Key('notify-quiet'),
-                label: 'Quiet hours',
+                label: l10n.quietHours,
                 trailing: _chevValue(
-                  _n.quietFrom < 0 ? 'Off' : '${clockTime(_n.quietFrom)} – ${clockTime(_n.quietTo)}',
+                  _n.quietFrom < 0 ? l10n.off : '${clockTime(_n.quietFrom)} – ${clockTime(_n.quietTo)}',
                 ),
                 onTap: () async {
                   await Navigator.of(context).push(MaterialPageRoute<void>(builder: (_) => const QuietHoursPage()));
@@ -340,7 +341,7 @@ class _NotificationsPageState extends State<NotificationsPage> with WidgetsBindi
               ),
             ],
           ),
-          pageNote('No sounds or banners during quiet hours. Everything waits in Recent.'),
+          pageNote(l10n.noSoundsOrBannersDuringQuiet),
         ],
       ],
     );
@@ -455,14 +456,14 @@ class _QuietHoursPageState extends State<QuietHoursPage> {
     return TitlePage(
       key: const Key('quiet-page'),
       children: [
-        pageTitle('Quiet Hours'),
+        pageTitle(l10n.quietHours2),
         if (n != null)
           Panel(
             indent: 16,
             children: [
               SwitchRow(
                 key: const Key('quiet-on'),
-                label: 'Quiet hours',
+                label: l10n.quietHours,
                 on: n.quietFrom >= 0,
                 onTap: () => _save(n.copy(quietFrom: n.quietFrom >= 0 ? -1 : _from)),
               ),
@@ -470,7 +471,7 @@ class _QuietHoursPageState extends State<QuietHoursPage> {
                 Builder(
                   builder: (cx) => OptionRow(
                     key: const Key('quiet-from'),
-                    label: 'From',
+                    label: l10n.from,
                     trailing: _chevValue(clockTime(n.quietFrom)),
                     onTap: () => _pick(rectOf(cx), const [20 * 60, 21 * 60, 22 * 60, 23 * 60, 0], n.quietFrom, (t) {
                       _from = t;
@@ -481,7 +482,7 @@ class _QuietHoursPageState extends State<QuietHoursPage> {
                 Builder(
                   builder: (cx) => OptionRow(
                     key: const Key('quiet-to'),
-                    label: 'Until',
+                    label: l10n.until,
                     trailing: _chevValue(clockTime(n.quietTo)),
                     onTap: () => _pick(
                       rectOf(cx),
@@ -494,7 +495,7 @@ class _QuietHoursPageState extends State<QuietHoursPage> {
               ],
             ],
           ),
-        pageNote('No sounds or banners during quiet hours. Everything waits in Recent.'),
+        pageNote(l10n.noSoundsOrBannersDuringQuiet),
       ],
     );
   }
@@ -525,14 +526,14 @@ class _DownloadSettingsPageState extends State<DownloadSettingsPage> {
       items: (context) => [
         MenuRow(
           key: const Key('save-to-phone'),
-          label: 'Phone storage',
+          label: l10n.phoneStorage,
           trailing: _onCard ? null : BtIcon('tick', size: 18, color: Paper.accent),
           onTap: () => Navigator.of(context).pop(false),
         ),
         MenuRow(
           key: const Key('save-to-card'),
-          label: 'SD card',
-          detail: card == null ? 'No SD card in this phone' : null,
+          label: l10n.sdCard,
+          detail: card == null ? l10n.noSdCardInThisPhone : null,
           trailing: _onCard ? BtIcon('tick', size: 18, color: Paper.accent) : null,
           onTap: card == null ? null : () => Navigator.of(context).pop(true),
         ),
@@ -547,7 +548,7 @@ class _DownloadSettingsPageState extends State<DownloadSettingsPage> {
       setState(() => _onCard = pick);
       Toast.show(context, pick ? 'Downloads are on the SD card' : 'Downloads are on the phone', icon: 'check-circle');
     } catch (_) {
-      if (mounted) Toast.show(context, 'Couldn’t move downloads. They’re still where they were.');
+      if (mounted) Toast.show(context, l10n.couldntMoveDownloadsTheyreStillWhere);
     }
   }
 
@@ -618,21 +619,21 @@ class _DownloadSettingsPageState extends State<DownloadSettingsPage> {
   Widget build(BuildContext context) {
     final p = _p;
     final shelfName = p?.autoShelf == null
-        ? 'All Novels'
-        : _shelves.where((s) => s.id == p!.autoShelf).firstOrNull?.name ?? 'All Novels';
+        ? l10n.allNovels
+        : _shelves.where((s) => s.id == p!.autoShelf).firstOrNull?.name ?? l10n.allNovels;
     return TitlePage(
       key: const Key('download-settings-page'),
       children: [
-        pageTitle('Downloads'),
+        pageTitle(l10n.downloads),
         if (p != null) ...[
-          pageLabel('New chapters'),
+          pageLabel(l10n.newChapters),
           Panel(
             indent: 16,
             children: [
               SwitchRow(
                 key: const Key('downloads-auto-new'),
-                label: 'Download new chapters',
-                detail: 'Only for novels on the shelves you pick',
+                label: l10n.downloadNewChapters,
+                detail: l10n.onlyForNovelsOnTheShelves,
                 on: p.autoNew,
                 onTap: () => _save(_copy(autoNew: !p.autoNew)),
               ),
@@ -640,11 +641,11 @@ class _DownloadSettingsPageState extends State<DownloadSettingsPage> {
                 Builder(
                   builder: (row) => OptionRow(
                     key: const Key('downloads-auto-shelf'),
-                    label: 'Shelves',
+                    label: l10n.shelves,
                     trailing: _value(shelfName),
                     onTap: () async {
                       final v = await _menu<int>(row, [
-                        (-1, 'All Novels'),
+                        (-1, l10n.allNovels),
                         for (final s in _shelves) (s.id, s.name),
                       ], p.autoShelf ?? -1);
                       if (v != null) _save(_copy(autoShelf: () => v < 0 ? null : v));
@@ -653,21 +654,21 @@ class _DownloadSettingsPageState extends State<DownloadSettingsPage> {
                 ),
             ],
           ),
-          pageNote('Off by default. Downloads stay manual unless you turn this on.'),
-          pageLabel('While downloading'),
+          pageNote(l10n.offByDefaultDownloadsStayManual),
+          pageLabel(l10n.whileDownloading),
           Panel(
             indent: 16,
             children: [
               SwitchRow(
                 key: const Key('downloads-wifi'),
-                label: 'Only on Wi-Fi',
+                label: l10n.onlyOnWiFi,
                 on: p.wifiOnly,
                 onTap: () => _save(_copy(wifiOnly: !p.wifiOnly)),
               ),
               Builder(
                 builder: (row) => OptionRow(
                   key: const Key('downloads-parallel'),
-                  label: 'At the same time',
+                  label: l10n.atTheSameTime,
                   trailing: _value('${p.parallel} novel${p.parallel == 1 ? '' : 's'}'),
                   onTap: () async {
                     final v = await _menu<int>(row, [(1, '1 novel'), (2, '2 novels'), (3, '3 novels')], p.parallel);
@@ -677,37 +678,37 @@ class _DownloadSettingsPageState extends State<DownloadSettingsPage> {
               ),
             ],
           ),
-          pageLabel('After reading'),
+          pageLabel(l10n.afterReading),
           Panel(
             indent: 16,
             children: [
               Builder(
                 builder: (row) => OptionRow(
                   key: const Key('downloads-delete-read'),
-                  label: 'Delete read chapters',
-                  trailing: _value(p.deleteRead ? 'After Reading' : 'Never'),
+                  label: l10n.deleteReadChapters,
+                  trailing: _value(p.deleteRead ? l10n.afterReading2 : l10n.never),
                   onTap: () async {
-                    final v = await _menu<bool>(row, [(false, 'Never'), (true, 'After Reading')], p.deleteRead);
+                    final v = await _menu<bool>(row, [(false, l10n.never), (true, l10n.afterReading2)], p.deleteRead);
                     if (v != null) _save(_copy(deleteRead: v));
                   },
                 ),
               ),
             ],
           ),
-          pageLabel('Storage'),
+          pageLabel(l10n.storage),
           Panel(
             indent: 16,
             children: [
               Builder(
                 builder: (cx) => OptionRow(
                   key: const Key('downloads-save-to'),
-                  label: 'Save to',
-                  trailing: _chevValue(_onCard ? 'SD card' : 'Phone storage'),
+                  label: l10n.saveTo,
+                  trailing: _chevValue(_onCard ? l10n.sdCard : l10n.phoneStorage),
                   onTap: () => _saveToMenu(rectOf(cx)),
                 ),
               ),
               OptionRow(
-                label: 'Using',
+                label: l10n.using,
                 trailing: Text(_using, style: Txt.body.copyWith(color: Paper.fg2)),
               ),
             ],
@@ -729,11 +730,11 @@ class AppearancePage extends StatefulWidget {
 
 class _AppearancePageState extends State<AppearancePage> {
   static const _modes = ['light', 'dark', 'system'];
-  static const _names = {
-    'paper': ('Paper', 'Midnight'),
-    'mist': ('Mist', 'Mist Dark'),
-    'sage': ('Sage', 'Sage Dark'),
-    'harbor': ('Harbor', 'Harbor Dark'),
+  static Map<String, (String, String)> get _names => {
+    'paper': (l10n.paper, l10n.midnight),
+    'mist': (l10n.mist, l10n.mistDark),
+    'sage': (l10n.sage, l10n.sageDark),
+    'harbor': (l10n.harbor, l10n.harborDark),
   };
 
   Future<void> _set({String? theme, String? mode}) async {
@@ -774,14 +775,14 @@ class _AppearancePageState extends State<AppearancePage> {
   Widget build(BuildContext context) => TitlePage(
     key: const Key('appearance-page'),
     children: [
-      pageTitle('Appearance'),
+      pageTitle(l10n.appearance),
       Segments(
         key: const Key('appearance-mode'),
-        labels: const ['Light', 'Dark', 'Match System'],
+        labels: [l10n.light, l10n.dark, l10n.matchSystem],
         index: _modes.indexOf(appLook.mode),
         onChanged: (i) => _set(mode: _modes[i]),
       ),
-      pageLabel('Theme'),
+      pageLabel(l10n.theme),
       GridView.count(
         crossAxisCount: 2,
         shrinkWrap: true,
@@ -809,7 +810,7 @@ class _AppearancePageState extends State<AppearancePage> {
         children: [
           OptionRow(
             key: const Key('appearance-icon'),
-            label: 'App Icon',
+            label: l10n.appIcon,
             onTap: () async {
               await Navigator.of(context).push(MaterialPageRoute<void>(builder: (_) => const AppIconPage()));
               if (mounted) setState(() {});
@@ -826,7 +827,7 @@ class _AppearancePageState extends State<AppearancePage> {
           Builder(
             builder: (cx) => OptionRow(
               key: const Key('appearance-text-size'),
-              label: 'Text Size',
+              label: l10n.textSize,
               onTap: () => _textSizeMenu(rectOf(cx)),
               trailing: Row(
                 mainAxisSize: MainAxisSize.min,
@@ -840,7 +841,7 @@ class _AppearancePageState extends State<AppearancePage> {
           ),
           SwitchRow(
             key: const Key('appearance-reduce-motion'),
-            label: 'Reduce Motion',
+            label: l10n.reduceMotion,
             on: appLook.reduceMotion,
             onTap: () async {
               await appLook.setReduceMotion(!appLook.reduceMotion);
@@ -849,8 +850,8 @@ class _AppearancePageState extends State<AppearancePage> {
           ),
           SwitchRow(
             key: const Key('appearance-pure-black'),
-            label: 'Pure black when dark',
-            detail: 'Saves battery on OLED screens',
+            label: l10n.pureBlackWhenDark,
+            detail: l10n.savesBatteryOnOledScreens,
             on: appLook.pureBlack,
             onTap: () async {
               await appLook.setPureBlack(!appLook.pureBlack);
@@ -859,8 +860,8 @@ class _AppearancePageState extends State<AppearancePage> {
           ),
           SwitchRow(
             key: const Key('appearance-eink'),
-            label: 'E-ink screen',
-            detail: 'Black and white, page turns, no motion',
+            label: l10n.eInkScreen,
+            detail: l10n.blackAndWhitePageTurnsNo,
             on: einkOn,
             onTap: () async {
               if (await showEinkSheet(context) && mounted) setState(() {});
@@ -868,28 +869,28 @@ class _AppearancePageState extends State<AppearancePage> {
           ),
         ],
       ),
-      pageLabel('Novel page'),
+      pageLabel(l10n.novelPage),
       Panel(
         indent: 16,
         radius: 20,
         children: [
           SwitchRow(
             key: const Key('appearance-tint'),
-            label: 'Tint from cover',
-            detail: 'Colours each novel page from its cover',
+            label: l10n.tintFromCover,
+            detail: l10n.coloursEachNovelPageFromIts,
             on: appPref(key: 'novel.tint') == 'on',
             onTap: () => _novelPref('novel.tint'),
           ),
           SwitchRow(
             key: const Key('appearance-similar'),
-            label: 'Show Similar tab',
-            detail: 'Similar novels under the description',
+            label: l10n.showSimilarTab,
+            detail: l10n.similarNovelsUnderTheDescription,
             on: appPref(key: 'novel.similar') == 'on',
             onTap: () => _novelPref('novel.similar'),
           ),
         ],
       ),
-      pageNote('Both are off for a calmer page.'),
+      pageNote(l10n.bothAreOffForACalmer),
     ],
   );
 }

@@ -1,4 +1,5 @@
 import 'dart:io' show File, HttpClient;
+import '../../l10n/l10n.dart';
 import 'dart:ui' show ImageFilter;
 
 import 'package:flutter/services.dart';
@@ -134,8 +135,8 @@ class CoverViewer extends StatelessWidget {
                         mainAxisSize: MainAxisSize.min,
                         children: [
                           for (final (key, icon, label, onTap) in [
-                            ('cover-share', 'share', 'Share', _share),
-                            ('cover-save', 'download', 'Save Image', () => _save(context)),
+                            ('cover-share', 'share', l10n.share, _share),
+                            ('cover-save', 'download', l10n.saveImage, () => _save(context)),
                           ])
                             GestureDetector(
                               key: Key(key),
@@ -176,7 +177,7 @@ String _count(int n) => n.toString().replaceAllMapped(RegExp(r'\B(?=(\d{3})+$)')
 Future<void> showRatings(BuildContext context, {required double rating, int? count, required String source}) =>
     showBtSheet<void>(
       context,
-      title: 'Ratings & Reviews',
+      title: l10n.ratingsReviews,
       builder: (context, _) => Column(
         key: const Key('ratings'),
         mainAxisSize: MainAxisSize.min,
@@ -223,17 +224,17 @@ Future<void> showExportEpub(
   final read = chapters.take(readUpTo).toList();
   final options = [
     if (selected != null)
-      ('Selected chapters', '${selected.length} chapter${selected.length == 1 ? '' : 's'}', selected),
-    ('Chapters I’ve downloaded', '${downloaded.length} chapter${downloaded.length == 1 ? '' : 's'}', downloaded),
-    if (readUpTo > 0) ('Chapters 1 – $readUpTo', 'Everything I’ve read', read),
-    if (onChoose != null) ('Choose chapters…', null, null),
+      (l10n.selectedChapters, '${selected.length} chapter${selected.length == 1 ? '' : 's'}', selected),
+    (l10n.chaptersIveDownloaded, '${downloaded.length} chapter${downloaded.length == 1 ? '' : 's'}', downloaded),
+    if (readUpTo > 0) ('Chapters 1 – $readUpTo', l10n.everythingIveRead, read),
+    if (onChoose != null) (l10n.chooseChapters, null, null),
   ];
   var pick = 0;
   var cover = true;
   var notes = false;
   final go = await showBtSheet<List<ChapterItem>>(
     context,
-    title: 'Export as EPUB',
+    title: l10n.exportAsEpub,
     builder: (context, setState) => Column(
       key: const Key('export-epub'),
       mainAxisSize: MainAxisSize.min,
@@ -287,13 +288,13 @@ Future<void> showExportEpub(
           children: [
             SwitchRow(
               key: const Key('export-cover'),
-              label: 'Include cover',
+              label: l10n.includeCover,
               on: cover,
               onTap: () => setState(() => cover = !cover),
             ),
             SwitchRow(
               key: const Key('export-notes'),
-              label: 'Include my notes and highlights',
+              label: l10n.includeMyNotesAndHighlights,
               on: notes,
               onTap: () => setState(() => notes = !notes),
             ),
@@ -309,13 +310,13 @@ Future<void> showExportEpub(
               height: 50,
               alignment: Alignment.center,
               decoration: BoxDecoration(color: Paper.inverse, borderRadius: BorderRadius.circular(25)),
-              child: Text('Export', style: Txt.button.copyWith(color: Paper.onInverse)),
+              child: Text(l10n.export, style: Txt.button.copyWith(color: Paper.onInverse)),
             ),
           ),
         ),
         const SizedBox(height: 12),
         Text(
-          'Makes one .epub file you can open in any reader. Chapters not on your phone are left out.',
+          l10n.makesOneEpubFileYouCan,
           style: Txt.caption.copyWith(fontWeight: FontWeight.w400),
         ),
       ],
@@ -344,7 +345,7 @@ Future<void> showExportEpub(
     context,
     saved ? 'Saved to Downloads · $n chapter${n == 1 ? '' : 's'}' : 'Exported $n chapter${n == 1 ? '' : 's'}',
     icon: 'tick',
-    action: 'Share',
+    action: l10n.share,
     undo: () => _screen.invokeMethod<void>('shareFile', path).catchError((_) {}),
   );
 }

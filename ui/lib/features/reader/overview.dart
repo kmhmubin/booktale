@@ -1,4 +1,5 @@
 import 'dart:math';
+import '../../l10n/l10n.dart';
 
 import 'package:flutter/services.dart' show HapticFeedback;
 import 'package:flutter_rust_bridge/flutter_rust_bridge_for_generated.dart' show Int64List;
@@ -171,14 +172,14 @@ class _ChapterOverviewState extends State<ChapterOverview> {
                     GlassButton(
                       key: const Key('overview-close'),
                       icon: 'close',
-                      label: 'Close',
+                      label: l10n.close,
                       onTap: () => Navigator.of(context).pop(),
                     ),
                     Expanded(
                       child: Column(
                         children: [
                           Text(
-                            block == null ? 'All Chapters' : 'Chapters ${_n(from + 1)}–${_n(to)}',
+                            block == null ? l10n.allChapters : 'Chapters ${_n(from + 1)}–${_n(to)}',
                             key: const Key('overview-title'),
                             style: Txt.headline.copyWith(color: p.fg),
                           ),
@@ -204,7 +205,7 @@ class _ChapterOverviewState extends State<ChapterOverview> {
               Padding(
                 padding: EdgeInsets.fromLTRB(16, 10, 16, MediaQuery.paddingOf(context).bottom + 14),
                 child: Text(
-                  block == null ? 'Tap a block to open its chapters' : 'Pinch out or tap a chapter to read',
+                  block == null ? l10n.tapABlockToOpenIts : l10n.pinchOutOrTapAChapter,
                   style: Txt.caption.copyWith(color: p.fg2),
                 ),
               ),
@@ -283,12 +284,12 @@ class _ChapterOverviewState extends State<ChapterOverview> {
             final fresh = list.where(_isNew).length;
             final here = widget.current >= from && widget.current < to;
             final status = read == list.length
-                ? 'All read'
+                ? l10n.allRead
                 : read > 0
                 ? '$read of ${list.length} read'
                 : list.length < 100
                 ? '${list.length} chapters'
-                : 'Unread';
+                : l10n.unread;
             final glyphs = [
               if (list.any((c) => c.bookmarked) || widget.bookmarks.any((i) => i >= from && i < to)) 'bookmark',
               if (widget.notes.any((i) => i >= from && i < to)) 'note',
@@ -332,7 +333,7 @@ class _ChapterOverviewState extends State<ChapterOverview> {
                             const SizedBox(width: 4),
                           ],
                           if (here) ...[
-                            Text('You’re here', style: Txt.caption.copyWith(fontSize: 10, color: p.accent)),
+                            Text(l10n.youreHere, style: Txt.caption.copyWith(fontSize: 10, color: p.accent)),
                           ] else if (fresh > 0)
                             _Badge('$fresh NEW'),
                         ],
@@ -348,7 +349,7 @@ class _ChapterOverviewState extends State<ChapterOverview> {
         Row(
           mainAxisAlignment: MainAxisAlignment.center,
           children: [
-            for (final (icon, label) in [('bookmark', 'Bookmark'), ('note', 'Notes'), ('cloud-download', 'Not downloaded')]) ...[
+            for (final (icon, label) in [('bookmark', l10n.bookmark), ('note', l10n.notes), ('cloud-download', l10n.notDownloaded)]) ...[
               BtIcon(icon, size: 13, color: icon == 'cloud-download' ? p.fg2 : p.accent),
               const SizedBox(width: 4),
               Text(label, style: Txt.caption.copyWith(color: p.fg2)),
@@ -412,7 +413,7 @@ class _ChapterCard extends StatelessWidget {
             children: [
               BtIcon('tick', size: 12, color: p.fg2),
               const SizedBox(width: 3),
-              Text('Read', style: Txt.caption.copyWith(color: p.fg2)),
+              Text(l10n.read, style: Txt.caption.copyWith(color: p.fg2)),
             ],
           )
         : const SizedBox.shrink();
@@ -461,7 +462,7 @@ class _ChapterCard extends StatelessWidget {
                   ).createShader(r),
                   blendMode: BlendMode.dstIn,
                   child: Text(
-                    preview.isEmpty && !chapter.downloaded ? 'Not downloaded yet — opens from the source.' : preview,
+                    preview.isEmpty && !chapter.downloaded ? l10n.notDownloadedYetOpensFromThe : preview,
                     overflow: TextOverflow.clip,
                     style: Txt.reading.copyWith(fontSize: 12, height: 1.45, color: p.fg2),
                   ),
@@ -508,7 +509,7 @@ class PinchCoach extends StatelessWidget {
                     child: CustomPaint(painter: _Fingers(p.accent)),
                   ),
                   const SizedBox(height: 14),
-                  Text('Pinch to see every chapter', style: Txt.headline.copyWith(color: p.fg)),
+                  Text(l10n.pinchToSeeEveryChapter, style: Txt.headline.copyWith(color: p.fg)),
                   const SizedBox(height: 6),
                   Text(
                     'Pinch in on the page for a chapter overview, pinch again for all ${_n(total)}. Pinch out or tap '
@@ -522,7 +523,7 @@ class PinchCoach extends StatelessWidget {
                     padding: const EdgeInsets.symmetric(horizontal: 24),
                     decoration: BoxDecoration(color: p.accent, borderRadius: BorderRadius.circular(20)),
                     alignment: Alignment.center,
-                    child: Text('Got It', style: Txt.subhead.copyWith(color: p.onAccent)),
+                    child: Text(l10n.gotIt, style: Txt.subhead.copyWith(color: p.onAccent)),
                   ),
                 ],
               ),

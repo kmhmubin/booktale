@@ -1,4 +1,5 @@
 import 'dart:async';
+import '../../l10n/l10n.dart';
 import 'dart:math';
 
 import 'package:flutter/services.dart';
@@ -96,8 +97,8 @@ class _DownloadsPageState extends State<DownloadsPage> {
       barrierColor: Paper.dim,
       builder: (context) => BtAlert(
         title: 'Delete ${ids.length} Novel${ids.length == 1 ? '' : 's'}’ Downloads?',
-        message: 'The chapters download again when you read them online. Your place and notes stay.',
-        action: 'Delete',
+        message: l10n.theChaptersDownloadAgainWhenYou,
+        action: l10n.delete,
         destructive: true,
         actionKey: const Key('downloads-delete-confirm'),
         onAction: () => Navigator.of(context).pop(true),
@@ -127,26 +128,26 @@ class _DownloadsPageState extends State<DownloadsPage> {
           ? null
           : LinkButton(
               key: const Key('downloads-edit'),
-              label: _editing ? 'Done' : 'Edit',
+              label: _editing ? l10n.done : l10n.edit,
               onTap: () => setState(() {
                 _editing = !_editing;
                 _picked.clear();
               }),
             ),
       children: [
-        pageTitle('Downloads'),
+        pageTitle(l10n.downloads),
         if (_queue.isEmpty && _books.isEmpty)
           Padding(
             padding: const EdgeInsets.only(top: 120),
             child: StateView(
               key: const Key('downloads-empty'),
               art: const Golpo('Offline'),
-              title: 'No Downloads',
-              text: 'Download chapters from a novel’s page to read them offline.',
+              title: l10n.noDownloads,
+              text: l10n.downloadChaptersFromANovelsPage,
             ),
           ),
         if (_queue.isNotEmpty) ...[
-          pageLabel('Downloading'),
+          pageLabel(l10n.downloading),
           Panel(
             indent: 16,
             children: [for (final r in _queue) _QueueRowView(row: r, onChanged: _load)],
@@ -162,13 +163,13 @@ class _DownloadsPageState extends State<DownloadsPage> {
                   if (allPaused) await kickDownloads();
                   _load();
                 },
-                child: Text(allPaused ? 'Resume All' : 'Pause All', style: Txt.subhead.copyWith(color: Paper.accent)),
+                child: Text(allPaused ? l10n.resumeAll : l10n.pauseAll, style: Txt.subhead.copyWith(color: Paper.accent)),
               ),
             ),
           ),
         ],
         if (_books.isNotEmpty) ...[
-          pageLabel('On This Device'),
+          pageLabel(l10n.onThisDevice),
           Panel(
             indent: 16,
             children: [
@@ -220,14 +221,14 @@ class _DownloadsPageState extends State<DownloadsPage> {
                     GestureDetector(
                       key: const Key('downloads-select-all'),
                       onTap: () => setState(() => _picked.addAll(_books.map((b) => b.bookId))),
-                      child: Text('Select All', style: Txt.body.copyWith(color: Paper.accent)),
+                      child: Text(l10n.selectAll, style: Txt.body.copyWith(color: Paper.accent)),
                     ),
                     const Spacer(),
                     GestureDetector(
                       key: const Key('downloads-delete'),
                       onTap: _picked.isEmpty ? null : _deletePicked,
                       child: Text(
-                        _picked.isEmpty ? 'Delete' : 'Delete ${_picked.length} Novel${_picked.length == 1 ? '' : 's'}',
+                        _picked.isEmpty ? l10n.delete : 'Delete ${_picked.length} Novel${_picked.length == 1 ? '' : 's'}',
                         style: Txt.body.copyWith(color: _picked.isEmpty ? Paper.fg2 : Paper.danger),
                       ),
                     ),
@@ -354,7 +355,7 @@ class _QueueRowView extends StatelessWidget {
                 await kickDownloads();
                 onChanged();
               },
-              child: Text('Retry', style: Txt.body.copyWith(color: Paper.accent)),
+              child: Text(l10n.retry, style: Txt.body.copyWith(color: Paper.accent)),
             )
           : GestureDetector(
               key: Key('downloads-pause-${r.bookId}'),
@@ -495,7 +496,7 @@ class _NovelDownloadsPageState extends State<NovelDownloadsPage> {
             for (final c in _chapters)
               Swipe(
                 id: c.chapterId,
-                end: SwipeAction('Delete', 'delete', () => _delete([c]), danger: true),
+                end: SwipeAction(l10n.delete, 'delete', () => _delete([c]), danger: true),
                 child: ColoredBox(
                   color: Paper.panel,
                   child: SizedBox(
@@ -523,23 +524,23 @@ class _NovelDownloadsPageState extends State<NovelDownloadsPage> {
               ),
           ],
         ),
-        pageNote('Swipe a chapter to delete it.'),
+        pageNote(l10n.swipeAChapterToDeleteIt),
         const SizedBox(height: 8),
         Panel(
           indent: 16,
           children: [
             OptionRow(
               key: const Key('novel-downloads-delete-all'),
-              label: 'Delete All Downloads',
+              label: l10n.deleteAllDownloads,
               color: Paper.danger,
               onTap: () async {
                 final ok = await showDialog<bool>(
                   context: context,
                   barrierColor: Paper.dim,
                   builder: (context) => BtAlert(
-                    title: 'Delete All Downloads?',
+                    title: l10n.deleteAllDownloads2,
                     message: '${_chapters.length} chapters of ${widget.book.title} leave this phone.',
-                    action: 'Delete',
+                    action: l10n.delete,
                     destructive: true,
                     actionKey: const Key('novel-downloads-delete-confirm'),
                     onAction: () => Navigator.of(context).pop(true),

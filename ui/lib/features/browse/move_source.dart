@@ -1,4 +1,5 @@
 import 'package:material_ui/material_ui.dart';
+import '../../l10n/l10n.dart';
 
 import '../../src/rust/api/sources.dart';
 import '../../theme/components.dart';
@@ -37,7 +38,7 @@ Future<(SourceInfo, String)?> showMoveSource(
   var started = false;
   return showBtSheet<(SourceInfo, String)>(
     context,
-    title: 'Move to New Source',
+    title: l10n.moveToNewSource2,
     maxHeight: 0.85,
     builder: (sheet, setState) {
       if (!started) {
@@ -96,10 +97,10 @@ Future<(SourceInfo, String)?> showMoveSource(
         children: [
           const SizedBox(height: 8),
           Text(
-            'Pick the match to read from. Your place, notes and shelves move with you.',
+            l10n.pickTheMatchToReadFrom,
             style: Txt.subhead.copyWith(color: Paper.fg2),
           ),
-          pageLabel('Current'),
+          pageLabel(l10n.current),
           Panel(
             children: [
               row(
@@ -111,9 +112,9 @@ Future<(SourceInfo, String)?> showMoveSource(
               ),
             ],
           ),
-          pageLabel('Other Sources'),
+          pageLabel(l10n.otherSources),
           if (sources.isEmpty)
-            Text('Install another source in Browse › Extensions to move this novel.', style: Txt.footnote)
+            Text(l10n.installAnotherSourceInBrowseExtensions2, style: Txt.footnote)
           else
             Panel(
               children: [
@@ -128,7 +129,7 @@ Future<(SourceInfo, String)?> showMoveSource(
                         s.name,
                         m.card.title,
                         n == 0
-                            ? 'Chapters unknown'
+                            ? l10n.chaptersUnknown
                             : has
                             ? '$n chapters · Chapter ${reading + 1} found'
                             : '$n chapters · ${chapters - n} behind',
@@ -142,7 +143,7 @@ Future<(SourceInfo, String)?> showMoveSource(
                     null when found.containsKey(s.id) => row(
                       ColoredBox(color: Paper.selected),
                       s.name,
-                      'No match found',
+                      l10n.noMatchFound,
                       '',
                       tint: Paper.fg2,
                     ),
@@ -154,7 +155,7 @@ Future<(SourceInfo, String)?> showMoveSource(
                         ),
                       ),
                       s.name,
-                      'Searching…',
+                      l10n.searching,
                       '',
                     ),
                   },
@@ -182,7 +183,7 @@ Future<(SourceInfo, String)?> showMoveSource(
                 children: [
                   BtIcon('search', size: 16, color: Paper.accent),
                   const SizedBox(width: 8),
-                  Text('Search with a Different Title…', style: Txt.subhead.copyWith(color: Paper.accent)),
+                  Text(l10n.searchWithADifferentTitle, style: Txt.subhead.copyWith(color: Paper.accent)),
                 ],
               ),
             ),
@@ -257,7 +258,7 @@ Future<(SourceInfo, String)?> _confirmAndMove(BuildContext context, int bookId, 
       message:
           'You’ll continue at Chapter ${reading + 1}. Notes and shelves come with you. '
           'Downloaded chapters will download again from ${m.source.name}.',
-      action: 'Move',
+      action: l10n.move,
       actionKey: const Key('move-confirm'),
       onAction: () => Navigator.of(d).pop(true),
     ),
@@ -336,7 +337,7 @@ class _MoveSearchPageState extends State<MoveSearchPage> {
   Widget build(BuildContext context) => TitlePage(
     key: const Key('move-search-page'),
     children: [
-      pageTitle(widget.pick ? 'Search Manually' : 'Move to New Source'),
+      pageTitle(widget.pick ? l10n.searchManually2 : l10n.moveToNewSource2),
       Container(
         padding: const EdgeInsets.symmetric(horizontal: 14),
         decoration: BoxDecoration(color: Paper.panel, borderRadius: BorderRadius.circular(16)),
@@ -393,7 +394,7 @@ class _MoveSearchPageState extends State<MoveSearchPage> {
                         ),
                       ),
                       LinkButton(
-                        label: 'Use',
+                        label: l10n.use,
                         onTap: () async {
                           if (widget.pick) return Navigator.of(context).pop((s, c.url));
                           final to = await _confirmAndMove(context, widget.bookId, _Match(s, c), widget.reading);
@@ -435,7 +436,7 @@ Future<String?> showAlreadyInLibrary(
           child: BookCover(title: title, url: cover),
         ),
         const SizedBox(height: 14),
-        Text('Already in Your Library', style: Txt.headline),
+        Text(l10n.alreadyInYourLibrary, style: Txt.headline),
         const SizedBox(height: 6),
         Text(
           '$title is in your library from ${match.sourceName}.',
@@ -447,7 +448,7 @@ Future<String?> showAlreadyInLibrary(
           width: double.infinity,
           child: PillButton(
             key: const Key('already-open'),
-            label: 'Open in Library',
+            label: l10n.openInLibrary,
             height: 52,
             onTap: () => Navigator.of(context).pop('open'),
           ),
@@ -462,7 +463,7 @@ Future<String?> showAlreadyInLibrary(
         GestureDetector(
           key: const Key('already-add'),
           onTap: () => Navigator.of(context).pop('add'),
-          child: Text('Add Anyway', style: Txt.button.copyWith(color: Paper.fg2)),
+          child: Text(l10n.addAnyway, style: Txt.button.copyWith(color: Paper.fg2)),
         ),
       ],
     ),

@@ -1,4 +1,5 @@
 import 'backup_page.dart';
+import '../../l10n/l10n.dart';
 
 import 'package:material_ui/material_ui.dart';
 import 'package:flutter_svg/flutter_svg.dart';
@@ -89,7 +90,7 @@ class _MorePageState extends State<MorePage> {
       children: [
         Padding(
           padding: const EdgeInsets.only(left: 4, bottom: 18),
-          child: Text('More', style: Txt.largeTitle),
+          child: Text(l10n.more, style: Txt.largeTitle),
         ),
         // Figma 7.1: this week at a glance; opens Statistics (7.3).
         GestureDetector(
@@ -130,8 +131,8 @@ class _MorePageState extends State<MorePage> {
             IconRow(
               key: const Key('more-incognito'),
               icon: 'eye',
-              label: 'Incognito',
-              detail: _incognito ? 'On · Reading isn’t saved to History' : 'Reading won’t be saved to History',
+              label: l10n.incognito,
+              detail: _incognito ? l10n.onReadingIsntSavedToHistory : l10n.readingWontBeSavedToHistory,
               detailColor: _incognito ? Paper.accent : null,
               trailing: BtSwitch(on: _incognito),
               onTap: () async {
@@ -141,7 +142,7 @@ class _MorePageState extends State<MorePage> {
             ),
           ],
         ),
-        pageLabel('Your Reading'),
+        pageLabel(l10n.yourReading),
         Panel(
           indent: 56,
           radius: 20,
@@ -149,7 +150,7 @@ class _MorePageState extends State<MorePage> {
             IconRow(
               key: const Key('more-downloads'),
               icon: 'download',
-              label: 'Downloads',
+              label: l10n.downloads,
               badge: _downloading,
               onTap: () async {
                 await Navigator.of(context).push(MaterialPageRoute<void>(builder: (_) => const DownloadsPage()));
@@ -158,13 +159,13 @@ class _MorePageState extends State<MorePage> {
             ),
             IconRow(
               icon: 'note',
-              label: 'Notes & Highlights',
+              label: l10n.notesHighlights,
               key: const Key('more-notes'),
               onTap: () => _open(const NotesPage()),
             ),
           ],
         ),
-        pageLabel('Library & Data'),
+        pageLabel(l10n.libraryData),
         Panel(
           indent: 56,
           radius: 20,
@@ -173,7 +174,7 @@ class _MorePageState extends State<MorePage> {
             IconRow(
               key: const Key('more-extensions'),
               icon: 'extension',
-              label: 'Extensions',
+              label: l10n.extensions,
               badge: _extUpdates,
               onTap: () async {
                 await Navigator.of(context).push(MaterialPageRoute<void>(builder: (_) => const ExtensionsPage()));
@@ -190,19 +191,19 @@ class _MorePageState extends State<MorePage> {
             IconRow(
               key: const Key('more-settings'),
               icon: 'settings',
-              label: 'Settings',
+              label: l10n.settings,
               onTap: () => _open(const SettingsPage()),
             ),
             IconRow(
               key: const Key('more-about'),
               icon: 'star',
-              label: 'About',
+              label: l10n.about,
               value: 'v$appVersion',
               onTap: () => _open(const AboutPage()),
             ),
           ],
         ),
-        pageNote('Booktale is open source. Everything stays on this device unless you turn on sync.'),
+        pageNote(l10n.booktaleIsOpenSourceEverythingStays),
       ],
     );
   }
@@ -255,8 +256,8 @@ class _SettingsPageState extends State<SettingsPage> {
     return TitlePage(
       key: const Key('settings-page'),
       children: [
-        pageTitle('Settings'),
-        pageLabel('General'),
+        pageTitle(l10n.settings),
+        pageLabel(l10n.general),
         Panel(
           indent: 56,
           radius: 20,
@@ -264,20 +265,20 @@ class _SettingsPageState extends State<SettingsPage> {
             IconRow(
               key: const Key('settings-appearance'),
               icon: 'sun',
-              label: 'Appearance',
+              label: l10n.appearance,
               value: '${cap(appLook.theme)}${appLook.mode == 'system' ? '' : ' · ${cap(appLook.mode)}'}',
               onTap: () => _open(const AppearancePage()),
             ),
             IconRow(
               key: const Key('settings-language'),
               icon: 'globe',
-              label: 'Language',
-              value: 'English',
+              label: l10n.language,
+              value: l10n.english,
               onTap: () => _open(const LanguagePage()),
             ),
           ],
         ),
-        pageLabel('Library'),
+        pageLabel(l10n.library),
         Panel(
           indent: 56,
           radius: 20,
@@ -285,7 +286,7 @@ class _SettingsPageState extends State<SettingsPage> {
             IconRow(
               key: const Key('settings-updates'),
               icon: 'refresh',
-              label: 'Updates',
+              label: l10n.updates,
               value: u == null ? null : intervalLabel(u.intervalHours),
               onTap: () async {
                 await showUpdateSettings(context);
@@ -295,27 +296,27 @@ class _SettingsPageState extends State<SettingsPage> {
             IconRow(
               key: const Key('settings-downloads'),
               icon: 'download',
-              label: 'Downloads',
-              value: _downloads == null ? null : (_downloads!.wifiOnly ? 'Wi-Fi only' : 'Any network'),
+              label: l10n.downloads,
+              value: _downloads == null ? null : (_downloads!.wifiOnly ? l10n.wiFiOnly : l10n.anyNetwork),
               onTap: () => _open(const DownloadSettingsPage()),
             ),
             IconRow(
               key: const Key('settings-notifications'),
               icon: 'notify',
-              label: 'Notifications',
-              value: u == null ? null : (u.notify || u.notifyProblems ? 'On' : 'Off'),
+              label: l10n.notifications,
+              value: u == null ? null : (u.notify || u.notifyProblems ? l10n.on : l10n.off),
               onTap: () => _open(const NotificationsPage()),
             ),
             IconRow(
               key: const Key('settings-hidden-shelf'),
               icon: 'eye-off',
-              label: 'Hidden Shelf',
-              value: !hiddenShelfOn() ? 'Off' : (hiddenShelfLocked() ? 'Locked' : 'On'),
+              label: l10n.hiddenShelf,
+              value: !hiddenShelfOn() ? l10n.off : (hiddenShelfLocked() ? l10n.locked : l10n.on),
               onTap: () => _open(const HiddenShelfPage()),
             ),
           ],
         ),
-        pageLabel('Reading & Listening'),
+        pageLabel(l10n.readingListening),
         Panel(
           indent: 56,
           radius: 20,
@@ -323,20 +324,20 @@ class _SettingsPageState extends State<SettingsPage> {
             IconRow(
               key: const Key('settings-reader'),
               icon: 'book-open',
-              label: 'Reader',
+              label: l10n.reader,
               value: r == null ? null : '${cap(r.theme)} · ${r.font}',
               onTap: () => _open(const ReaderSettingsPage()),
             ),
             IconRow(
               key: const Key('settings-voice'),
               icon: 'headphones',
-              label: 'Voice',
-              value: l == null ? null : '${l.voice.isEmpty ? 'System' : voiceName(l.voice)} · ${speedLabel(l.speed)}',
+              label: l10n.voice,
+              value: l == null ? null : '${l.voice.isEmpty ? l10n.system : voiceName(l.voice)} · ${speedLabel(l.speed)}',
               onTap: () => _open(const VoicePage()),
             ),
           ],
         ),
-        pageLabel('Services'),
+        pageLabel(l10n.services),
         Panel(
           indent: 56,
           radius: 20,
@@ -344,19 +345,19 @@ class _SettingsPageState extends State<SettingsPage> {
             IconRow(
               key: const Key('settings-tracking'),
               icon: 'bookmark',
-              label: 'Tracking',
+              label: l10n.tracking,
               onTap: () => _open(const TrackingPage()),
             ),
             IconRow(
               key: const Key('settings-ai'),
               icon: 'sparkles',
-              label: 'AI Helpers',
-              value: aiOn ? 'On' : 'Off',
+              label: l10n.aiHelpers,
+              value: aiOn ? l10n.on : l10n.off,
               onTap: () => _open(const AiHelpersPage()),
             ),
           ],
         ),
-        pageLabel('Privacy'),
+        pageLabel(l10n.privacy),
         Panel(
           indent: 56,
           radius: 20,
@@ -364,22 +365,22 @@ class _SettingsPageState extends State<SettingsPage> {
             IconRow(
               key: const Key('settings-lock'),
               icon: 'eye',
-              label: 'App Lock',
-              value: appLockOn ? 'On' : 'Off',
+              label: l10n.appLock,
+              value: appLockOn ? l10n.on : l10n.off,
               onTap: () => _open(const AppLockPage()),
             ),
             IconRow(
               key: const Key('settings-erase'),
               icon: 'delete',
-              label: 'Erase All Data',
+              label: l10n.eraseAllData,
               color: Paper.danger,
               onTap: () => showEraseAll(context),
             ),
           ],
         ),
-        pageLabel('Storage'),
+        pageLabel(l10n.storage),
         Panel(indent: 56, radius: 20, children: const [CachedPagesRow()]),
-        pageNote('Pages saved while browsing sources. Downloaded chapters aren’t affected.'),
+        pageNote(l10n.pagesSavedWhileBrowsingSourcesDownloaded),
       ],
     );
   }
@@ -411,7 +412,7 @@ class AboutPage extends StatelessWidget {
             const SizedBox(height: 8),
             SvgPicture.asset('assets/golpo/app-icon.svg', width: 88, height: 88),
             const SizedBox(height: 6),
-            Text('Booktale', style: Txt.section),
+            Text(l10n.booktale, style: Txt.section),
             const SizedBox(height: 6),
             Text('Version $appVersion', style: Txt.footnote),
             const SizedBox(height: 22),
@@ -421,10 +422,10 @@ class AboutPage extends StatelessWidget {
           indent: 16,
           radius: 20,
           children: [
-            row('What’s New', onTap: () => showWhatsNew(context, appVersion)),
+            row(l10n.whatsNew, onTap: () => showWhatsNew(context, appVersion)),
             row(
-              'App Updates',
-              value: 'Check',
+              l10n.appUpdates,
+              value: l10n.check,
               onTap: () async {
                 try {
                   final r = await latestRelease(appVersion);
@@ -441,13 +442,13 @@ class AboutPage extends StatelessWidget {
             ),
           ],
         ),
-        pageLabel('Community'),
+        pageLabel(l10n.community),
         Panel(
           indent: 16,
           radius: 20,
           children: [
             row('Source Code', value: 'GitHub', icon: 'external', onTap: () => openInBrowser(_repo)),
-            row('Report a Problem', onTap: () => showReportProblem(context, appVersion)),
+            row(l10n.reportAProblem, onTap: () => showReportProblem(context, appVersion)),
           ],
         ),
         const SizedBox(height: 22),
@@ -455,11 +456,11 @@ class AboutPage extends StatelessWidget {
           indent: 16,
           radius: 20,
           children: [
-            row('Privacy', onTap: () => _push(context, const PrivacyPage())),
-            row('Open-Source Licenses', onTap: () => _push(context, const LicensesPage(version: appVersion))),
+            row(l10n.privacy, onTap: () => _push(context, PrivacyPage())),
+            row(l10n.openSourceLicenses, onTap: () => _push(context, LicensesPage(version: appVersion))),
           ],
         ),
-        pageNote('Free and open source. Made by readers, for readers.'),
+        pageNote(l10n.freeAndOpenSourceMadeBy),
       ],
     );
   }
@@ -477,7 +478,7 @@ class SoonPage extends StatelessWidget {
       pageTitle(title),
       const SizedBox(height: 160),
       Center(
-        child: Text('Coming in a later update.', style: Txt.subhead.copyWith(color: Paper.fg2)),
+        child: Text(l10n.comingInALaterUpdate, style: Txt.subhead.copyWith(color: Paper.fg2)),
       ),
     ],
   );

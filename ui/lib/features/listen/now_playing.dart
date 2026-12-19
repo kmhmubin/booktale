@@ -1,4 +1,5 @@
 import 'dart:math';
+import '../../l10n/l10n.dart';
 
 import 'package:material_ui/material_ui.dart';
 
@@ -85,7 +86,7 @@ class _NowPlayingPageState extends State<NowPlayingPage> {
     final from = max(0, now - 1);
     final picked = await showBtSheet<int>(
       context,
-      title: 'Chapters',
+      title: l10n.chapters,
       builder: (context, setState) => Padding(
         padding: const EdgeInsets.only(top: 12),
         child: Column(
@@ -98,7 +99,7 @@ class _NowPlayingPageState extends State<NowPlayingPage> {
                 detail: c.index == now && st != null
                     ? '${(st.elapsed / speed / 60).round()} of ${((st.elapsed + st.remaining) / speed / 60).ceil()} min'
                     : c.isRead
-                    ? 'Played'
+                    ? l10n.played
                     : c.words > 0
                     ? '${(c.words * 6 / 15 / speed / 60).ceil()} min' // ~6 characters a word
                     : null,
@@ -121,8 +122,8 @@ class _NowPlayingPageState extends State<NowPlayingPage> {
                       child: Column(
                         crossAxisAlignment: CrossAxisAlignment.start,
                         children: [
-                          Text('Keep Playing Next Chapters', style: Txt.body),
-                          Text('Stops at a missing chapter or the end', style: Txt.footnote),
+                          Text(l10n.keepPlayingNextChapters, style: Txt.body),
+                          Text(l10n.stopsAtAMissingChapterOr, style: Txt.footnote),
                         ],
                       ),
                     ),
@@ -132,7 +133,7 @@ class _NowPlayingPageState extends State<NowPlayingPage> {
               ),
             ),
             const SizedBox(height: 14),
-            Text('Chapters download ahead while you listen.', style: Txt.footnote),
+            Text(l10n.chaptersDownloadAheadWhileYouListen, style: Txt.footnote),
           ],
         ),
       ),
@@ -155,7 +156,7 @@ class _NowPlayingPageState extends State<NowPlayingPage> {
       above: true,
       width: 180,
       items: (context) => [
-        const MenuLabel('Reading Speed'),
+        MenuLabel(l10n.readingSpeed),
         for (final x in const [0.8, 1.0, 1.2, 1.5, 1.75, 2.0])
           MenuRow(
             key: Key('speed-$x'),
@@ -183,11 +184,11 @@ class _NowPlayingPageState extends State<NowPlayingPage> {
       above: true,
       width: 270,
       items: (context) => [
-        const MenuLabel('Voice'),
+        MenuLabel(l10n.voice),
         MenuRow(
           key: const Key('voice-system'),
-          label: 'System Voice',
-          detail: 'Uses your phone’s text-to-speech',
+          label: l10n.systemVoice,
+          detail: l10n.usesYourPhonesTextToSpeech,
           leading: _check(listening.voice.isEmpty),
           onTap: () => Navigator.of(context).pop(''),
         ),
@@ -201,7 +202,7 @@ class _NowPlayingPageState extends State<NowPlayingPage> {
         const MenuGap(),
         MenuRow(
           key: const Key('more-voices'),
-          label: 'More Voices…',
+          label: l10n.moreVoices,
           color: Paper.accent,
           onTap: () => Navigator.of(context).pop(_moreVoices),
         ),
@@ -222,18 +223,18 @@ class _NowPlayingPageState extends State<NowPlayingPage> {
       above: true,
       width: 230,
       items: (context) => [
-        const MenuLabel('Stop Reading Aloud'),
-        MenuRow(label: 'Off', leading: _check(!on), onTap: () => Navigator.of(context).pop(0)),
+        MenuLabel(l10n.stopReadingAloud),
+        MenuRow(label: l10n.off, leading: _check(!on), onTap: () => Navigator.of(context).pop(0)),
         for (final m in const [5, 15, 30, 60])
           MenuRow(
             key: Key('sleep-$m'),
-            label: m == 60 ? 'In 1 Hour' : 'In $m Minutes',
+            label: m == 60 ? l10n.in1Hour : 'In $m Minutes',
             leading: _check(false),
             onTap: () => Navigator.of(context).pop(m),
           ),
         MenuRow(
           key: const Key('sleep-chapter'),
-          label: 'At End of Chapter',
+          label: l10n.atEndOfChapter,
           leading: _check(listening.sleepAtChapterEnd),
           onTap: () => Navigator.of(context).pop(-1),
         ),
@@ -292,14 +293,14 @@ class _NowPlayingPageState extends State<NowPlayingPage> {
                         key: const Key('now-playing-close'),
                         icon: 'chev-down',
                         iconSize: 22,
-                        label: 'Close',
+                        label: l10n.close,
                         onTap: () => Navigator.of(context).pop(),
                       ),
                     ),
                     Expanded(
                       child: Column(
                         children: [
-                          Text('Listening', style: Txt.caption.copyWith(color: p.fg2)),
+                          Text(l10n.listening, style: Txt.caption.copyWith(color: p.fg2)),
                           const SizedBox(height: 2),
                           Text(
                             book.title,
@@ -315,7 +316,7 @@ class _NowPlayingPageState extends State<NowPlayingPage> {
                       child: _readAlong
                           ? _Round(
                               key: const Key('read-along'),
-                              label: 'Hide Read Along',
+                              label: l10n.hideReadAlong,
                               size: 44,
                               color: Paper.inverse,
                               onTap: _toggleReadAlong,
@@ -325,7 +326,7 @@ class _NowPlayingPageState extends State<NowPlayingPage> {
                               key: const Key('read-along'),
                               icon: 'book-open',
                               iconSize: 22,
-                              label: 'Read Along',
+                              label: l10n.readAlong,
                               onTap: _toggleReadAlong,
                             ),
                     ),
@@ -408,28 +409,28 @@ class _NowPlayingPageState extends State<NowPlayingPage> {
                   mainAxisAlignment: MainAxisAlignment.spaceBetween,
                   children: [
                     _Round(
-                      label: 'Previous Chapter',
+                      label: l10n.previousChapter,
                       size: 52,
                       onTap: () => _chapter(-1),
                       child: BtIcon('skip-back', size: 28, color: p.fg),
                     ),
-                    _Round(label: 'Back 15 Seconds', size: 56, onTap: () => listening.seek(-15), child: _Fifteen(p.fg)),
+                    _Round(label: l10n.back15Seconds, size: 56, onTap: () => listening.seek(-15), child: _Fifteen(p.fg)),
                     _Round(
                       key: const Key('now-playing-play'),
-                      label: listening.playing ? 'Pause' : 'Play',
+                      label: listening.playing ? l10n.pause : l10n.play,
                       size: 80,
                       color: Paper.inverse,
                       onTap: listening.playPause,
                       child: BtIcon(listening.playing ? 'pause' : 'play', size: 34, color: Paper.onInverse),
                     ),
                     _Round(
-                      label: 'Forward 15 Seconds',
+                      label: l10n.forward15Seconds,
                       size: 56,
                       onTap: () => listening.seek(15),
                       child: Transform.flip(flipX: true, child: _Fifteen(p.fg, flip: true)),
                     ),
                     _Round(
-                      label: 'Next Chapter',
+                      label: l10n.nextChapter,
                       size: 52,
                       onTap: () => _chapter(1),
                       child: BtIcon('skip-next', size: 28, color: p.fg),
@@ -444,13 +445,13 @@ class _NowPlayingPageState extends State<NowPlayingPage> {
                       _Option(
                         key: const Key('now-playing-speed'),
                         top: Text(speedLabel(speed), style: Txt.headline.copyWith(color: p.fg)),
-                        label: 'Speed',
+                        label: l10n.speed,
                         onTap: _speedMenu,
                       ),
                       _Option(
                         key: const Key('now-playing-voice'),
                         top: BtIcon('headphones', color: p.fg),
-                        label: listening.voice.isEmpty ? 'System' : voiceName(listening.voice),
+                        label: listening.voice.isEmpty ? l10n.system : voiceName(listening.voice),
                         onTap: _voiceMenu,
                       ),
                       _Option(
@@ -459,14 +460,14 @@ class _NowPlayingPageState extends State<NowPlayingPage> {
                         label: sleep != null
                             ? '${(sleep.inSeconds / 60).ceil()} min'
                             : listening.sleepAtChapterEnd
-                            ? 'End of Ch.'
-                            : 'Sleep',
+                            ? l10n.endOfCh
+                            : l10n.sleep,
                         onTap: _sleepMenu,
                       ),
                       _Option(
                         top: BtIcon('list', color: p.fg),
                         key: const Key('now-playing-chapters'),
-                        label: 'Chapters',
+                        label: l10n.chapters,
                         onTap: (_) => _chaptersSheet(),
                       ),
                     ],
@@ -479,7 +480,7 @@ class _NowPlayingPageState extends State<NowPlayingPage> {
                   Center(
                     child: GestureDetector(
                       onTap: () => Navigator.of(context).pop(),
-                      child: Text('Continue in Reader', style: Txt.button.copyWith(color: Paper.accent)),
+                      child: Text(l10n.continueInReader, style: Txt.button.copyWith(color: Paper.accent)),
                     ),
                   )
                 else
@@ -489,7 +490,7 @@ class _NowPlayingPageState extends State<NowPlayingPage> {
                           ? ''
                           : st.nextTitle != null
                           ? 'Keeps playing into Chapter ${st.chapterIndex + 2}'
-                          : 'Stops at the end of this chapter',
+                          : l10n.stopsAtTheEndOfThis,
                       style: Txt.caption,
                     ),
                   ),
