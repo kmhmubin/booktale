@@ -1660,6 +1660,22 @@ class _ReaderPageState extends State<ReaderPage> with SingleTickerProviderStateM
                   ),
                 ),
               ),
+              // The rail's side: a soft blur that deepens toward the edge, over the whole height, so the
+              // ticks sit in frosted paper rather than on a floating pill.
+              Positioned(
+                right: 0,
+                top: 0,
+                bottom: 0,
+                width: 84,
+                child: IgnorePointer(
+                  child: TweenAnimationBuilder<double>(
+                    tween: Tween(end: _scrubbing ? 1 : (_rail ? 0.35 : 0)),
+                    duration: const Duration(milliseconds: 220),
+                    curve: Curves.easeOut,
+                    builder: (context, on, _) => on < 0.01 ? const SizedBox.shrink() : EdgeBlur(on: on, tint: look.bg),
+                  ),
+                ),
+              ),
               Builder(
                 builder: (context) {
                   final size = MediaQuery.sizeOf(context);
@@ -1826,8 +1842,11 @@ class _ReaderPageState extends State<ReaderPage> with SingleTickerProviderStateM
               // Mode Bar (Figma 3.77/3.78): shows once a selection is made.
               if (_sel != null)
                 Positioned(
-                  left: 24,
-                  right: 24,
+                  // Keyed: Scribble adds its canvas just before this, and the bar must keep its state
+                  // (a finger sliding along the modes) across that.
+                  key: const ValueKey('mode-bar-slot'),
+                  left: 12,
+                  right: 12,
                   bottom: max(24.0, MediaQuery.viewInsetsOf(context).bottom + 8),
                   child: ModeBar(
                     key: const Key('mode-bar'),

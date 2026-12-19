@@ -271,6 +271,43 @@ void main() {
     await close(tester);
   });
 
+  testWidgets('Mode bar: every mode in reach, slide along it; handles drag across lines', (tester) async {
+    await openReader(tester, 'modes');
+    final para = await select(tester);
+    for (final m in ['highlight', 'note', 'voice', 'scribble', 'look-up', 'translate', 'share']) {
+      expect(tester.getRect(find.byKey(Key('mark-mode-$m'))).height, greaterThanOrEqualTo(48), reason: m);
+    }
+    await shot();
+    // Slide a finger from Highlight to Share: the mode follows the finger.
+    final from = tester.getCenter(find.byKey(const Key('mark-mode-highlight')));
+    final to = tester.getCenter(find.byKey(const Key('mark-mode-share')));
+    final g = await tester.startGesture(from);
+    for (var i = 1; i <= 10; i++) {
+      await g.moveTo(Offset.lerp(from, to, i / 10)!);
+      await tester.pump(const Duration(milliseconds: 16));
+    }
+    await g.up();
+    await tester.pumpAndSettle();
+    expect(find.byKey(const Key('mark-share')), findsOneWidget);
+    await shot();
+    // The end handle sits after the swiped words; drag it two lines down. The page must not scroll.
+    final scroll = tester.state<ScrollableState>(find.byType(Scrollable).first).position;
+    final before = scroll.pixels;
+    final h = await tester.startGesture(para + const Offset(160, 0));
+    for (var i = 1; i <= 8; i++) {
+      await h.moveTo(para + Offset(160 - 10.0 * i, 9.0 * i));
+      await tester.pump(const Duration(milliseconds: 16));
+    }
+    await h.up();
+    await tester.pumpAndSettle();
+    expect(scroll.pixels, before, reason: 'dragging a handle must not scroll');
+    await tester.tap(find.byKey(const Key('mark-copy')));
+    await tester.pumpAndSettle();
+    final copied = (await Clipboard.getData('text/plain'))?.text ?? '';
+    expect(copied.split(' ').length, greaterThan(8), reason: 'the selection grew onto the next lines: "$copied"');
+    await close(tester);
+  });
+
   testWidgets('Share Quote, Look Up, Translate, AI recap', (tester) async {
     await openReader(tester, 'share');
     await select(tester);

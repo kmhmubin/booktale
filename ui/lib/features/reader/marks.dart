@@ -6,7 +6,8 @@ import 'dart:ui' as ui;
 
 import 'package:flutter/foundation.dart' show listEquals;
 import 'package:flutter/rendering.dart' show OverflowBoxFit, RenderParagraph;
-import 'package:flutter/services.dart' show MethodChannel;
+import 'package:flutter/gestures.dart' show GestureDisposition, PanGestureRecognizer;
+import 'package:flutter/services.dart' show HapticFeedback, MethodChannel;
 import 'package:material_ui/material_ui.dart';
 import 'package:path_provider/path_provider.dart';
 
@@ -232,25 +233,28 @@ class _MarkedParagraphState extends State<MarkedParagraph> {
     return TextRange(start: s, end: e);
   }
 
-  void _begin(Offset local) {
+  /// Touching a selection handle: the end that stays put (the other end of the selection), else null.
+  int? _handleAt(Offset local) {
     final sel = widget.selection;
-    if (sel != null && !sel.isCollapsed) {
-      final rp = _rp!;
-      final boxes = rp.getBoxesForSelection(
-        TextSelection(baseOffset: _toShown(sel.start), extentOffset: _toShown(sel.end, end: true)),
-      );
-      if (boxes.isNotEmpty) {
-        final s = Offset(boxes.first.left, boxes.first.top + boxes.first.toRect().height / 2);
-        final e = Offset(boxes.last.right, boxes.last.top + boxes.last.toRect().height / 2);
-        if ((local - s).distance < 28) {
-          _anchor = sel.end; // dragging the start handle
-          return;
-        }
-        if ((local - e).distance < 28) {
-          _anchor = sel.start;
-          return;
-        }
-      }
+    final rp = _rp;
+    if (sel == null || sel.isCollapsed || rp == null) return null;
+    final boxes = rp.getBoxesForSelection(
+      TextSelection(baseOffset: _toShown(sel.start), extentOffset: _toShown(sel.end, end: true)),
+    );
+    if (boxes.isEmpty) return null;
+    final s = Offset(boxes.first.left, boxes.first.top + boxes.first.toRect().height / 2);
+    final e = Offset(boxes.last.right, boxes.last.top + boxes.last.toRect().height / 2);
+    // A 36 pt reach around each knob: fingers cover the 2 pt bar.
+    if ((local - s).distance < 36) return sel.end;
+    if ((local - e).distance < 36) return sel.start;
+    return null;
+  }
+
+  void _begin(Offset local) {
+    final h = _handleAt(local);
+    if (h != null) {
+      _anchor = h;
+      return;
     }
     final w = _wordAt(local);
     _anchor = w.start;
@@ -262,9 +266,12 @@ class _MarkedParagraphState extends State<MarkedParagraph> {
     if (a == null) return;
     final w = _wordAt(local);
     final p = _sourceAt(local);
-    widget.onSelect(
-      p < a ? TextRange(start: w.start, end: max(a, w.start + 1)) : TextRange(start: min(a, w.end - 1), end: w.end),
-    );
+    final next = p < a
+        ? TextRange(start: w.start, end: max(a, w.start + 1))
+        : TextRange(start: min(a, w.end - 1), end: w.end);
+    // A light tick per word taken in or let go.
+    if (next != widget.selection) HapticFeedback.selectionClick();
+    widget.onSelect(next);
   }
 
   void _finish() {
@@ -325,6 +332,24 @@ class _MarkedParagraphState extends State<MarkedParagraph> {
   @override
   Widget build(BuildContext context) {
     final p = Palette.of(context);
+    // Handles answer at once in any direction, so dragging one down a line never scrolls the page.
+    return RawGestureDetector(
+      behavior: HitTestBehavior.opaque,
+      gestures: {
+        _HandleDrag: GestureRecognizerFactoryWithHandlers<_HandleDrag>(
+          () => _HandleDrag((at) => _handleAt(at) != null),
+          (r) => r
+            ..onStart = ((d) => _begin(d.localPosition))
+            ..onUpdate = ((d) => _extend(d.localPosition))
+            ..onEnd = ((_) => _finish())
+            ..onCancel = _finish,
+        ),
+      },
+      child: _gestures(p),
+    );
+  }
+
+  Widget _gestures(Palette p) {
     return GestureDetector(
       behavior: HitTestBehavior.opaque,
       onTapUp: (d) => _tap(d.localPosition),
@@ -376,6 +401,23 @@ class _SelectionPainter extends CustomPainter {
 
   @override
   bool shouldRepaint(_SelectionPainter old) => true;
+}
+
+/// A pan that wins straight away when it starts on a selection handle (and is not in the running
+/// otherwise), ahead of the reader's vertical scroll.
+class _HandleDrag extends PanGestureRecognizer {
+  _HandleDrag(this.onHandle);
+
+  final bool Function(Offset local) onHandle;
+
+  @override
+  bool isPointerAllowed(PointerEvent event) => onHandle(event.localPosition) && super.isPointerAllowed(event);
+
+  @override
+  void addAllowedPointer(PointerDownEvent event) {
+    super.addAllowedPointer(event);
+    resolvePointer(event.pointer, GestureDisposition.accepted);
+  }
 }
 
 /// Underlines, note glyphs and selection handles over the text.
@@ -563,6 +605,8 @@ class ModeBar extends StatefulWidget {
   final Scribble scribble;
 
   static const modes = ['HIGHLIGHT', 'NOTE', 'VOICE', 'SCRIBBLE', 'LOOK UP', 'TRANSLATE', 'SHARE'];
+  static const _labels = ['Highlight', 'Note', 'Voice', 'Scribble', 'Look Up', 'Translate', 'Share'];
+  static const _icons = ['highlighter', 'note', 'mic', 'pen', 'search', 'globe', 'share'];
   static const scribbleMode = 3;
 
   @override
@@ -571,26 +615,94 @@ class ModeBar extends StatefulWidget {
 
 class _ModeBarState extends State<ModeBar> {
   final _note = TextEditingController();
-  final _labels = [for (final _ in ModeBar.modes) GlobalKey()];
 
-  @override
-  void initState() {
-    super.initState();
-    WidgetsBinding.instance.addPostFrameCallback((_) => _centre(false));
+  void _pick(int i) {
+    if (i == widget.mode) return;
+    HapticFeedback.selectionClick();
+    widget.onMode(i);
   }
 
-  @override
-  void didUpdateWidget(ModeBar old) {
-    super.didUpdateWidget(old);
-    if (old.mode != widget.mode) WidgetsBinding.instance.addPostFrameCallback((_) => _centre(true));
-  }
-
-  /// Keep the current mode's label in the middle of the carousel.
-  void _centre(bool animate) {
-    final c = _labels[widget.mode].currentContext;
-    if (c == null || !mounted) return;
-    Scrollable.ensureVisible(c, alignment: 0.5, duration: animate ? const Duration(milliseconds: 220) : Duration.zero);
-  }
+  /// Every mode on one row, each a full-height cell: tap one, or slide a finger along the row and the
+  /// pill follows (like Pocket's and Fable's selection menus, which keep every action in reach).
+  Widget _tabs(Palette p) => LayoutBuilder(
+    builder: (context, box) {
+      final n = ModeBar.modes.length;
+      final w = box.maxWidth / n;
+      int at(double x) => (x ~/ w).clamp(0, n - 1);
+      return GestureDetector(
+        behavior: HitTestBehavior.opaque,
+        onHorizontalDragStart: (d) => _pick(at(d.localPosition.dx)),
+        onHorizontalDragUpdate: (d) => _pick(at(d.localPosition.dx)),
+        child: Stack(
+          children: [
+            AnimatedPositioned(
+              duration: const Duration(milliseconds: 240),
+              curve: Curves.easeOutCubic,
+              left: widget.mode * w,
+              top: 0,
+              bottom: 0,
+              width: w,
+              child: Padding(
+                padding: const EdgeInsets.symmetric(horizontal: 2),
+                child: DecoratedBox(
+                  decoration: BoxDecoration(color: p.fill, borderRadius: BorderRadius.circular(16)),
+                ),
+              ),
+            ),
+            Row(
+              children: [
+                for (var i = 0; i < n; i++)
+                  SizedBox(
+                    width: w,
+                    child: Semantics(
+                      button: true,
+                      selected: i == widget.mode,
+                      label: ModeBar._labels[i],
+                      excludeSemantics: true,
+                      child: GestureDetector(
+                        key: Key('mark-mode-${ModeBar.modes[i].toLowerCase().replaceAll(' ', '-')}'),
+                        behavior: HitTestBehavior.opaque,
+                        onTap: () => _pick(i),
+                        child: TweenAnimationBuilder<double>(
+                          tween: Tween(end: i == widget.mode ? 1 : 0),
+                          duration: const Duration(milliseconds: 200),
+                          builder: (context, on, _) => Column(
+                            mainAxisAlignment: MainAxisAlignment.center,
+                            children: [
+                              Transform.scale(
+                                scale: 1 + 0.08 * on,
+                                child: BtIcon(ModeBar._icons[i], size: 20, color: Color.lerp(p.fg2, p.accent, on)!),
+                              ),
+                              const SizedBox(height: 4),
+                              Padding(
+                                padding: const EdgeInsets.symmetric(horizontal: 2),
+                                child: FittedBox(
+                                  fit: BoxFit.scaleDown,
+                                  child: Text(
+                                    ModeBar._labels[i],
+                                    maxLines: 1,
+                                    style: Txt.caption.copyWith(
+                                      fontSize: 10.5,
+                                      height: 1.1,
+                                      color: Color.lerp(p.fg2, p.fg, on),
+                                      fontWeight: on > 0.5 ? FontWeight.w600 : FontWeight.w400,
+                                    ),
+                                  ),
+                                ),
+                              ),
+                            ],
+                          ),
+                        ),
+                      ),
+                    ),
+                  ),
+              ],
+            ),
+          ],
+        ),
+      );
+    },
+  );
 
   @override
   void dispose() {
@@ -783,51 +895,8 @@ class _ModeBarState extends State<ModeBar> {
           mainAxisSize: MainAxisSize.min,
           children: [
             SizedBox(height: 44, child: Center(child: tools)),
-            const SizedBox(height: 4),
-            SizedBox(
-              height: 28,
-              // Carousel: neighbours fade at the edges (Figma 3.79 "LOOK U…").
-              child: ShaderMask(
-                shaderCallback: (r) => const LinearGradient(
-                  colors: [Color(0x00000000), Color(0xFF000000), Color(0xFF000000), Color(0x00000000)],
-                  stops: [0, 0.12, 0.88, 1],
-                ).createShader(r),
-                blendMode: BlendMode.dstIn,
-                child: SingleChildScrollView(
-                  scrollDirection: Axis.horizontal,
-                  padding: const EdgeInsets.symmetric(horizontal: 120),
-                  child: Row(
-                    children: [
-                      for (var i = 0; i < ModeBar.modes.length; i++) ...[
-                        if (i > 0) const SizedBox(width: 6),
-                        GestureDetector(
-                          key: Key('mark-mode-${ModeBar.modes[i].toLowerCase().replaceAll(' ', '-')}'),
-                          onTap: () => widget.onMode(i),
-                          child: Container(
-                            key: _labels[i],
-                            padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 5),
-                            decoration: i == widget.mode
-                                ? BoxDecoration(color: p.fill, borderRadius: BorderRadius.circular(14))
-                                : null,
-                            child: Opacity(
-                              opacity: i == widget.mode ? 1 : 0.7,
-                              child: Text(
-                                ModeBar.modes[i],
-                                style: Txt.label.copyWith(
-                                  letterSpacing: 0.66,
-                                  height: 1.2,
-                                  color: i == widget.mode ? p.fg : p.fg2,
-                                ),
-                              ),
-                            ),
-                          ),
-                        ),
-                      ],
-                    ],
-                  ),
-                ),
-              ),
-            ),
+            const SizedBox(height: 6),
+            SizedBox(height: 52, child: _tabs(p)),
           ],
         ),
       ),

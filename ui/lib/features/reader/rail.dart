@@ -1,4 +1,5 @@
 import 'dart:math';
+import 'dart:ui' as ui;
 
 import 'package:flutter/foundation.dart' show listEquals;
 import 'package:flutter/services.dart';
@@ -121,14 +122,6 @@ class _ChapterRailState extends State<ChapterRail> {
         return Stack(
           clipBehavior: Clip.none,
           children: [
-            if (scrubbing)
-              Positioned(
-                right: 4,
-                top: -8,
-                bottom: -8,
-                width: 30,
-                child: Glass(radius: 15, child: const SizedBox.expand()),
-              ),
             Positioned.fill(
               child: IgnorePointer(
                 child: CustomPaint(
@@ -318,4 +311,51 @@ class _RailPainter extends CustomPainter {
       old.tick != tick ||
       old.accent != accent ||
       !listEquals(old.markYs, markYs);
+}
+
+/// A blur that grows toward the right edge, in steps narrow enough to read as one ramp, with the
+/// paper colour fading in over it. [on] 0–1 scales both (idle rail ≈ 0.35, scrubbing 1).
+class EdgeBlur extends StatelessWidget {
+  const EdgeBlur({super.key, required this.on, required this.tint});
+
+  final double on;
+  final Color tint;
+
+  static const _strips = 6;
+
+  @override
+  Widget build(BuildContext context) {
+    return LayoutBuilder(
+      builder: (context, box) {
+        final w = box.maxWidth / _strips;
+        return Stack(
+          fit: StackFit.expand,
+          children: [
+            // Each strip reaches further in and blurs less; they stack, so the edge gets them all (σ ≈ 8.6).
+            for (var i = 0; i < _strips; i++)
+              Positioned(
+                right: 0,
+                top: 0,
+                bottom: 0,
+                width: w * (i + 1),
+                child: ClipRect(
+                  child: BackdropFilter(
+                    filter: ui.ImageFilter.blur(sigmaX: (_strips - i) * on * 0.9, sigmaY: (_strips - i) * on * 0.9),
+                    child: const SizedBox.expand(),
+                  ),
+                ),
+              ),
+            DecoratedBox(
+              decoration: BoxDecoration(
+                gradient: LinearGradient(
+                  colors: [tint.withValues(alpha: 0), tint.withValues(alpha: 0.55 * on), tint.withValues(alpha: 0.8 * on)],
+                  stops: const [0, 0.6, 1],
+                ),
+              ),
+            ),
+          ],
+        );
+      },
+    );
+  }
 }
