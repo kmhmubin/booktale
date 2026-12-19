@@ -34,6 +34,8 @@ void main() {
   setUpAll(() async {
     await RustLib.init();
     await libraryOpen(dataDir: (await Directory.systemTemp.createTemp('bt-it')).path);
+    // The New Chapters ask (Figma 0.20) has its own test (onboarding_test).
+    await setAppPref(key: 'ask.newChapters', value: 'done');
   });
 
   testWidgets('Flutter reaches the Rust core', (tester) async {

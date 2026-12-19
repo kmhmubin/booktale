@@ -3,6 +3,7 @@ import 'package:material_ui/material_ui.dart';
 import 'package:path_provider/path_provider.dart';
 
 import 'features/more/settings_extras.dart' show AppLockGate, ErrorScreen;
+import 'features/onboarding/onboarding.dart';
 import 'features/shell.dart';
 import 'src/rust/api/library.dart';
 import 'src/rust/frb_generated.dart';
@@ -17,6 +18,7 @@ Future<void> main() async {
   SystemChrome.setSystemUIOverlayStyle(barStyle);
   await RustLib.init();
   final quarantined = await libraryOpen(dataDir: (await getApplicationSupportDirectory()).path);
+  _onboard.value = await needsOnboarding();
   appLook.load();
   // Figma 7.73 in place of a screen that failed to build; small pieces get a quiet line instead.
   ErrorWidget.builder = (d) => LayoutBuilder(
@@ -32,6 +34,9 @@ Future<void> main() async {
 }
 
 final _generation = ValueNotifier(0);
+
+/// First launch: onboarding (Figma 0.1–0.21) covers the shell until it closes.
+final _onboard = ValueNotifier(false);
 String? _pendingToast;
 
 /// After a restore: back to the first screen, rebuilt from the restored library, then [toast].
@@ -72,7 +77,25 @@ class BooktaleApp extends StatelessWidget {
                 _pendingToast = null;
                 WidgetsBinding.instance.addPostFrameCallback((_) => Toast.show(context, t, icon: 'check-circle'));
               }
-              return KeyedSubtree(key: ValueKey(g), child: const HomeShell());
+              return Stack(
+                children: [
+                  KeyedSubtree(key: ValueKey(g), child: const HomeShell()),
+                  ValueListenableBuilder(
+                    valueListenable: _onboard,
+                    builder: (context, on, _) => on
+                        ? Onboarding(
+                            onDone: ({restored = false}) {
+                              _onboard.value = false;
+                              if (restored) {
+                                appLook.load();
+                                _generation.value++;
+                              }
+                            },
+                          )
+                        : const SizedBox.shrink(),
+                  ),
+                ],
+              );
             },
           );
         },

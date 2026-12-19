@@ -22,6 +22,7 @@ import '../reader/marks.dart' show markInk;
 import '../reader/reader_page.dart';
 import 'move_source.dart';
 import 'novel_settings.dart';
+import '../onboarding/onboarding.dart' show askAfterFirstAdd;
 import 'novel_extras.dart';
 import '../ai/ai.dart';
 import '../search/search_page.dart' show SearchPage;
@@ -1021,6 +1022,8 @@ class _NovelPageState extends State<NovelPage> {
       icon: on ? 'tick' : 'delete',
       undo: () => _setInLibrary(!on),
     );
+    // Figma 0.20, 0.21: once, after the first novel is added; the Added toast shows first.
+    if (on) Future<void>.delayed(const Duration(milliseconds: 1200), () => mounted ? askAfterFirstAdd(context) : null);
   }
 
   List<Widget> _similarSlivers(EdgeInsets pad) {

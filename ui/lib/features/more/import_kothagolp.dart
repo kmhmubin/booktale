@@ -120,13 +120,18 @@ Future<void> showKothagolpImport(BuildContext context, String fileName, Kothagol
 
 /// Bring the backup's novels into the library from their sources, with progress, notes and reading lists.
 // ponytail: one novel at a time; fine for a few hundred, parallel fetches if imports feel slow.
-Future<({int imported, int failed, List<String> missingSources})> importKothagolp(KothagolpBackup b) async {
+/// [stop] ends it early (Cancel, Figma 0.5); novels already brought stay.
+Future<({int imported, int failed, List<String> missingSources})> importKothagolp(
+  KothagolpBackup b, {
+  bool Function()? stop,
+}) async {
   final sources = {for (final s in await sourcesList()) _key(s.name): s.id};
   final shelves = <String, int>{for (final s in await libraryShelves()) s.name.toLowerCase(): s.id};
   final missing = <String>{};
   var imported = 0, failed = 0;
   kothagolpProgress.value = (0, b.novels.length);
   for (final (i, n) in b.novels.indexed) {
+    if (stop?.call() ?? false) break;
     try {
       final api = '${n['apiName'] ?? ''}';
       final sourceId = sources[_key(api)];

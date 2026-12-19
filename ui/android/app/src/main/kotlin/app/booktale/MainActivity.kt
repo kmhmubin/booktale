@@ -161,6 +161,11 @@ class MainActivity : FlutterFragmentActivity() {
                             (Build.VERSION.SDK_INT >= 30 && usage.appStandbyBucket >= android.app.usage.UsageStatsManager.STANDBY_BUCKET_RESTRICTED)
                         result.success(restricted && !power.isIgnoringBatteryOptimizations(packageName))
                     }
+                    // Figma 0.21: battery limits still apply, so background checks may be paused.
+                    "batteryLimited" -> {
+                        val power = getSystemService(android.os.PowerManager::class.java)
+                        result.success(!power.isIgnoringBatteryOptimizations(packageName))
+                    }
                     // Figma 4.29 Allow in Android Settings: the system "run in background" prompt.
                     "allowBackground" -> {
                         val ask = Intent(Settings.ACTION_REQUEST_IGNORE_BATTERY_OPTIMIZATIONS)

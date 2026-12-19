@@ -38,7 +38,9 @@ Each opens a "Coming in a later update" page today.
 - AI Helpers: image provider and Privacy sections (7.60); keys are checked and kept in app prefs, not the Android
   Keystore; Other (OpenAI-compatible) provider (7.61).
 - Report a Problem (7.69) sends device details, not app logs (there is no log file yet).
-- Onboarding (0.1–0.21).
+- Onboarding: built. Still to come: LNReader and Mihon backups (0.2 lists Kothagolp only; their files get 0.6),
+  Check These Matches (0.8, title matching across sources), Google Drive restore and backup (0.10–0.12, 0.19 row
+  shown as "later") once Drive has an OAuth client ID.
 - Home-screen widgets (section 8).
 
 ## Library
