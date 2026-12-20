@@ -1175,7 +1175,7 @@ class NovelCell extends StatelessWidget {
             fit: StackFit.expand,
             children: [
               BookCover(title: novel.title, url: novel.cover),
-              if (novel.inLibrary) const Positioned(top: 0, right: 8, child: InLibraryBadge()),
+              if (novel.inLibrary) const Positioned(top: 0, right: 10, child: InLibraryBadge()),
             ],
           ),
         ),
@@ -1187,7 +1187,7 @@ class NovelCell extends StatelessWidget {
   );
 }
 
-/// Filled bookmark hanging from a cover's top edge: the novel is In Library (replaces Figma 5.37's capsule, which
+/// A ribbon bookmark tucked under a cover's top edge: the novel is In Library (replaces Figma 5.37's capsule, which
 /// covered much of a small cover).
 class InLibraryBadge extends StatelessWidget {
   const InLibraryBadge({super.key});
@@ -1195,14 +1195,49 @@ class InLibraryBadge extends StatelessWidget {
   @override
   Widget build(BuildContext context) => Semantics(
     label: l10n.inLibrary,
-    child: Stack(
-      alignment: Alignment.center,
-      children: [
-        BtIcon('bookmark-fill', size: 28, color: Paper.bg), // outline, so it reads on any cover
-        BtIcon('bookmark-fill', size: 24, color: Paper.accent),
-      ],
-    ),
+    child: CustomPaint(size: const Size(20, 30), painter: _Ribbon(Paper.t.accent)),
   );
+}
+
+class _Ribbon extends CustomPainter {
+  const _Ribbon(this.color);
+
+  final Color color;
+
+  @override
+  void paint(Canvas canvas, Size size) {
+    final w = size.width, h = size.height;
+    final ribbon = Path()
+      ..moveTo(0, 0)
+      ..lineTo(w, 0)
+      ..lineTo(w, h)
+      ..lineTo(w / 2, h - w * 0.36)
+      ..lineTo(0, h)
+      ..close();
+    canvas.drawShadow(ribbon, const Color(0xFF000000), 2.5, false);
+    final hsl = HSLColor.fromColor(color);
+    final deep = hsl.withLightness((hsl.lightness - 0.12).clamp(0.0, 1.0)).toColor();
+    canvas.drawPath(
+      ribbon,
+      Paint()
+        ..shader = LinearGradient(
+          begin: Alignment.topCenter,
+          end: Alignment.bottomCenter,
+          colors: [deep, color, color],
+          stops: const [0, 0.22, 1], // darker where it tucks under the cover's edge
+        ).createShader(Offset.zero & size),
+    );
+    canvas.drawLine(
+      const Offset(1.25, 0),
+      Offset(1.25, h - 2),
+      Paint()
+        ..color = const Color(0x33FFFFFF)
+        ..strokeWidth = 1,
+    );
+  }
+
+  @override
+  bool shouldRepaint(_Ribbon old) => old.color != color;
 }
 
 /// Touch and hold a novel cover (Figma 5.50, 6.9): Add to / Remove from Library, Share, Open in Browser.
