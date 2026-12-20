@@ -1175,7 +1175,7 @@ class NovelCell extends StatelessWidget {
             fit: StackFit.expand,
             children: [
               BookCover(title: novel.title, url: novel.cover),
-              if (novel.inLibrary) const Positioned(top: 6, left: 6, right: 6, child: Align(child: InLibraryBadge())),
+              if (novel.inLibrary) const Positioned(top: 0, right: 8, child: InLibraryBadge()),
             ],
           ),
         ),
@@ -1187,21 +1187,19 @@ class NovelCell extends StatelessWidget {
   );
 }
 
-/// Dark "✓ In Library" capsule on a cover (Figma 5.37).
+/// Filled bookmark hanging from a cover's top edge: the novel is In Library (replaces Figma 5.37's capsule, which
+/// covered much of a small cover).
 class InLibraryBadge extends StatelessWidget {
   const InLibraryBadge({super.key});
 
   @override
-  Widget build(BuildContext context) => Container(
-    height: 22,
-    padding: const EdgeInsets.only(left: 8, right: 8),
-    decoration: BoxDecoration(color: Paper.inverse, borderRadius: BorderRadius.circular(11)),
-    child: Row(
-      mainAxisSize: MainAxisSize.min,
+  Widget build(BuildContext context) => Semantics(
+    label: l10n.inLibrary,
+    child: Stack(
+      alignment: Alignment.center,
       children: [
-        BtIcon('tick', size: 12, color: Paper.onInverse),
-        const SizedBox(width: 4),
-        Text(l10n.inLibrary, style: Txt.label.copyWith(color: Paper.onInverse)),
+        BtIcon('bookmark-fill', size: 28, color: Paper.bg), // outline, so it reads on any cover
+        BtIcon('bookmark-fill', size: 24, color: Paper.accent),
       ],
     ),
   );
