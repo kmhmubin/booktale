@@ -1,4 +1,5 @@
 import 'dart:async';
+import 'dart:ui' show ImageFilter;
 import '../../l10n/l10n.dart';
 
 import 'package:flutter/foundation.dart' show listEquals, mapEquals;
@@ -1187,27 +1188,41 @@ class NovelCell extends StatelessWidget {
   );
 }
 
-/// A filled bookmark on a cream disc in a cover's corner: the novel is In Library. The disc and its shadow keep it
-/// visible on any cover, dark, busy or white (replaces Figma 5.37's capsule, which covered much of a small cover).
+/// A filled bookmark on a frosted glass disc in a cover's corner: the novel is In Library. The blur, a light tint
+/// that is brighter top-left, a white rim and a soft shadow keep it readable on any cover, dark, busy or white. It
+/// stays light in every app theme since it sits on cover art (replaces Figma 5.37's capsule, which covered much of a
+/// small cover).
 class InLibraryBadge extends StatelessWidget {
   const InLibraryBadge({super.key});
 
   @override
   Widget build(BuildContext context) => Semantics(
     label: l10n.inLibrary,
-    child: Container(
-      width: 28,
-      height: 28,
-      alignment: Alignment.center,
-      decoration: BoxDecoration(
-        color: Tokens.paper.raised,
+    child: DecoratedBox(
+      decoration: const BoxDecoration(
         shape: BoxShape.circle,
-        boxShadow: const [
-          BoxShadow(color: Color(0x40000000), blurRadius: 6, offset: Offset(0, 2)),
-          BoxShadow(color: Color(0x1F000000), blurRadius: 1),
-        ],
+        boxShadow: [BoxShadow(color: Color(0x38000000), blurRadius: 8, offset: Offset(0, 2))],
       ),
-      child: BtIcon('bookmark-fill', size: 16, color: Tokens.paper.accent),
+      child: ClipOval(
+        child: BackdropFilter(
+          filter: ImageFilter.blur(sigmaX: 10, sigmaY: 10),
+          child: Container(
+            width: 30,
+            height: 30,
+            alignment: Alignment.center,
+            decoration: BoxDecoration(
+              shape: BoxShape.circle,
+              gradient: const LinearGradient(
+                begin: Alignment.topLeft,
+                end: Alignment.bottomRight,
+                colors: [Color(0xE6FFFFFF), Color(0xB3FFFBF5)], // light catching the top-left
+              ),
+              border: Border.all(color: const Color(0xCCFFFFFF), width: 1),
+            ),
+            child: BtIcon('bookmark-fill', size: 16, color: Tokens.paper.accent),
+          ),
+        ),
+      ),
     ),
   );
 }
