@@ -86,3 +86,17 @@ Each opens a "Coming in a later update" page today.
 - Covers decode at the size shown (cacheWidth); the files on the device stay as downloaded (Phase 4 image pipeline).
 - TXT Find Chapters: own heading pattern.
 - EPUB: SVG covers (shown as a text cover; drawing SVG needs a package).
+
+## Before the first public release
+Release APK was 172 MB on 2026-12-20, almost all of it packaging. In order:
+- Ship per chip (`flutter build apk --split-per-abi`, or an AAB on Play): about 58 MB per phone.
+- Rust release profile in `Cargo.toml`: `lto = true`, `opt-level = "s"`, `strip = true`, `codegen-units = 1`
+  (libbt_ffi 13 MB, roughly 5-7 MB). Keep panics unwinding: flutter_rust_bridge turns them into Dart errors.
+- `flutter build --obfuscate --split-debug-info=<dir>`; keep the debug-info folder to read crash traces.
+- Drop x86_64 unless Chromebooks or emulators matter.
+- Decide on ML Kit translation (about 15 MB per chip; Google's closed-source code, which F-Droid won't take):
+  make it optional, a later download, or use the phone's own translation.
+- Rive is about 7 MB per chip for the Golpo cat alone; redo it in Flutter if no more Rive art is planned.
+- A real release signing key, stored safely (releases use the debug key now; Play rejects that, and a lost key
+  means users can't update).
+- Opt-in crash reporting once others test.
