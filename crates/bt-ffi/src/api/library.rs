@@ -279,7 +279,6 @@ pub fn download_chapter(chapter_id: i64) -> Result<(), String> {
 
 /// Fetch an online chapter's illustrations (Figma 3.58) onto the device and point its image paragraphs at them,
 /// so the chapter reads offline. One that can't be fetched is left out rather than failing the chapter.
-// ponytail: images kept as the site sends them; resize/webp (spec §7.4) if big illustrations bloat storage.
 pub(crate) fn keep_images(chapter_id: i64, paras: Vec<(bool, String)>) -> Result<Vec<(bool, String)>, String> {
     let image = bt_core::formats::IMAGE;
     let mut out = Vec::with_capacity(paras.len());

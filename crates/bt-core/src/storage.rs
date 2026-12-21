@@ -430,7 +430,8 @@ impl Store {
                 chapters: formats::parse_txt(bytes),
             }
         };
-        let chapters = book.chapters;
+        let mut images = book.images;
+        let chapters = fetch_txt_images(book.chapters, &mut images);
         if chapters.is_empty() {
             return Err(Error::Empty);
         }
@@ -460,8 +461,10 @@ impl Store {
             self.write_atomic(&rel, &img)?;
             tx.execute("UPDATE books SET cover_rel_path = ?1 WHERE id = ?2", params![rel, book_id])?;
         }
-        for (name, img) in &book.images {
-            self.write_atomic(&format!("content/{book_id}/{name}"), img)?;
+        for (name, img) in &images {
+            // Smaller bytes under the same name: the reader decodes by content, not extension.
+            let small = crate::picture::shrink(img);
+            self.write_atomic(&format!("content/{book_id}/{name}"), small.as_ref().map_or(img, |(b, _)| b))?;
         }
         let file_rel = format!("books/{book_id}/{file_name}");
         self.write_atomic(&file_rel, bytes)?;
@@ -588,6 +591,39 @@ impl Store {
             .unwrap_or_default();
         dump.contains(needle)
     }
+}
+
+/// Pictures a TXT file links to (see `formats::txt_paragraphs`): fetched now so the book reads offline, kept as
+/// `img/<hash>.<ext>` in `images`. A link that can't be fetched, or a local path (pickers hand over the file alone),
+/// drops its block. EPUB pictures are already in `images` and stay as they are.
+// ponytail: fetched one by one during import; a progress row if TXT files with many pictures turn up.
+fn fetch_txt_images(chapters: Vec<formats::ParsedChapter>, images: &mut Vec<(String, Vec<u8>)>) -> Vec<formats::ParsedChapter> {
+    let known: std::collections::HashSet<String> = images.iter().map(|(n, _)| n.clone()).collect();
+    chapters
+        .into_iter()
+        .map(|mut ch| {
+            ch.blocks.retain_mut(|b| {
+                let ReaderBlock::Image { path } = b else { return true };
+                if known.contains(path.as_str()) {
+                    return true;
+                }
+                if !path.starts_with("http://") && !path.starts_with("https://") {
+                    return false;
+                }
+                let Ok(bytes) = crate::net::get_bytes(path, crate::net::DEFAULT_USER_AGENT) else { return false };
+                let Some(ext) = image::guess_format(&bytes).ok().and_then(|f| f.extensions_str().first().copied()) else {
+                    return false;
+                };
+                let name = format!("img/{}.{ext}", &hex(&Sha256::digest(&bytes))[..16]);
+                if !images.iter().any(|(n, _)| *n == name) {
+                    images.push((name.clone(), bytes));
+                }
+                *path = name;
+                true
+            });
+            ch
+        })
+        .collect()
 }
 
 #[cfg(test)]
@@ -739,6 +775,22 @@ mod tests {
         let id = store.import_bytes("../../evil/Some_Book.txt", NOVEL.as_bytes()).unwrap();
         assert!(store.root.join(format!("books/{id}/Some_Book.txt")).exists());
         assert_eq!(store.books(Visibility::ExcludeHidden, None).unwrap()[0].title, "Some Book");
+    }
+
+    #[test]
+    fn txt_picture_lines() {
+        let txt = "Chapter 1\n\nHello.\n\n![map](https://x.test/map.png)\n\n<img src='pics/a.jpg'>\n\n[img]https://x.test/b.webp[/img]\n\nhttps://x.test/c.jpeg?s=1\n\nSee ![inline](a.png) here.\n";
+        let blocks = &formats::parse_txt(txt.as_bytes())[0].blocks;
+        let pics: Vec<_> = blocks.iter().filter_map(|b| if let ReaderBlock::Image { path } = b { Some(path.as_str()) } else { None }).collect();
+        assert_eq!(pics, ["https://x.test/map.png", "pics/a.jpg", "https://x.test/b.webp", "https://x.test/c.jpeg?s=1"]);
+
+        // A local path, or a link that doesn't answer, leaves no empty picture behind.
+        let (_dir, mut store, _) = setup();
+        let id = store.import_bytes("p.txt", b"Chapter 1\n\nHello.\n\n![a](pics/a.png)\n\n![b](http://127.0.0.1:9/b.png)\n\nBye.\n").unwrap();
+        let ch = store.chapters(id).unwrap()[0].id;
+        let blocks = store.chapter_blocks(ch).unwrap();
+        assert!(blocks.iter().all(|b| !matches!(b, ReaderBlock::Image { .. })), "{blocks:?}");
+        assert_eq!(blocks.len(), 3, "heading, Hello, Bye: {blocks:?}");
     }
 
     #[test]

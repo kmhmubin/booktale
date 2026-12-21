@@ -136,7 +136,15 @@ class MarkedParagraph extends StatefulWidget {
     this.swipeSelect = true,
     this.names = const [],
     this.onName,
+    this.before = '',
+    this.cutAfter = false,
   });
+
+  /// Pages mode: the paragraph's text on earlier pages, and whether it goes on past this page. Scribbles
+  /// are kept from the paragraph's top, so a later page lifts them by that text's height and each page
+  /// clips them at its cut.
+  final String before;
+  final bool cutAfter;
 
   /// Character names with a Who's Who entry (Figma 3.84): dotted underline; a tap opens their card.
   final List<TextRange> names;
@@ -470,9 +478,22 @@ class _MarkPainter extends CustomPainter {
       if (media.scribble) {
         // Figma 3.83: the drawing alone, no underline.
         final scale = size.width / media.width;
+        final w = s.widget;
+        final lift = w.before.isEmpty
+            ? 0.0
+            : (TextPainter(
+                text: TextSpan(text: w.before, style: w.style),
+                textAlign: w.align,
+                textDirection: w.dir,
+                textScaler: rp.textScaler,
+              )..layout(maxWidth: size.width)).height;
+        canvas.save();
+        canvas.clipRect(Rect.fromLTRB(-1e4, w.before.isEmpty ? -1e4 : 0, 1e4, w.cutAfter ? size.height : 1e4));
+        canvas.translate(0, -lift);
         for (final st in media.strokes) {
           st.paint(canvas, scale);
         }
+        canvas.restore();
         continue;
       }
       final thick = m.id == open ? 3.0 : 2.0;

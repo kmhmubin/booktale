@@ -353,6 +353,8 @@ impl Store {
     /// chapter's Image block points at.
     pub fn save_chapter_image(&self, chapter_id: i64, bytes: &[u8], ext: &str) -> Result<String> {
         let book_id: i64 = self.conn.query_row("SELECT book_id FROM chapters WHERE id = ?1", [chapter_id], |r| r.get(0))?;
+        let small = crate::picture::shrink(bytes);
+        let (bytes, ext) = small.as_ref().map_or((bytes, ext), |(b, e)| (&b[..], *e));
         let name = format!("img/{}.{ext}", &hex(&Sha256::digest(bytes))[..16]);
         self.write_atomic(&format!("{}/{name}", self.download_dir(book_id)?), bytes)?;
         Ok(name)

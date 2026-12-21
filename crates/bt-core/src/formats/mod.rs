@@ -51,6 +51,30 @@ static HEADING: LazyLock<Regex> = LazyLock::new(|| {
     .unwrap()
 });
 
+/// A TXT paragraph that is only a picture: `![alt](url)`, `<img src="url">`, `[img]url[/img]` or a bare image link.
+static TXT_IMAGE: LazyLock<Regex> = LazyLock::new(|| {
+    Regex::new(concat!(
+        r#"(?i)^(?:!\[[^\]]*\]\(\s*<?([^)\s>]+)>?(?:\s+"[^"]*")?\s*\)"#,
+        r#"|<img\b[^>]*?\bsrc\s*=\s*["']([^"']+)["'][^>]*>"#,
+        r"|\[img\]\s*(\S+?)\s*\[/img\]",
+        r"|(https?://\S+?\.(?:png|jpe?g|gif|webp)(?:\?\S*)?)",
+        r")$"
+    ))
+    .unwrap()
+});
+
+/// TXT paragraphs, with picture lines turned into image paragraphs ([IMAGE] + address). The address is fetched at
+/// import ([crate::storage]); one that can't be is left out.
+fn txt_paragraphs(text: &str) -> Vec<String> {
+    paragraphs(text)
+        .into_iter()
+        .map(|p| match TXT_IMAGE.captures(p.trim()).and_then(|c| (1..=4).find_map(|i| c.get(i))) {
+            Some(url) => format!("{IMAGE}{}", url.as_str()),
+            None => p,
+        })
+        .collect()
+}
+
 fn is_heading(p: &str) -> bool {
     p.chars().count() <= 80 && HEADING.is_match(p)
 }
@@ -87,12 +111,12 @@ pub fn parse_txt_with(bytes: &[u8], split: TxtSplit, encoding: Option<&str>) -> 
     let parts = |chunks: Vec<String>, titled: bool| -> Vec<ParsedChapter> {
         chunks
             .iter()
-            .map(|c| paragraphs(c))
+            .map(|c| txt_paragraphs(c))
             .filter(|p| !p.is_empty())
             .enumerate()
             .map(|(i, mut paras)| {
                 // A short first line names the chapter (blank-line breaks); else "Part n".
-                if titled && paras[0].chars().count() <= 80 {
+                if titled && paras[0].chars().count() <= 80 && !paras[0].starts_with(IMAGE) {
                     let t = paras.remove(0);
                     chapter(t.clone(), std::iter::once((true, t)).chain(paras.into_iter().map(|p| (false, p))))
                 } else {
@@ -136,7 +160,7 @@ fn first_heading(text: &str) -> Option<String> {
 }
 
 fn by_headings(text: &str) -> Vec<ParsedChapter> {
-    let paras = paragraphs(text);
+    let paras = txt_paragraphs(text);
     // (title, body paragraphs); a heading with no body before the next heading is a
     // table-of-contents line and is dropped.
     let mut groups: Vec<(Option<String>, Vec<String>)> = Vec::new();

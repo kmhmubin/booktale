@@ -11,6 +11,7 @@ pub mod library;
 pub mod marks;
 pub mod model;
 pub mod net;
+pub mod picture;
 pub mod remote;
 pub mod search;
 pub mod settings;

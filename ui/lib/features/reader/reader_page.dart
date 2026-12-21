@@ -686,18 +686,18 @@ class _ReaderPageState extends State<ReaderPage> with SingleTickerProviderStateM
     final current = _search?.hit;
     final marks = [
       for (final m in _hlAt[(it.chapter, it.block)] ?? const <MarkItem>[])
-        // A scribble is drawn from its paragraph's top: only the page where the paragraph starts shows it.
-        if (m.endOffset > a && m.startOffset < z && (a == 0 || !MarkMedia.of(m).scribble))
+        // A scribble can reach past its words, so every page of its paragraph draws it (MarkedParagraph.before).
+        if ((m.endOffset > a && m.startOffset < z) || MarkMedia.of(m).scribble)
           MarkItem(
             id: m.id,
             chapterId: m.chapterId,
             chapterIndex: m.chapterIndex,
             paragraphIndex: m.paragraphIndex,
-            startOffset: max(m.startOffset, a) - a,
-            endOffset: min(m.endOffset, z) - a,
+            startOffset: (m.startOffset - a).clamp(0, z - a),
+            endOffset: (m.endOffset - a).clamp(0, z - a),
             colour: m.colour,
             // A note's glyph sits where the mark ends; only the slice holding that end shows it.
-            note: m.endOffset <= z ? m.note : '',
+            note: m.endOffset > a && m.endOffset <= z ? m.note : '',
             text: m.text,
             media: m.media,
             createdAt: m.createdAt,
@@ -706,6 +706,8 @@ class _ReaderPageState extends State<ReaderPage> with SingleTickerProviderStateM
     return MarkedParagraph(
       key: identical(_selItem, it) && a == 0 ? (_paraKeys[it] ??= GlobalKey()) : null,
       text: b.text.substring(a, z),
+      before: b.text.substring(0, a),
+      cutAfter: z < b.text.length,
       swipeSelect: false, // swipes turn pages; touch and hold selects
       found: [
         for (final h in _search?.hits ?? const <SearchHit>[])
