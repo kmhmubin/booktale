@@ -28,6 +28,10 @@ class Listening extends ChangeNotifier {
   Duration? countdown;
   Timer? _poll;
 
+  /// Bumped by every play/pause command: a state poll that was already on its way reports the service from before
+  /// it, so its `playing` is dropped (it flipped the button back and made the next tap send the wrong command).
+  int _cmd = 0;
+
   bool get active => book != null;
 
   /// Read [book] aloud from [chapterId], paragraph [block]. False where there is no read-aloud service.
@@ -68,6 +72,7 @@ class Listening extends ChangeNotifier {
   }
 
   void playPause() {
+    _cmd++;
     channel.invokeMethod<void>(playing ? 'pause' : 'play');
     playing = !playing;
     notifyListeners();
@@ -75,6 +80,7 @@ class Listening extends ChangeNotifier {
 
   /// Stop Here (3.41b): stay paused at the top of the next chapter.
   void stopHere() {
+    _cmd++;
     channel.invokeMethod<void>('pause');
     countdown = null;
     playing = false;
@@ -145,11 +151,12 @@ class Listening extends ChangeNotifier {
   Future<void> preview(String name) => channel.invokeMethod<void>('preview', name).catchError((_) {});
 
   Future<void> _refresh() async {
+    final cmd = _cmd;
     final m = await channel.invokeMapMethod<String, Object?>('state').catchError((_) => null);
     if (!active) return;
     // The service stops itself at the end of the book (or when Keep Playing is off).
     if (m == null || m['finished'] == true) return stop();
-    playing = m['playing'] == true;
+    if (cmd == _cmd) playing = m['playing'] == true;
     speed = (m['speed'] as num?)?.toDouble() ?? speed;
     final ms = m['sleep_ms'] as int?;
     sleepLeft = ms == null ? null : Duration(milliseconds: ms);

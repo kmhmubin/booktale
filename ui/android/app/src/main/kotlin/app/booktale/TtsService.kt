@@ -384,7 +384,8 @@ class TtsService : MediaSessionService() {
                 val bufferFull = player.mediaItemCount >= AHEAD // fill() won't add more: start now or never
                 if (readyChars >= PRIME_CHARS || bufferFull || (finished && inFlight == 0)) {
                     player.prepare()
-                    player.playWhenReady = !startPaused
+                    // `paused`, not just `startPaused`: Pause can land while the opening lines are still priming.
+                    player.playWhenReady = !startPaused && !paused
                     startPaused = false
                 }
             }
@@ -392,7 +393,7 @@ class TtsService : MediaSessionService() {
                 if (underrunAt > 0) gapMs += SystemClock.elapsedRealtime() - underrunAt
                 underrunAt = 0
                 player.seekTo(player.mediaItemCount - 1, 0)
-                player.play()
+                if (!paused) player.play()
             }
         }
         fill()
