@@ -2583,6 +2583,54 @@ abstract class AppLocalizations {
   /// In en, this message translates to:
   /// **'Site check needed to show results'**
   String get siteCheckNeededToShowResults;
+
+  /// No description provided for @wordsReadThisSession.
+  ///
+  /// In en, this message translates to:
+  /// **'Words read this session'**
+  String get wordsReadThisSession;
+
+  /// No description provided for @thisSession.
+  ///
+  /// In en, this message translates to:
+  /// **'This Session'**
+  String get thisSession;
+
+  /// No description provided for @wordsRead.
+  ///
+  /// In en, this message translates to:
+  /// **'words read'**
+  String get wordsRead;
+
+  /// No description provided for @readingTime.
+  ///
+  /// In en, this message translates to:
+  /// **'Reading Time'**
+  String get readingTime;
+
+  /// No description provided for @wordsAMinute.
+  ///
+  /// In en, this message translates to:
+  /// **'Words a Minute'**
+  String get wordsAMinute;
+
+  /// No description provided for @focus.
+  ///
+  /// In en, this message translates to:
+  /// **'Focus'**
+  String get focus;
+
+  /// No description provided for @interrupted.
+  ///
+  /// In en, this message translates to:
+  /// **'Interrupted'**
+  String get interrupted;
+
+  /// No description provided for @immersed.
+  ///
+  /// In en, this message translates to:
+  /// **'Immersed'**
+  String get immersed;
 }
 
 class _AppLocalizationsDelegate

@@ -414,5 +414,13 @@
   "searchesYourLibraryAndEveryInstalled": "Searches your library and every installed source.",
   "showingResultsFromYourLibraryOnly": "Showing results from your library only.",
   "noResults": "No Results",
-  "siteCheckNeededToShowResults": "Site check needed to show results"
+  "siteCheckNeededToShowResults": "Site check needed to show results",
+  "wordsReadThisSession": "Words read this session",
+  "thisSession": "This Session",
+  "wordsRead": "words read",
+  "readingTime": "Reading Time",
+  "wordsAMinute": "Words a Minute",
+  "focus": "Focus",
+  "interrupted": "Interrupted",
+  "immersed": "Immersed"
 }

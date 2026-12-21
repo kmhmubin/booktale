@@ -1,5 +1,7 @@
 import 'dart:async';
+
 import '../../l10n/l10n.dart';
+
 import 'dart:convert';
 import 'dart:io' show File;
 import 'dart:math';
@@ -31,6 +33,7 @@ import 'search.dart';
 import 'share_quote.dart';
 import 'overview.dart';
 import 'page_curl.dart';
+import 'session.dart';
 import 'reader_ai.dart';
 import '../ai/ai.dart' show AiBook, AiEntry, aiOn, showCharacter, WhosWhoPage;
 
@@ -154,11 +157,32 @@ class _ReaderPageState extends State<ReaderPage> with SingleTickerProviderStateM
   DateTime _touched = DateTime.now();
   static int get _offset => DateTime.now().timeZoneOffset.inMinutes;
 
+  // Words read this sitting (top-right counter, card on close).
+  final _session = ReadingSession();
+  (int, int)? _lastTop; // (chapter, block) at the last tick
+  bool _leaving = false; // the session card was shown: let the pop through
+
   void _clockTick() {
-    final front = WidgetsBinding.instance.lifecycleState == AppLifecycleState.resumed;
+    // Null = not reported yet (and what tests reset it to): count it as in front.
+    final life = WidgetsBinding.instance.lifecycleState;
+    final front = life == null || life == AppLifecycleState.resumed;
     final busy =
         DateTime.now().difference(_touched) < const Duration(minutes: 3) || _speaking || (_auto && !_autoPaused);
     if (front && busy) _active++;
+    // Words in the paragraphs the top of the page moved forward over, within the chapter.
+    var passed = 0;
+    final t = _top, last = _lastTop;
+    if (t != null) {
+      if (last != null && last.$1 == t.chapter && t.block > last.$2) {
+        for (final i in [..._before, ..._after]) {
+          if (i.chapter == t.chapter && i.block >= last.$2 && i.block < t.block) {
+            passed += _words.allMatches(i.data.text).length;
+          }
+        }
+      }
+      _lastTop = (t.chapter, t.block);
+    }
+    _session.tick(active: front && busy, passed: passed);
     if (_active >= 30) _flushTime();
   }
 
@@ -194,10 +218,12 @@ class _ReaderPageState extends State<ReaderPage> with SingleTickerProviderStateM
     super.initState();
     // The book's language, for Translate: its source's; books from files count as English.
     if (widget.book.sourceId case final id?) {
-      sourcesList().then((all) {
-        final lang = all.where((s) => s.id == id).firstOrNull?.lang.split('-').first;
-        if (lang != null && lang.isNotEmpty) _bookLang = lang;
-      }).catchError((_) {});
+      sourcesList()
+          .then((all) {
+            final lang = all.where((s) => s.id == id).firstOrNull?.lang.split('-').first;
+            if (lang != null && lang.isNotEmpty) _bookLang = lang;
+          })
+          .catchError((_) {});
     }
     listening.addListener(_pollListen);
     _clock = Timer.periodic(const Duration(seconds: 1), (_) => _clockTick());
@@ -220,6 +246,7 @@ class _ReaderPageState extends State<ReaderPage> with SingleTickerProviderStateM
     _save();
     _clock?.cancel();
     _flushTime();
+    _session.dispose();
     _settings?.dispose();
     resetBrightness();
     _railTimer?.cancel();
@@ -1433,10 +1460,7 @@ class _ReaderPageState extends State<ReaderPage> with SingleTickerProviderStateM
 
   Widget _bookmarkList(BuildContext context, StateSetter setSheet) {
     final p = Palette.of(context);
-    final hint = Text(
-      l10n.chooseBookmarkPageInTheMore,
-      style: Txt.caption.copyWith(color: p.fg2),
-    );
+    final hint = Text(l10n.chooseBookmarkPageInTheMore, style: Txt.caption.copyWith(color: p.fg2));
     final marks = [
       for (final m in _marks)
         if (_chapters.indexWhere((c) => c.id == m.chapterId) case final c when c >= 0) (m, c),
@@ -1567,469 +1591,480 @@ class _ReaderPageState extends State<ReaderPage> with SingleTickerProviderStateM
       });
     }
 
-    return AnnotatedRegion<SystemUiOverlayStyle>(
-      // Not the .light/.dark presets: they paint the navigation bar black.
-      value: SystemUiOverlayStyle(
-        statusBarColor: const Color(0x00000000),
-        statusBarIconBrightness: look.dark ? Brightness.light : Brightness.dark,
-        systemNavigationBarColor: const Color(0x00000000),
-        systemNavigationBarIconBrightness: look.dark ? Brightness.light : Brightness.dark,
-        systemNavigationBarContrastEnforced: false,
-      ),
-      child: PaletteScope(
-        palette: p,
-        child: Scaffold(
-          key: _scaffoldKey,
-          backgroundColor: look.bg,
-          body: Stack(
-            children: [
-              Listener(
-                onPointerDown: (e) {
-                  _down = e.position;
-                  _touched = DateTime.now();
-                  _pinch.down(e);
-                  if (_pinchCoach) {
-                    setAppPref(key: 'reader.pinchCoach', value: '1').ignore();
-                    setState(() => _pinchCoach = false);
-                  }
-                },
-                onPointerMove: (e) {
-                  final scale = _pinch.move(e);
-                  if (scale != null && scale < 0.7) _openOverview();
-                },
-                onPointerUp: _pinch.up,
-                onPointerCancel: _pinch.up,
-                behavior: HitTestBehavior.translucent,
-                child: settings.paged
-                    ? Padding(
-                        padding: EdgeInsets.fromLTRB(side, pageTop, side, pageBottom),
-                        child: KeyedSubtree(
-                          key: ValueKey(('pages', _anchorGen)),
-                          child: _Pages(
-                            key: _pagesKey,
-                            items: [..._before.reversed, ..._after],
-                            titleOf: (c) => _chapters[c].title,
-                            total: _chapters.length,
-                            spec: (
-                              size: Size(width - 2 * side, MediaQuery.sizeOf(context).height - pageTop - pageBottom),
-                              body: text.body,
-                              heading: text.heading,
-                              kicker: kicker,
-                              align: text.align,
-                              scaler: MediaQuery.textScalerOf(context),
+    return PopScope(
+      // Closing the book (✕ or back) shows this sitting's card first (words, time, speed, focus).
+      canPop: _leaving || !_session.worthShowing,
+      onPopInvokedWithResult: (didPop, _) async {
+        if (didPop || _leaving) return;
+        _leaving = true;
+        await showSessionCard(context, _session);
+        if (mounted) Navigator.of(this.context).pop();
+      },
+      child: AnnotatedRegion<SystemUiOverlayStyle>(
+        // Not the .light/.dark presets: they paint the navigation bar black.
+        value: SystemUiOverlayStyle(
+          statusBarColor: const Color(0x00000000),
+          statusBarIconBrightness: look.dark ? Brightness.light : Brightness.dark,
+          systemNavigationBarColor: const Color(0x00000000),
+          systemNavigationBarIconBrightness: look.dark ? Brightness.light : Brightness.dark,
+          systemNavigationBarContrastEnforced: false,
+        ),
+        child: PaletteScope(
+          palette: p,
+          child: Scaffold(
+            key: _scaffoldKey,
+            backgroundColor: look.bg,
+            body: Stack(
+              children: [
+                Listener(
+                  onPointerDown: (e) {
+                    _down = e.position;
+                    _touched = DateTime.now();
+                    _pinch.down(e);
+                    if (_pinchCoach) {
+                      setAppPref(key: 'reader.pinchCoach', value: '1').ignore();
+                      setState(() => _pinchCoach = false);
+                    }
+                  },
+                  onPointerMove: (e) {
+                    final scale = _pinch.move(e);
+                    if (scale != null && scale < 0.7) _openOverview();
+                  },
+                  onPointerUp: _pinch.up,
+                  onPointerCancel: _pinch.up,
+                  behavior: HitTestBehavior.translucent,
+                  child: settings.paged
+                      ? Padding(
+                          padding: EdgeInsets.fromLTRB(side, pageTop, side, pageBottom),
+                          child: KeyedSubtree(
+                            key: ValueKey(('pages', _anchorGen)),
+                            child: _Pages(
+                              key: _pagesKey,
+                              items: [..._before.reversed, ..._after],
+                              titleOf: (c) => _chapters[c].title,
+                              total: _chapters.length,
+                              spec: (
+                                size: Size(width - 2 * side, MediaQuery.sizeOf(context).height - pageTop - pageBottom),
+                                body: text.body,
+                                heading: text.heading,
+                                kicker: kicker,
+                                align: text.align,
+                                scaler: MediaQuery.textScalerOf(context),
+                              ),
+                              turn: settings.pageTurn,
+                              bg: look.bg,
+                              start: _pStart,
+                              slice: (sl, align) => _slice(sl, align, text.body, text.heading),
+                              onPage: _onPage,
+                              onTap: _pagedTap,
+                              onEdge: _pagedEdge,
                             ),
-                            turn: settings.pageTurn,
-                            bg: look.bg,
-                            start: _pStart,
-                            slice: (sl, align) => _slice(sl, align, text.body, text.heading),
-                            onPage: _onPage,
-                            onTap: _pagedTap,
-                            onEdge: _pagedEdge,
                           ),
-                        ),
-                      )
-                    : GestureDetector(
-                        onTap: _pageTap,
-                        child: NotificationListener<ScrollNotification>(
-                          onNotification: _onScroll,
-                          child: LayoutBuilder(
-                            builder: (context, box) => CustomScrollView(
-                              key: _listKey,
-                              controller: _scroll,
-                              center: ValueKey(_anchorGen),
-                              // The anchor block starts at the Figma text top; blocks before it fill upwards with no gap.
-                              anchor: (_anchorY / box.maxHeight).clamp(0.0, 0.5),
-                              slivers: [
-                                SliverPadding(
-                                  padding: EdgeInsets.symmetric(horizontal: side),
-                                  sliver: SliverList.builder(
-                                    itemCount: _before.length,
-                                    itemBuilder: (context, i) {
-                                      if (i >= _before.length - _prefetch) _wantPrev();
-                                      return block(_before[i]);
-                                    },
-                                  ),
-                                ),
-                                SliverPadding(
-                                  key: ValueKey(_anchorGen),
-                                  padding: EdgeInsets.fromLTRB(
-                                    side,
-                                    0,
-                                    side,
-                                    _nextError != null ? 0 : insets.bottom + 96,
-                                  ),
-                                  sliver: SliverList.builder(
-                                    itemCount: _after.length,
-                                    itemBuilder: (context, i) {
-                                      if (i >= _after.length - _prefetch) _wantNext();
-                                      return block(_after[i]);
-                                    },
-                                  ),
-                                ),
-                                if (_nextError case final err?)
+                        )
+                      : GestureDetector(
+                          onTap: _pageTap,
+                          child: NotificationListener<ScrollNotification>(
+                            onNotification: _onScroll,
+                            child: LayoutBuilder(
+                              builder: (context, box) => CustomScrollView(
+                                key: _listKey,
+                                controller: _scroll,
+                                center: ValueKey(_anchorGen),
+                                // The anchor block starts at the Figma text top; blocks before it fill upwards with no gap.
+                                anchor: (_anchorY / box.maxHeight).clamp(0.0, 0.5),
+                                slivers: [
                                   SliverPadding(
-                                    padding: EdgeInsets.fromLTRB(side, 0, side, insets.bottom + 96),
-                                    sliver: SliverToBoxAdapter(child: _nextFailed(p, err)),
+                                    padding: EdgeInsets.symmetric(horizontal: side),
+                                    sliver: SliverList.builder(
+                                      itemCount: _before.length,
+                                      itemBuilder: (context, i) {
+                                        if (i >= _before.length - _prefetch) _wantPrev();
+                                        return block(_before[i]);
+                                      },
+                                    ),
                                   ),
-                              ],
+                                  SliverPadding(
+                                    key: ValueKey(_anchorGen),
+                                    padding: EdgeInsets.fromLTRB(
+                                      side,
+                                      0,
+                                      side,
+                                      _nextError != null ? 0 : insets.bottom + 96,
+                                    ),
+                                    sliver: SliverList.builder(
+                                      itemCount: _after.length,
+                                      itemBuilder: (context, i) {
+                                        if (i >= _after.length - _prefetch) _wantNext();
+                                        return block(_after[i]);
+                                      },
+                                    ),
+                                  ),
+                                  if (_nextError case final err?)
+                                    SliverPadding(
+                                      padding: EdgeInsets.fromLTRB(side, 0, side, insets.bottom + 96),
+                                      sliver: SliverToBoxAdapter(child: _nextFailed(p, err)),
+                                    ),
+                                ],
+                              ),
                             ),
                           ),
                         ),
-                      ),
-              ),
-              // Scroll edges: text fades under the controls and the chapter capsule (Figma 3.3, 3.60).
-              _Edge(top: true, color: look.bg, visible: _chrome),
-              _Edge(top: false, color: look.bg, visible: true),
-              Positioned(
-                left: 0,
-                right: 0,
-                bottom: 17,
-                child: IgnorePointer(
-                  child: AnimatedOpacity(
-                    opacity:
-                        _chrome ||
-                            _auto ||
-                            _listening ||
-                            _sel != null ||
-                            _search != null ||
-                            !(_settings?.value.showProgress ?? true)
-                        ? 0
-                        : 1,
-                    duration: const Duration(milliseconds: 200),
-                    child: Text(
-                      settings.paged ? _pageNo : '$_minutesLeft min left in chapter',
-                      key: const Key('reader-time-left'),
-                      textAlign: TextAlign.center,
-                      style: Txt.caption.copyWith(color: p.fg2),
-                    ),
-                  ),
                 ),
-              ),
-              // Scrubbing dims the text (Figma 3.68).
-              Positioned.fill(
-                child: IgnorePointer(
-                  child: AnimatedOpacity(
-                    opacity: _scrubbing ? 1 : 0,
-                    duration: const Duration(milliseconds: 150),
-                    child: ColoredBox(color: look.bg.withValues(alpha: 0.6)),
-                  ),
-                ),
-              ),
-              // The rail's side: a soft blur that deepens toward the edge, over the whole height, so the
-              // ticks sit in frosted paper rather than on a floating pill.
-              Positioned(
-                right: 0,
-                top: 0,
-                bottom: 0,
-                width: 84,
-                child: IgnorePointer(
-                  child: TweenAnimationBuilder<double>(
-                    tween: Tween(end: _scrubbing ? 1 : (_rail ? 0.35 : 0)),
-                    duration: const Duration(milliseconds: 220),
-                    curve: Curves.easeOut,
-                    builder: (context, on, _) => on < 0.01 ? const SizedBox.shrink() : EdgeBlur(on: on, tint: look.bg),
-                  ),
-                ),
-              ),
-              Builder(
-                builder: (context) {
-                  final size = MediaQuery.sizeOf(context);
-                  final h = min(600.0, size.height - 240);
-                  final top = (size.height - h) / 2;
-                  final thumb = top + ChapterRail.pad + _fraction * (h - 2 * ChapterRail.pad);
-                  _railRect = Rect.fromLTRB(size.width - 48, thumb - 100, size.width, thumb + 100);
-                  final here = [
-                    for (final i in [..._before.reversed, ..._after])
-                      if (i.chapter == current) i,
-                  ];
-                  final id = _chapters[current].id;
-                  return Positioned(
-                    right: 0,
-                    top: top,
-                    width: ChapterRail.width,
-                    height: h,
-                    child: IgnorePointer(
-                      ignoring: !_rail,
-                      child: AnimatedOpacity(
-                        opacity: _rail ? 1 : 0,
-                        duration: const Duration(milliseconds: 200),
-                        child: ChapterRail(
-                          chapter: current,
-                          blocks: here.length,
-                          position: (_top?.block ?? 0).toDouble(),
-                          marks: [
-                            for (final m in _marks)
-                              if (m.chapterId == id) RailMark(block: m.paragraphIndex, excerpt: m.excerpt),
-                            for (final m in _hl)
-                              if (m.note.isNotEmpty && m.chapterId == id)
-                                RailMark(block: m.paragraphIndex, excerpt: m.note, note: true),
-                          ],
-                          excerptOf: (b) => b < here.length ? here[b].data.text : '',
-                          onScrub: (on) {
-                            setState(() => _scrubbing = on);
-                            if (on) {
-                              _railTimer?.cancel();
-                              HapticFeedback.selectionClick();
-                            } else {
-                              _railTimer = Timer(const Duration(milliseconds: 1500), () {
-                                if (mounted) _setRail(false);
-                              });
-                            }
-                          },
-                          onJump: _jumpIn,
-                        ),
-                      ),
-                    ),
-                  );
-                },
-              ),
-              _Chrome(
-                visible: _chrome,
-                top: true,
-                child: Padding(
-                  padding: const EdgeInsets.fromLTRB(16, 14, 16, 0),
-                  child: Row(
-                    children: [
-                      GlassButton(
-                        key: const Key('reader-close'),
-                        icon: 'close',
-                        iconSize: 22,
-                        label: l10n.close,
-                        onTap: () => Navigator.of(context).pop(),
-                      ),
-                      Expanded(
-                        child: Column(
-                          mainAxisSize: MainAxisSize.min,
-                          children: [
-                            Text(
-                              'Chapter ${current + 1}',
-                              key: const Key('reader-chapter'),
-                              maxLines: 1,
-                              overflow: TextOverflow.ellipsis,
-                              style: Txt.caption.copyWith(color: p.fg2),
-                            ),
-                            Text(
-                              _chapters[current].title,
-                              maxLines: 1,
-                              overflow: TextOverflow.ellipsis,
-                              style: Txt.subhead.copyWith(color: p.fg),
-                            ),
-                          ],
-                        ),
-                      ),
-                      _ProgressRing(fraction: _fraction),
-                    ],
-                  ),
-                ),
-              ),
-              _Chrome(
-                visible: _chrome,
-                top: false,
-                child: Glass(
-                  radius: 26,
-                  color: p.raised,
-                  child: Padding(
-                    padding: const EdgeInsets.all(4),
-                    child: Row(
-                      mainAxisSize: MainAxisSize.min,
-                      children: [
-                        _PillButton(
-                          icon: 'back',
-                          size: 18,
-                          label: l10n.previousChapter,
-                          onTap: current > 0 ? () => _open(current - 1, 0) : null,
-                        ),
-                        const _Divider(),
-                        Builder(
-                          builder: (context) => _PillButton(
-                            key: const Key('reader-contents'),
-                            icon: 'list',
-                            label: l10n.contents,
-                            onTap: () => _showContents(context),
-                          ),
-                        ),
-                        _PillButton(
-                          key: const Key('reader-listen'),
-                          icon: 'headphones',
-                          label: _listening ? l10n.stopListening : l10n.listen,
-                          on: _listening,
-                          onTap: _toggleListen,
-                        ),
-                        // In Pages mode Auto-Scroll turns the pages instead.
-                        _PillButton(
-                          key: const Key('reader-auto-scroll'),
-                          icon: 'timer',
-                          label: l10n.autoScroll,
-                          onTap: _startAuto,
-                        ),
-                        Builder(
-                          builder: (context) => _PillButton(
-                            key: const Key('reader-more'),
-                            icon: 'more',
-                            label: l10n.more,
-                            onTap: () => _more(context),
-                          ),
-                        ),
-                        const _Divider(),
-                        _PillButton(
-                          icon: 'chev-right',
-                          size: 18,
-                          label: l10n.nextChapter,
-                          onTap: current < _chapters.length - 1 ? () => _open(current + 1, 0) : null,
-                        ),
-                      ],
-                    ),
-                  ),
-                ),
-              ),
-              // Scribble (Figma 3.82): draw over the page while the mode is on.
-              if (_sel != null && _mode == ModeBar.scribbleMode)
-                Positioned.fill(
-                  child: GestureDetector(
-                    key: const Key('scribble-canvas'),
-                    behavior: HitTestBehavior.opaque,
-                    onPanStart: (d) => _scribble.start(d.globalPosition),
-                    onPanUpdate: (d) => _scribble.move(d.globalPosition),
-                    child: CustomPaint(painter: ScribblePainter(_scribble)),
-                  ),
-                ),
-              // Mode Bar (Figma 3.77/3.78): shows once a selection is made.
-              if (_sel != null)
-                Positioned(
-                  // Keyed: Scribble adds its canvas just before this, and the bar must keep its state
-                  // (a finger sliding along the modes) across that.
-                  key: const ValueKey('mode-bar-slot'),
-                  left: 12,
-                  right: 12,
-                  bottom: max(24.0, MediaQuery.viewInsetsOf(context).bottom + 8),
-                  child: ModeBar(
-                    key: const Key('mode-bar'),
-                    mode: _mode,
-                    colour: _colour,
-                    onMode: (m) => setState(() {
-                      if (_mode == ModeBar.scribbleMode) _scribble.clear();
-                      _mode = m;
-                    }),
-                    onColour: (c) => _addMark(colour: c),
-                    onNote: (n) => _addMark(colour: _colour, note: n),
-                    onCopy: () => _copy(_selText),
-                    onShare: () => _share(_selText, _selItem!.chapter),
-                    onVoice: _addVoice,
-                    onLookUp: () => _openCard('lookup'),
-                    onTranslate: () => _openCard('translate'),
-                    scribble: _scribble,
-                    onScribbleDone: _saveScribble,
-                  ),
-                ),
-              // Auto-Scroll capsule (Figma 3.34) and its paused hint (3.35).
-              if (_auto) ...[
+                // Scroll edges: text fades under the controls and the chapter capsule (Figma 3.3, 3.60).
+                _Edge(top: true, color: look.bg, visible: _chrome),
+                _Edge(top: false, color: look.bg, visible: true),
                 Positioned(
                   left: 0,
                   right: 0,
-                  bottom: 28 + 48 + 10,
+                  bottom: 17,
                   child: IgnorePointer(
                     child: AnimatedOpacity(
-                      opacity: _autoPaused ? 1 : 0,
+                      opacity:
+                          _chrome ||
+                              _auto ||
+                              _listening ||
+                              _sel != null ||
+                              _search != null ||
+                              !(_settings?.value.showProgress ?? true)
+                          ? 0
+                          : 1,
                       duration: const Duration(milliseconds: 200),
                       child: Text(
-                        l10n.pausedTapToKeepScrolling,
+                        settings.paged ? _pageNo : '$_minutesLeft min left in chapter',
+                        key: const Key('reader-time-left'),
                         textAlign: TextAlign.center,
                         style: Txt.caption.copyWith(color: p.fg2),
                       ),
                     ),
                   ),
                 ),
+                // Scrubbing dims the text (Figma 3.68).
+                Positioned.fill(
+                  child: IgnorePointer(
+                    child: AnimatedOpacity(
+                      opacity: _scrubbing ? 1 : 0,
+                      duration: const Duration(milliseconds: 150),
+                      child: ColoredBox(color: look.bg.withValues(alpha: 0.6)),
+                    ),
+                  ),
+                ),
+                // The rail's side: a soft blur that deepens toward the edge, over the whole height, so the
+                // ticks sit in frosted paper rather than on a floating pill.
                 Positioned(
-                  left: 0,
                   right: 0,
-                  bottom: 28,
-                  child: Center(
-                    child: Glass(
-                      radius: 24,
-                      color: p.raised,
-                      child: Padding(
-                        padding: const EdgeInsets.symmetric(horizontal: 6, vertical: 2),
-                        child: Row(
-                          mainAxisSize: MainAxisSize.min,
-                          children: [
-                            _PillButton(
-                              key: const Key('auto-play-pause'),
-                              icon: _autoPaused ? 'play' : 'pause',
-                              label: _autoPaused ? l10n.resume : l10n.pause,
-                              on: _autoPaused,
-                              iconColor: _autoPaused ? p.accent : null,
-                              onTap: () => setState(() => _autoPaused = !_autoPaused),
-                            ),
-                            const _Divider(),
-                            _PillButton(
-                              icon: 'chev-down',
-                              label: l10n.slower,
-                              onTap: _speed > 1 ? () => setState(() => _speed--) : null,
-                            ),
-                            SizedBox(
-                              width: 64,
-                              child: Text(
-                                'Speed $_speed',
-                                key: const Key('auto-speed'),
-                                textAlign: TextAlign.center,
+                  top: 0,
+                  bottom: 0,
+                  width: 84,
+                  child: IgnorePointer(
+                    child: TweenAnimationBuilder<double>(
+                      tween: Tween(end: _scrubbing ? 1 : (_rail ? 0.35 : 0)),
+                      duration: const Duration(milliseconds: 220),
+                      curve: Curves.easeOut,
+                      builder: (context, on, _) =>
+                          on < 0.01 ? const SizedBox.shrink() : EdgeBlur(on: on, tint: look.bg),
+                    ),
+                  ),
+                ),
+                Builder(
+                  builder: (context) {
+                    final size = MediaQuery.sizeOf(context);
+                    final h = min(600.0, size.height - 240);
+                    final top = (size.height - h) / 2;
+                    final thumb = top + ChapterRail.pad + _fraction * (h - 2 * ChapterRail.pad);
+                    _railRect = Rect.fromLTRB(size.width - 48, thumb - 100, size.width, thumb + 100);
+                    final here = [
+                      for (final i in [..._before.reversed, ..._after])
+                        if (i.chapter == current) i,
+                    ];
+                    final id = _chapters[current].id;
+                    return Positioned(
+                      right: 0,
+                      top: top,
+                      width: ChapterRail.width,
+                      height: h,
+                      child: IgnorePointer(
+                        ignoring: !_rail,
+                        child: AnimatedOpacity(
+                          opacity: _rail ? 1 : 0,
+                          duration: const Duration(milliseconds: 200),
+                          child: ChapterRail(
+                            chapter: current,
+                            blocks: here.length,
+                            position: (_top?.block ?? 0).toDouble(),
+                            marks: [
+                              for (final m in _marks)
+                                if (m.chapterId == id) RailMark(block: m.paragraphIndex, excerpt: m.excerpt),
+                              for (final m in _hl)
+                                if (m.note.isNotEmpty && m.chapterId == id)
+                                  RailMark(block: m.paragraphIndex, excerpt: m.note, note: true),
+                            ],
+                            excerptOf: (b) => b < here.length ? here[b].data.text : '',
+                            onScrub: (on) {
+                              setState(() => _scrubbing = on);
+                              if (on) {
+                                _railTimer?.cancel();
+                                HapticFeedback.selectionClick();
+                              } else {
+                                _railTimer = Timer(const Duration(milliseconds: 1500), () {
+                                  if (mounted) _setRail(false);
+                                });
+                              }
+                            },
+                            onJump: _jumpIn,
+                          ),
+                        ),
+                      ),
+                    );
+                  },
+                ),
+                _Chrome(
+                  visible: _chrome,
+                  top: true,
+                  child: Padding(
+                    padding: const EdgeInsets.fromLTRB(16, 14, 16, 0),
+                    child: Row(
+                      children: [
+                        GlassButton(
+                          key: const Key('reader-close'),
+                          icon: 'close',
+                          iconSize: 22,
+                          label: l10n.close,
+                          onTap: () => Navigator.of(context).maybePop(),
+                        ),
+                        Expanded(
+                          child: Column(
+                            mainAxisSize: MainAxisSize.min,
+                            children: [
+                              Text(
+                                'Chapter ${current + 1}',
+                                key: const Key('reader-chapter'),
+                                maxLines: 1,
+                                overflow: TextOverflow.ellipsis,
+                                style: Txt.caption.copyWith(color: p.fg2),
+                              ),
+                              Text(
+                                _chapters[current].title,
+                                maxLines: 1,
+                                overflow: TextOverflow.ellipsis,
                                 style: Txt.subhead.copyWith(color: p.fg),
                               ),
-                            ),
-                            _PillButton(
-                              key: const Key('auto-faster'),
-                              icon: 'chev-up',
-                              label: l10n.faster,
-                              onTap: _speed < 10 ? () => setState(() => _speed++) : null,
-                            ),
-                            _PillButton(
-                              key: const Key('auto-stop'),
-                              icon: 'close',
-                              label: l10n.stopAutoScroll,
-                              onTap: _stopAuto,
-                            ),
-                          ],
+                            ],
+                          ),
                         ),
+                        WordCounter(session: _session),
+                      ],
+                    ),
+                  ),
+                ),
+                _Chrome(
+                  visible: _chrome,
+                  top: false,
+                  child: Glass(
+                    radius: 26,
+                    color: p.raised,
+                    child: Padding(
+                      padding: const EdgeInsets.all(4),
+                      child: Row(
+                        mainAxisSize: MainAxisSize.min,
+                        children: [
+                          _PillButton(
+                            icon: 'back',
+                            size: 18,
+                            label: l10n.previousChapter,
+                            onTap: current > 0 ? () => _open(current - 1, 0) : null,
+                          ),
+                          const _Divider(),
+                          Builder(
+                            builder: (context) => _PillButton(
+                              key: const Key('reader-contents'),
+                              icon: 'list',
+                              label: l10n.contents,
+                              onTap: () => _showContents(context),
+                            ),
+                          ),
+                          _PillButton(
+                            key: const Key('reader-listen'),
+                            icon: 'headphones',
+                            label: _listening ? l10n.stopListening : l10n.listen,
+                            on: _listening,
+                            onTap: _toggleListen,
+                          ),
+                          // In Pages mode Auto-Scroll turns the pages instead.
+                          _PillButton(
+                            key: const Key('reader-auto-scroll'),
+                            icon: 'timer',
+                            label: l10n.autoScroll,
+                            onTap: _startAuto,
+                          ),
+                          Builder(
+                            builder: (context) => _PillButton(
+                              key: const Key('reader-more'),
+                              icon: 'more',
+                              label: l10n.more,
+                              onTap: () => _more(context),
+                            ),
+                          ),
+                          const _Divider(),
+                          _PillButton(
+                            icon: 'chev-right',
+                            size: 18,
+                            label: l10n.nextChapter,
+                            onTap: current < _chapters.length - 1 ? () => _open(current + 1, 0) : null,
+                          ),
+                        ],
                       ),
                     ),
                   ),
                 ),
+                // Scribble (Figma 3.82): draw over the page while the mode is on.
+                if (_sel != null && _mode == ModeBar.scribbleMode)
+                  Positioned.fill(
+                    child: GestureDetector(
+                      key: const Key('scribble-canvas'),
+                      behavior: HitTestBehavior.opaque,
+                      onPanStart: (d) => _scribble.start(d.globalPosition),
+                      onPanUpdate: (d) => _scribble.move(d.globalPosition),
+                      child: CustomPaint(painter: ScribblePainter(_scribble)),
+                    ),
+                  ),
+                // Mode Bar (Figma 3.77/3.78): shows once a selection is made.
+                if (_sel != null)
+                  Positioned(
+                    // Keyed: Scribble adds its canvas just before this, and the bar must keep its state
+                    // (a finger sliding along the modes) across that.
+                    key: const ValueKey('mode-bar-slot'),
+                    left: 12,
+                    right: 12,
+                    bottom: max(24.0, MediaQuery.viewInsetsOf(context).bottom + 8),
+                    child: ModeBar(
+                      key: const Key('mode-bar'),
+                      mode: _mode,
+                      colour: _colour,
+                      onMode: (m) => setState(() {
+                        if (_mode == ModeBar.scribbleMode) _scribble.clear();
+                        _mode = m;
+                      }),
+                      onColour: (c) => _addMark(colour: c),
+                      onNote: (n) => _addMark(colour: _colour, note: n),
+                      onCopy: () => _copy(_selText),
+                      onShare: () => _share(_selText, _selItem!.chapter),
+                      onVoice: _addVoice,
+                      onLookUp: () => _openCard('lookup'),
+                      onTranslate: () => _openCard('translate'),
+                      scribble: _scribble,
+                      onScribbleDone: _saveScribble,
+                    ),
+                  ),
+                // Auto-Scroll capsule (Figma 3.34) and its paused hint (3.35).
+                if (_auto) ...[
+                  Positioned(
+                    left: 0,
+                    right: 0,
+                    bottom: 28 + 48 + 10,
+                    child: IgnorePointer(
+                      child: AnimatedOpacity(
+                        opacity: _autoPaused ? 1 : 0,
+                        duration: const Duration(milliseconds: 200),
+                        child: Text(
+                          l10n.pausedTapToKeepScrolling,
+                          textAlign: TextAlign.center,
+                          style: Txt.caption.copyWith(color: p.fg2),
+                        ),
+                      ),
+                    ),
+                  ),
+                  Positioned(
+                    left: 0,
+                    right: 0,
+                    bottom: 28,
+                    child: Center(
+                      child: Glass(
+                        radius: 24,
+                        color: p.raised,
+                        child: Padding(
+                          padding: const EdgeInsets.symmetric(horizontal: 6, vertical: 2),
+                          child: Row(
+                            mainAxisSize: MainAxisSize.min,
+                            children: [
+                              _PillButton(
+                                key: const Key('auto-play-pause'),
+                                icon: _autoPaused ? 'play' : 'pause',
+                                label: _autoPaused ? l10n.resume : l10n.pause,
+                                on: _autoPaused,
+                                iconColor: _autoPaused ? p.accent : null,
+                                onTap: () => setState(() => _autoPaused = !_autoPaused),
+                              ),
+                              const _Divider(),
+                              _PillButton(
+                                icon: 'chev-down',
+                                label: l10n.slower,
+                                onTap: _speed > 1 ? () => setState(() => _speed--) : null,
+                              ),
+                              SizedBox(
+                                width: 64,
+                                child: Text(
+                                  'Speed $_speed',
+                                  key: const Key('auto-speed'),
+                                  textAlign: TextAlign.center,
+                                  style: Txt.subhead.copyWith(color: p.fg),
+                                ),
+                              ),
+                              _PillButton(
+                                key: const Key('auto-faster'),
+                                icon: 'chev-up',
+                                label: l10n.faster,
+                                onTap: _speed < 10 ? () => setState(() => _speed++) : null,
+                              ),
+                              _PillButton(
+                                key: const Key('auto-stop'),
+                                icon: 'close',
+                                label: l10n.stopAutoScroll,
+                                onTap: _stopAuto,
+                              ),
+                            ],
+                          ),
+                        ),
+                      ),
+                    ),
+                  ),
+                ],
+                if (_search != null)
+                  Positioned(
+                    left: 0,
+                    right: 0,
+                    bottom: barBottom(context),
+                    child: Center(
+                      child: MatchBar(
+                        state: _search!,
+                        onStep: (d) => _showHit(_search!.step(d)),
+                        onDone: () => setState(() => _search = null),
+                      ),
+                    ),
+                  ),
+                // Now playing (Figma 3.36; above the pill when the controls show, 3.37).
+                if (_listening)
+                  AnimatedPositioned(
+                    duration: const Duration(milliseconds: 200),
+                    curve: Curves.easeOutCubic,
+                    left: 0,
+                    right: 0,
+                    bottom: _chrome ? barBottom(context) + 52 + 10 : 28,
+                    child: Center(
+                      child: NowPlayingBar(
+                        book: widget.book,
+                        chapter: (_spokenNow ?? _top)?.chapter ?? current,
+                        title: _chapters[(_spokenNow ?? _top)?.chapter ?? current].title,
+                        speaking: _speaking,
+                        onPlayPause: listening.playPause,
+                        onOpen: () => NowPlayingPage.open(context),
+                      ),
+                    ),
+                  ),
+                if (_pinchCoach) Positioned.fill(child: PinchCoach(total: _chapters.length)),
+                if (_coach && settings.paged)
+                  Positioned.fill(child: _TapZones(onDone: () => setState(() => _coach = false))),
               ],
-              if (_search != null)
-                Positioned(
-                  left: 0,
-                  right: 0,
-                  bottom: barBottom(context),
-                  child: Center(
-                    child: MatchBar(
-                      state: _search!,
-                      onStep: (d) => _showHit(_search!.step(d)),
-                      onDone: () => setState(() => _search = null),
-                    ),
-                  ),
-                ),
-              // Now playing (Figma 3.36; above the pill when the controls show, 3.37).
-              if (_listening)
-                AnimatedPositioned(
-                  duration: const Duration(milliseconds: 200),
-                  curve: Curves.easeOutCubic,
-                  left: 0,
-                  right: 0,
-                  bottom: _chrome ? barBottom(context) + 52 + 10 : 28,
-                  child: Center(
-                    child: NowPlayingBar(
-                      book: widget.book,
-                      chapter: (_spokenNow ?? _top)?.chapter ?? current,
-                      title: _chapters[(_spokenNow ?? _top)?.chapter ?? current].title,
-                      speaking: _speaking,
-                      onPlayPause: listening.playPause,
-                      onOpen: () => NowPlayingPage.open(context),
-                    ),
-                  ),
-                ),
-              if (_pinchCoach) Positioned.fill(child: PinchCoach(total: _chapters.length)),
-              if (_coach && settings.paged)
-                Positioned.fill(child: _TapZones(onDone: () => setState(() => _coach = false))),
-            ],
+            ),
           ),
         ),
       ),
@@ -2367,50 +2402,4 @@ class _Divider extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) => Container(width: 1, height: 20, color: Palette.of(context).sep);
-}
-
-/// Figma "Reading progress": glass circle with an accent ring and the chapter percentage.
-class _ProgressRing extends StatelessWidget {
-  const _ProgressRing({required this.fraction});
-
-  final double fraction;
-
-  @override
-  Widget build(BuildContext context) {
-    final p = Palette.of(context);
-    return Glass(
-      radius: 22,
-      color: p.raised,
-      child: SizedBox.square(
-        dimension: 44,
-        child: CustomPaint(
-          painter: _Ring(fraction, p.sep, p.accent),
-          child: Center(
-            child: Text('${(fraction * 100).round()}%', style: Txt.label.copyWith(fontSize: 10, color: p.fg)),
-          ),
-        ),
-      ),
-    );
-  }
-}
-
-class _Ring extends CustomPainter {
-  _Ring(this.fraction, this.track, this.fill);
-
-  final double fraction;
-  final Color track, fill;
-
-  @override
-  void paint(Canvas canvas, Size size) {
-    final rect = Rect.fromCircle(center: size.center(Offset.zero), radius: 17);
-    final p = Paint()
-      ..style = PaintingStyle.stroke
-      ..strokeWidth = 2.5
-      ..strokeCap = StrokeCap.round;
-    canvas.drawArc(rect, 0, 2 * pi, false, p..color = track);
-    if (fraction > 0) canvas.drawArc(rect, -pi / 2, 2 * pi * fraction, false, p..color = fill);
-  }
-
-  @override
-  bool shouldRepaint(_Ring old) => old.fraction != fraction || old.track != track || old.fill != fill;
 }

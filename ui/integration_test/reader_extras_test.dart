@@ -4,6 +4,7 @@ import 'dart:io';
 import 'package:booktale/features/listen/listen.dart';
 import 'package:booktale/features/reader/appearance.dart' show ReaderSettingsCopy, ReaderLook;
 import 'package:booktale/features/reader/marks.dart' show voiceFolder;
+import 'package:booktale/features/reader/session.dart' show ReadingSession, groupedCount;
 import 'package:booktale/features/reader/page_curl.dart';
 import 'package:booktale/main.dart';
 import 'package:booktale/src/rust/api/library.dart';
@@ -303,6 +304,41 @@ void main() {
     await tester.pumpAndSettle();
     expect(find.textContaining(RegExp('Chapter 1 paragraph [0-9]\\.')), findsWidgets);
     await close(tester);
+  });
+
+  testWidgets('Words read: live counter, rail jumps barely count, session card on close', (tester) async {
+    ReadingSession.minSeconds = 5;
+    addTearDown(() => ReadingSession.minSeconds = 60);
+    await openReader(tester, 'words');
+    int words() => int.parse(tester.widget<Text>(find.byKey(const Key('reader-words'))).data!.replaceAll(',', ''));
+    expect(words(), 0);
+    // Read down the chapter a screen at a time (~20 words a paragraph).
+    for (var i = 0; i < 10; i++) {
+      await tester.drag(find.byType(Scrollable).first, const Offset(0, -250));
+      for (var k = 0; k < 8; k++) {
+        await tester.pump(const Duration(milliseconds: 250));
+      }
+    }
+    // Show the controls; the counter rolls up to the total.
+    final size = tester.view.physicalSize / tester.view.devicePixelRatio;
+    await tester.tapAt(Offset(size.width / 2, size.height / 2));
+    await tester.pumpAndSettle();
+    final read = words();
+    debugPrint('words read: $read');
+    expect(read, greaterThan(100), reason: 'paragraphs scrolled past count');
+    expect(read, lessThanOrEqualTo(40 * 22), reason: 'never more than the chapter');
+    await shot();
+    // Closing shows this sitting's card; dismissing it leaves the book.
+    await tester.tap(find.byKey(const Key('reader-close')));
+    await tester.pumpAndSettle();
+    expect(find.byKey(const Key('session-card')), findsOneWidget);
+    expect(find.text(groupedCount(read)), findsWidgets);
+    expect(find.text('Focus'), findsOneWidget);
+    await shot();
+    await tester.binding.handlePopRoute(); // closes the card
+    await tester.pumpAndSettle();
+    expect(find.byKey(const Key('session-card')), findsNothing);
+    expect(find.byKey(const Key('reader-words')), findsNothing, reason: 'the reader closed after the card');
   });
 
   testWidgets('Mode bar: every mode in reach, slide along it; handles drag across lines', (tester) async {

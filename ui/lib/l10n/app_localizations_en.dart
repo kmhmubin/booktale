@@ -1305,4 +1305,28 @@ class AppLocalizationsEn extends AppLocalizations {
   @override
   String get siteCheckNeededToShowResults =>
       'Site check needed to show results';
+
+  @override
+  String get wordsReadThisSession => 'Words read this session';
+
+  @override
+  String get thisSession => 'This Session';
+
+  @override
+  String get wordsRead => 'words read';
+
+  @override
+  String get readingTime => 'Reading Time';
+
+  @override
+  String get wordsAMinute => 'Words a Minute';
+
+  @override
+  String get focus => 'Focus';
+
+  @override
+  String get interrupted => 'Interrupted';
+
+  @override
+  String get immersed => 'Immersed';
 }
