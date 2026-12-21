@@ -162,6 +162,7 @@ class QueueRow {
   final int? failedChapter;
   final bool retrying;
   final bool paused;
+  final int? percent;
 
   const QueueRow({
     required this.bookId,
@@ -174,6 +175,7 @@ class QueueRow {
     this.failedChapter,
     required this.retrying,
     required this.paused,
+    this.percent,
   });
 
   @override
@@ -187,7 +189,8 @@ class QueueRow {
       nextChapter.hashCode ^
       failedChapter.hashCode ^
       retrying.hashCode ^
-      paused.hashCode;
+      paused.hashCode ^
+      percent.hashCode;
 
   @override
   bool operator ==(Object other) =>
@@ -203,5 +206,6 @@ class QueueRow {
           nextChapter == other.nextChapter &&
           failedChapter == other.failedChapter &&
           retrying == other.retrying &&
-          paused == other.paused;
+          paused == other.paused &&
+          percent == other.percent;
 }

@@ -4818,7 +4818,7 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
   QueueRow dco_decode_queue_row(dynamic raw) {
     // Codec=Dco (DartCObject based), see doc to use other codecs
     final arr = raw as List<dynamic>;
-    if (arr.length != 10) throw Exception('unexpected arr length: expect 10 but see ${arr.length}');
+    if (arr.length != 11) throw Exception('unexpected arr length: expect 11 but see ${arr.length}');
     return QueueRow(
       bookId: dco_decode_i_64(arr[0]),
       title: dco_decode_String(arr[1]),
@@ -4830,6 +4830,7 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
       failedChapter: dco_decode_opt_box_autoadd_u_32(arr[7]),
       retrying: dco_decode_bool(arr[8]),
       paused: dco_decode_bool(arr[9]),
+      percent: dco_decode_opt_box_autoadd_u_32(arr[10]),
     );
   }
 
@@ -6498,6 +6499,7 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
     var var_failedChapter = sse_decode_opt_box_autoadd_u_32(deserializer);
     var var_retrying = sse_decode_bool(deserializer);
     var var_paused = sse_decode_bool(deserializer);
+    var var_percent = sse_decode_opt_box_autoadd_u_32(deserializer);
     return QueueRow(
       bookId: var_bookId,
       title: var_title,
@@ -6509,6 +6511,7 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
       failedChapter: var_failedChapter,
       retrying: var_retrying,
       paused: var_paused,
+      percent: var_percent,
     );
   }
 
@@ -7923,6 +7926,7 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
     sse_encode_opt_box_autoadd_u_32(self.failedChapter, serializer);
     sse_encode_bool(self.retrying, serializer);
     sse_encode_bool(self.paused, serializer);
+    sse_encode_opt_box_autoadd_u_32(self.percent, serializer);
   }
 
   @protected

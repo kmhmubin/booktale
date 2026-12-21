@@ -207,7 +207,7 @@ fn get_once(url: &str, cookie: Option<&str>, user_agent: &str) -> Result<Page, F
         *RETRY_AFTER.lock().unwrap_or_else(|e| e.into_inner()) = Duration::from_secs(secs.unwrap_or(3).min(10));
     }
     let cf = res.headers().get("cf-mitigated").and_then(|v| v.to_str().ok()).map(str::to_owned);
-    let body = res.text().map_err(|e| FetchError::Network(e.to_string()))?;
+    let body = read_text(res, url)?;
     if is_challenge(status, cf.as_deref(), &body) {
         return Err(FetchError::ChallengeRequired { url: final_url });
     }
@@ -217,9 +217,98 @@ fn get_once(url: &str, cookie: Option<&str>, user_agent: &str) -> Result<Page, F
     Ok(Page { status, final_url, body })
 }
 
+fn lock<T>(m: &Mutex<T>) -> std::sync::MutexGuard<'_, T> {
+    m.lock().unwrap_or_else(|e| e.into_inner())
+}
+
+// Download progress (Figma 4.18 "Downloading · 40%"). The download worker tracks one chapter per thread; the
+// source plugin fetches on that same thread, so page bodies read here count toward that chapter.
+thread_local! {
+    static TRACKED: std::cell::Cell<Option<i64>> = const { std::cell::Cell::new(None) };
+}
+static PROGRESS: LazyLock<Mutex<HashMap<i64, u32>>> = LazyLock::new(Mutex::default);
+/// Last chapter page size per host: the expected size when a site sends no Content-Length (gzip, chunked).
+static PAGE_SIZE: LazyLock<Mutex<HashMap<String, u64>>> = LazyLock::new(Mutex::default);
+/// The chapter page is this share of the percentage; its images (if any) are the rest.
+pub const PAGE_SHARE: u64 = 90;
+
+/// Count this thread's fetches toward `chapter` until `track(None)`, which forgets its percentage.
+pub fn track(chapter: Option<i64>) {
+    if let Some(old) = TRACKED.replace(chapter) {
+        lock(&PROGRESS).remove(&old);
+    }
+}
+
+/// The tracked chapter is `percent` done; never goes back (a chapter can span several pages) and stays under 100
+/// until it is saved.
+pub fn report(percent: u64) {
+    if let Some(c) = TRACKED.get() {
+        let mut p = lock(&PROGRESS);
+        let v = p.entry(c).or_insert(0);
+        *v = (*v).max(percent.min(99) as u32);
+    }
+}
+
+/// How far the chapter downloading now is, when the size is known.
+pub fn progress(chapter: i64) -> Option<u32> {
+    lock(&PROGRESS).get(&chapter).copied()
+}
+
+/// The body as text in the page's charset (UTF-8 if none), read in chunks so a tracked chapter shows progress.
+fn read_text(mut res: reqwest::blocking::Response, url: &str) -> Result<String, FetchError> {
+    use std::io::Read;
+    let charset = res.headers().get("content-type").and_then(|v| v.to_str().ok()).and_then(|ct| {
+        ct.split(';').find_map(|p| p.trim().strip_prefix("charset=").map(|c| c.trim_matches('"').to_owned()))
+    });
+    let host = Url::parse(url).ok().and_then(|u| u.host_str().map(str::to_owned)).unwrap_or_default();
+    let tracked = TRACKED.get().is_some();
+    let expected = if tracked { res.content_length().or_else(|| lock(&PAGE_SIZE).get(&host).copied()) } else { None };
+    let mut bytes = Vec::new();
+    let mut buf = [0u8; 16 * 1024];
+    loop {
+        let n = res.read(&mut buf).map_err(|e| FetchError::Network(e.to_string()))?;
+        if n == 0 {
+            break;
+        }
+        bytes.extend_from_slice(&buf[..n]);
+        if let Some(total) = expected {
+            report(bytes.len() as u64 * PAGE_SHARE / total.max(1));
+        }
+    }
+    if tracked {
+        lock(&PAGE_SIZE).insert(host, bytes.len() as u64);
+    }
+    Ok(decode(&bytes, charset.as_deref()))
+}
+
+fn decode(bytes: &[u8], charset: Option<&str>) -> String {
+    let enc = charset.and_then(|c| encoding_rs::Encoding::for_label(c.as_bytes())).unwrap_or(encoding_rs::UTF_8);
+    enc.decode(bytes).0.into_owned()
+}
+
 #[cfg(test)]
 mod tests {
-    use super::{clearance, is_challenge, moved, set_clearance, set_moved};
+    use super::{clearance, decode, is_challenge, moved, progress, report, set_clearance, set_moved, track};
+
+    #[test]
+    fn progress_follows_the_tracked_chapter_and_never_goes_back() {
+        report(50); // nothing tracked: ignored
+        assert_eq!(progress(7), None);
+        track(Some(7));
+        report(40);
+        report(20);
+        assert_eq!(progress(7), Some(40));
+        report(150);
+        assert_eq!(progress(7), Some(99));
+        track(None);
+        assert_eq!(progress(7), None);
+    }
+
+    #[test]
+    fn decodes_the_page_charset() {
+        assert_eq!(decode(b"caf\xe9", Some("iso-8859-1")), "café");
+        assert_eq!(decode("café".as_bytes(), None), "café");
+    }
 
     #[test]
     fn replays_clearance_for_host_and_subdomains() {

@@ -281,13 +281,19 @@ pub fn download_chapter(chapter_id: i64) -> Result<(), String> {
 /// so the chapter reads offline. One that can't be fetched is left out rather than failing the chapter.
 pub(crate) fn keep_images(chapter_id: i64, paras: Vec<(bool, String)>) -> Result<Vec<(bool, String)>, String> {
     let image = bt_core::formats::IMAGE;
+    let images = paras.iter().filter(|(_, p)| p.starts_with(image)).count() as u64;
+    let mut fetched = 0;
     let mut out = Vec::with_capacity(paras.len());
     for (h, p) in paras {
         let Some(url) = p.strip_prefix(image) else {
             out.push((h, p));
             continue;
         };
-        let Ok(bytes) = bt_core::net::get_bytes(url, bt_core::net::DEFAULT_USER_AGENT) else { continue };
+        // A downloading chapter's images fill the rest of its percentage after the page (4.18).
+        fetched += 1;
+        let bytes = bt_core::net::get_bytes(url, bt_core::net::DEFAULT_USER_AGENT);
+        bt_core::net::report(bt_core::net::PAGE_SHARE + (100 - bt_core::net::PAGE_SHARE) * fetched / images);
+        let Ok(bytes) = bytes else { continue };
         let ext = match url.rsplit('.').next().map(|e| e.split(['?', '#']).next().unwrap_or(e).to_ascii_lowercase()) {
             Some(e) if ["png", "webp", "gif", "jpeg", "jpg"].contains(&e.as_str()) => e,
             _ => "jpg".to_owned(),

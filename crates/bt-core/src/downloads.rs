@@ -62,6 +62,8 @@ pub struct QueueRow {
     /// The next chapter failed before and is being tried again ("Retrying…").
     pub retrying: bool,
     pub paused: bool,
+    /// How much of the next chapter has arrived, while it downloads and its size is known (4.18).
+    pub percent: Option<u32>,
 }
 
 /// A novel with downloaded chapters (On This Device, 7.16).
@@ -194,6 +196,8 @@ impl Store {
                     (SELECT c.chapter_index FROM downloads q JOIN chapters c ON c.id = q.chapter_id
                      WHERE q.book_id = d.book_id AND q.state = 'failed' ORDER BY c.chapter_index LIMIT 1),
                     (SELECT q.attempts > 0 FROM downloads q JOIN chapters c ON c.id = q.chapter_id
+                     WHERE q.book_id = d.book_id AND q.state = 'queued' ORDER BY c.chapter_index LIMIT 1),
+                    (SELECT q.chapter_id FROM downloads q JOIN chapters c ON c.id = q.chapter_id
                      WHERE q.book_id = d.book_id AND q.state = 'queued' ORDER BY c.chapter_index LIMIT 1)
              FROM downloads d JOIN books b ON b.id = d.book_id
              GROUP BY d.book_id ORDER BY MIN(d.added_at), d.book_id",
@@ -213,6 +217,7 @@ impl Store {
                     failed_chapter: r.get::<_, Option<u32>>(7)?.map(|i| i + 1),
                     retrying: r.get::<_, Option<bool>>(8)?.unwrap_or(false),
                     paused: p.paused_all || p.paused.contains(&book_id),
+                    percent: r.get::<_, Option<i64>>(9)?.and_then(crate::net::progress),
                 })
             })?
             .collect::<rusqlite::Result<_>>()?;

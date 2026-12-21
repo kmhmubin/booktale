@@ -1224,8 +1224,8 @@ class _Check extends StatelessWidget {
   );
 }
 
-/// A chapter's place in the download queue (4.18): Downloaded, Downloading, Queued or Failed.
-// ponytail: no per-chapter percentage; the worker fetches a chapter in one request.
+/// A chapter's place in the download queue (4.18): Downloaded, Downloading · 40%, Queued or Failed. The percentage
+/// shows once the chapter's size is known (the site's Content-Length, or its last chapter's size).
 class _Status extends StatelessWidget {
   const _Status(this.c, this.q);
   final NewChapterItem c;
@@ -1236,7 +1236,11 @@ class _Status extends StatelessWidget {
     final (icon, label, color) = switch (c.download) {
       _ when c.downloaded => ('check-circle', 'Downloaded', Paper.fg2),
       'failed' => ('alert', 'Failed', Paper.danger),
-      _ when q.nextChapter == c.chapterIndex + 1 && !q.paused => (null, 'Downloading', Paper.fg),
+      _ when q.nextChapter == c.chapterIndex + 1 && !q.paused => (
+        null,
+        q.percent == null ? 'Downloading' : 'Downloading · ${q.percent}%',
+        Paper.fg2,
+      ),
       _ => ('clock', q.paused ? 'Paused' : 'Queued', Paper.fg2),
     };
     return Row(
@@ -1245,7 +1249,15 @@ class _Status extends StatelessWidget {
         if (icon != null)
           BtIcon(icon, size: 15, color: color)
         else
-          SizedBox.square(dimension: 13, child: CircularProgressIndicator(strokeWidth: 1.6, color: Paper.accent)),
+          SizedBox.square(
+            dimension: 13,
+            child: CircularProgressIndicator(
+              value: q.percent == null ? null : q.percent! / 100,
+              strokeWidth: 1.6,
+              color: Paper.accent,
+              backgroundColor: q.percent == null ? null : Paper.sep,
+            ),
+          ),
         const SizedBox(width: 6),
         Text(
           label,

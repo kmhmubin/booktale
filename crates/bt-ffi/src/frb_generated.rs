@@ -5536,6 +5536,7 @@ const _: fn() = || {
         let _: Option<u32> = QueueRow.failed_chapter;
         let _: bool = QueueRow.retrying;
         let _: bool = QueueRow.paused;
+        let _: Option<u32> = QueueRow.percent;
     }
     {
         let ReaderSettings = None::<crate::api::library::ReaderSettings>.unwrap();
@@ -6950,6 +6951,7 @@ impl SseDecode for crate::api::downloads::QueueRow {
         let mut var_failedChapter = <Option<u32>>::sse_decode(deserializer);
         let mut var_retrying = <bool>::sse_decode(deserializer);
         let mut var_paused = <bool>::sse_decode(deserializer);
+        let mut var_percent = <Option<u32>>::sse_decode(deserializer);
         return crate::api::downloads::QueueRow {
             book_id: var_bookId,
             title: var_title,
@@ -6961,6 +6963,7 @@ impl SseDecode for crate::api::downloads::QueueRow {
             failed_chapter: var_failedChapter,
             retrying: var_retrying,
             paused: var_paused,
+            percent: var_percent,
         };
     }
 }
@@ -8663,6 +8666,7 @@ impl flutter_rust_bridge::IntoDart for FrbWrapper<crate::api::downloads::QueueRo
             self.0.failed_chapter.into_into_dart().into_dart(),
             self.0.retrying.into_into_dart().into_dart(),
             self.0.paused.into_into_dart().into_dart(),
+            self.0.percent.into_into_dart().into_dart(),
         ]
         .into_dart()
     }
@@ -10200,6 +10204,7 @@ impl SseEncode for crate::api::downloads::QueueRow {
         <Option<u32>>::sse_encode(self.failed_chapter, serializer);
         <bool>::sse_encode(self.retrying, serializer);
         <bool>::sse_encode(self.paused, serializer);
+        <Option<u32>>::sse_encode(self.percent, serializer);
     }
 }
 

@@ -31,6 +31,7 @@ pub struct _QueueRow {
     pub failed_chapter: Option<u32>,
     pub retrying: bool,
     pub paused: bool,
+    pub percent: Option<u32>,
 }
 
 #[frb(mirror(DeviceBook))]
@@ -152,9 +153,14 @@ pub(crate) fn run(budget: Duration) -> Result<RunSummary, String> {
 
 /// A chapter's paragraphs from its source; an already-saved chapter gives an error the queue just drops.
 fn fetch(chapter_id: i64) -> Result<Vec<(bool, String)>, String> {
-    let (source_id, url) = with(|s| s.chapter_source(chapter_id))?.ok_or("already on the device")?;
-    let paras = super::sources::source(&source_id)?.chapter(&url).map_err(|e| e.to_string())?;
-    super::library::keep_images(chapter_id, paras)
+    bt_core::net::track(Some(chapter_id)); // "Downloading · 40%" in Recent (4.18)
+    let r = (|| {
+        let (source_id, url) = with(|s| s.chapter_source(chapter_id))?.ok_or("already on the device")?;
+        let paras = super::sources::source(&source_id)?.chapter(&url).map_err(|e| e.to_string())?;
+        super::library::keep_images(chapter_id, paras)
+    })();
+    bt_core::net::track(None);
+    r
 }
 
 /// Download new chapters (7.50): queue what the update check just found, for novels on the chosen shelf.
