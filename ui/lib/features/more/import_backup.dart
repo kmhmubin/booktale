@@ -9,6 +9,7 @@ import '../../src/rust/api/library.dart';
 import '../../src/rust/api/sources.dart';
 import '../../theme/components.dart';
 import '../../theme/paper.dart';
+import '../library/library_page.dart' show BookCover;
 
 /// Another reading app's backup as Booktale reads it. Every app's file is turned into Kothagolp's shape (Novery's
 /// BackupData, which Kothagolp forked): `library` novels with url, apiName, readingStatus, lastReadChapterIndex,
@@ -207,8 +208,50 @@ String onSite(String url, String site) {
 
 String _path(String url) => (Uri.tryParse(url)?.path ?? url).replaceAll(RegExp(r'^/+|/+$'), '');
 
-/// (done, total) while an import runs (Figma 7.40).
-final importProgress = ValueNotifier<(int, int)?>(null);
+/// One import as it runs: the novels arrived so far and what came with them. Null when no import is showing.
+class ImportRun {
+  const ImportRun({required this.total, this.done = 0, this.arrived = const [], this.chapters = 0, this.notes = 0})
+    : finished = false;
+  const ImportRun._finished(this.total, this.done, this.arrived, this.chapters, this.notes) : finished = true;
+
+  /// Backup novels looked at so far, of [total].
+  final int done, total;
+
+  /// Novels in the library so far, oldest first; the shelf shows their covers.
+  final List<NovelInfo> arrived;
+
+  /// Chapters read and notes or highlights that came over.
+  final int chapters, notes;
+  final bool finished;
+
+  ImportRun add(NovelInfo? novel, {int chapters = 0, int notes = 0}) => ImportRun(
+    total: total,
+    done: done + 1,
+    arrived: novel == null ? arrived : [...arrived, novel],
+    chapters: this.chapters + chapters,
+    notes: this.notes + notes,
+  );
+
+  ImportRun finish() => ImportRun._finished(total, done, arrived, chapters, notes);
+
+  /// "45 novels · 1,203 chapters read · 1 note".
+  String get summary {
+    String n(int v, String one, [String? many]) => '${_thousands(v)} ${v == 1 ? one : many ?? '${one}s'}';
+    return [
+      n(arrived.length, 'novel'),
+      if (chapters > 0) n(chapters, 'chapter read', 'chapters read'),
+      if (notes > 0) n(notes, 'note'),
+    ].join(' · ');
+  }
+}
+
+String _thousands(int v) => v.toString().replaceAllMapped(RegExp(r'\B(?=(\d{3})+$)'), (_) => ',');
+
+/// The import running now or just finished (Figma 7.40, onboarding 0.5).
+final importProgress = ValueNotifier<ImportRun?>(null);
+
+/// An import is running (a finished one still showing doesn't count).
+bool get importing => importProgress.value?.finished == false;
 
 /// Import another app's backup sheet (Figma 7.39). Starts the import in the background on Import.
 Future<void> showAppImport(BuildContext context, String fileName, AppBackup b) async {
@@ -286,9 +329,11 @@ Future<({int imported, int failed, List<String> missingSources, List<MatchCheck>
   final missing = <String>{};
   final checks = <MatchCheck>[];
   var imported = 0, failed = 0;
-  importProgress.value = (0, b.novels.length);
-  for (final (i, n) in b.novels.indexed) {
+  var run = importProgress.value = ImportRun(total: b.novels.length);
+  for (final n in b.novels) {
     if (stop?.call() ?? false) break;
+    NovelInfo? arrived;
+    var brought = (chapters: 0, notes: 0);
     try {
       final api = '${n['apiName'] ?? ''}';
       final source = sources[sourceKey(api)];
@@ -322,7 +367,8 @@ Future<({int imported, int failed, List<String> missingSources, List<MatchCheck>
         }
         info = await sourceNovel(sourceId: source.id, url: same.url);
       }
-      await _bring(b, n, info, shelves);
+      brought = await _bring(b, n, info, shelves);
+      arrived = info;
       imported++;
     } catch (e) {
       debugPrint(
@@ -330,10 +376,14 @@ Future<({int imported, int failed, List<String> missingSources, List<MatchCheck>
       );
       failed++;
     } finally {
-      importProgress.value = (i + 1, b.novels.length);
+      run = importProgress.value = run.add(arrived, chapters: brought.chapters, notes: brought.notes);
     }
   }
-  importProgress.value = null;
+  final last = importProgress.value = run.finish();
+  // The finished shelf, with its check mark, stays a few seconds; a new import replaces it.
+  Future.delayed(const Duration(seconds: 6), () {
+    if (identical(importProgress.value, last)) importProgress.value = null;
+  });
   return (imported: imported, failed: failed, missingSources: missing.toList()..sort(), checks: checks);
 }
 
@@ -370,7 +420,8 @@ bool closeTitles(String a, String b) {
 }
 
 /// One backup novel into the library from [info]: reading list, read chapters, place, bookmarks and notes.
-Future<void> _bring(AppBackup b, Map<String, dynamic> n, NovelInfo info, Map<String, int> shelves) async {
+/// Returns the novel's read chapters and the notes that landed.
+Future<({int chapters, int notes})> _bring(AppBackup b, Map<String, dynamic> n, NovelInfo info, Map<String, int> shelves) async {
   final url = n['url'] as String;
   final id = info.bookId;
   await restoreBooks(bookIds: Int64List.fromList([id]));
@@ -394,6 +445,8 @@ Future<void> _bring(AppBackup b, Map<String, dynamic> n, NovelInfo info, Map<Str
     for (final c in chapters)
       if (!c.isRead && (readPaths.contains(_path(c.url ?? '')) || readIndexes.contains(c.index) || c.index < at)) c.id,
   ];
+  final chaptersRead = chapters.where((c) => c.isRead).length + read.length;
+  var notes = 0;
   if (read.isNotEmpty) await setChaptersRead(chapterIds: Int64List.fromList(read), read: true);
   if (at >= 0 && at < chapters.length && await readingPosition(bookId: id) == null) {
     await saveReadingPosition(bookId: id, chapterId: chapters[at].id, paragraphIndex: 0, charOffset: 0, fraction: 0);
@@ -424,10 +477,12 @@ Future<void> _bring(AppBackup b, Map<String, dynamic> n, NovelInfo info, Map<Str
           text: snippet,
           media: '',
         );
+        notes++;
         break;
       }
     } catch (_) {} // chapter didn't load: the novel still imports
   }
+  return (chapters: chaptersRead, notes: notes);
 }
 
 /// One close match (Figma 0.8): the backup's title, the source's, Same novel | Different.
@@ -506,14 +561,14 @@ class _MatchesPageState extends State<MatchesPage> {
   }
 }
 
-/// Importing… with a bar (Figma 7.40), shown on Backup & Sync while an import runs.
+/// Importing on Backup & Sync (Figma 7.40): the shelf filling in while an import runs, and a moment after.
 class ImportProgressCard extends StatelessWidget {
   const ImportProgressCard({super.key});
 
   @override
   Widget build(BuildContext context) => ValueListenableBuilder(
     valueListenable: importProgress,
-    builder: (context, p, _) => p == null
+    builder: (context, run, _) => run == null
         ? const SizedBox.shrink()
         : Padding(
             padding: const EdgeInsets.only(top: 14),
@@ -524,24 +579,125 @@ class ImportProgressCard extends StatelessWidget {
               child: Column(
                 crossAxisAlignment: CrossAxisAlignment.start,
                 children: [
-                  Text('Importing', style: Txt.headline),
-                  const SizedBox(height: 10),
-                  ClipRRect(
-                    borderRadius: BorderRadius.circular(4),
-                    child: LinearProgressIndicator(
-                      value: p.$2 == 0 ? 0 : p.$1 / p.$2,
-                      minHeight: 8,
-                      color: Paper.accent,
-                      backgroundColor: Paper.selected,
-                    ),
+                  Row(
+                    children: [
+                      Expanded(child: Text(run.finished ? 'Imported' : 'Importing', style: Txt.headline)),
+                      if (!run.finished) Text('${run.done} of ${run.total}', style: Txt.footnote),
+                    ],
                   ),
-                  const SizedBox(height: 8),
-                  Text('${p.$1} of ${p.$2} novels', style: Txt.footnote),
-                  const SizedBox(height: 4),
-                  Text('You can keep using the app. Importing continues in the background.', style: Txt.footnote),
+                  const SizedBox(height: 12),
+                  ImportShelf(run: run),
+                  if (!run.finished) ...[
+                    const SizedBox(height: 4),
+                    Text('You can keep using the app. Importing continues in the background.', style: Txt.footnote),
+                  ],
                 ],
               ),
             ),
           ),
   );
+}
+
+/// Covers filling a shelf as novels arrive, with a running count and a check mark when done. The shelf keeps
+/// the newest [slots] covers; empty slots wait for the novels still to come.
+class ImportShelf extends StatelessWidget {
+  const ImportShelf({super.key, required this.run, this.slots = 15});
+
+  final ImportRun run;
+  final int slots;
+
+  @override
+  Widget build(BuildContext context) {
+    final still = MediaQuery.disableAnimationsOf(context);
+    final arrived = run.arrived, left = run.total - run.done;
+    final shown = arrived.skip((arrived.length - slots).clamp(0, arrived.length)).toList();
+    // Empty slots for novels on the way; none once done (missing or failed novels never arrive).
+    final empty = run.finished ? 0 : (left).clamp(0, slots - shown.length);
+    final first = arrived.length - shown.length;
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.stretch,
+      children: [
+        GridView.count(
+          key: const Key('import-shelf'),
+          crossAxisCount: 5,
+          mainAxisSpacing: 8,
+          crossAxisSpacing: 8,
+          childAspectRatio: 2 / 3,
+          shrinkWrap: true,
+          physics: const NeverScrollableScrollPhysics(),
+          padding: EdgeInsets.zero,
+          children: [
+            for (final (i, n) in shown.indexed)
+              _Arrive(
+                // Keyed by arrival, so only the new cover animates when the shelf moves along.
+                key: ValueKey(first + i),
+                still: still,
+                child: BookCover(title: n.title, path: n.coverPath, url: n.cover, radius: 4),
+              ),
+            for (var i = 0; i < empty; i++)
+              DecoratedBox(
+                decoration: BoxDecoration(color: Paper.selected, borderRadius: BorderRadius.circular(4)),
+              ),
+          ],
+        ),
+        const SizedBox(height: 12),
+        Row(
+          children: [
+            AnimatedSwitcher(
+              duration: still ? Duration.zero : const Duration(milliseconds: 300),
+              transitionBuilder: (child, a) => ScaleTransition(
+                scale: CurvedAnimation(parent: a, curve: Curves.easeOutBack),
+                child: FadeTransition(opacity: a, child: child),
+              ),
+              child: run.finished
+                  ? Container(
+                      key: const Key('import-done'),
+                      width: 20,
+                      height: 20,
+                      decoration: BoxDecoration(color: Paper.accent, shape: BoxShape.circle),
+                      child: Center(child: BtIcon('tick', size: 12, color: Paper.bg)),
+                    )
+                  : SizedBox.square(
+                      dimension: 20,
+                      child: Padding(
+                        padding: const EdgeInsets.all(2),
+                        child: CircularProgressIndicator(strokeWidth: 1.6, color: Paper.accent),
+                      ),
+                    ),
+            ),
+            const SizedBox(width: 10),
+            Expanded(
+              child: Text(
+                run.summary,
+                key: const Key('import-count'),
+                style: Txt.subhead.copyWith(color: Paper.fg, fontFeatures: const [FontFeature.tabularFigures()]),
+              ),
+            ),
+          ],
+        ),
+      ],
+    );
+  }
+}
+
+/// A cover dropping onto the shelf: fades in and settles from slightly large.
+class _Arrive extends StatelessWidget {
+  const _Arrive({super.key, required this.child, required this.still});
+
+  final Widget child;
+  final bool still;
+
+  @override
+  Widget build(BuildContext context) => still
+      ? child
+      : TweenAnimationBuilder<double>(
+          tween: Tween(begin: 0, end: 1),
+          duration: const Duration(milliseconds: 420),
+          curve: Curves.easeOutCubic,
+          builder: (context, t, child) => Opacity(
+            opacity: t,
+            child: Transform.scale(scale: 1.12 - 0.12 * t, child: child),
+          ),
+          child: child,
+        );
 }

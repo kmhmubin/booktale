@@ -123,7 +123,7 @@ class _BackupPageState extends State<BackupPage> {
 extension on _BackupPageState {
   /// How to make a backup in [app] first (the same sheet as onboarding 0.4), then the picker. Any app's file works.
   Future<void> _importAppBackup(int app) async {
-    if (importProgress.value != null) return;
+    if (importing) return;
     if (await showBringHow(context, app: app) != true || !mounted) return;
     final f = (await FilePicker.pickFiles()).firstOrNull;
     if (f?.path == null || !mounted) return;

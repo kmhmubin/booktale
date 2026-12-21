@@ -434,6 +434,12 @@ void main() {
         }),
       );
     expect(await tester.runAsync(() => bring(zip.path, 'LNReader')), 1);
+    // The import shelf (Figma 7.40): the novel's cover arrived, the count and the check mark.
+    final run = importProgress.value!;
+    expect(run.finished, isTrue);
+    expect(run.arrived.single.title, contains('Martial Peak'));
+    expect(run.summary, '1 novel · 2 chapters read');
+    expect(const ImportRun(total: 9, chapters: 1203, notes: 1).summary, '0 novels · 1,203 chapters read · 1 note');
     final mol = (await tester.runAsync(() => book('Martial Peak')))!;
     final molChapters = (await tester.runAsync(() => bookChapters(bookId: mol.id)))!;
     expect([for (final c in molChapters.take(3)) c.isRead], [true, true, false]);

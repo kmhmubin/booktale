@@ -714,6 +714,9 @@ class _BringingState extends State<_Bringing> {
   Future<void> _run() async {
     final r = await importAppBackup(widget.backup, stop: () => _stop);
     if (!mounted || _stop) return;
+    // A beat on the full shelf and its check mark before Welcome Back.
+    await Future.delayed(const Duration(milliseconds: 1200));
+    if (!mounted || _stop) return;
     final sources = {for (final n in widget.backup.novels) '${n['apiName']}'}.length - r.missingSources.length;
     _swap(
       context,
@@ -733,20 +736,17 @@ class _BringingState extends State<_Bringing> {
   Widget build(BuildContext context) => ValueListenableBuilder(
     valueListenable: importProgress,
     builder: (context, v, _) {
-      final (done, total) = v ?? (0, widget.backup.novels.length);
+      final run = v ?? ImportRun(total: widget.backup.novels.length);
       return _Step(
         key: const Key('ob-bringing'),
         back: false,
-        centre: true,
-        art: Golpo('Moving', size: 110),
-        title: 'Bringing your library…',
-        text: '$done of $total novels · ${widget.backup.app} backup',
-        body: [
-          const _Progress(label: 'Reading your backup', state: 1),
-          _Progress(label: 'Finding novels on their sources', state: done < total ? 0 : 1),
-          _Progress(label: 'Restoring reading progress', state: done < total ? -1 : 0),
-        ],
-        link: 'Cancel',
+        art: Golpo('Moving', size: 72),
+        title: run.finished ? 'Your library is here' : 'Bringing your library…',
+        text: run.finished
+            ? 'From your ${widget.backup.app} backup'
+            : '${run.done} of ${run.total} · ${widget.backup.app} backup',
+        body: [ImportShelf(run: run)],
+        link: run.finished ? null : 'Cancel',
         onLink: () {
           _stop = true;
           Navigator.of(context).pop();
