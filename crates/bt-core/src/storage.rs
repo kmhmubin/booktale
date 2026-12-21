@@ -237,6 +237,8 @@ pub struct Store {
     /// Where `content/` (downloaded chapters) lives: `root`, or the SD card (Settings › Downloads › Save to,
     /// Figma 7.50). Kept in `root/content-dir`, outside the database, so a restore doesn't move it.
     pub(crate) content_base: PathBuf,
+    /// The Booktale folder the person picked (Downloads, Backups, Local, Logs); `None` keeps them private.
+    pub(crate) folder: Option<std::sync::Arc<dyn crate::folder::Folder>>,
     /// Set when a corrupt database was moved aside on open; the UI tells the user.
     pub quarantined: Option<PathBuf>,
 }
@@ -304,7 +306,11 @@ impl Store {
             .map(PathBuf::from)
             .filter(|p| p.is_dir())
             .unwrap_or_else(|| root.clone());
-        Ok(Store { conn, root, content_base, quarantined })
+        // Backups lived in `backups/` before the Booktale folder layout.
+        if root.join("backups").is_dir() && !root.join("Backups").exists() {
+            let _ = fs::rename(root.join("backups"), root.join("Backups"));
+        }
+        Ok(Store { conn, root, content_base, folder: None, quarantined })
     }
 
     fn connect(path: &Path) -> Result<Connection> {
@@ -322,6 +328,9 @@ impl Store {
 
     /// Write `bytes` to `rel` via `tmp/` + rename, so a killed process never leaves a half file.
     pub(crate) fn write_atomic(&self, rel: &str, bytes: &[u8]) -> Result<()> {
+        if self.in_folder(rel) {
+            return self.write_shared(rel, bytes);
+        }
         static N: AtomicU64 = AtomicU64::new(0);
         let tmp = self.root.join("tmp").join(format!("{}-{}", std::process::id(), N.fetch_add(1, Ordering::Relaxed)));
         let mut f = fs::File::create(&tmp)?;
@@ -341,7 +350,8 @@ impl Store {
 
     /// Absolute path of a stored relative path (covers, book files, chapter content).
     pub fn path(&self, rel: &str) -> PathBuf {
-        if rel == "content" || rel.starts_with("content/") { self.content_base.join(rel) } else { self.root.join(rel) }
+        let downloads = ["content", "Downloads"].iter().any(|t| rel == *t || rel.starts_with(&format!("{t}/")));
+        if downloads { self.content_base.join(rel) } else { self.root.join(rel) }
     }
 
     /// Where downloaded chapters are saved; `None` = the phone (app folder).
@@ -358,6 +368,10 @@ impl Store {
         }
         let from = self.path("content");
         copy_dir(&from, &to.join("content"))?;
+        let downloads = (self.folder.is_none()).then(|| self.path("Downloads"));
+        if let Some(d) = &downloads {
+            copy_dir(d, &to.join("Downloads"))?;
+        }
         if to == self.root {
             let _ = fs::remove_file(self.root.join("content-dir"));
         } else {
@@ -365,6 +379,9 @@ impl Store {
         }
         self.content_base = to;
         let _ = fs::remove_dir_all(from);
+        if let Some(d) = downloads {
+            let _ = fs::remove_dir_all(d);
+        }
         Ok(())
     }
 
@@ -511,13 +528,12 @@ impl Store {
             .optional()?
             .flatten();
         let rel = rel.ok_or(Error::NotFound)?;
-        let file = self.path(&rel);
-        let json = zstd::decode_all(fs::File::open(&file)?)?;
+        let json = zstd::decode_all(&self.read_rel(&rel)?[..])?;
         let mut blocks = serde_json::from_slice::<ChapterDoc>(&json)?.blocks;
-        let dir = file.parent().unwrap_or(&self.root);
+        let dir = rel.rsplit_once('/').map_or("", |(d, _)| d);
         for b in &mut blocks {
             if let ReaderBlock::Image { path } = b {
-                *path = dir.join(&*path).display().to_string();
+                *path = self.picture_path(&format!("{dir}/{path}")).display().to_string();
             }
         }
         Ok(blocks)

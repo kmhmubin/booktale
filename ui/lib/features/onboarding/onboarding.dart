@@ -4,6 +4,7 @@ import 'package:file_picker/file_picker.dart';
 import 'package:flutter/services.dart';
 import 'package:material_ui/material_ui.dart';
 
+import '../more/booktale_folder.dart' show chooseBooktaleFolder;
 import '../../src/rust/api/backup.dart';
 import '../../src/rust/api/extensions.dart';
 import '../../src/rust/api/library.dart';
@@ -317,7 +318,69 @@ class _Welcome extends StatelessWidget {
       ],
       note: 'Free and open source. Made by readers, for readers.',
       action: 'Continue',
-      onAction: () => _go(context, _Start(done: done)),
+      onAction: () => _go(context, _Folder(done: done)),
+    );
+  }
+}
+
+/// Where Booktale keeps files people may want to find: a Booktale folder they pick (Documents suggested), or inside
+/// the app ("Not Now"; Settings › Downloads changes it later). Picking the old folder after a reinstall brings its
+/// backups back for Restore.
+class _Folder extends StatelessWidget {
+  const _Folder({required this.done});
+
+  final _Done done;
+
+  @override
+  Widget build(BuildContext context) {
+    final p = Palette.of(context);
+    Widget row(String icon, String name, String text) => Padding(
+      padding: const EdgeInsets.only(bottom: 18),
+      child: Row(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          LetterTile('', size: 40, tint: true, child: BtIcon(icon, size: 20, color: Paper.accent)),
+          const SizedBox(width: 14),
+          Expanded(
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                Text(name, style: Txt.headline.copyWith(color: p.fg)),
+                const SizedBox(height: 2),
+                Text(text, style: Txt.subhead.copyWith(color: p.fg2)),
+              ],
+            ),
+          ),
+        ],
+      ),
+    );
+    void next() => _go(context, _Start(done: done));
+    return _Step(
+      key: const Key('ob-folder'),
+      art: Golpo('Moving', size: 110),
+      title: 'Where should Booktale\nkeep your files?',
+      text: 'Pick a folder and Booktale makes a Booktale folder in it, easy to find in your Files app. It stays even '
+          'if you uninstall the app.',
+      body: [
+        Padding(
+          padding: const EdgeInsets.symmetric(horizontal: 16),
+          child: Column(
+            children: [
+              row('download', 'Downloads', 'Chapters you save to read offline'),
+              row('cloud-download', 'Backups', 'Your library, saved once a day'),
+              row('folder', 'Local', 'Drop EPUB or TXT files here to add them'),
+              row('list', 'Logs', 'What went wrong, to attach to a report'),
+            ],
+          ),
+        ),
+      ],
+      note: 'Documents is a good place. You can move it later in Settings › Downloads.',
+      link: 'Not Now',
+      onLink: next,
+      action: 'Choose Folder',
+      onAction: () async {
+        if (await chooseBooktaleFolder(context) && context.mounted) next();
+      },
     );
   }
 }

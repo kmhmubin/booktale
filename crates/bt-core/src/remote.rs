@@ -332,10 +332,13 @@ impl Store {
 
     /// Store a fetched chapter's `(is_heading, text)` paragraphs, like an imported chapter.
     pub fn save_chapter_text(&self, chapter_id: i64, paras: Vec<(bool, String)>) -> Result<()> {
-        let (book_id, title): (i64, String) =
-            self.conn.query_row("SELECT book_id, title FROM chapters WHERE id = ?1", [chapter_id], |r| Ok((r.get(0)?, r.get(1)?)))?;
+        let (book_id, index, title): (i64, i64, String) = self.conn.query_row(
+            "SELECT book_id, chapter_index, title FROM chapters WHERE id = ?1",
+            [chapter_id],
+            |r| Ok((r.get(0)?, r.get(1)?, r.get(2)?)),
+        )?;
+        let rel = format!("{}/{}", self.download_dir(book_id)?, crate::folder::chapter_file(index, &title));
         let ch = formats::chapter(title, paras);
-        let rel = format!("content/{book_id}/{chapter_id}.zst");
         let zst = zstd::encode_all(&serde_json::to_vec(&ChapterDoc { v: 1, blocks: ch.blocks })?[..], 3)?;
         self.write_atomic(&rel, &zst)?;
         self.conn.execute(
@@ -351,7 +354,7 @@ impl Store {
     pub fn save_chapter_image(&self, chapter_id: i64, bytes: &[u8], ext: &str) -> Result<String> {
         let book_id: i64 = self.conn.query_row("SELECT book_id FROM chapters WHERE id = ?1", [chapter_id], |r| r.get(0))?;
         let name = format!("img/{}.{ext}", &hex(&Sha256::digest(bytes))[..16]);
-        self.write_atomic(&format!("content/{book_id}/{name}"), bytes)?;
+        self.write_atomic(&format!("{}/{name}", self.download_dir(book_id)?), bytes)?;
         Ok(name)
     }
 
@@ -374,7 +377,7 @@ impl Store {
                  WHERE id = ?1",
                 [id],
             )?;
-            let _ = std::fs::remove_file(self.path(&rel)); // already gone is fine
+            self.remove_rel(&rel); // already gone is fine
         }
         Ok(())
     }

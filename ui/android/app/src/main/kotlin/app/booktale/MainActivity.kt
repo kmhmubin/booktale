@@ -16,6 +16,7 @@ import io.flutter.plugin.common.MethodChannel
 /** A fragment activity: androidx.biometric's unlock sheet (Hidden Shelf, Figma 1.38) needs one. */
 class MainActivity : FlutterFragmentActivity() {
     private var pendingChallenge: MethodChannel.Result? = null
+    private var pendingFolder: MethodChannel.Result? = null
     private var screen: MethodChannel? = null
 
     /** A novel link the app was opened with (Figma 5.60), until Dart asks for it. */
@@ -356,6 +357,18 @@ class MainActivity : FlutterFragmentActivity() {
                     else -> result.notImplemented()
                 }
             }
+        MethodChannel(flutterEngine.dartExecutor.binaryMessenger, "booktale/folder")
+            .setMethodCallHandler { call, result ->
+                when (call.method) {
+                    "where" -> result.success(Folder.where())
+                    "pick" -> {
+                        pendingFolder?.success(null)
+                        pendingFolder = result
+                        startActivityForResult(Folder.pickIntent(), Folder.REQUEST)
+                    }
+                    else -> result.notImplemented()
+                }
+            }
         MethodChannel(flutterEngine.dartExecutor.binaryMessenger, "booktale/challenge")
             .setMethodCallHandler { call, result ->
                 if (call.method != "solve" && call.method != "signIn") return@setMethodCallHandler result.notImplemented()
@@ -450,6 +463,13 @@ class MainActivity : FlutterFragmentActivity() {
     @Deprecated("Deprecated in Java")
     override fun onActivityResult(requestCode: Int, resultCode: Int, data: Intent?) {
         super.onActivityResult(requestCode, resultCode, data)
+        if (requestCode == Folder.REQUEST) {
+            // {"where": "Documents/Booktale"}, {"error": "..."}, or null when nothing was picked.
+            val r = Folder.picked(resultCode, data)
+            pendingFolder?.success(r?.fold({ mapOf("where" to it) }, { mapOf("error" to it.message) }))
+            pendingFolder = null
+            return
+        }
         if (requestCode != REQUEST_CHALLENGE) return
         val solved = resultCode == RESULT_OK && data != null
         pendingChallenge?.success(

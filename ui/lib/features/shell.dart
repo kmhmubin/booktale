@@ -13,6 +13,7 @@ import 'browse/browse.dart';
 import 'browse/links.dart' show openLink;
 import 'library/hidden_shelf.dart';
 import 'library/library_page.dart';
+import 'more/booktale_folder.dart' show bringLocalBooks;
 import 'listen/listen.dart';
 import 'listen/now_playing.dart';
 import 'reader/reader_page.dart' show NowPlayingBar;
@@ -63,7 +64,9 @@ class _HomeShellState extends State<HomeShell> with WidgetsBindingObserver {
   // Back to the app on a new day: "Yesterday was a rest day" (7.15) shows then too, not only at start.
   @override
   void didChangeAppLifecycleState(AppLifecycleState state) {
-    if (state == AppLifecycleState.resumed && mounted) showRestDayNotice(context);
+    if (state != AppLifecycleState.resumed || !mounted) return;
+    showRestDayNotice(context);
+    bringLocalBooks(); // files dropped in Booktale/Local while away
   }
 
   final _recent = GlobalKey<RecentPageState>();

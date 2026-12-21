@@ -6,6 +6,7 @@
 import 'api/backup.dart';
 import 'api/downloads.dart';
 import 'api/extensions.dart';
+import 'api/folder.dart';
 import 'api/hello.dart';
 import 'api/library.dart';
 import 'api/net.dart';
@@ -297,6 +298,9 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
 
   @protected
   LnreaderBackup dco_decode_lnreader_backup(dynamic raw);
+
+  @protected
+  LocalResult dco_decode_local_result(dynamic raw);
 
   @protected
   Margins dco_decode_margins(dynamic raw);
@@ -725,6 +729,9 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
   LnreaderBackup sse_decode_lnreader_backup(SseDeserializer deserializer);
 
   @protected
+  LocalResult sse_decode_local_result(SseDeserializer deserializer);
+
+  @protected
   Margins sse_decode_margins(SseDeserializer deserializer);
 
   @protected
@@ -1149,6 +1156,9 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
 
   @protected
   void sse_encode_lnreader_backup(LnreaderBackup self, SseSerializer serializer);
+
+  @protected
+  void sse_encode_local_result(LocalResult self, SseSerializer serializer);
 
   @protected
   void sse_encode_margins(Margins self, SseSerializer serializer);

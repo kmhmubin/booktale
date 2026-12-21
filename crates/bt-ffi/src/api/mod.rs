@@ -1,6 +1,7 @@
 pub mod backup;
 pub mod downloads;
 pub mod extensions;
+pub mod folder;
 pub mod hello;
 pub mod library;
 pub mod net;

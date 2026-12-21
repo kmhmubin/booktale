@@ -1,4 +1,5 @@
-//! Backups (Figma 7.30–7.38): a zstd-compressed copy of the library database, `backups/booktale-<time>-<novels>.booktale`.
+//! Backups (Figma 7.30–7.38): a zstd-compressed copy of the library database, `Backups/booktale-<time>-<novels>.booktale`
+//! (in the Booktale folder when one is picked).
 //! Chapter text, covers and book files stay out, so a backup is small; online chapters are fetched again on read and
 //! your own books come back when their file is added again.
 
@@ -70,12 +71,12 @@ impl Store {
         let zst = zstd::encode_all(&fs::read(&tmp)?[..], 9)?;
         fs::remove_file(&tmp)?;
         let novels = self.library_count()?;
-        let rel = format!("backups/booktale-{at}-{novels}.booktale");
+        let rel = format!("Backups/booktale-{at}-{novels}.booktale");
         self.write_atomic(&rel, &zst)?;
         for old in self.backups()?.into_iter().skip(KEEP) {
-            let _ = fs::remove_file(old.path);
+            self.remove_rel(&format!("Backups/{}", old.path.file_name().unwrap_or_default().to_string_lossy()));
         }
-        Ok(BackupInfo { path: self.path(&rel), at, novels, bytes: zst.len() as u64 })
+        Ok(BackupInfo { path: self.backup_path(&rel), at, novels, bytes: zst.len() as u64 })
     }
 
     /// Automatic Backup: once a day, when it is on. Called after each update check.
@@ -91,24 +92,28 @@ impl Store {
 
     /// Backups on this device, newest first.
     pub fn backups(&self) -> Result<Vec<BackupInfo>> {
-        let dir = self.path("backups");
         let mut out = Vec::new();
-        if let Ok(entries) = fs::read_dir(&dir) {
-            for e in entries.flatten() {
-                let path = e.path();
-                if let Some((at, novels)) = parse(&path) {
-                    out.push(BackupInfo { bytes: e.metadata()?.len(), path, at, novels });
-                }
+        for e in self.list_rel("Backups") {
+            let path = self.backup_path(&format!("Backups/{}", e.name));
+            if let Some((at, novels)) = parse(&path) {
+                out.push(BackupInfo { bytes: e.size, path, at, novels });
             }
         }
         out.sort_by_key(|b| std::cmp::Reverse(b.at));
         Ok(out)
     }
 
+    /// A backup's path as [BackupInfo] gives it: a file path when private, else `Backups/<name>` (relative), which
+    /// [Self::restore_backup] reads from the Booktale folder.
+    fn backup_path(&self, rel: &str) -> PathBuf {
+        if self.in_folder(rel) { PathBuf::from(rel) } else { self.path(rel) }
+    }
+
     /// Replace the library with a backup file (one of [Self::backups] or a picked file). Returns the novel count.
     pub fn restore_backup(&mut self, path: &Path) -> Result<u32> {
         let bad = || Error::Invalid("This file isn’t a Booktale backup.".into());
-        let raw = zstd::decode_all(&fs::read(path)?[..]).map_err(|_| bad())?;
+        let bytes = if path.is_relative() { self.read_rel(&path.to_string_lossy())? } else { fs::read(path)? };
+        let raw = zstd::decode_all(&bytes[..]).map_err(|_| bad())?;
         let tmp = self.root.join("tmp/restore.sqlite");
         fs::write(&tmp, raw)?;
         let result = (|| {
@@ -139,18 +144,32 @@ impl Store {
     /// another phone may name a file this phone uses for a different chapter), drop missing covers, then delete
     /// chapter and cover files nothing points at.
     fn relink_files(&self) -> Result<()> {
-        let rows: Vec<(i64, String, Option<String>)> = {
+        type Row = (i64, String, Option<String>, i64, i64, String, bool);
+        let rows: Vec<Row> = {
             let mut q = self.conn.prepare(
-                "SELECT id, content_rel_path, content_sha256 FROM chapters WHERE content_rel_path IS NOT NULL",
+                "SELECT id, content_rel_path, content_sha256, book_id, chapter_index, title, remote_url IS NOT NULL
+                 FROM chapters WHERE content_rel_path IS NOT NULL",
             )?;
-            q.query_map([], |r| Ok((r.get(0)?, r.get(1)?, r.get(2)?)))?.collect::<rusqlite::Result<_>>()?
+            q.query_map([], |r| Ok((r.get(0)?, r.get(1)?, r.get(2)?, r.get(3)?, r.get(4)?, r.get(5)?, r.get(6)?)))?
+                .collect::<rusqlite::Result<_>>()?
         };
         let tx = self.conn.unchecked_transaction()?;
         let mut kept = std::collections::HashSet::new();
-        for (id, rel, sha) in rows {
-            let same = fs::read(self.path(&rel)).is_ok_and(|b| sha.as_deref() == Some(hex(&Sha256::digest(&b)).as_str()));
-            if same {
+        let same = |rel: &str, sha: &Option<String>| {
+            self.read_rel(rel).is_ok_and(|b| sha.as_deref() == Some(hex(&Sha256::digest(&b)).as_str()))
+        };
+        for (id, rel, sha, book, index, title, online) in rows {
+            // A backup from before the Booktale folder names `content/<book>/<id>.zst`; the chapter may since have
+            // moved to its place in Downloads.
+            let moved = || -> Option<String> {
+                let rel = format!("{}/{}", self.download_dir(book).ok()?, crate::folder::chapter_file(index, &title));
+                same(&rel, &sha).then_some(rel)
+            };
+            if same(&rel, &sha) {
                 kept.insert(rel);
+            } else if let Some(new) = online.then(moved).flatten() {
+                tx.execute("UPDATE chapters SET content_rel_path = ?1 WHERE id = ?2", rusqlite::params![new, id])?;
+                kept.insert(new);
             } else {
                 tx.execute(
                     "UPDATE chapters SET content_rel_path = NULL, content_sha256 = NULL, byte_size = NULL, fetched_at = NULL
@@ -172,6 +191,10 @@ impl Store {
         }
         tx.commit()?;
         remove_unlisted(&self.content_base, &self.path("content"), &kept);
+        if !self.has_folder() {
+            // ponytail: files in a picked Booktale folder are left alone; they're the person's to tidy.
+            remove_unlisted(&self.content_base, &self.path("Downloads"), &kept);
+        }
         remove_unlisted(&self.root, &self.path("covers"), &kept);
         Ok(())
     }
@@ -235,8 +258,8 @@ mod tests {
         let dir = tempfile::tempdir().unwrap();
         let mut s = Store::open(dir.path()).unwrap();
         for i in 0..9 {
-            fs::create_dir_all(dir.path().join("backups")).unwrap();
-            fs::write(dir.path().join(format!("backups/booktale-{i}-0.booktale")), b"x").unwrap();
+            fs::create_dir_all(dir.path().join("Backups")).unwrap();
+            fs::write(dir.path().join(format!("Backups/booktale-{i}-0.booktale")), b"x").unwrap();
         }
         s.backup_now().unwrap();
         assert_eq!(s.backups().unwrap().len(), KEEP);

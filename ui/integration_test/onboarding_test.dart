@@ -73,6 +73,9 @@ void main() {
     expect(find.byKey(const Key('ob-welcome')), findsOneWidget);
     expect(find.text('Welcome to Booktale'), findsOneWidget);
     await tap(tester, 'ob-next');
+    // Booktale folder: the system picker can't be driven from a test, so keep files inside the app.
+    expect(find.byKey(const Key('ob-folder')), findsOneWidget);
+    await tap(tester, 'ob-link');
     expect(find.byKey(const Key('ob-start')), findsOneWidget);
     return closed;
   }

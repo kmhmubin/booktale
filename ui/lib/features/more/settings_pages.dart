@@ -13,6 +13,7 @@ import '../../theme/paper.dart';
 import 'settings_extras.dart' show AppIconPage, appIcon, einkOn, showEinkSheet;
 import '../reader/appearance.dart' show ReaderSettingsCopy;
 import '../recent/update_settings.dart';
+import 'booktale_folder.dart';
 import 'downloads_page.dart' show kickDownloads, sizeOf;
 
 /// Label (+ one line under it) and a switch; the whole row toggles.
@@ -517,6 +518,42 @@ class _DownloadSettingsPageState extends State<DownloadSettingsPage> {
   String _using = '';
   bool _onCard = false;
 
+  /// The Booktale folder ("Documents/Booktale"); null: inside the app.
+  String? _folder;
+
+  /// Where the folder sits ("Documents"): the row already says Booktale Folder, and the full path doesn't fit.
+  String get _folderPlace {
+    final f = _folder;
+    if (f == null) return 'Inside the App';
+    final place = f.replaceFirst(RegExp(r'/?Booktale$'), '');
+    return place.isEmpty ? 'Phone storage' : place;
+  }
+
+  Future<void> _folderMenu(Rect anchor) async {
+    final pick = await showPopover<bool>(
+      context,
+      anchor: anchor,
+      width: 250,
+      items: (context) => [
+        MenuRow(
+          key: const Key('folder-choose'),
+          label: _folder == null ? 'Choose Folder…' : 'Choose Another Folder…',
+          onTap: () => Navigator.of(context).pop(true),
+        ),
+        if (_folder != null)
+          MenuRow(
+            key: const Key('folder-inside'),
+            label: 'Keep Inside the App',
+            detail: 'Files are removed with the app',
+            onTap: () => Navigator.of(context).pop(false),
+          ),
+      ],
+    );
+    if (pick == null || !mounted) return;
+    final moved = pick ? await chooseBooktaleFolder(context) : await keepInsideApp(context);
+    if (moved) _load();
+  }
+
   /// Phone storage or the SD card; downloaded chapters move with the choice.
   Future<void> _saveToMenu(Rect anchor) async {
     final card = await const MethodChannel('booktale/screen').invokeMethod<String>('sdCard').catchError((_) => null);
@@ -565,12 +602,14 @@ class _DownloadSettingsPageState extends State<DownloadSettingsPage> {
     final shelves = await libraryShelves();
     final books = await deviceBooks();
     final card = await contentDir();
+    final folder = await folderWhere();
     if (!mounted) return;
     setState(() {
       _p = p;
       _shelves = shelves;
       _using = sizeOf(books.fold(0, (n, b) => n + b.bytes.toInt()));
       _onCard = card != null;
+      _folder = folder;
     });
   }
 
@@ -703,12 +742,22 @@ class _DownloadSettingsPageState extends State<DownloadSettingsPage> {
             children: [
               Builder(
                 builder: (cx) => OptionRow(
-                  key: const Key('downloads-save-to'),
-                  label: l10n.saveTo,
-                  trailing: _chevValue(_onCard ? l10n.sdCard : l10n.phoneStorage),
-                  onTap: () => _saveToMenu(rectOf(cx)),
+                  key: const Key('booktale-folder'),
+                  label: 'Booktale Folder',
+                  trailing: _chevValue(_folderPlace),
+                  onTap: () => _folderMenu(rectOf(cx)),
                 ),
               ),
+              // With a Booktale folder, its place (phone or SD card) is where downloads go.
+              if (_folder == null)
+                Builder(
+                  builder: (cx) => OptionRow(
+                    key: const Key('downloads-save-to'),
+                    label: l10n.saveTo,
+                    trailing: _chevValue(_onCard ? l10n.sdCard : l10n.phoneStorage),
+                    onTap: () => _saveToMenu(rectOf(cx)),
+                  ),
+                ),
               OptionRow(
                 label: l10n.using,
                 trailing: Text(_using, style: Txt.body.copyWith(color: Paper.fg2)),

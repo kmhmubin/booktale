@@ -33,7 +33,9 @@ pub(crate) fn ensure_open(data_dir: String) -> Result<(), String> {
 /// Open the library in the app data directory. Returns the path of a damaged database
 /// that was moved aside, so the UI can tell the user.
 pub fn library_open(data_dir: String) -> Result<Option<String>, String> {
-    let store = Store::open(data_dir).map_err(|e| e.to_string())?;
+    let mut store = Store::open(data_dir).map_err(|e| e.to_string())?;
+    store.set_folder(super::folder::picked());
+    store.prune_logs();
     store.purge_removed().map_err(|e| e.to_string())?;
     for (host, (cookie, ua)) in store.clearances().map_err(|e| e.to_string())? {
         bt_core::net::set_clearance(&host, &cookie, &ua);

@@ -1,0 +1,78 @@
+import 'dart:ui' show PlatformDispatcher;
+
+import 'package:flutter/services.dart';
+import 'package:material_ui/material_ui.dart';
+
+import '../../src/rust/api/folder.dart';
+import '../../theme/components.dart';
+import '../library/library_page.dart' show libraryChanged;
+
+/// The Booktale folder (Downloads, Backups, Local, Logs) the person picks with the system folder picker. Kotlin side:
+/// android/.../Folder.kt; moving: crates/bt-core/src/folder.rs.
+const _channel = MethodChannel('booktale/folder');
+
+/// Where the folder is ("Documents/Booktale"), or null when everything is inside the app.
+Future<String?> folderWhere() => _channel.invokeMethod<String>('where').catchError((_) => null);
+
+/// Pick a folder and move everything there. True when it moved.
+Future<bool> chooseBooktaleFolder(BuildContext context) async {
+  final r = await _channel.invokeMapMethod<String, String>('pick').catchError((_) => null);
+  if (r == null || !context.mounted) return false;
+  final where = r['where'];
+  if (where == null) {
+    Toast.show(context, r['error'] ?? "Booktale can't use that folder. Try another.");
+    return false;
+  }
+  return _move(context, true, where);
+}
+
+/// Move everything back inside the app (no folder).
+Future<bool> keepInsideApp(BuildContext context) => _move(context, false, null);
+
+Future<bool> _move(BuildContext context, bool toPicked, String? where) async {
+  Toast.show(context, 'Moving your files…', icon: 'download');
+  try {
+    await folderMove(toPicked: toPicked);
+    logLine('Booktale folder: ${where ?? 'inside the app'}');
+    if (context.mounted) {
+      Toast.show(context, where == null ? 'Files are inside the app' : 'Booktale folder: $where', icon: 'check-circle');
+    }
+    if (toPicked) bringLocalBooks();
+    return true;
+  } catch (e) {
+    logLine('Moving the Booktale folder failed: $e');
+    if (context.mounted) Toast.show(context, "Couldn't move your files. They're still where they were.");
+    return false;
+  }
+}
+
+/// EPUB and TXT files dropped in Booktale/Local come into the library.
+Future<void> bringLocalBooks() async {
+  try {
+    final r = await importLocal();
+    if (r.added > 0) libraryChanged.value++;
+    for (final f in r.failed) {
+      logLine("Local: $f isn't a readable EPUB or TXT");
+    }
+  } catch (e) {
+    logLine('Local: $e');
+  }
+}
+
+/// One line in Booktale/Logs, stamped in the phone's time.
+void logLine(String line) => appLog(line: line, offsetMinutes: DateTime.now().timeZoneOffset.inMinutes);
+
+/// Errors go to Booktale/Logs (kept a week) so they can be attached to a report.
+void startLogging() {
+  logLine('Booktale started');
+  final flutter = FlutterError.onError;
+  FlutterError.onError = (d) {
+    logLine('Error: ${d.exceptionAsString()}\n${d.stack ?? ''}'.trim());
+    flutter?.call(d);
+  };
+  final platform = PlatformDispatcher.instance.onError;
+  PlatformDispatcher.instance.onError = (e, s) {
+    logLine('Error: $e\n$s');
+    return platform?.call(e, s) ?? false;
+  };
+}

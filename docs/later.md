@@ -18,7 +18,13 @@ The core pages (More, Settings, Search, About) are built first; each item below 
 
 ## More / Settings rows not built yet
 Each opens a "Coming in a later update" page today.
-- Save to SD card (7.50) is built but untested on a phone with a card (the test phone has none).
+- Save to SD card (7.50) is built but untested on a phone with a card (the test phone has none). With a Booktale
+  folder picked, its place decides where downloads go and the Save To row hides.
+- Booktale folder (no Figma frame; onboarding step after Welcome, Settings › Downloads › Booktale Folder): Downloads,
+  Backups, Local, Logs in a folder picked with the system picker (phone storage or SD card only). Files written
+  there aren't atomic (a cut-off chapter reads as not downloaded). Local brings EPUB/TXT in at start and on return;
+  a file removed from the library isn't brought back. Picking the folder can't be driven from the integration tests
+  (system UI): checked by hand on the phone.
 - Reading reminder always says "Time to read"; it doesn't skip days you already read.
 - App text: 415 strings of 22 screens are in `ui/lib/l10n/app_en.arb` (read through the global `l10n`). Still in
   code: strings with numbers or names in them ("Deleted 3 Chapters"), and the screens the script couldn't move
@@ -30,14 +36,15 @@ Each opens a "Coming in a later update" page today.
 - Downloads: no Undo after Delete (Figma 7.21 shows none; the files are gone, the confirm alert is the guard).
 - Backup & Sync leftovers (Phase 5; Backup / Restore and From Kothagolp 7.30–7.41 are built):
   Google Drive sync sign-in (7.32–7.35 screens are built and end at "isn't set up"; needs a Google OAuth client
-  ID), the Couldn't sync banner (7.33) and Turn Off Sync alert (7.35); a backup copy outside the app folder (backups are lost if the app is uninstalled);
-  automatic backup when update checks are off (it runs after each background check today).
+  ID), the Couldn't sync banner (7.33) and Turn Off Sync alert (7.35); backups survive an uninstall only with a
+  Booktale folder picked; automatic backup when update checks are off (it runs after each background check today).
 - E-ink mode (7.47) changes the reader only (theme, pages, edge taps, no page-turn animation), not app-wide motion.
   Reduce Motion calms what checks the motion setting (Golpo, sheets); page transitions still slide.
 - Tracking sign-in (7.56–7.59): the page and Connect sheet are built; connecting needs tracker client IDs.
 - AI Helpers: image provider and Privacy sections (7.60); keys are checked and kept in app prefs, not the Android
   Keystore; Other (OpenAI-compatible) provider (7.61).
-- Report a Problem (7.69) sends device details, not app logs (there is no log file yet).
+- Report a Problem (7.69) sends device details, not app logs: the issue is a prefilled link, too small and too public
+  for them. Logs are in Booktale/Logs (a week) to attach by hand.
 - Onboarding: built. Imports Kothagolp, Novery, LNReader and QuickNovel backups (onboarding and Backup & Sync).
   Import doesn't bring reader settings, reading stats or LNReader's downloaded chapters; QuickNovel and LNReader
   progress is by chapter position, so a source that orders chapters differently marks the wrong ones read.

@@ -5,6 +5,7 @@ pub mod bookmarks;
 pub mod downloads;
 pub mod export;
 pub mod extensions;
+pub mod folder;
 pub mod formats;
 pub mod library;
 pub mod marks;

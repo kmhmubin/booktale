@@ -4,6 +4,7 @@ import 'package:flutter/services.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:path_provider/path_provider.dart';
 
+import 'features/more/booktale_folder.dart' show bringLocalBooks, startLogging;
 import 'features/more/settings_extras.dart' show AppLockGate, ErrorScreen;
 import 'features/onboarding/onboarding.dart';
 import 'features/shell.dart';
@@ -23,6 +24,8 @@ Future<void> main() async {
   // Booktale provides no sources: release builds start with none; debug and profile keep the test ones.
   setTestSources(on_: !kReleaseMode);
   final quarantined = await libraryOpen(dataDir: (await getApplicationSupportDirectory()).path);
+  startLogging();
+  bringLocalBooks();
   _onboard.value = await needsOnboarding();
   appLook.load();
   // Figma 7.73 in place of a screen that failed to build; small pieces get a quiet line instead.
