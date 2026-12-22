@@ -16,6 +16,7 @@ import 'api/net.dart';
 import 'api/reader.dart';
 import 'api/sources.dart';
 import 'api/stats.dart';
+import 'api/sync.dart';
 import 'api/tts.dart';
 import 'api/updates.dart';
 
@@ -65,6 +66,9 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
   ChapterPattern dco_decode_box_autoadd_chapter_pattern(dynamic raw);
 
   @protected
+  CloudAuth dco_decode_box_autoadd_cloud_auth(dynamic raw);
+
+  @protected
   DownloadPrefs dco_decode_box_autoadd_download_prefs(dynamic raw);
 
   @protected
@@ -110,6 +114,9 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
   StatsPrefs dco_decode_box_autoadd_stats_prefs(dynamic raw);
 
   @protected
+  SyncSchedule dco_decode_box_autoadd_sync_schedule(dynamic raw);
+
+  @protected
   int dco_decode_box_autoadd_u_32(dynamic raw);
 
   @protected
@@ -123,6 +130,12 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
 
   @protected
   ChapterPattern dco_decode_chapter_pattern(dynamic raw);
+
+  @protected
+  CloudAuth dco_decode_cloud_auth(dynamic raw);
+
+  @protected
+  CloudBackup dco_decode_cloud_backup(dynamic raw);
 
   @protected
   CloudVoice dco_decode_cloud_voice(dynamic raw);
@@ -207,6 +220,9 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
 
   @protected
   List<ChapterItem> dco_decode_list_chapter_item(dynamic raw);
+
+  @protected
+  List<CloudBackup> dco_decode_list_cloud_backup(dynamic raw);
 
   @protected
   List<CloudVoice> dco_decode_list_cloud_voice(dynamic raw);
@@ -443,6 +459,12 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
   StreakDay dco_decode_streak_day(dynamic raw);
 
   @protected
+  SyncSchedule dco_decode_sync_schedule(dynamic raw);
+
+  @protected
+  SyncStatus dco_decode_sync_status(dynamic raw);
+
+  @protected
   TasteBook dco_decode_taste_book(dynamic raw);
 
   @protected
@@ -505,6 +527,9 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
   );
 
   @protected
+  CloudAuth sse_decode_box_autoadd_cloud_auth(SseDeserializer deserializer);
+
+  @protected
   DownloadPrefs sse_decode_box_autoadd_download_prefs(
     SseDeserializer deserializer,
   );
@@ -564,6 +589,11 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
   StatsPrefs sse_decode_box_autoadd_stats_prefs(SseDeserializer deserializer);
 
   @protected
+  SyncSchedule sse_decode_box_autoadd_sync_schedule(
+    SseDeserializer deserializer,
+  );
+
+  @protected
   int sse_decode_box_autoadd_u_32(SseDeserializer deserializer);
 
   @protected
@@ -581,6 +611,12 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
 
   @protected
   ChapterPattern sse_decode_chapter_pattern(SseDeserializer deserializer);
+
+  @protected
+  CloudAuth sse_decode_cloud_auth(SseDeserializer deserializer);
+
+  @protected
+  CloudBackup sse_decode_cloud_backup(SseDeserializer deserializer);
 
   @protected
   CloudVoice sse_decode_cloud_voice(SseDeserializer deserializer);
@@ -667,6 +703,9 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
 
   @protected
   List<ChapterItem> sse_decode_list_chapter_item(SseDeserializer deserializer);
+
+  @protected
+  List<CloudBackup> sse_decode_list_cloud_backup(SseDeserializer deserializer);
 
   @protected
   List<CloudVoice> sse_decode_list_cloud_voice(SseDeserializer deserializer);
@@ -927,6 +966,12 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
   StreakDay sse_decode_streak_day(SseDeserializer deserializer);
 
   @protected
+  SyncSchedule sse_decode_sync_schedule(SseDeserializer deserializer);
+
+  @protected
+  SyncStatus sse_decode_sync_status(SseDeserializer deserializer);
+
+  @protected
   TasteBook sse_decode_taste_book(SseDeserializer deserializer);
 
   @protected
@@ -991,6 +1036,12 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
   @protected
   void sse_encode_box_autoadd_chapter_pattern(
     ChapterPattern self,
+    SseSerializer serializer,
+  );
+
+  @protected
+  void sse_encode_box_autoadd_cloud_auth(
+    CloudAuth self,
     SseSerializer serializer,
   );
 
@@ -1082,6 +1133,12 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
   );
 
   @protected
+  void sse_encode_box_autoadd_sync_schedule(
+    SyncSchedule self,
+    SseSerializer serializer,
+  );
+
+  @protected
   void sse_encode_box_autoadd_u_32(int self, SseSerializer serializer);
 
   @protected
@@ -1104,6 +1161,12 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
     ChapterPattern self,
     SseSerializer serializer,
   );
+
+  @protected
+  void sse_encode_cloud_auth(CloudAuth self, SseSerializer serializer);
+
+  @protected
+  void sse_encode_cloud_backup(CloudBackup self, SseSerializer serializer);
 
   @protected
   void sse_encode_cloud_voice(CloudVoice self, SseSerializer serializer);
@@ -1213,6 +1276,12 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
   @protected
   void sse_encode_list_chapter_item(
     List<ChapterItem> self,
+    SseSerializer serializer,
+  );
+
+  @protected
+  void sse_encode_list_cloud_backup(
+    List<CloudBackup> self,
     SseSerializer serializer,
   );
 
@@ -1566,6 +1635,12 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
 
   @protected
   void sse_encode_streak_day(StreakDay self, SseSerializer serializer);
+
+  @protected
+  void sse_encode_sync_schedule(SyncSchedule self, SseSerializer serializer);
+
+  @protected
+  void sse_encode_sync_status(SyncStatus self, SseSerializer serializer);
 
   @protected
   void sse_encode_taste_book(TasteBook self, SseSerializer serializer);

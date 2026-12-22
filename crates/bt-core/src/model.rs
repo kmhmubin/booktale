@@ -44,7 +44,8 @@ pub struct Book {
     pub added_at: i64,
     /// When the newest chapter arrived (own books: when added).
     pub latest_chapter_at: i64,
-    /// Chapters after the furthest one read (all of them if never opened).
+    /// Unread chapters after the furthest one read (all of them if none is read). Opening a chapter doesn't count,
+    /// so a mistaken tap on chapter 300 changes nothing; reading to its end does.
     pub unread: u32,
     /// Every chapter's text is on the device.
     pub downloaded: bool,
@@ -114,6 +115,8 @@ mod tests {
 #[derive(Debug, Clone, PartialEq)]
 pub struct Progress {
     pub chapter_id: i64,
+    /// The highest chapter marked read (0 if none): from read marks, so opening a chapter by mistake doesn't move it
+    /// and every synced device agrees (read marks merge chapter by chapter).
     pub furthest_chapter_index: u32,
     /// Index into the chapter's `ReaderBlock`s: where the reader re-anchors (never jump by scroll offset).
     pub paragraph_index: u32,

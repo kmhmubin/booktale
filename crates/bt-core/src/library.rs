@@ -50,7 +50,8 @@ impl Store {
                     b.added_at,
                     coalesce((SELECT max(fetched_at) FROM chapters x WHERE x.book_id = b.id), b.added_at),
                     (SELECT count(*) FROM chapters x WHERE x.book_id = b.id AND x.is_read = 0
-                       AND x.chapter_index > coalesce(p.furthest_chapter_index, -1)),
+                       AND x.chapter_index > coalesce((SELECT max(y.chapter_index) FROM chapters y
+                                                       WHERE y.book_id = b.id AND y.is_read = 1), -1)),
                     NOT EXISTS (SELECT 1 FROM chapters x WHERE x.book_id = b.id AND x.content_rel_path IS NULL),
                     b.cover_url, b.source_id, b.remote_id
              FROM books b

@@ -55,6 +55,13 @@
                 <category android:name="android.intent.category.DEFAULT"/>
                 <data android:mimeType="text/plain"/>
             </intent-filter>
+            <!-- Dropbox sign-in comes back here: db-<app key>://1/connect (Dropbox.kt). -->
+            <intent-filter>
+                <action android:name="android.intent.action.VIEW"/>
+                <category android:name="android.intent.category.DEFAULT"/>
+                <category android:name="android.intent.category.BROWSABLE"/>
+                <data android:scheme="${dropboxScheme}"/>
+            </intent-filter>
             <!-- Links are handled in Dart (openLink), not as Flutter routes. -->
             <meta-data android:name="flutter_deeplinking_enabled" android:value="false"/>
         </activity>

@@ -1,6 +1,7 @@
 import 'dart:async';
 
 import '../../l10n/l10n.dart';
+import '../more/sync.dart' show Sync;
 
 import 'dart:convert';
 import 'dart:io' show File;
@@ -141,6 +142,11 @@ class _ReaderPageState extends State<ReaderPage> with SingleTickerProviderStateM
   // Pages mode (Figma 3.32, 3.33, 3.63–3.66).
   final _pagesKey = GlobalKey<_PagesState>();
   (int, int) _pStart = (0, 0); // where the pages open after a jump: (chapter, block)
+  // Where this chapter was opened (or jumped to) and when. The place isn't saved, so it doesn't move or sync, until
+  // the reader moves off it or stays 10 s: opening a chapter by mistake and backing out keeps the old place.
+  (int, int)? _openedAt;
+  DateTime _openedTime = DateTime.now();
+  bool _readHere = false;
   String _pageNo = '';
   bool _coach = false; // Tap Zones, first time only
   bool get _paged => _settings?.value.paged ?? false;
@@ -227,6 +233,8 @@ class _ReaderPageState extends State<ReaderPage> with SingleTickerProviderStateM
 
   @override
   void dispose() {
+    // Sync Settings › Closing a Novel: after the last position is saved.
+    Future<void>.delayed(const Duration(seconds: 1), () => Sync.auto('close'));
     // After this frame: the tree is locked during dispose and NavFade listens. Only if it's still ours, so a reader
     // opened meanwhile keeps its colour.
     final mine = navFadeColor.value;
@@ -337,7 +345,8 @@ class _ReaderPageState extends State<ReaderPage> with SingleTickerProviderStateM
   ];
 
   /// Jump: rebuild the list anchored at block [block] of chapter [c].
-  Future<void> _open(int c, int block) async {
+  /// [reading]: a page turn carried on into this chapter, so it's read, not a jump.
+  Future<void> _open(int c, int block, {bool reading = false}) async {
     final gen = ++_gen;
     final List<_Item> items;
     try {
@@ -365,6 +374,9 @@ class _ReaderPageState extends State<ReaderPage> with SingleTickerProviderStateM
       _anchorGen = gen;
       _pStart = (c, at);
     });
+    _openedAt = _top == null ? null : (_top!.chapter, _top!.block);
+    _openedTime = DateTime.now();
+    _readHere = reading;
     _save();
     _wantNext();
     _wantPrev();
@@ -458,6 +470,12 @@ class _ReaderPageState extends State<ReaderPage> with SingleTickerProviderStateM
   void _save() {
     final t = _top;
     if (t == null) return;
+    if (!_readHere) {
+      if ((t.chapter, t.block) == _openedAt && DateTime.now().difference(_openedTime) < const Duration(seconds: 10)) {
+        return;
+      }
+      _readHere = true;
+    }
     saveReadingPosition(
       bookId: widget.book.id,
       chapterId: _chapters[t.chapter].id,
@@ -788,7 +806,7 @@ class _ReaderPageState extends State<ReaderPage> with SingleTickerProviderStateM
       _wantNext();
       return;
     }
-    _open(c, dir > 0 ? 0 : 1 << 30); // back: the previous chapter's last page
+    _open(c, dir > 0 ? 0 : 1 << 30, reading: true); // back: the previous chapter's last page
   }
 
   /// The next online chapter failed (Figma 3.62): say so where it would start, with Try Again.
@@ -2117,7 +2135,7 @@ class _ReaderPageState extends State<ReaderPage> with SingleTickerProviderStateM
       width: 218,
       above: true,
       items: (context) => [
-        // Figma 3.54: AI Helpers first, when any helper is on (Settings › AI Helpers).
+        // Figma 3.54: AI Helpers first, when any helper is on (More › AI Features).
         if (aiOn) ...[
           MenuRow(
             key: const Key('menu-ai'),

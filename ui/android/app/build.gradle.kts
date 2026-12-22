@@ -1,3 +1,4 @@
+import java.util.Properties
 import java.net.URI
 import java.security.MessageDigest
 
@@ -7,9 +8,16 @@ plugins {
     id("dev.flutter.flutter-gradle-plugin")
 }
 
+// Dropbox sync (docs/sync.md): the app key from android/local.properties (`dropbox.appKey=…`) or DROPBOX_APP_KEY.
+// Not a secret (PKCE has none), but each build registers its own app, so it stays out of the repo.
+val dropboxKey: String = Properties().apply {
+    rootProject.file("local.properties").takeIf { it.exists() }?.inputStream()?.use { load(it) }
+}.getProperty("dropbox.appKey") ?: System.getenv("DROPBOX_APP_KEY") ?: ""
+
 android {
     namespace = "app.booktale"
     compileSdk = flutter.compileSdkVersion
+    buildFeatures { resValues = true } // dropbox_key
     ndkVersion = flutter.ndkVersion
 
     compileOptions {
@@ -30,6 +38,8 @@ android {
         // flag during build.
         versionCode = flutter.versionCode
         versionName = flutter.versionName
+        manifestPlaceholders["dropboxScheme"] = "db-" + dropboxKey.ifEmpty { "none" }
+        resValue("string", "dropbox_key", dropboxKey)
     }
 
     // Pack only the ABIs flutter asked for (flutter run / --target-platform pass target-platform), so
@@ -78,5 +88,6 @@ dependencies {
     implementation("androidx.media3:media3-session:1.11.1")
     implementation("androidx.work:work-runtime:2.10.1")
     implementation("androidx.biometric:biometric:1.1.0")
+    implementation("com.google.android.gms:play-services-auth:21.4.0") // Sync: Drive AuthorizationClient (Figma 7.34)
     implementation("com.google.mlkit:translate:17.0.3") // reader Translate (Figma 3.74): on-device models
 }

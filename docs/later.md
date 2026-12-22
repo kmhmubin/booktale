@@ -34,10 +34,13 @@ Each opens a "Coming in a later update" page today.
 - About › Help Translate opens the repo (no translation site yet); real build number. Language (7.49) lists only
   English until translations exist. Update Available (7.72) opens the GitHub release; no in-app download.
 - Downloads: no Undo after Delete (Figma 7.21 shows none; the files are gone, the confirm alert is the guard).
-- Backup & Sync leftovers (Phase 5; Backup / Restore and From Kothagolp 7.30–7.41 are built):
-  Google Drive sync sign-in (7.32–7.35 screens are built and end at "isn't set up"; needs a Google OAuth client
-  ID), the Couldn't sync banner (7.33) and Turn Off Sync alert (7.35); backups survive an uninstall only with a
-  Booktale folder picked; automatic backup when update checks are off (it runs after each background check today).
+- Backup & Sync leftovers (Phase 5; 7.30–7.41 are built, Drive sync in docs/sync.md): signing in needs the Google
+  Cloud registration in docs/sync.md. Sync Settings has no Figma frame (modelled on Update
+  Settings 4.10). Not synced: settings, reading statistics, covers you set, voice-note audio. 0.12's "Not the right
+  account? Change" isn't built. Dropbox has no Figma
+  frames: "Use Dropbox Instead" under the Sync sheet's button and a From Dropbox row in Restore (0.10). Backups survive an
+  uninstall only with a Booktale folder picked; automatic backup when update checks are off (it runs after each
+  background check today).
 - E-ink mode (7.47) changes the reader only (theme, pages, edge taps, no page-turn animation), not app-wide motion.
   Reduce Motion: pages cross-fade (routes and the reader's Slide/Curl turns); custom PageRouteBuilder routes keep
   their own transitions.
@@ -51,8 +54,7 @@ Each opens a "Coming in a later update" page today.
   counts in Statistics or LNReader's downloaded chapters; QuickNovel and LNReader
   progress is by chapter position, so a source that orders chapters differently marks the wrong ones read.
   A novel whose link no longer opens is found by title on its own source; close titles go to Check These Matches
-  (0.8). Finding it on a different source isn't done. Still to come: Google Drive restore and backup (0.10–0.12,
-  0.19 row shown as "later") once Drive has an OAuth client ID.
+  (0.8). Finding it on a different source isn't done.
 - Home-screen widgets (section 8).
 
 ## Library

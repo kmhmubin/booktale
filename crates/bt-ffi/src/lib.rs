@@ -7,6 +7,8 @@ pub(crate) mod jni_folder;
 #[cfg(target_os = "android")]
 mod jni_tts;
 #[cfg(target_os = "android")]
+mod jni_sync;
+#[cfg(target_os = "android")]
 mod jni_updates;
 
 use std::sync::{LazyLock, Mutex, MutexGuard};

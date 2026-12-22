@@ -90,6 +90,8 @@ class MainActivity : FlutterFragmentActivity() {
             }
         }
         UpdateWorker.schedule(this)
+        SyncWorker.schedule(this)
+        SyncWorker.debugRun(this, intent)
         // Edge to edge: Flutter draws under the clear status and navigation bars.
         window.statusBarColor = Color.TRANSPARENT
         window.navigationBarColor = Color.TRANSPARENT
@@ -431,6 +433,21 @@ class MainActivity : FlutterFragmentActivity() {
                     else -> result.notImplemented()
                 }
             }
+        MethodChannel(flutterEngine.dartExecutor.binaryMessenger, "booktale/drive")
+            .setMethodCallHandler { call, result ->
+                when (call.method) {
+                    "token" -> Drive.token(this, call.argument<Boolean>("interactive") ?: false, result)
+                    "clear" -> Drive.clear(this, call.argument<String>("token")!!, result)
+                    "dropbox" -> DropboxAuth.signIn(this, result)
+                    "dropboxReady" -> result.success(DropboxAuth.key(this).isNotEmpty())
+                    "device" -> result.success(SyncWorker.device(this))
+                    "schedule" -> {
+                        SyncWorker.setSchedule(this, call.argument<Int>("minutes") ?: 0, call.argument<Boolean>("wifi") ?: false)
+                        result.success(null)
+                    }
+                    else -> result.notImplemented()
+                }
+            }
         MethodChannel(flutterEngine.dartExecutor.binaryMessenger, "booktale/folder")
             .setMethodCallHandler { call, result ->
                 when (call.method) {
@@ -519,6 +536,8 @@ class MainActivity : FlutterFragmentActivity() {
 
     override fun onNewIntent(intent: Intent) {
         super.onNewIntent(intent)
+        SyncWorker.debugRun(this, intent)
+        if (DropboxAuth.onIntent(this, intent)) return
         linkOf(intent)?.let { link -> screen?.invokeMethod("openLink", link) ?: run { pendingLink = link } }
         intent.getStringExtra(EXTRA_TAB)?.let {
             cancelNews()
@@ -532,9 +551,15 @@ class MainActivity : FlutterFragmentActivity() {
         cancel(UpdateWorker.PROBLEMS_ID)
     }
 
+    override fun onResume() {
+        super.onResume()
+        DropboxAuth.onResume()
+    }
+
     @Deprecated("Deprecated in Java")
     override fun onActivityResult(requestCode: Int, resultCode: Int, data: Intent?) {
         super.onActivityResult(requestCode, resultCode, data)
+        if (requestCode == Drive.REQUEST) return Drive.onResult(this, data)
         if (requestCode == Folder.REQUEST) {
             // {"where": "Documents/Booktale"}, {"error": "..."}, or null when nothing was picked.
             val r = Folder.picked(resultCode, data)

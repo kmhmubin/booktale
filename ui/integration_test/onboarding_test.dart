@@ -223,9 +223,8 @@ void main() {
     final saved = (await backupList()).first.path;
     final closed = await start(tester);
     await tap(tester, 'ob-restore');
-    await tap(tester, 'ob-drive');
-    expect(find.textContaining('Google Drive isn’t set up'), findsOneWidget);
-    await pump(tester, 3500);
+    // ponytail: From Google Drive (0.11) opens Google's own sheet, which a test can't drive.
+    expect(find.byKey(const Key('ob-drive')), findsOneWidget);
     pickFileForTest = () async => saved;
     await tap(tester, 'ob-file', 50);
     await until(tester, find.byKey(const Key('ob-welcome-back')));

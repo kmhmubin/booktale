@@ -13,7 +13,10 @@ import '../../theme/components.dart';
 import '../../theme/golpo.dart';
 import '../../theme/paper.dart';
 import '../browse/for_you.dart' show contentOn, mainGenres, setContent, setTaste, tastePicks, webGenres;
+import '../more/backup_page.dart' show backupWhen;
 import '../more/import_backup.dart';
+import '../more/sync.dart';
+import '../../src/rust/api/sync.dart';
 
 // Onboarding (Figma 0.1–0.21): Welcome, then Bring From Another App, Restore My Booktale Library or Start Fresh,
 // Keep It Safe on every path, and the New Chapters asks after the first novel is added.
@@ -843,15 +846,50 @@ class _WelcomeBack extends StatelessWidget {
 
 // ---------------------------------------------------------------- 0C Restore My Booktale Library.
 
-class _Restore extends StatelessWidget {
+class _Restore extends StatefulWidget {
   const _Restore({required this.done});
 
   final _Done done;
 
+  @override
+  State<_Restore> createState() => _RestoreState();
+}
+
+class _RestoreState extends State<_Restore> {
+  _Done get done => widget.done;
+
+  /// This build has a Dropbox app key (docs/sync.md).
+  var dropbox = false;
+
+  @override
+  void initState() {
+    super.initState();
+    Sync.dropboxReady().then((v) {
+      if (mounted) setState(() => dropbox = v);
+    });
+  }
+
   Future<void> _file(BuildContext context) async {
     final path = await _pickFile();
     if (path == null || !context.mounted) return;
-    _go(context, _Restoring(path: path, done: done));
+    _go(context, _Restoring.file(path, done));
+  }
+
+  /// Google's account sheet (0.11) or Dropbox in the browser, then Choose a Backup (0.12).
+  Future<void> _fromCloud(BuildContext context, String provider) async {
+    try {
+      final auth = await Sync.auth(provider, interactive: true);
+      if (auth == null || !context.mounted) return;
+      final all = await cloudBackups(auth: auth);
+      if (!context.mounted) return;
+      if (all.isEmpty) {
+        Toast.show(context, 'No Booktale backups in this ${Sync.name(provider)}', icon: 'alert');
+        return;
+      }
+      _go(context, _ChooseBackup(auth: auth, backups: all, done: done, file: () => _file(context)));
+    } catch (e) {
+      if (context.mounted) Toast.show(context, Sync.problem(e), icon: 'alert');
+    }
   }
 
   @override
@@ -866,9 +904,16 @@ class _Restore extends StatelessWidget {
         icon: 'cloud-download',
         title: 'From Google Drive',
         text: 'If backup was on for your old phone',
-        // ponytail: Drive sign-in needs an OAuth client ID (docs/later.md); the row says so until then.
-        onTap: () => Toast.show(context, 'Google Drive isn’t set up yet', icon: 'alert'),
+        onTap: () => _fromCloud(context, 'drive'),
       ),
+      if (dropbox)
+        _Choice(
+          key: const Key('ob-dropbox'),
+          icon: 'cloud-download',
+          title: 'From Dropbox',
+          text: 'If your old phone synced with Dropbox',
+          onTap: () => _fromCloud(context, 'dropbox'),
+        ),
       _Choice(
         key: const Key('ob-file'),
         icon: 'folder',
@@ -880,11 +925,115 @@ class _Restore extends StatelessWidget {
   );
 }
 
+/// Choose a Backup (0.12): each device's copy in Drive, newest first.
+class _ChooseBackup extends StatefulWidget {
+  const _ChooseBackup({required this.auth, required this.backups, required this.done, required this.file});
+
+  final CloudAuth auth;
+  final List<CloudBackup> backups;
+  final _Done done;
+  final VoidCallback file;
+
+  @override
+  State<_ChooseBackup> createState() => _ChooseBackupState();
+}
+
+class _ChooseBackupState extends State<_ChooseBackup> {
+  late var _picked = widget.backups.first;
+
+  @override
+  Widget build(BuildContext context) {
+    final p = Palette.of(context);
+    String count(int n, String one) => '$n $one${n == 1 ? '' : 's'}';
+    return _Step(
+      key: const Key('ob-choose-backup'),
+      art: Golpo('Backed Up', size: 100),
+      title: 'Choose a backup',
+      text: widget.auth.provider == 'dropbox'
+          ? 'Found in your Dropbox.'
+          : Sync.email == null
+          ? 'Found in your Google Drive.'
+          : 'Found in ${Sync.email}’s Google Drive.',
+      body: [
+        for (final b in widget.backups)
+          GestureDetector(
+            key: Key('ob-backup-${b.id}'),
+            onTap: () => setState(() => _picked = b),
+            child: Container(
+              margin: const EdgeInsets.only(bottom: 10),
+              padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 14),
+              decoration: BoxDecoration(color: Paper.panel, borderRadius: BorderRadius.circular(20)),
+              child: Row(
+                children: [
+                  Container(
+                    width: 20,
+                    height: 20,
+                    decoration: BoxDecoration(
+                      shape: BoxShape.circle,
+                      color: b == _picked ? Paper.accent : null,
+                      border: b == _picked ? null : Border.all(color: p.sep, width: 1.5),
+                    ),
+                  ),
+                  const SizedBox(width: 14),
+                  Expanded(
+                    child: Column(
+                      crossAxisAlignment: CrossAxisAlignment.start,
+                      children: [
+                        Text('${b.device} · ${backupWhen(context, b.at.toInt())}', style: Txt.headline.copyWith(color: p.fg)),
+                        Text('${count(b.novels, 'novel')} · ${count(b.notes, 'note')}', style: Txt.footnote),
+                      ],
+                    ),
+                  ),
+                ],
+              ),
+            ),
+          ),
+      ],
+      link: 'Use a Backup File Instead',
+      accentLink: true,
+      onLink: widget.file,
+      action: 'Restore',
+      onAction: () async {
+        final device = await Sync.device();
+        if (!context.mounted) return;
+        _go(
+          context,
+          _Restoring(
+            name: '${_picked.device} · ${Sync.name(widget.auth.provider)}',
+            restore: () async {
+              final n = await cloudRestore(auth: widget.auth, id: _picked.id, device: device);
+              // Restoring from a cloud keeps this phone in sync with it (the Keep Safe step is skipped after a
+              // restore). A failed first sync leaves the restore as it is; Backup & Sync shows why.
+              await Sync.now(provider: widget.auth.provider).catchError((_) => null);
+              return n;
+            },
+            failed: Sync.problem,
+            done: widget.done,
+          ),
+        );
+      },
+    );
+  }
+}
+
 /// Restoring (0.13), then Welcome Back with the backup still on (0.13b).
 class _Restoring extends StatefulWidget {
-  const _Restoring({required this.path, required this.done});
+  const _Restoring({required this.name, required this.restore, required this.failed, required this.done});
 
-  final String path;
+  _Restoring.file(String path, _Done done)
+    : this(
+        name: path.split(Platform.pathSeparator).last,
+        restore: () async => restoreBackup(path: path),
+        failed: (_) => 'That isn’t a Booktale backup (.booktale)',
+        done: done,
+      );
+
+  /// What's being restored, under the title.
+  final String name;
+
+  /// Returns the novels restored.
+  final Future<int> Function() restore;
+  final String Function(Object error) failed;
   final _Done done;
 
   @override
@@ -903,11 +1052,11 @@ class _RestoringState extends State<_Restoring> {
   Future<void> _run() async {
     int novels;
     try {
-      novels = await restoreBackup(path: widget.path);
-    } catch (_) {
+      novels = await widget.restore();
+    } catch (e) {
       if (!mounted) return;
       Navigator.of(context).pop();
-      Toast.show(context, 'That isn’t a Booktale backup (.booktale)', icon: 'alert');
+      Toast.show(context, widget.failed(e), icon: 'alert');
       return;
     }
     if (!mounted) return;
@@ -934,7 +1083,7 @@ class _RestoringState extends State<_Restoring> {
     centre: true,
     art: Golpo('Backed Up', size: 100),
     title: 'Restoring…',
-    text: widget.path.split(Platform.pathSeparator).last,
+    text: widget.name,
     body: [
       _Progress(label: 'Library and reading progress', state: _step > 0 ? 1 : 0),
       _Progress(label: 'Notes and highlights', state: _step > 0 ? 1 : -1),
@@ -1394,8 +1543,15 @@ class _KeepSafe extends StatefulWidget {
 }
 
 class _KeepSafeState extends State<_KeepSafe> {
+  var _drive = false;
+
   Future<void> _set(bool on) async {
     await setBackupAuto(enabled: on);
+    if (on && _drive) {
+      // Google's sheet (0.11); a sign-in that doesn't happen leaves sync off and says why.
+      final problem = await Sync.now(interactive: true);
+      if (problem != null && mounted) Toast.show(context, problem, icon: 'alert');
+    }
     await _finish(widget.done, restored: widget.restored);
   }
 
@@ -1449,14 +1605,15 @@ class _KeepSafeState extends State<_KeepSafe> {
           'change it.',
       body: [
         option('ob-backup-daily', 'clock', 'Back Up Every Day', 'On this phone · keeps the last 7 · recommended', true),
-        // ponytail: Drive backup waits for the OAuth client ID (docs/later.md).
-        option(
-          'ob-backup-drive',
-          'cloud-download',
-          'Back Up to Google Drive',
-          'Coming in a later update',
-          false,
-          enabled: false,
+        GestureDetector(
+          onTap: () => setState(() => _drive = !_drive),
+          child: option(
+            'ob-backup-drive',
+            'cloud-download',
+            'Back Up to Google Drive',
+            'Also syncs with your other devices',
+            _drive,
+          ),
         ),
         const SizedBox(height: 4),
         Text(

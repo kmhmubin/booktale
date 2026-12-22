@@ -1,3 +1,4 @@
+import 'more/sync.dart';
 import 'more/downloads_page.dart';
 import 'more/more_page.dart';
 import 'more/streak_page.dart' show showRestDayNotice;
@@ -56,6 +57,7 @@ class _HomeShellState extends State<HomeShell> with WidgetsBindingObserver {
         .catchError((_) {});
     // ponytail: checked at start only; a check on resume would catch phones left open overnight.
     WidgetsBinding.instance.addObserver(this);
+    Sync.auto('start');
     WidgetsBinding.instance.addPostFrameCallback((_) {
       if (mounted) showRestDayNotice(context);
     });
@@ -64,6 +66,9 @@ class _HomeShellState extends State<HomeShell> with WidgetsBindingObserver {
   // Back to the app on a new day: "Yesterday was a rest day" (7.15) shows then too, not only at start.
   @override
   void didChangeAppLifecycleState(AppLifecycleState state) {
+    // Sync (7.32): back in the app, and on leaving it so the other device has this one's last page.
+    if (state == AppLifecycleState.resumed) Sync.auto('resume');
+    if (state == AppLifecycleState.paused) Sync.auto('leave');
     if (state != AppLifecycleState.resumed || !mounted) return;
     showRestDayNotice(context);
     bringLocalBooks(); // files dropped in Booktale/Local while away

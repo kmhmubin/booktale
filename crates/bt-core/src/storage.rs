@@ -229,6 +229,16 @@ ALTER TABLE novel_meta ADD COLUMN rating_count INTEGER;
 ", r"
 -- Voice notes and scribbles on a passage (Figma 3.79–3.83): JSON, '' for plain highlights.
 ALTER TABLE marks ADD COLUMN media TEXT NOT NULL DEFAULT '';
+", r"
+-- Sync (Figma 7.32–7.35, sync.rs): the last-writer-wins register this device publishes, one row per synced
+-- record. `pending` = a value from another device not yet written to the library (its novel isn't here yet).
+CREATE TABLE sync_state(
+    key TEXT PRIMARY KEY,
+    value TEXT NOT NULL,
+    at INTEGER NOT NULL,
+    dev TEXT NOT NULL,
+    pending INTEGER NOT NULL DEFAULT 0
+);
 "];
 
 pub struct Store {
@@ -542,7 +552,8 @@ impl Store {
         Ok(blocks)
     }
 
-    /// Save where the reader is. `furthest_chapter_index` only moves forward.
+    /// Save where the reader is. (The stored `furthest_chapter_index` is legacy: [Store::progress] and unread counts
+    /// use read marks instead, so an opened-but-unread chapter doesn't count.)
     pub fn save_progress(&self, book_id: i64, chapter_id: i64, paragraph_index: u32, char_offset: u32, fraction: f64) -> Result<()> {
         let t = now();
         let n = self.conn.execute(
@@ -568,7 +579,8 @@ impl Store {
         Ok(self
             .conn
             .query_row(
-                "SELECT chapter_id, max(furthest_chapter_index, 0), paragraph_index, char_offset, fraction FROM reading_progress WHERE book_id = ?1",
+                "SELECT chapter_id, coalesce((SELECT max(chapter_index) FROM chapters WHERE book_id = ?1 AND is_read = 1), 0),
+                        paragraph_index, char_offset, fraction FROM reading_progress WHERE book_id = ?1",
                 [book_id],
                 |r| {
                     Ok(Progress {
@@ -652,7 +664,7 @@ mod tests {
         let changed = store.mark_books_read(&[id], true).unwrap();
         assert_eq!(book(&store).unwrap().unread, 0);
         store.set_chapters_read(&changed, false).unwrap(); // Undo
-        assert_eq!(book(&store).unwrap().unread, ch.len() as u32 - 2);
+        assert_eq!(book(&store).unwrap().unread, ch.len() as u32, "only opened, nothing read before");
         store.mark_books_read(&[id], true).unwrap();
         store.mark_books_read(&[id], false).unwrap();
         assert_eq!(store.progress(id).unwrap().unwrap().furthest_chapter_index, 0, "a book marked unread still opens");
@@ -738,7 +750,12 @@ mod tests {
         let b = &store.books(Visibility::ExcludeHidden, None).unwrap()[0];
         assert_eq!((b.unread, b.downloaded), (ch.len() as u32, true));
 
+        // Opening chapter 3 by mistake isn't reading it: nothing moves.
         store.save_progress(id, ch[2].id, 1, 0, 0.9).unwrap();
+        assert_eq!(store.progress(id).unwrap().unwrap().furthest_chapter_index, 0);
+        assert_eq!(store.books(Visibility::ExcludeHidden, None).unwrap()[0].unread, ch.len() as u32);
+        // Reading chapters 1–3 to the end does; re-opening chapter 1 afterwards doesn't pull it back.
+        store.set_chapters_read(&ch[..3].iter().map(|c| c.id).collect::<Vec<_>>(), true).unwrap();
         store.save_progress(id, ch[0].id, 1, 5, 0.1).unwrap(); // re-reading chapter 1
         let p = store.progress(id).unwrap().unwrap();
         assert_eq!((p.chapter_id, p.furthest_chapter_index, p.char_offset), (ch[0].id, 2, 5));

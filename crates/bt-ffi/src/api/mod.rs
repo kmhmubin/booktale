@@ -9,4 +9,5 @@ pub mod reader;
 pub mod tts;
 pub mod sources;
 pub mod stats;
+pub mod sync;
 pub mod updates;

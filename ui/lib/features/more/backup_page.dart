@@ -9,11 +9,12 @@ import '../onboarding/onboarding.dart' show showBringHow;
 import 'import_backup.dart';
 import 'settings_extras.dart' show showPlainSheet;
 import 'settings_pages.dart' show SwitchRow;
+import '../../src/rust/api/sync.dart' show SyncStatus;
 import 'settings_help.dart';
+import 'sync.dart';
 import '../../theme/faq.dart';
 
-/// More › Backup & Sync (Figma 7.30, 7.31, 7.36–7.38).
-// ponytail: Sync (7.32–7.35) shows its screens but sign-in waits for a Google Drive client ID (docs/later.md).
+/// More › Backup & Sync (Figma 7.30–7.38).
 class BackupPage extends StatefulWidget {
   const BackupPage({super.key});
 
@@ -29,6 +30,7 @@ class _BackupPageState extends State<BackupPage> {
   void initState() {
     super.initState();
     _load();
+    Sync.load();
   }
 
   Future<void> _load() async {
@@ -59,20 +61,10 @@ class _BackupPageState extends State<BackupPage> {
       children: [
         pageTitle('Backup & Sync'),
         if (s != null) ...[
-          pageLabel('Sync'),
-          Panel(
-            indent: 16,
-            children: [
-              SwitchRow(
-                key: const Key('sync-toggle'),
-                label: 'Sync Across Devices',
-                detail: 'Google Drive',
-                on: false,
-                onTap: () => showSyncSheet(context),
-              ),
-            ],
+          ListenableBuilder(
+            listenable: Listenable.merge([Sync.status, Sync.running]),
+            builder: (context, _) => _sync(context, Sync.status.value),
           ),
-          pageNote('Uses your own Google Drive. Nothing goes to a Booktale server.'),
           pageLabel('Backup'),
           Panel(
             indent: 16,
@@ -124,6 +116,79 @@ class _BackupPageState extends State<BackupPage> {
 }
 
 extension on _BackupPageState {
+  /// Sync (7.32): the switch, Sync Now when on, and Couldn't sync above it (7.33).
+  Widget _sync(BuildContext context, SyncStatus? st) {
+    final on = st?.enabled == true;
+    final where = on ? Sync.name(st!.provider) : 'Google Drive';
+    final detail = Sync.running.value
+        ? '$where · Syncing…'
+        : on && st!.last > 0
+        ? '$where · Synced ${backupWhen(context, st.last.toInt())}'
+        : where;
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.stretch,
+      children: [
+        if (on && st!.problem.isNotEmpty)
+          SyncBanner(status: st, onFix: () => _syncNow(interactive: true)),
+        pageLabel('Sync'),
+        Panel(
+          indent: 16,
+          children: [
+            SwitchRow(
+              key: const Key('sync-toggle'),
+              label: 'Sync Across Devices',
+              detail: detail,
+              on: on,
+              onTap: () async {
+                if (on) {
+                  await Sync.askOff(context);
+                } else {
+                  final provider = await showSyncSheet(context);
+                  if (provider != null && context.mounted) await _syncNow(interactive: true, provider: provider);
+                }
+              },
+            ),
+            if (on)
+              ListenableBuilder(
+                listenable: Sync.schedule,
+                builder: (context, _) => OptionRow(
+                  key: const Key('sync-settings'),
+                  label: 'Sync Settings',
+                  onTap: () => showSyncSettings(context),
+                  trailing: Row(
+                    mainAxisSize: MainAxisSize.min,
+                    children: [
+                      Text(
+                        syncIntervalLabel(Sync.schedule.value?.every ?? 0),
+                        style: Txt.body.copyWith(color: Paper.fg2),
+                      ),
+                      const SizedBox(width: 8),
+                      BtIcon('chev-right', size: 15, color: Paper.fg2),
+                    ],
+                  ),
+                ),
+              ),
+            if (on)
+              OptionRow(
+                key: const Key('sync-now'),
+                label: 'Sync Now',
+                color: Sync.running.value ? Paper.accent.withValues(alpha: 0.4) : Paper.accent,
+                onTap: () => _syncNow(interactive: true),
+              ),
+          ],
+        ),
+        pageNote('Uses your own $where. Nothing goes to a Booktale server.'),
+      ],
+    );
+  }
+
+  Future<void> _syncNow({required bool interactive, String? provider}) async {
+    final problem = await Sync.now(interactive: interactive, provider: provider);
+    if (!mounted) return;
+    // A first sign-in that didn't happen leaves sync off and says why; later problems show in the banner.
+    if (problem != null && Sync.status.value?.enabled != true) Toast.show(context, problem, icon: 'alert');
+  }
+
   /// How to make a backup in [app] first (the same sheet as onboarding 0.4), then the picker. Any app's file works.
   Future<void> _importAppBackup(int app) async {
     if (importing) return;
@@ -139,9 +204,11 @@ extension on _BackupPageState {
   }
 }
 
-/// Sync (Figma 7.34).
-Future<void> showSyncSheet(BuildContext context) async {
-  final go = await showPlainSheet<bool>(
+/// Sync (Figma 7.34). "drive", "dropbox" (Use Dropbox Instead, when this build has a Dropbox app key) or null.
+Future<String?> showSyncSheet(BuildContext context) async {
+  final dropbox = await Sync.dropboxReady();
+  if (!context.mounted) return null;
+  return showPlainSheet<String>(
     context,
     (context, _) => Column(
       key: const Key('sync-sheet'),
@@ -185,23 +252,28 @@ Future<void> showSyncSheet(BuildContext context) async {
             key: const Key('sync-continue'),
             label: 'Continue with Google Drive',
             height: 50,
-            onTap: () => Navigator.of(context).pop(true),
+            onTap: () => Navigator.of(context).pop('drive'),
           ),
         ),
+        if (dropbox)
+          Center(
+            child: TextButton(
+              key: const Key('sync-dropbox'),
+              onPressed: () => Navigator.of(context).pop('dropbox'),
+              child: Text('Use Dropbox Instead', style: Txt.body.copyWith(color: Paper.accent)),
+            ),
+          ),
         const SizedBox(height: 12),
         Text('You can turn sync off any time. Your backups stay in your Drive.', style: Txt.footnote),
       ],
     ),
   );
-  if (go == true && context.mounted) {
-    Toast.show(context, 'Google Drive sign-in isn’t set up in this build yet', icon: 'alert');
-  }
 }
 
 String _novels(int n) => n == 1 ? '1 novel' : '$n novels';
 
 /// "Today, 9:12 AM", "Yesterday, 9:10 AM", "26 Nov, 9:08 AM" (Figma 7.36).
-String _when(BuildContext context, int at) {
+String backupWhen(BuildContext context, int at) {
   final t = DateTime.fromMillisecondsSinceEpoch(at * 1000);
   final day = dayLabel(at);
   const months = ['Jan', 'Feb', 'Mar', 'Apr', 'May', 'Jun', 'Jul', 'Aug', 'Sep', 'Oct', 'Nov', 'Dec'];
@@ -227,7 +299,7 @@ Future<void> showRestoreSheet(BuildContext context) async {
         ? null
         : (sheet) async {
             final b = picked!;
-            await _restore(context, b.path, '“${_when(context, b.at.toInt())}”');
+            await _restore(context, b.path, '“${backupWhen(context, b.at.toInt())}”');
           },
     builder: (sheet, setState) => Column(
       mainAxisSize: MainAxisSize.min,
@@ -239,7 +311,7 @@ Future<void> showRestoreSheet(BuildContext context) async {
             for (final b in backups)
               MenuRow(
                 key: Key('restore-${b.at}'),
-                label: _when(context, b.at.toInt()),
+                label: backupWhen(context, b.at.toInt()),
                 detail: '${_novels(b.novels)} · ${_size(b.bytes)}',
                 trailing: b == picked ? BtIcon('tick', size: 18, color: Paper.accent) : null,
                 onTap: () => setState(() => picked = b),
