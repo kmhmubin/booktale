@@ -75,12 +75,24 @@ fn txt_paragraphs(text: &str) -> Vec<String> {
         .collect()
 }
 
+#[cfg(test)]
 fn is_heading(p: &str) -> bool {
-    p.chars().count() <= 80 && HEADING.is_match(p)
+    is_heading_by(p, &HEADING)
+}
+
+fn is_heading_by(p: &str, re: &Regex) -> bool {
+    p.chars().count() <= 80 && re.is_match(p)
+}
+
+/// Your own heading pattern (Find Chapters › Your Own Pattern): a regex matched at the start of a short line,
+/// case ignored ("Kapitel \\d+", "Episode"); text that isn't a valid regex is matched as written.
+pub fn heading_pattern(pattern: &str) -> Regex {
+    Regex::new(&format!("(?i)^(?:{pattern})"))
+        .unwrap_or_else(|_| Regex::new(&format!("(?i)^{}", regex::escape(pattern))).expect("escaped"))
 }
 
 /// How a TXT file is cut into chapters (Figma 1.52 Split chapters by).
-#[derive(Debug, Clone, Copy, PartialEq)]
+#[derive(Debug, Clone)]
 pub enum TxtSplit {
     /// "Chapter 1", "第12章"…; parts of about 20,000 characters when there are none.
     Headings,
@@ -90,6 +102,8 @@ pub enum TxtSplit {
     Lines(u32),
     /// One long chapter.
     Whole,
+    /// Lines matching your own pattern ([heading_pattern]) start chapters.
+    Pattern(Regex),
 }
 
 /// A TXT file cut one way: its chapters, the encoding used, and the first heading's match ("Chapter 1").
@@ -126,7 +140,12 @@ pub fn parse_txt_with(bytes: &[u8], split: TxtSplit, encoding: Option<&str>) -> 
             .collect()
     };
     let chapters = match split {
-        TxtSplit::Headings => return ParsedTxt { heading: first_heading(&text), chapters: by_headings(&text), encoding },
+        TxtSplit::Headings => {
+            return ParsedTxt { heading: first_heading(&text, &HEADING), chapters: by_headings(&text, &HEADING), encoding };
+        }
+        TxtSplit::Pattern(re) => {
+            return ParsedTxt { heading: first_heading(&text, &re), chapters: by_headings(&text, &re), encoding };
+        }
         TxtSplit::BlankLines => {
             let mut chunks = vec![String::new()];
             let mut blanks = 0;
@@ -155,17 +174,17 @@ pub fn parse_txt_with(bytes: &[u8], split: TxtSplit, encoding: Option<&str>) -> 
 }
 
 /// The first heading's matched words ("Chapter 1" of "Chapter 1: The Road"), for "by their “Chapter 1” headings".
-fn first_heading(text: &str) -> Option<String> {
-    paragraphs(text).into_iter().find(|p| is_heading(p)).and_then(|p| HEADING.find(&p).map(|m| m.as_str().trim().to_owned()))
+fn first_heading(text: &str, re: &Regex) -> Option<String> {
+    paragraphs(text).into_iter().find(|p| is_heading_by(p, re)).and_then(|p| re.find(&p).map(|m| m.as_str().trim().to_owned()))
 }
 
-fn by_headings(text: &str) -> Vec<ParsedChapter> {
+fn by_headings(text: &str, re: &Regex) -> Vec<ParsedChapter> {
     let paras = txt_paragraphs(text);
     // (title, body paragraphs); a heading with no body before the next heading is a
     // table-of-contents line and is dropped.
     let mut groups: Vec<(Option<String>, Vec<String>)> = Vec::new();
     for p in paras {
-        if is_heading(&p) {
+        if is_heading_by(&p, re) {
             if groups.last().is_some_and(|(t, body)| t.is_some() && body.is_empty()) {
                 groups.pop();
             }
@@ -285,6 +304,11 @@ mod tests {
         assert_eq!(titles(&parse_txt_with(txt.as_bytes(), TxtSplit::BlankLines, None).chapters), ["Chapter 1: The Road", "Interlude Two"]);
         assert_eq!(parse_txt_with(txt.as_bytes(), TxtSplit::Lines(4), None).chapters.len(), 3);
         assert_eq!(titles(&parse_txt_with(txt.as_bytes(), TxtSplit::Whole, None).chapters), ["Part 1"]);
+        let own = "Kapitel Eins\n\nA.\n\nKapitel Zwei\n\nB.\n";
+        let p = parse_txt_with(own.as_bytes(), TxtSplit::Pattern(heading_pattern("kapitel")), None);
+        assert_eq!((titles(&p.chapters), p.heading.as_deref()), (vec!["Kapitel Eins", "Kapitel Zwei"], Some("Kapitel")));
+        let p = parse_txt_with(own.as_bytes(), TxtSplit::Pattern(heading_pattern("kapitel (")), None);
+        assert_eq!(p.chapters.len(), 1, "a broken regex is matched as text, so nothing matches here");
         // A forced encoding wins over detection.
         let gbk = b"\xb5\xda1\xd5\xc2\n\n\xc4\xe3\xba\xc3";
         let p = parse_txt_with(gbk, TxtSplit::Headings, Some("gbk"));

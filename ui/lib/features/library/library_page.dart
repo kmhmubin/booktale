@@ -4,6 +4,7 @@ import 'package:file_picker/file_picker.dart';
 import 'package:flutter/foundation.dart';
 import 'package:flutter/services.dart' show MethodChannel;
 import 'package:flutter_rust_bridge/flutter_rust_bridge_for_generated.dart' show Int64List;
+import 'package:flutter_svg/flutter_svg.dart';
 import 'package:material_ui/material_ui.dart';
 
 import '../../spike/spikes_page.dart';
@@ -1028,6 +1029,8 @@ class BookCover extends StatelessWidget {
                 )
               else if (path == null)
                 TextCover(title: title)
+              else if (path.endsWith('.svg')) // a drawn EPUB cover
+                SvgPicture.file(File(path), fit: BoxFit.cover)
               else
                 Image.file(
                   File(path),

@@ -83,13 +83,17 @@ object Notify {
 
     fun reminder(context: Context) {
         if (!UpdateWorker.allowed(context)) return
+        // Rust words it from today's reading; "" = today's goal is met, so no reminder.
+        val offset = java.util.TimeZone.getDefault().getOffset(System.currentTimeMillis()) / 60_000
+        val words = RustUpdates.reminder(context.filesDir.path, offset)
+        if (words.isEmpty()) return
         channel(context)
         val open = UpdateWorker.open(context, "library", 5)
         NotificationCompat.Builder(context, CHANNEL)
             .setSmallIcon(R.drawable.ic_notify)
             .setColor(0xFF9C4128.toInt())
-            .setContentTitle("Time to read")
-            .setContentText("Your library is open where you left off.")
+            .setContentTitle(words.substringBefore('\n'))
+            .setContentText(words.substringAfter('\n'))
             .setContentIntent(open)
             .setAutoCancel(true)
             .quietly(context)

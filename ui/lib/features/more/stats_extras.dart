@@ -557,7 +557,7 @@ const milestones = [7, 30, 100];
 
 /// Streak — Milestone (Figma 7.14): shown instead of Day Complete when the streak reaches 7, 30 or 100 days.
 /// Days 7 and 30 unlock a theme (Night Ink, Golden Pages) with a preview and Try.
-// ponytail: day 100's Lamp icon needs its icon art; that day celebrates with Share only.
+// Day 100 has no reward (the Lamp icon was dropped); it celebrates with Share.
 class MilestonePage extends StatelessWidget {
   const MilestonePage({super.key, required this.days});
 

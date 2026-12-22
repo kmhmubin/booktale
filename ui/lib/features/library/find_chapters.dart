@@ -11,6 +11,7 @@ const _splits = {
   'headings': 'Chapter headings',
   'blank': 'Blank-line breaks',
   'lines': 'Every N lines…',
+  'pattern': 'Your own pattern…',
   'whole': 'One long chapter',
 };
 
@@ -22,7 +23,12 @@ const _encodings = ['UTF-8', 'UTF-16LE', 'GBK', 'Big5', 'EUC-KR', 'Shift_JIS', '
 Future<int?> showFindChapters(BuildContext context, String fileName, Uint8List bytes) async {
   var split = 'headings';
   var lines = 200; // for 'lines'
-  String arg() => split == 'lines' ? 'lines:$lines' : split; // bt-ffi's split names
+  var pattern = ''; // for 'pattern': a line starting this way begins a chapter
+  String arg() => switch (split) {
+    'lines' => 'lines:$lines',
+    'pattern' => 'pattern:$pattern',
+    _ => split,
+  }; // bt-ffi's split names
   String? encoding; // null = the found one
   var p = await txtPreview(fileName: fileName, bytes: bytes, split: arg());
   var title = p.title;
@@ -36,6 +42,8 @@ Future<int?> showFindChapters(BuildContext context, String fileName, Uint8List b
   String found() => switch (split) {
     'headings' when p.heading != null => 'Found ${p.count} chapters by their “${p.heading}” headings',
     'headings' => 'No chapter headings found, so it’s cut into ${p.count} parts',
+    'pattern' when p.heading != null => 'Found ${p.count} chapters by lines starting “${p.heading}”',
+    'pattern' => 'No lines start with “$pattern”, so it’s cut into ${p.count} parts',
     'blank' => 'Found ${p.count} chapters at blank-line breaks',
     'lines' => 'Cut into ${p.count} parts of $lines lines',
     _ => 'One long chapter',
@@ -78,7 +86,7 @@ Future<int?> showFindChapters(BuildContext context, String fileName, Uint8List b
             child: Row(
               crossAxisAlignment: CrossAxisAlignment.start,
               children: [
-                BtIcon(split == 'headings' && p.heading == null ? 'alert' : 'tick', size: 16, color: Paper.accent),
+                BtIcon((split == 'headings' || split == 'pattern') && p.heading == null ? 'alert' : 'tick', size: 16, color: Paper.accent),
                 const SizedBox(width: 10),
                 Expanded(
                   child: Text(
@@ -124,10 +132,14 @@ Future<int?> showFindChapters(BuildContext context, String fileName, Uint8List b
                 builder: (row) => _Option(
                   key: const Key('find-chapters-split'),
                   label: 'Split chapters by',
-                  value: split == 'lines' ? 'Every $lines lines' : _splits[split]!,
+                  value: switch (split) {
+                    'lines' => 'Every $lines lines',
+                    'pattern' => '“$pattern”',
+                    _ => _splits[split]!,
+                  },
                   onTap: () async {
                     final v = await pick(row, _splits, split);
-                    if (v == null || (v == split && v != 'lines')) return;
+                    if (v == null || (v == split && v != 'lines' && v != 'pattern')) return;
                     if (v == 'lines') {
                       if (!sheet.mounted) return;
                       final n = await showShelfNameDialog(
@@ -143,6 +155,22 @@ Future<int?> showFindChapters(BuildContext context, String fileName, Uint8List b
                       );
                       if (n == null) return;
                       lines = int.parse(n.trim());
+                    }
+                    if (v == 'pattern') {
+                      if (!sheet.mounted) return;
+                      final t = await showShelfNameDialog(
+                        sheet,
+                        title: 'Your Own Pattern',
+                        message: 'How does each chapter’s first line start? Like “Kapitel” or “Episode \\d+”.',
+                        action: 'Split',
+                        initial: pattern,
+                        hint: 'Chapter heading',
+                        save: (t) async {
+                          if (t.trim().isEmpty) throw 'Enter how a chapter’s first line starts.';
+                        },
+                      );
+                      if (t == null) return;
+                      pattern = t.trim();
                     }
                     split = v;
                     await reload(setState);

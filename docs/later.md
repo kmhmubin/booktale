@@ -9,12 +9,14 @@ The core pages (More, Settings, Search, About) are built first; each item below 
 
 ## Read-aloud (Phase 3 leftovers)
 - Cloud voices: Azure Speech (own key) and Microsoft Edge (opt-in), with failover per sentence. Spec §9.3; not in Figma.
-- Friendly voice names (Figma "Aria · Warm"): engines only give codes, so voices show as "Voice 1, Voice 2" per language.
-  Real names need a per-engine table.
-- A book's language comes from its source; books from files count as English. No per-book override yet.
+- Friendly voice names: Google's English voices (US, UK, AU, IN) have names from a code table in listen.dart;
+  other engines and languages still show "Voice 1, Voice 2". The names' genders aren't checked against each voice.
+- A book's language: Novel Settings › Language, else its source's; books from files count as English (files have
+  no Novel Settings page, so no override for them yet).
 - Compressed audio cache (opus) so re-listening costs nothing.
-- Re-run the read-aloud stress suite (`mise run tts-stress`) against the new engine.
-- Countdown card shows the next chapter at 0:00 instead of "Chapter finished" (3.41b).
+- Read-aloud stress suite re-run 2026-12-21: 10 of 12 pass; bengali_text (synth code -4 on every segment, likely no
+  Bengali voice data on the test phone) and mixed_bengali_english (stalls at segment 2 of 4) fail. Read-aloud is
+  English-only for now (user, 2026-12-22), so these are left.
 
 ## More / Settings rows not built yet
 Each opens a "Coming in a later update" page today.
@@ -25,28 +27,28 @@ Each opens a "Coming in a later update" page today.
   there aren't atomic (a cut-off chapter reads as not downloaded). Local brings EPUB/TXT in at start and on return;
   a file removed from the library isn't brought back. Picking the folder can't be driven from the integration tests
   (system UI): checked by hand on the phone.
-- Reading reminder always says "Time to read"; it doesn't skip days you already read.
 - App text: 415 strings of 22 screens are in `ui/lib/l10n/app_en.arb` (read through the global `l10n`). Still in
   code: strings with numbers or names in them ("Deleted 3 Chapters"), and the screens the script couldn't move
   safely (onboarding, For You, library, extensions, fonts, stats, AI, notes, settings extras, recent). Moving them
   needs ICU placeholders and a hand review, since some capitalised strings there are data (font and pose names).
 - About › Help Translate opens the repo (no translation site yet); real build number. Language (7.49) lists only
   English until translations exist. Update Available (7.72) opens the GitHub release; no in-app download.
-- Statistics: the 100-day Lamp app icon reward (7.14) needs its icon art; that milestone celebrates with Share only.
 - Downloads: no Undo after Delete (Figma 7.21 shows none; the files are gone, the confirm alert is the guard).
 - Backup & Sync leftovers (Phase 5; Backup / Restore and From Kothagolp 7.30–7.41 are built):
   Google Drive sync sign-in (7.32–7.35 screens are built and end at "isn't set up"; needs a Google OAuth client
   ID), the Couldn't sync banner (7.33) and Turn Off Sync alert (7.35); backups survive an uninstall only with a
   Booktale folder picked; automatic backup when update checks are off (it runs after each background check today).
 - E-ink mode (7.47) changes the reader only (theme, pages, edge taps, no page-turn animation), not app-wide motion.
-  Reduce Motion calms what checks the motion setting (Golpo, sheets); page transitions still slide.
+  Reduce Motion: pages cross-fade (routes and the reader's Slide/Curl turns); custom PageRouteBuilder routes keep
+  their own transitions.
 - Tracking sign-in (7.56–7.59): the page and Connect sheet are built; connecting needs tracker client IDs.
-- AI Helpers: image provider and Privacy sections (7.60); keys are checked and kept in app prefs, not the Android
-  Keystore; Other (OpenAI-compatible) provider (7.61).
+- AI Helpers: image provider and Privacy sections (7.60); Other (OpenAI-compatible) provider (7.61). Keys are sealed
+  by the Android Keystore (Secrets.kt); a backup restored on another phone can't open them (enter the key again).
 - Report a Problem (7.69) sends device details, not app logs: the issue is a prefilled link, too small and too public
   for them. Logs are in Booktale/Logs (a week) to attach by hand.
 - Onboarding: built. Imports Kothagolp, Novery, LNReader and QuickNovel backups (onboarding and Backup & Sync).
-  Import doesn't bring reader settings, reading stats or LNReader's downloaded chapters; QuickNovel and LNReader
+  Kothagolp's reading time per day comes in (Statistics, streak). Import doesn't bring reader settings, chapters-read
+  counts in Statistics or LNReader's downloaded chapters; QuickNovel and LNReader
   progress is by chapter position, so a source that orders chapters differently marks the wrong ones read.
   A novel whose link no longer opens is found by title on its own source; close titles go to Check These Matches
   (0.8). Finding it on a different source isn't done. Still to come: Google Drive restore and backup (0.10–0.12,
@@ -64,7 +66,7 @@ Each opens a "Coming in a later update" page today.
   (7.61–7.64), recap / Who's Who / image jobs, storing entries and pictures, Set as Cover / For Character /
   Create Again / Delete in the image viewer (2.38). Today every action ends at "isn't set up yet".
 - Volumes (sources give no volume data yet).
-- Export as EPUB before Android 10 (needs storage permission); the file also stays in the app's exports folder.
+- Export as EPUB before Android 10 asks for the storage permission (untested: the test phone is newer).
 
 ## Reader
 - Voice notes: transcripts need Android 13+ (the phone's speech service, live while recording); older phones
@@ -73,7 +75,7 @@ Each opens a "Coming in a later update" page today.
 - Fonts: Charter, Lexie Readable, Source Serif/Sans Pro use open stand-ins (Charis SIL, Andika, Source 4/3).
 - Character cards (3.84–3.87) and the chapter recap read Who's Who / AI data, which stays empty until the AI system lands.
 - Chapter images: saved as JPEG/PNG at most 1600 px wide, not webp (the image crate writes lossless webp only);
-  Save before Android 10 (needs storage permission); image alt text / captions from the book; TXT pictures at
+  Save before Android 10 asks for the storage permission (untested); image alt text / captions from the book; TXT pictures at
   local paths (the picker hands over the file alone, so only web links are fetched).
 - Tracker toast (3.57) is wired to chapter-read but dormant until trackers exist.
 
@@ -91,8 +93,8 @@ Each opens a "Coming in a later update" page today.
 
 ## Under the hood
 - Covers decode at the size shown (cacheWidth); the files on the device stay as downloaded (Phase 4 image pipeline).
-- TXT Find Chapters: own heading pattern.
-- EPUB: SVG covers (shown as a text cover; drawing SVG needs a package).
+- EPUB SVG covers: the picture inside is used, a drawn one shows on shelves; the novel page's blurred backdrop
+  and the Cover Viewer's backdrop skip it.
 
 ## Before the first public release
 Release APK was 172 MB on 2026-12-20, almost all of it packaging. In order:

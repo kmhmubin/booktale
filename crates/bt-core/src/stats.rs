@@ -124,6 +124,50 @@ impl Store {
         Ok(before < goal && before + seconds >= goal)
     }
 
+    /// Reading reminder (Settings › Notifications): `(title, text)` for the notification, or `None` when today's
+    /// goal is met already (any reading, with No Goal). Hidden books are never named.
+    pub fn reminder(&self, today: i64) -> Result<Option<(String, String)>> {
+        let goal = (self.stats_prefs()?.goal_minutes * 60).max(1);
+        let read = self.seconds_by_day(today, today)?[0];
+        if read >= goal {
+            return Ok(None);
+        }
+        let last = self.books(crate::library::Visibility::ExcludeHidden, None)?.into_iter().find(|b| b.last_read_at.is_some());
+        let title = match &last {
+            Some(b) => match b.current_chapter_index {
+                Some(i) => format!("Chapter {} of {}", i + 1, b.title),
+                None => b.title.clone(),
+            },
+            None => "Time to read".into(),
+        };
+        let streak = self.streak(today)?.1.current;
+        let text = if read > 0 {
+            format!("{} more minutes reaches today's goal.", (goal - read).div_ceil(60))
+        } else if streak > 1 {
+            format!("Read today to keep your {streak}-day streak.")
+        } else if last.is_some() {
+            "Pick up where you left off.".into()
+        } else {
+            "Your library is open where you left off.".into()
+        };
+        Ok(Some((title, text)))
+    }
+
+    /// Reading time from another app's backup (Kothagolp's per-novel days), at unix time `t`. Importing the same
+    /// day again keeps the larger figure instead of adding, so a backup can be brought in twice.
+    pub fn import_reading(&self, t: i64, book_id: i64, seconds: u32, offset_minutes: i32) -> Result<()> {
+        if seconds == 0 {
+            return Ok(());
+        }
+        let (day, hour) = local(t, offset_minutes);
+        self.conn.execute(
+            "INSERT INTO reading_time(day, hour, book_id, seconds) VALUES (?1, ?2, ?3, ?4)
+             ON CONFLICT(day, hour, book_id) DO UPDATE SET seconds = max(seconds, excluded.seconds)",
+            params![day_name(day), hour, book_id, seconds],
+        )?;
+        Ok(())
+    }
+
     /// "Yesterday was a rest day" (7.15), once: `(streak, rest days left this month)` if yesterday used one.
     pub fn rest_day_notice(&self, today: i64) -> Result<Option<(u32, u32)>> {
         let mut p = self.stats_prefs()?;
@@ -407,6 +451,32 @@ mod tests {
         }
         assert_eq!(local(23 * 3600 + 1800, 60), (1, 0), "23:30 UTC is 00:30 next day at UTC+1");
         assert_eq!(local(30 * 60, -300), (-1, 19));
+    }
+
+    #[test]
+    fn reminder_skips_days_already_read() {
+        let (_d, store, book) = store();
+        let today = days_from_civil(2026, 12, 21);
+        let at = today * DAY + 10 * 3600;
+        let (t, x) = store.reminder(today).unwrap().unwrap();
+        assert_eq!((t.as_str(), x.as_str()), ("Time to read", "Your library is open where you left off."));
+        store.conn.execute("UPDATE books SET last_read_at = 1 WHERE id = ?1", [book]).unwrap();
+        assert_eq!(store.reminder(today).unwrap().unwrap(), ("Walk".into(), "Pick up where you left off.".into()));
+        store.record_reading_at(at, book, 600, 0).unwrap();
+        assert_eq!(store.reminder(today).unwrap().unwrap().1, "20 more minutes reaches today's goal.");
+        store.record_reading_at(at, book, 1200, 0).unwrap();
+        assert_eq!(store.reminder(today).unwrap(), None, "goal met: no reminder");
+        assert!(store.reminder(today + 1).unwrap().is_some());
+    }
+
+    #[test]
+    fn imported_reading_counts_once() {
+        let (_d, store, book) = store();
+        let day = days_from_civil(2026, 3, 4);
+        for _ in 0..2 {
+            store.import_reading(day * DAY + 12 * 3600, book, 1800, 0).unwrap();
+        }
+        assert_eq!(store.seconds_by_day(day, day).unwrap(), [1800]);
     }
 
     fn store() -> (tempfile::TempDir, Store, i64) {

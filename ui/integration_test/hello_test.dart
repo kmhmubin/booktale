@@ -1002,14 +1002,15 @@ void main() {
     expect((await listenSettings()).readTitles, isTrue);
     await tester.tap(find.byKey(const Key('voice-read-titles')));
     await tester.pumpAndSettle();
-    // Voices are numbered within their language, with a ▷ preview each; the Language row lists the phone's.
+    // Google's voices have names, others are numbered within their language; a ▷ preview each; the Language row
+    // lists the phone's.
     expect(
       tester
           .widget<Text>(find.descendant(of: find.byKey(const Key('voice-language')), matching: find.byType(Text)).last)
           .data,
       'English',
     );
-    expect(find.text('Voice 1'), findsWidgets);
+    expect(find.textContaining(RegExp(r'^(Sofia|Iris|Grace|Leo|Miles|Clara|Daniel|Fiona|Voice \d+)$')), findsWidgets);
     final preview = find.byWidgetPredicate(
       (w) => w.key is ValueKey<String> && (w.key! as ValueKey<String>).value.startsWith('voice-preview-'),
     );

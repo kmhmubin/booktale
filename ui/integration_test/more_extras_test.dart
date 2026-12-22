@@ -236,6 +236,11 @@ void main() {
     await until(tester, find.byKey(const Key('provider-error')));
     expect(aiProviders(), isEmpty);
     await shot();
+    // Keys are sealed by the Android Keystore, not kept as plain text.
+    await saveAiKey('ollama', '10.0.0.5:11434');
+    expect(aiProviders()['ollama'], startsWith('ks1:'));
+    expect(await aiKey('ollama'), '10.0.0.5:11434');
+    await setAppPref(key: 'ai.providers', value: '{}');
 
     await tester.pumpWidget(app(const AppIconPage()));
     await pump(tester);

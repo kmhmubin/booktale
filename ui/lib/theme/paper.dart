@@ -287,7 +287,26 @@ abstract final class Paper {
     scaffoldBackgroundColor: bg,
     dividerColor: sep,
     textSelectionTheme: TextSelectionThemeData(cursorColor: accent),
+    pageTransitionsTheme: const PageTransitionsTheme(
+      builders: {TargetPlatform.android: _Calm(), TargetPlatform.iOS: _Calm()},
+    ),
   );
+}
+
+/// Reduce Motion (phone or app setting): pages cross-fade in instead of sliding; otherwise the platform's own.
+class _Calm extends PageTransitionsBuilder {
+  const _Calm();
+
+  @override
+  Widget buildTransitions<T>(
+    PageRoute<T> route,
+    BuildContext context,
+    Animation<double> animation,
+    Animation<double> secondaryAnimation,
+    Widget child,
+  ) => MediaQuery.disableAnimationsOf(context)
+      ? FadeTransition(opacity: animation, child: child)
+      : const PageTransitionsTheme().buildTransitions(route, context, animation, secondaryAnimation, child);
 }
 
 /// Text styles from the Figma type styles (Display/*, UI/*, Novel/*).

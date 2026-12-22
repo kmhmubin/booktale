@@ -41,3 +41,23 @@ pub extern "system" fn Java_app_booktale_RustUpdates_act<'caller>(
     })
     .resolve::<jni::errors::ThrowRuntimeExAndDefault>()
 }
+
+/// Reading reminder text as `"title\ntext"`, or `""` when today's goal is met already (no reminder).
+#[unsafe(no_mangle)]
+pub extern "system" fn Java_app_booktale_RustUpdates_reminder<'caller>(
+    mut env: EnvUnowned<'caller>,
+    _class: JClass<'caller>,
+    data_dir: JString<'caller>,
+    offset_minutes: jni::sys::jint,
+) -> JString<'caller> {
+    env.with_env(|env| {
+        let dir = data_dir.try_to_string(env)?;
+        let today = bt_core::stats::local(bt_core::storage::now(), offset_minutes).0;
+        let out = crate::api::library::ensure_open(dir)
+            .and_then(|_| crate::api::library::with(|s| s.reminder(today)))
+            .map(|r| r.map(|(t, x)| format!("{t}\n{x}")).unwrap_or_default())
+            .unwrap_or_else(|_| "Time to read\nYour library is open where you left off.".into());
+        JString::from_str(env, out)
+    })
+    .resolve::<jni::errors::ThrowRuntimeExAndDefault>()
+}

@@ -64,12 +64,13 @@ pub struct TxtPreview {
     pub title: String,
 }
 
-/// `split`: "headings", "blank", "lines:N" (every N lines) or "whole". `encoding`: a label such as "gbk";
+/// `split`: "headings", "blank", "lines:N" (every N lines), "pattern:<regex>" (your own headings) or "whole". `encoding`: a label such as "gbk";
 /// None = detect.
 fn txt_split(split: &str) -> bt_core::formats::TxtSplit {
     use bt_core::formats::TxtSplit;
     match split.split_once(':') {
         Some(("lines", n)) => TxtSplit::Lines(n.parse().unwrap_or(200).max(1)),
+        Some(("pattern", p)) if !p.trim().is_empty() => TxtSplit::Pattern(bt_core::formats::heading_pattern(p.trim())),
         _ => match split {
             "blank" => TxtSplit::BlankLines,
             "whole" => TxtSplit::Whole,

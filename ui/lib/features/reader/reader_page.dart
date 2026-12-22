@@ -14,7 +14,6 @@ import 'package:flutter/services.dart';
 import 'package:material_ui/material_ui.dart';
 
 import '../../src/rust/api/library.dart';
-import '../../src/rust/api/sources.dart' show sourcesList;
 import '../../src/rust/api/stats.dart';
 import '../browse/browse.dart' show openInBrowser;
 import '../listen/listen.dart';
@@ -216,15 +215,8 @@ class _ReaderPageState extends State<ReaderPage> with SingleTickerProviderStateM
   @override
   void initState() {
     super.initState();
-    // The book's language, for Translate: its source's; books from files count as English.
-    if (widget.book.sourceId case final id?) {
-      sourcesList()
-          .then((all) {
-            final lang = all.where((s) => s.id == id).firstOrNull?.lang.split('-').first;
-            if (lang != null && lang.isNotEmpty) _bookLang = lang;
-          })
-          .catchError((_) {});
-    }
+    // The book's language, for Translate.
+    bookLang(widget.book.id, widget.book.sourceId).then((l) => _bookLang = l).catchError((_) => _bookLang);
     listening.addListener(_pollListen);
     _clock = Timer.periodic(const Duration(seconds: 1), (_) => _clockTick());
     _keys.setMethodCallHandler((c) async {

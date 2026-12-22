@@ -145,6 +145,11 @@ pub fn stats_record(book_id: i64, seconds: u32, offset_minutes: i32) -> Result<O
     Ok(Some(with(|s| s.streak(today))?.1.current))
 }
 
+/// Reading time from another app's backup: `seconds` read in `book_id` on the day holding unix time `at`.
+pub fn stats_import(book_id: i64, at: i64, seconds: u32, offset_minutes: i32) -> Result<(), String> {
+    with(|s| s.import_reading(at, book_id, seconds, offset_minutes))
+}
+
 /// "Yesterday was a rest day" (7.15): shown once, on the first open of the day after a rest day.
 pub struct RestNotice {
     pub streak: u32,

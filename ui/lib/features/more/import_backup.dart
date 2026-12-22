@@ -7,6 +7,7 @@ import 'package:material_ui/material_ui.dart';
 import '../../src/rust/api/backup.dart' show LnreaderBackup, readLnreaderBackup;
 import '../../src/rust/api/library.dart';
 import '../../src/rust/api/sources.dart';
+import '../../src/rust/api/stats.dart' show statsImport;
 import '../../theme/components.dart';
 import '../../theme/paper.dart';
 import '../library/library_page.dart' show BookCover;
@@ -22,6 +23,7 @@ class AppBackup {
           if (n['deletedAt'] == null && n['url'] is String) n.cast<String, dynamic>(),
       ],
       bookmarks = (j['bookmarks'] as List? ?? const []).cast<Map>(),
+      readingStats = (j['readingStats'] as List? ?? const []).cast<Map>(),
       readChapters = [
         for (final r in (j['readChapters'] as List? ?? const []).cast<Map>())
           if (r['unreadAt'] == null) r,
@@ -31,6 +33,9 @@ class AppBackup {
   final String app;
   final List<Map<String, dynamic>> novels;
   final List<Map> bookmarks, readChapters;
+
+  /// Kothagolp's reading time per novel and day (`novelUrl`, `date` ms, `readingTimeSeconds`).
+  final List<Map> readingStats;
 
   /// The apps Booktale reads, with where each one makes a backup and what the file is called.
   static const apps = [
@@ -450,6 +455,13 @@ Future<({int chapters, int notes})> _bring(AppBackup b, Map<String, dynamic> n, 
   if (read.isNotEmpty) await setChaptersRead(chapterIds: Int64List.fromList(read), read: true);
   if (at >= 0 && at < chapters.length && await readingPosition(bookId: id) == null) {
     await saveReadingPosition(bookId: id, chapterId: chapters[at].id, paragraphIndex: 0, charOffset: 0, fraction: 0);
+  }
+  // Reading time, so Statistics and the streak keep their history. Noon of the day it was kept for.
+  final offset = DateTime.now().timeZoneOffset.inMinutes;
+  for (final r in b.readingStats.where((r) => r['novelUrl'] == url)) {
+    final (date, secs) = (r['date'], r['readingTimeSeconds']);
+    if (date is! int || secs is! int || secs <= 0) continue;
+    await statsImport(bookId: id, at: date ~/ 1000 + 12 * 3600, seconds: secs.clamp(0, 86400), offsetMinutes: offset);
   }
   for (final m in b.bookmarks.where((m) => m['novelUrl'] == url)) {
     final i = m['chapterIndex'];

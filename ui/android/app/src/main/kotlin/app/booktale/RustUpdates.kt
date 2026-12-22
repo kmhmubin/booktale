@@ -11,4 +11,7 @@ object RustUpdates {
 
     /** A notification button: `read`/`download` chapter ids (comma-separated) or `off` a source id. */
     @JvmStatic external fun act(dataDir: String, action: String, arg: String): Int
+
+    /** Reading reminder as "title\ntext", or "" when today's goal is met (no reminder). */
+    @JvmStatic external fun reminder(dataDir: String, offsetMinutes: Int): String
 }

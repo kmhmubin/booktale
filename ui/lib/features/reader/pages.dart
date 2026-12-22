@@ -264,6 +264,9 @@ class _PagesState extends State<_Pages> with SingleTickerProviderStateMixin {
     widget.onPage(top, _at.$2, _chapter(_at.$1).length);
   }
 
+  /// Reduce Motion: slide and curl become a cross-fade (E-ink's 'none' stays).
+  String get _style => widget.turn != 'none' && MediaQuery.disableAnimationsOf(context) ? 'fade' : widget.turn;
+
   /// Animated turn (tap, volume key, end of a swipe).
   Future<void> turn(int dir, {double? y}) async {
     if (_a.isAnimating) return;
@@ -325,7 +328,7 @@ class _PagesState extends State<_Pages> with SingleTickerProviderStateMixin {
 
   @override
   Widget build(BuildContext context) {
-    _a.duration = Duration(milliseconds: widget.turn == 'curl' ? 560 : 320);
+    _a.duration = Duration(milliseconds: _style == 'curl' ? 560 : 320);
     final page = _page;
     if (page == null) return const SizedBox.expand();
     final other = _dir == 0 ? null : _step(_at, _dir);
@@ -355,9 +358,9 @@ class _PagesState extends State<_Pages> with SingleTickerProviderStateMixin {
     final t = Curves.easeOut.transform(_a.value);
     Widget face(_Page p) => ColoredBox(color: widget.bg, child: _pageView(p));
     if (other == null || t == 0) return face(page);
-    if (widget.turn == 'none') return face(other); // E-ink (Figma 7.47): no animation
+    if (_style == 'none') return face(other); // E-ink (Figma 7.47): no animation
     final w = size.width;
-    switch (widget.turn) {
+    switch (_style) {
       case 'fade':
         return Stack(
           fit: StackFit.expand,

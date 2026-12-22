@@ -63,6 +63,13 @@ fn xml(text: &str) -> Result<Document<'_>, EpubError> {
 }
 
 /// `href` (relative to the file in `base_dir`, maybe %-encoded, maybe with `#frag`) -> zip path.
+/// The picture an SVG wraps: the first `<image>`'s `href` / `xlink:href`.
+fn svg_image(svg: &str) -> Option<String> {
+    let doc = Document::parse_with_options(svg, ParsingOptions { allow_dtd: true, ..Default::default() }).ok()?;
+    let img = doc.descendants().find(|n| n.tag_name().name() == "image")?;
+    img.attributes().find(|a| a.name() == "href").map(|a| a.value().to_string())
+}
+
 fn resolve(base_dir: &str, href: &str) -> String {
     let href = href.split(['#', '?']).next().unwrap_or("");
     let href = percent_decode(href);
@@ -184,7 +191,17 @@ pub fn parse_epub(bytes: &[u8]) -> Result<ParsedBook, EpubError> {
             "image/png" => "png",
             "image/gif" => "gif",
             "image/webp" => "webp",
-            "image/svg+xml" => return None, // ponytail: SVG covers skipped; text cover shown instead
+            // An SVG cover usually wraps a picture (<image href="cover.jpg">): use the picture. A drawn one is
+            // kept as SVG (the shelf draws it).
+            "image/svg+xml" => {
+                let dir = it.href.rfind('/').map_or("", |i| &it.href[..=i]);
+                let inner = svg_image(&decode(&bytes)).map(|h| resolve(dir, &h));
+                if let Some(raster) = inner.as_deref().and_then(|p| read(&mut zip, p)) {
+                    let ext = inner.unwrap().rsplit_once('.').map_or("jpg".into(), |(_, e)| e.to_ascii_lowercase());
+                    return Some((raster, if ext == "jpeg" { "jpg".into() } else { ext }));
+                }
+                "svg"
+            }
             _ => "jpg",
         };
         Some((bytes, ext.to_string()))
@@ -405,6 +422,35 @@ pub(crate) mod tests {
             ("OEBPS/images/fig 1.png", b"\x89PNGfig"),
             ("OEBPS/Text/notes.xhtml", &page("<p>Notes</p>")),
         ])
+    }
+
+    #[test]
+    fn svg_cover_uses_the_picture_inside() {
+        let opf = |href: &str| {
+            format!(
+                r#"<?xml version="1.0"?><package xmlns="http://www.idpf.org/2007/opf" version="3.0"><metadata xmlns:dc="http://purl.org/dc/elements/1.1/"><dc:title>S</dc:title></metadata>
+<manifest><item id="cov" href="{href}" media-type="image/svg+xml" properties="cover-image"/><item id="c" href="c.xhtml" media-type="application/xhtml+xml"/></manifest><spine><itemref idref="c"/></spine></package>"#
+            )
+        };
+        let wrap = br#"<svg xmlns="http://www.w3.org/2000/svg" xmlns:xlink="http://www.w3.org/1999/xlink"><image xlink:href="../img/c.jpeg"/></svg>"#;
+        let book = parse_epub(&epub(&[
+            ("META-INF/container.xml", CONTAINER),
+            ("OEBPS/content.opf", opf("svg/cover.svg").as_bytes()),
+            ("OEBPS/svg/cover.svg", wrap),
+            ("OEBPS/img/c.jpeg", b"jpegbytes"),
+            ("OEBPS/c.xhtml", &page("<p>a</p>")),
+        ]))
+        .unwrap();
+        assert_eq!(book.cover, Some((b"jpegbytes".to_vec(), "jpg".into())));
+        let drawn = br#"<svg xmlns="http://www.w3.org/2000/svg"><rect width="10" height="10"/></svg>"#;
+        let book = parse_epub(&epub(&[
+            ("META-INF/container.xml", CONTAINER),
+            ("OEBPS/content.opf", opf("cover.svg").as_bytes()),
+            ("OEBPS/cover.svg", drawn),
+            ("OEBPS/c.xhtml", &page("<p>a</p>")),
+        ]))
+        .unwrap();
+        assert_eq!(book.cover, Some((drawn.to_vec(), "svg".into())));
     }
 
     #[test]

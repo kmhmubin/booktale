@@ -1,10 +1,12 @@
 import 'dart:io' show File;
+
 import '../../l10n/l10n.dart';
 
 import 'package:file_picker/file_picker.dart';
 import 'package:material_ui/material_ui.dart';
 
-import '../../src/rust/api/library.dart' show ChapterItem;
+import '../../src/rust/api/library.dart' show ChapterItem, appPref, setAppPref;
+import 'extensions.dart' show langName, langNames;
 import '../../src/rust/api/sources.dart';
 import '../../src/rust/api/updates.dart';
 import '../../theme/components.dart';
@@ -245,7 +247,36 @@ class _NovelSettingsPageState extends State<NovelSettingsPage> {
     _load();
   }
 
+  /// Read-aloud and Translate language; null = the source's.
+  String? _lang;
+
+  Future<void> _langMenu(Rect anchor) async {
+    final v = await showPopover<String>(
+      context,
+      anchor: anchor,
+      width: 220,
+      items: (context) => [
+        for (final (code, label) in [
+          ('', 'From Source'),
+          for (final e in langNames.entries)
+            if (e.key != 'multi') (e.key, e.value),
+        ])
+          MenuRow(
+            key: Key('ns-lang-$code'),
+            label: label,
+            trailing: code == (_lang ?? '') ? BtIcon('tick', size: 18, color: Paper.accent) : null,
+            onTap: () => Navigator.of(context).pop(code),
+          ),
+      ],
+    );
+    if (v == null) return;
+    await setAppPref(key: 'lang.${widget.bookId}', value: v);
+    setState(() => _lang = v.isEmpty ? null : v);
+  }
+
   Future<void> _load() async {
+    _lang = appPref(key: 'lang.${widget.bookId}');
+    if (_lang?.isEmpty ?? false) _lang = null;
     final s = await novelSettings(bookId: widget.bookId);
     if (mounted) setState(() => _s = s);
   }
@@ -407,6 +438,17 @@ class _NovelSettingsPageState extends State<NovelSettingsPage> {
                 trailing: Text(widget.sourceName, style: Txt.body.copyWith(color: Paper.fg2)),
                 onTap: widget.onSource,
               ),
+              Builder(
+                builder: (cx) => OptionRow(
+                  key: const Key('ns-language'),
+                  label: 'Language',
+                  trailing: Text(
+                    _lang == null ? 'From Source' : langName(_lang!),
+                    style: Txt.body.copyWith(color: Paper.fg2),
+                  ),
+                  onTap: () => _langMenu(rectOf(cx)),
+                ),
+              ),
             ],
           ),
           pageNote('These settings only change ${widget.title}. Defaults for every novel are in Settings.'),
@@ -420,6 +462,8 @@ class _NovelSettingsPageState extends State<NovelSettingsPage> {
                 label: l10n.resetToDefaults,
                 onTap: () async {
                   await resetNovelSettings(bookId: widget.bookId);
+                  await setAppPref(key: 'lang.${widget.bookId}', value: '');
+                  _lang = null;
                   await _load();
                 },
               ),
