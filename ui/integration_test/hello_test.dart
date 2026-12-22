@@ -902,7 +902,7 @@ void main() {
     await tester.tap(find.text('New'));
     await tester.pumpAndSettle();
 
-    // Update Settings (Figma 4.10): counts follow the draft; ✓ saves.
+    // Update Settings (Figma 4.10): a settings page; each change saves at once.
     await tester.tap(find.byKey(const Key('recent-more')));
     await tester.pumpAndSettle();
     await tester.tap(find.byKey(const Key('recent-settings')));
@@ -913,7 +913,7 @@ void main() {
     await tester.pumpAndSettle();
     await tester.tap(find.byKey(const Key('update-notify')));
     await tester.pumpAndSettle();
-    await tester.tap(find.byKey(const Key('update-settings-save')));
+    await tester.runAsync(() => Future<void>.delayed(const Duration(milliseconds: 400)));
     await tester.pumpAndSettle();
     expect((await updateSettings()).notify, false);
     expect((await updateSettings()).intervalHours, 12);

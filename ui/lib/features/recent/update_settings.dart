@@ -6,6 +6,7 @@ import '../../src/rust/api/library.dart';
 import '../../src/rust/api/updates.dart';
 import '../../theme/components.dart';
 import '../../theme/paper.dart';
+import '../more/settings_pages.dart' show SwitchRow;
 
 const _screen = MethodChannel('booktale/screen');
 const _intervals = [(6, 'Every 6 Hours'), (12, 'Every 12 Hours'), (24, 'Every Day'), (168, 'Every Week'), (0, 'Never')];
@@ -19,184 +20,221 @@ String intervalLabel(int hours) => switch (hours) {
   _ => '$hours Hours',
 };
 
-/// Update Settings (Figma 4.10, 4.30 when notifications are off). ✓ saves and reschedules the background check.
-// ponytail: one shelf or All, not several.
-Future<void> showUpdateSettings(BuildContext context, {int? checkedAt}) async {
-  final shelves = await libraryShelves();
-  var s = await updateSettings();
-  var notificationsOn = await _screen.invokeMethod<bool>('notificationsOn').catchError((_) => true) ?? true;
-  var counts = await updateCounts(settings: s);
-  var dl = await downloadPrefs(); // Download New Chapters lives with the download settings (7.16)
-  if (!context.mounted) return;
+/// Update Settings (Figma 4.10, 4.30 when notifications are off), from Settings › Updates and Recent's ••• menu.
+Future<void> showUpdateSettings(BuildContext context, {int? checkedAt}) =>
+    Navigator.of(context).push(MaterialPageRoute<void>(builder: (_) => UpdateSettingsPage(checkedAt: checkedAt)));
 
-  UpdateSettings copy({
-    int? interval,
-    bool? wifi,
-    bool? charging,
-    int? Function()? shelf,
-    bool? skipCompleted,
-    bool? skipUnstarted,
-    bool? notify,
-  }) => s.copy(
-    interval: interval,
-    wifi: wifi,
-    charging: charging,
-    shelf: shelf,
-    skipCompleted: skipCompleted,
-    skipUnstarted: skipUnstarted,
-    notify: notify,
+/// A settings page like the rest of Settings: every change saves at once and reschedules the background check.
+// ponytail: one shelf or All, not several.
+class UpdateSettingsPage extends StatefulWidget {
+  const UpdateSettingsPage({super.key, this.checkedAt});
+
+  final int? checkedAt;
+
+  @override
+  State<UpdateSettingsPage> createState() => _UpdateSettingsPageState();
+}
+
+class _UpdateSettingsPageState extends State<UpdateSettingsPage> with WidgetsBindingObserver {
+  List<ShelfItem> _shelves = const [];
+  UpdateSettings? _s;
+  DownloadPrefs? _dl; // Download New Chapters lives with the download settings (7.16)
+  (int, int) _counts = (0, 0);
+  bool _notificationsOn = true;
+
+  @override
+  void initState() {
+    super.initState();
+    WidgetsBinding.instance.addObserver(this);
+    _load();
+  }
+
+  @override
+  void dispose() {
+    WidgetsBinding.instance.removeObserver(this);
+    super.dispose();
+  }
+
+  // Back from Android's notification settings: the card goes once they're on.
+  @override
+  void didChangeAppLifecycleState(AppLifecycleState state) {
+    if (state == AppLifecycleState.resumed) _readNotifications();
+  }
+
+  Future<void> _readNotifications() async {
+    final on = await _screen.invokeMethod<bool>('notificationsOn').catchError((_) => true) ?? true;
+    if (mounted) setState(() => _notificationsOn = on);
+  }
+
+  Future<void> _load() async {
+    final shelves = await libraryShelves();
+    final s = await updateSettings();
+    final counts = await updateCounts(settings: s);
+    final dl = await downloadPrefs();
+    await _readNotifications();
+    if (!mounted) return;
+    setState(() {
+      _shelves = shelves;
+      _s = s;
+      _counts = counts;
+      _dl = dl;
+    });
+  }
+
+  Future<void> _change(UpdateSettings next) async {
+    setState(() => _s = next);
+    await setUpdateSettings(settings: next);
+    await _screen
+        .invokeMethod<void>('scheduleUpdates', {
+          'hours': next.intervalHours,
+          'wifi': next.wifiOnly,
+          'charging': next.chargingOnly,
+        })
+        .catchError((_) {});
+    final c = await updateCounts(settings: next);
+    if (mounted) setState(() => _counts = c);
+  }
+
+  Future<void> _autoDownload() async {
+    final d = _dl!;
+    final next = DownloadPrefs(
+      pausedAll: d.pausedAll,
+      paused: d.paused,
+      wifiOnly: d.wifiOnly,
+      parallel: d.parallel,
+      deleteRead: d.deleteRead,
+      autoNew: !d.autoNew,
+      autoShelf: d.autoShelf,
+      notifyDone: d.notifyDone,
+    );
+    setState(() => _dl = next);
+    await setDownloadPrefs(prefs: next);
+  }
+
+  Future<void> _pick<T>(Rect anchor, List<(T, String)> options, T current, void Function(T) onPick) async {
+    final v = await showPopover<(T,)>(
+      context,
+      anchor: anchor,
+      width: 220,
+      items: (context) => [
+        for (final (value, label) in options)
+          MenuRow(
+            label: label,
+            trailing: value == current ? BtIcon('tick', size: 18, color: Paper.accent) : null,
+            onTap: () => Navigator.of(context).pop((value,)),
+          ),
+      ],
+    );
+    if (v != null) onPick(v.$1);
+  }
+
+  Widget _value(String text) => Row(
+    mainAxisSize: MainAxisSize.min,
+    children: [
+      Text(text, style: Txt.body.copyWith(color: Paper.fg2)),
+      const SizedBox(width: 8),
+      BtIcon('chev-right', size: 15, color: Paper.fg2),
+    ],
   );
 
-  await showBtSheet<void>(
-    context,
-    title: 'Update Settings',
-    confirmKey: const Key('update-settings-save'),
-    onConfirm: (context) async {
-      await setUpdateSettings(settings: s);
-      await setDownloadPrefs(prefs: dl);
-      await _screen
-          .invokeMethod<void>('scheduleUpdates', {
-            'hours': s.intervalHours,
-            'wifi': s.wifiOnly,
-            'charging': s.chargingOnly,
-          })
-          .catchError((_) {});
-      if (context.mounted) Navigator.of(context).pop();
-    },
-    builder: (context, setState) {
-      Future<void> change(UpdateSettings next) async {
-        setState(() => s = next);
-        final c = await updateCounts(settings: next);
-        setState(() => counts = c);
-      }
-
-      Future<void> pick<T>(BuildContext row, List<(T, String)> options, T current, void Function(T) onPick) async {
-        final v = await showPopover<(T,)>(
-          context,
-          anchor: rectOf(row),
-          width: 220,
-          items: (context) => [
-            for (final (value, label) in options)
-              MenuRow(
-                label: label,
-                icon: value == current ? 'tick' : null,
-                onTap: () => Navigator.of(context).pop((value,)),
-              ),
-          ],
-        );
-        if (v != null) onPick(v.$1);
-      }
-
-      final p = Palette.of(context);
-      final shelf = shelves.where((x) => x.id == s.shelf).firstOrNull;
-      Widget value(String text) => Row(
-        mainAxisSize: MainAxisSize.min,
-        children: [
-          Text(text, style: Txt.body.copyWith(color: p.fg2)),
-          const SizedBox(width: 8),
-          BtIcon('chev-right', size: 15, color: p.fg2),
+  @override
+  Widget build(BuildContext context) {
+    final s = _s, dl = _dl;
+    if (s == null || dl == null) return const TitlePage(key: Key('update-settings'), children: []);
+    final shelf = _shelves.where((x) => x.id == s.shelf).firstOrNull;
+    final last = widget.checkedAt == null ? null : 'Last checked ${_ago(widget.checkedAt!)}';
+    final n = _counts.$2;
+    final counted = '${_counts.$1} of $n novel${n == 1 ? '' : 's'} ${_counts.$1 == 1 ? 'is' : 'are'} checked.';
+    return TitlePage(
+      key: const Key('update-settings'),
+      children: [
+        pageTitle('Updates', 'Booktale looks for new chapters in the background and lists them in Recent.'),
+        if (s.notify && !_notificationsOn) ...[
+          NotificationsOff(onTurnOn: () => _screen.invokeMethod<void>('notificationSettings').catchError((_) {})),
+          const SizedBox(height: 4),
         ],
-      );
-      Widget toggle(String key, String label, bool on, UpdateSettings Function(bool) next) => OptionRow(
-        key: Key('update-$key'),
-        label: label,
-        onTap: () => change(next(!on)),
-        trailing: BtSwitch(on: on),
-      );
-      final last = checkedAt == null ? 'Not checked yet' : 'Last checked ${_ago(checkedAt)}';
-
-      return SingleChildScrollView(
-        child: Column(
-          crossAxisAlignment: CrossAxisAlignment.stretch,
+        pageLabel('Checking'),
+        Panel(
+          indent: 16,
+          radius: 20,
           children: [
-            if (s.notify && !notificationsOn) ...[
-              NotificationsOff(
-                onTurnOn: () async {
-                  await _screen.invokeMethod<void>('notificationSettings').catchError((_) {});
-                  // ponytail: re-read when the sheet is touched next; no lifecycle listener for one card.
-                  final on = await _screen.invokeMethod<bool>('notificationsOn').catchError((_) => true) ?? true;
-                  setState(() => notificationsOn = on);
-                },
+            Builder(
+              builder: (row) => OptionRow(
+                key: const Key('update-interval'),
+                label: 'Check Automatically',
+                onTap: () => _pick(rectOf(row), _intervals, s.intervalHours, (h) => _change(s.copy(interval: h))),
+                trailing: _value(intervalLabel(s.intervalHours)),
               ),
-              const SizedBox(height: 14),
-            ],
-            const MenuLabel('Checking'),
-            const SizedBox(height: 14),
-            Group(
-              children: [
-                Builder(
-                  builder: (row) => OptionRow(
-                    key: const Key('update-interval'),
-                    label: 'Check Automatically',
-                    onTap: () => pick(row, _intervals, s.intervalHours, (h) => change(copy(interval: h))),
-                    trailing: value(intervalLabel(s.intervalHours)),
-                  ),
-                ),
-                toggle('wifi', 'Only on Wi-Fi', s.wifiOnly, (v) => copy(wifi: v)),
-                toggle('charging', 'Only While Charging', s.chargingOnly, (v) => copy(charging: v)),
-              ],
             ),
-            const SizedBox(height: 14),
-            const MenuLabel('Which Novels'),
-            const SizedBox(height: 14),
-            Group(
-              children: [
-                Builder(
-                  builder: (row) => OptionRow(
-                    key: const Key('update-shelves'),
-                    label: 'Shelves',
-                    onTap: () => pick<int?>(
-                      row,
-                      [(null, 'All'), for (final x in shelves) (x.id, x.name)],
-                      s.shelf,
-                      (id) => change(copy(shelf: () => id)),
-                    ),
-                    trailing: value(shelf?.name ?? 'All'),
-                  ),
-                ),
-                toggle('completed', 'Skip Completed Novels', s.skipCompleted, (v) => copy(skipCompleted: v)),
-                toggle('unstarted', 'Skip Novels I Haven’t Started', s.skipUnstarted, (v) => copy(skipUnstarted: v)),
-              ],
+            SwitchRow(
+              key: const Key('update-wifi'),
+              label: 'Only on Wi-Fi',
+              on: s.wifiOnly,
+              onTap: () => _change(s.copy(wifi: !s.wifiOnly)),
             ),
-            const SizedBox(height: 14),
-            const MenuLabel('After Checking'),
-            const SizedBox(height: 14),
-            Group(
-              children: [
-                toggle('notify', 'Notify About New Chapters', s.notify, (v) => copy(notify: v)),
-                OptionRow(
-                  key: const Key('update-download'),
-                  label: 'Download New Chapters',
-                  onTap: () => setState(
-                    () => dl = DownloadPrefs(
-                      pausedAll: dl.pausedAll,
-                      paused: dl.paused,
-                      wifiOnly: dl.wifiOnly,
-                      parallel: dl.parallel,
-                      deleteRead: dl.deleteRead,
-                      autoNew: !dl.autoNew,
-                      autoShelf: dl.autoShelf,
-                      notifyDone: dl.notifyDone,
-                    ),
-                  ),
-                  trailing: BtSwitch(on: dl.autoNew),
-                ),
-              ],
-            ),
-            const SizedBox(height: 14),
-            Padding(
-              padding: const EdgeInsets.symmetric(horizontal: 4),
-              child: Text(
-                '$last · ${counts.$1} of ${counts.$2} novel${counts.$2 == 1 ? '' : 's'} ${counts.$1 == 1 ? 'is' : 'are'} checked.',
-                key: const Key('update-counts'),
-                style: Txt.caption.copyWith(color: p.fg2),
-              ),
+            SwitchRow(
+              key: const Key('update-charging'),
+              label: 'Only While Charging',
+              on: s.chargingOnly,
+              onTap: () => _change(s.copy(charging: !s.chargingOnly)),
             ),
           ],
         ),
-      );
-    },
-  );
+        pageLabel('Which Novels'),
+        Panel(
+          indent: 16,
+          radius: 20,
+          children: [
+            Builder(
+              builder: (row) => OptionRow(
+                key: const Key('update-shelves'),
+                label: 'Shelves',
+                onTap: () => _pick<int?>(
+                  rectOf(row),
+                  [(null, 'All'), for (final x in _shelves) (x.id, x.name)],
+                  s.shelf,
+                  (id) => _change(s.copy(shelf: () => id)),
+                ),
+                trailing: _value(shelf?.name ?? 'All'),
+              ),
+            ),
+            SwitchRow(
+              key: const Key('update-completed'),
+              label: 'Skip Completed Novels',
+              on: s.skipCompleted,
+              onTap: () => _change(s.copy(skipCompleted: !s.skipCompleted)),
+            ),
+            SwitchRow(
+              key: const Key('update-unstarted'),
+              label: 'Skip Novels I Haven’t Started',
+              on: s.skipUnstarted,
+              onTap: () => _change(s.copy(skipUnstarted: !s.skipUnstarted)),
+            ),
+          ],
+        ),
+        KeyedSubtree(key: const Key('update-counts'), child: pageNote(last == null ? counted : '$last · $counted')),
+        pageLabel('After Checking'),
+        Panel(
+          indent: 16,
+          radius: 20,
+          children: [
+            SwitchRow(
+              key: const Key('update-notify'),
+              label: 'Notify About New Chapters',
+              on: s.notify,
+              onTap: () => _change(s.copy(notify: !s.notify)),
+            ),
+            SwitchRow(
+              key: const Key('update-download'),
+              label: 'Download New Chapters',
+              on: dl.autoNew,
+              onTap: _autoDownload,
+            ),
+          ],
+        ),
+      ],
+    );
+  }
 }
 
 String _ago(int secs) {
