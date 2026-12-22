@@ -397,7 +397,7 @@ class MainActivity : FlutterFragmentActivity() {
                     "setAppIcon" -> {
                         // Enable the chosen launcher alias first, then turn the rest off.
                         val pick = call.arguments as String
-                        val names = listOf("Paper", "Cream", "Midnight", "Mist", "Sage", "Harbor")
+                        val names = listOf("Paper", "Ember", "Halftone", "HalftoneDark", "Night", "Ink")
                         for (n in names.sortedBy { it != pick }) packageManager.setComponentEnabledSetting(
                             android.content.ComponentName(packageName, "app.booktale.Icon$n"),
                             if (n == pick) android.content.pm.PackageManager.COMPONENT_ENABLED_STATE_ENABLED

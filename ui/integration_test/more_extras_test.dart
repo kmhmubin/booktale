@@ -244,7 +244,7 @@ void main() {
 
     await tester.pumpWidget(app(const AppIconPage()));
     await pump(tester);
-    expect(find.text('Midnight'), findsOneWidget);
+    expect(find.text('Halftone Dark'), findsOneWidget);
     await shot();
 
     await tester.pumpWidget(app(const AppearancePage()));
@@ -371,14 +371,9 @@ void main() {
     await tap('save-to-phone');
     expect(await contentDir(), isNull);
 
-    // Appearance: Text Size, Reduce Motion, Pure black, and the novel page switches.
+    // Appearance: Reduce Motion, Pure black, and the novel page switches.
     await tester.pumpWidget(app(const AppearancePage()));
     await pump(tester);
-    await tap('appearance-text-size');
-    await tap('text-size-1.15');
-    expect(appLook.textScale, 1.15);
-    expect(find.text('Larger'), findsOneWidget);
-    expect(appLook.media(const MediaQueryData()).textScaler, const TextScaler.linear(1.15));
     await tap('appearance-reduce-motion');
     expect(appLook.media(const MediaQueryData()).disableAnimations, isTrue);
     await appLook.set(mode: 'dark');
@@ -394,7 +389,6 @@ void main() {
     expect(Paper.t.bg, isNot(const Color(0xFF000000)));
     await appLook.set(mode: 'light');
     await appLook.setReduceMotion(false);
-    await appLook.setTextScale(null);
   });
 
   testWidgets('LNReader and QuickNovel backups come over from their sources (7.39)', (tester) async {

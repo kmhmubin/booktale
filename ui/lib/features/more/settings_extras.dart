@@ -1225,31 +1225,53 @@ class ErrorScreen extends StatelessWidget {
 
 // ── App Icon (7.46) ───────────────────────────────────────────────────
 
+/// Launcher icon styles: (alias name in AndroidManifest, label, picture in assets/app-icons). Drawn by
+/// tool/app_icons.py, which also writes the Android drawables.
 const appIcons = [
-  ('Paper', Color(0xFF9C4128), Color(0xFFFFF8EC)),
-  ('Cream', Color(0xFFF6F1E7), Color(0xFF9C4128)),
-  ('Midnight', Color(0xFF0C0C10), Color(0xFFF5B54A)),
-  ('Mist', Color(0xFF6F63C9), Color(0xFFFFFFFF)),
-  ('Sage', Color(0xFF4F7356), Color(0xFFF1F2EB)),
-  ('Harbor', Color(0xFF46688C), Color(0xFFF3EEE8)),
+  ('Paper', 'Paper', 'paper'),
+  ('Ember', 'Ember', 'ember'),
+  ('Halftone', 'Halftone', 'halftone'),
+  ('HalftoneDark', 'Halftone Dark', 'halftone-dark'),
+  ('Night', 'Night', 'night'),
+  ('Ink', 'Ink', 'ink'),
 ];
 
-String get appIcon => appPref(key: 'app.icon') ?? 'Paper';
+/// The chosen style; an older build's colour names fall back to Paper.
+String get appIcon {
+  final v = appPref(key: 'app.icon');
+  return appIcons.any((i) => i.$1 == v) ? v! : 'Paper';
+}
 
-class _IconInk extends ColorMapper {
-  const _IconInk(this.bg, this.cat);
+/// Keep the launcher entry on the saved choice. A choice from an older build (its style is gone) would leave no
+/// entry on at all: it becomes Paper. Re-enabling an enabled entry changes nothing.
+void syncAppIcon() {
+  if (appPref(key: 'app.icon') == null) return;
+  _screen.invokeMethod<bool>('setAppIcon', appIcon).then((_) => setAppPref(key: 'app.icon', value: appIcon)).ignore();
+}
 
-  final Color bg, cat;
+/// An app icon style, cropped the way a launcher shows it.
+class AppIconArt extends StatelessWidget {
+  const AppIconArt({super.key, required this.file, required this.size});
+
+  final String file;
+  final double size;
 
   @override
-  Color substitute(String? id, String elementName, String attributeName, Color color) =>
-      color == const Color(0xFF9C4128) ? bg : (color == const Color(0xFFFFF8EC) ? cat : color);
+  Widget build(BuildContext context) => SvgPicture.asset('assets/app-icons/$file.svg', width: size, height: size);
+}
 
-  @override
-  bool operator ==(Object other) => other is _IconInk && other.bg == bg && other.cat == cat;
-
-  @override
-  int get hashCode => Object.hash(bg, cat);
+/// Switch the launcher icon (Android activity aliases). True when it changed.
+Future<bool> pickAppIcon(BuildContext context, String name) async {
+  if (name == appIcon) return false;
+  final ok = await _screen.invokeMethod<bool>('setAppIcon', name).catchError((_) => false) == true;
+  if (!context.mounted) return false;
+  if (!ok) {
+    Toast.show(context, 'Couldn’t change the icon', icon: 'alert');
+    return false;
+  }
+  await setAppPref(key: 'app.icon', value: name);
+  if (context.mounted) Toast.show(context, 'Icon changed · your home screen may take a moment', icon: 'check-circle');
+  return true;
 }
 
 /// App Icon (Figma 7.46): the launcher icon's colours, switched with Android activity aliases.
@@ -1262,15 +1284,7 @@ class AppIconPage extends StatefulWidget {
 
 class _AppIconPageState extends State<AppIconPage> {
   Future<void> _pick(String name) async {
-    if (name == appIcon) return;
-    final ok = await _screen.invokeMethod<bool>('setAppIcon', name).catchError((_) => false) == true;
-    if (!ok) {
-      if (mounted) Toast.show(context, 'Couldn’t change the icon', icon: 'alert');
-      return;
-    }
-    await setAppPref(key: 'app.icon', value: name);
-    if (mounted) setState(() {});
-    if (mounted) Toast.show(context, 'Icon changed · your home screen may take a moment', icon: 'check-circle');
+    if (await pickAppIcon(context, name) && mounted) setState(() {});
   }
 
   @override
@@ -1287,7 +1301,7 @@ class _AppIconPageState extends State<AppIconPage> {
         runSpacing: 16,
         alignment: WrapAlignment.spaceBetween,
         children: [
-          for (final (name, bg, cat) in appIcons)
+          for (final (name, label, file) in appIcons)
             GestureDetector(
               key: Key('app-icon-$name'),
               onTap: () => _pick(name),
@@ -1303,17 +1317,12 @@ class _AppIconPageState extends State<AppIconPage> {
                     ),
                     child: ClipRRect(
                       borderRadius: BorderRadius.circular(21),
-                      child: SvgPicture.asset(
-                        'assets/golpo/app-icon.svg',
-                        width: 96,
-                        height: 96,
-                        colorMapper: _IconInk(bg, cat),
-                      ),
+                      child: AppIconArt(file: file, size: 96),
                     ),
                   ),
                   const SizedBox(height: 8),
                   Text(
-                    name,
+                    label,
                     style: Txt.subhead.copyWith(
                       color: name == appIcon ? Paper.accent : Paper.fg,
                       fontWeight: name == appIcon ? FontWeight.w600 : FontWeight.w400,

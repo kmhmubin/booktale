@@ -37,6 +37,7 @@ flutter:
     - assets/spike/
     - assets/icons/
     - assets/golpo/
+    - assets/app-icons/
     - assets/golpo.riv
   fonts:
     - family: Inter

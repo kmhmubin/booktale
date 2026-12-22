@@ -8,7 +8,7 @@ import 'package:path_provider/path_provider.dart';
 
 import 'features/listen/cloud_voices.dart' show dropRemovedServices;
 import 'features/more/booktale_folder.dart' show bringLocalBooks, startLogging;
-import 'features/more/settings_extras.dart' show AppLockGate, ErrorScreen;
+import 'features/more/settings_extras.dart' show AppLockGate, ErrorScreen, syncAppIcon;
 import 'features/onboarding/onboarding.dart';
 import 'features/shell.dart';
 import 'src/rust/api/extensions.dart' show setTestSources;
@@ -32,6 +32,7 @@ Future<void> main() async {
   await dropRemovedServices();
   _onboard.value = await needsOnboarding();
   appLook.load();
+  syncAppIcon();
   // Figma 7.73 in place of a screen that failed to build; small pieces get a quiet line instead.
   ErrorWidget.builder = (d) => LayoutBuilder(
     builder: (context, c) => c.hasBoundedHeight && c.maxHeight > 500
