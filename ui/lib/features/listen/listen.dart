@@ -1,4 +1,5 @@
 import 'dart:async';
+
 import '../../l10n/l10n.dart';
 
 import 'package:flutter/services.dart';
@@ -6,6 +7,8 @@ import 'package:material_ui/material_ui.dart';
 
 import '../../src/rust/api/library.dart';
 import '../../src/rust/api/tts.dart';
+import 'cloud_voices.dart' show cloudVoiceName;
+import '../../src/rust/api/sources.dart' show sourcesList;
 
 /// Read-aloud for the whole app (Phase 3): Rust queues the text, the Android service speaks it. Screens watch
 /// [listening]; it polls while a book is being read aloud.
@@ -44,6 +47,7 @@ class Listening extends ChangeNotifier {
         'voice': s.voice,
         'book': book.title,
         'cover': ?book.coverPath,
+        'lang': await bookLang(book.id, book.sourceId),
       });
     } on Object {
       ttsEnd();
@@ -147,6 +151,10 @@ class Listening extends ChangeNotifier {
   /// The voices from the last [voices] call.
   List<Voice> known = const [];
 
+  /// Seconds Kokoro needs per second of speech on this phone (> 1: it can't keep up); -1 if it failed.
+  Future<double> kokoroSpeed() async =>
+      (await channel.invokeMethod<double>('kokoroSpeed').catchError((_) => null)) ?? -1;
+
   /// Say a line in [name]'s voice (Voice page ▷). Doesn't touch what's being read aloud.
   Future<void> preview(String name) => channel.invokeMethod<void>('preview', name).catchError((_) {});
 
@@ -168,7 +176,7 @@ class Listening extends ChangeNotifier {
   }
 }
 
-extension on ListenSettings {
+extension ListenSettingsCopy on ListenSettings {
   ListenSettings copyWith({double? speed, String? voice}) => ListenSettings(
     speed: speed ?? this.speed,
     voice: voice ?? this.voice,
@@ -196,16 +204,58 @@ String voiceDetail(Voice v) {
   return '${v.language}$place · ${v.network ? l10n.online : l10n.onDevice}';
 }
 
-/// Engines name voices with codes ("en-us-x-tpf-local") and no official names, so a voice is numbered within its
-/// language and region: "Voice 2". Before the list is known, the code ("Tpf").
+/// Names for Google's voices, which come only as codes ("en-us-x-tpf-local"). Other engines' voices are numbered
+/// within their language and region: "Voice 2". Before the list is known, the code ("Tpf").
+// ponytail: Google codes only (the engine on most phones); add other engines' codes when people report them.
+const _googleNames = {
+  'en-us': {
+    'sfg': 'Sofia',
+    'iob': 'Iris',
+    'iog': 'Grace',
+    'iol': 'Leo',
+    'iom': 'Miles',
+    'tpc': 'Clara',
+    'tpd': 'Daniel',
+    'tpf': 'Fiona',
+  },
+  'en-gb': {
+    'gba': 'Amelia',
+    'gbb': 'Ben',
+    'gbc': 'Chloe',
+    'gbd': 'David',
+    'gbg': 'Georgia',
+    'rjs': 'Rupert',
+    'fis': 'Fiona',
+  },
+  'en-au': {'aua': 'Ava', 'aub': 'Bruce', 'auc': 'Charlotte', 'aud': 'Dylan', 'afh': 'Holly'},
+  'en-in': {'ena': 'Asha', 'end': 'Dev', 'ene': 'Esha', 'ahp': 'Priya', 'cxx': 'Kavya'},
+};
+
 String voiceName(String name, [List<Voice>? all]) {
   if (name.isEmpty) return l10n.systemVoice;
-  final list = all ?? listening.known;
-  final me = list.where((v) => v.name == name).firstOrNull;
-  if (me != null) return 'Voice ${list.where((v) => v.lang == me.lang).toList().indexOf(me) + 1}';
+  if (name.startsWith('kokoro:')) {
+    return ttsKokoroVoices().where((v) => v.id == name).firstOrNull?.name ?? 'Kokoro';
+  }
+  if (ttsIsCloud(voice: name)) return cloudVoiceName(name) ?? name.split(':').last;
   final parts = name.split('-');
   final code = parts.length >= 4 && parts[2] == 'x' ? parts[3] : name;
+  if (parts.length >= 4) {
+    if (_googleNames['${parts[0]}-${parts[1]}']?[code] case final n?) return n;
+  }
+  final list = all ?? listening.known;
+  final me = list.where((v) => v.name == name).firstOrNull;
+  if (me != null)
+    return 'Voice ${list.where((v) => v.lang == me.lang && v.network == me.network).toList().indexOf(me) + 1}';
   return code.isEmpty ? name : code[0].toUpperCase() + code.substring(1);
+}
+
+/// A book's language ("en"): its own (Novel Settings › Language), else its source's; books from files count as English.
+Future<String> bookLang(int bookId, String? sourceId) async {
+  final own = appPref(key: 'lang.$bookId');
+  if (own != null && own.isNotEmpty) return own;
+  if (sourceId == null) return 'en';
+  final l = (await sourcesList()).where((s) => s.id == sourceId).firstOrNull?.lang.split('-').first;
+  return l == null || l.isEmpty ? 'en' : l;
 }
 
 /// The voices to offer first for a book in [lang] ("en", "id"): its language's, or English when the phone has none.

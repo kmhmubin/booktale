@@ -6,8 +6,10 @@ import '../../theme/components.dart';
 import '../../theme/paper.dart';
 import '../library/shelves.dart' show showShelfNameDialog;
 import 'browse.dart' show SourcePage, openInBrowser;
+import '../more/settings_help.dart';
+import '../../theme/faq.dart';
 
-const _langs = {
+const langNames = {
   'en': 'English',
   'multi': 'Multi',
   'zh': 'Chinese',
@@ -22,7 +24,7 @@ const _langs = {
   'bn': 'Bengali',
 };
 
-String langName(String code) => _langs[code] ?? code.toUpperCase();
+String langName(String code) => langNames[code] ?? code.toUpperCase();
 
 /// Open a source's page by id, if it is installed and on.
 Future<void> browseSource(BuildContext context, String id) async {
@@ -220,12 +222,19 @@ class _ExtensionsPageState extends State<ExtensionsPage> {
         installed = _filter(v?.installed ?? []),
         available = _filter(v?.available ?? []);
     return TitlePage(
-      action: _GlassPill(
-        label: 'Repositories',
-        onTap: () async {
-          await Navigator.of(context).push(MaterialPageRoute<void>(builder: (_) => const ReposPage()));
-          _reload();
-        },
+      action: Row(
+        mainAxisSize: MainAxisSize.min,
+        children: [
+          helpButton(context, 'About Extensions', faq: extensionsFaq),
+          const SizedBox(width: 8),
+          _GlassPill(
+            label: 'Repositories',
+            onTap: () async {
+              await Navigator.of(context).push(MaterialPageRoute<void>(builder: (_) => const ReposPage()));
+              _reload();
+            },
+          ),
+        ],
       ),
       children: [
         pageTitle('Extensions'),
@@ -796,6 +805,7 @@ class _ReposPageState extends State<ReposPage> {
             if (!r.trusted) r,
         ];
     return TitlePage(
+      action: helpButton(context, 'About Repositories', faq: reposFaq),
       children: [
         pageTitle('Repositories', 'A repository is a list of extensions. Add only ones you trust.'),
         if (trusted.isNotEmpty) ...[

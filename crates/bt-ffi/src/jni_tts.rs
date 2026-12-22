@@ -48,3 +48,43 @@ pub extern "system" fn Java_app_booktale_RustTts_skipChapter<'caller>(
 ) -> jboolean {
     crate::api::tts::skip_chapter(dir).into()
 }
+
+/// One segment in a cloud voice: audio file path, or "!<reason>" (see `api::tts::synth`). Blocks on the network.
+#[unsafe(no_mangle)]
+pub extern "system" fn Java_app_booktale_RustTts_synth<'caller>(
+    mut env: EnvUnowned<'caller>,
+    _class: JClass<'caller>,
+    voice: JString<'caller>,
+    key: JString<'caller>,
+    text: JString<'caller>,
+) -> JString<'caller> {
+    env.with_env(|env| {
+        let out = crate::api::tts::synth(&voice.try_to_string(env)?, &key.try_to_string(env)?, &text.try_to_string(env)?);
+        JString::from_str(env, out)
+    })
+    .resolve::<jni::errors::ThrowRuntimeExAndDefault>()
+}
+
+/// An app setting (the service reads the sealed cloud voice keys).
+#[unsafe(no_mangle)]
+pub extern "system" fn Java_app_booktale_RustTts_pref<'caller>(
+    mut env: EnvUnowned<'caller>,
+    _class: JClass<'caller>,
+    key: JString<'caller>,
+) -> JString<'caller> {
+    env.with_env(|env| {
+        let v = crate::api::library::app_pref(key.try_to_string(env)?).unwrap_or_default();
+        JString::from_str(env, v)
+    })
+    .resolve::<jni::errors::ThrowRuntimeExAndDefault>()
+}
+
+/// Folder of the downloaded Kokoro model, or "" (TtsService loads it with sherpa-onnx).
+#[unsafe(no_mangle)]
+pub extern "system" fn Java_app_booktale_RustTts_kokoroDir<'caller>(
+    mut env: EnvUnowned<'caller>,
+    _class: JClass<'caller>,
+) -> JString<'caller> {
+    env.with_env(|env| JString::from_str(env, crate::api::tts::kokoro_dir()))
+        .resolve::<jni::errors::ThrowRuntimeExAndDefault>()
+}

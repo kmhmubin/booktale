@@ -1,3 +1,6 @@
+import java.net.URI
+import java.security.MessageDigest
+
 plugins {
     id("com.android.application")
     // The Flutter Gradle Plugin must be applied after the Android and Kotlin Gradle plugins.
@@ -29,6 +32,13 @@ android {
         versionName = flutter.versionName
     }
 
+    // Pack only the ABIs flutter asked for (flutter run / --target-platform pass target-platform), so
+    // plugin libraries for other ABIs don't fill the test phone. Without the property, nothing is dropped.
+    (project.findProperty("target-platform") as String?)?.split(",")?.let { asked ->
+        val abis = mapOf("android-arm64" to "arm64-v8a", "android-arm" to "armeabi-v7a", "android-x64" to "x86_64", "android-x86" to "x86")
+        packaging { jniLibs { excludes += abis.filterKeys { it !in asked }.values.map { "lib/$it/**" } } }
+    }
+
     buildTypes {
         release {
             // TODO: Add your own signing config for the release build.
@@ -48,7 +58,22 @@ flutter {
     source = "../.."
 }
 
+// sherpa-onnx (Apache-2.0) runs the Kokoro voice on the phone. Pinned to 1.13.x: 2.0 dropped espeak-ng, which
+// Kokoro needs to say words outside a fixed lexicon (names in novels). Its AAR isn't on Maven Central, and at 42 MB
+// it stays out of git: fetched once from the official GitHub release and checked against the published SHA-256.
+val sherpaAar = file("libs/sherpa-onnx-static-link-onnxruntime-1.13.8.aar")
+if (!sherpaAar.exists()) {
+    sherpaAar.parentFile.mkdirs()
+    val url = "https://github.com/k2-fsa/sherpa-onnx/releases/download/v1.13.8/${sherpaAar.name}"
+    val tmp = File(sherpaAar.path + ".part")
+    URI(url).toURL().openStream().use { input -> tmp.outputStream().use { input.copyTo(it) } }
+    val sha = MessageDigest.getInstance("SHA-256").digest(tmp.readBytes()).joinToString("") { "%02x".format(it) }
+    check(sha == "b22c3fc1b6a45666d28892bb2f7694beeb77a8362d7ebd77c1a5431ec9435471") { "sherpa-onnx AAR checksum mismatch: $sha" }
+    tmp.renameTo(sherpaAar)
+}
+
 dependencies {
+    implementation(files(sherpaAar))
     implementation("androidx.media3:media3-exoplayer:1.11.1")
     implementation("androidx.media3:media3-session:1.11.1")
     implementation("androidx.work:work-runtime:2.10.1")

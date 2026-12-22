@@ -1,12 +1,19 @@
 import 'package:material_ui/material_ui.dart';
-import '../../l10n/l10n.dart';
 
+import '../../l10n/l10n.dart';
 import '../../src/rust/api/tts.dart';
 import '../../theme/components.dart';
+import '../../theme/faq.dart';
 import '../../theme/paper.dart';
+import '../more/settings_pages.dart' show SwitchRow;
+import 'cloud_voices.dart';
+import 'kokoro_page.dart';
 import 'listen.dart';
+import 'voice_help.dart';
 
-/// Voice (Figma 7.53): device voices, Speed, Keep Playing Next Chapters, Read Chapter Titles.
+/// Voice (Figma 7.53, reworked 22 Dec): what you hear now, then where voices come from — free ones first, then
+/// services that need your own key — then how it plays. Each source is one row that opens its own list, so the
+/// page stays short however many voices the phone has (HIG: a settings page summarises, detail is one tap away).
 class VoicePage extends StatefulWidget {
   const VoicePage({super.key});
 
@@ -17,7 +24,6 @@ class VoicePage extends StatefulWidget {
 class _VoicePageState extends State<VoicePage> {
   ListenSettings? _s;
   List<Voice> _all = const [];
-  String? _lang; // the language shown: the chosen voice's, else English
 
   @override
   void initState() {
@@ -27,16 +33,13 @@ class _VoicePageState extends State<VoicePage> {
 
   Future<void> _load() async {
     final s = await listenSettings();
-    final all = [
-      for (final x in await listening.voices())
-        if (!x.network) x,
-    ];
-    if (!mounted) return;
-    setState(() {
-      _s = s;
-      _all = all;
-      _lang ??= all.where((v) => v.name == s.voice).firstOrNull?.language ?? l10n.english;
-    });
+    final all = await listening.voices();
+    if (mounted) {
+      setState(() {
+        _s = s;
+        _all = all;
+      });
+    }
   }
 
   Future<void> _save(ListenSettings s) async {
@@ -63,7 +66,253 @@ class _VoicePageState extends State<VoicePage> {
     _load();
   }
 
-  /// Every language with a voice on this phone (Figma 7.53 Language row).
+  Future<void> _open(Widget page) async {
+    await Navigator.of(context).push<void>(MaterialPageRoute(builder: (_) => page));
+    _load();
+  }
+
+  /// The language to show first in a list: the chosen voice's, else English.
+  String get _language => _all.where((v) => v.name == _s?.voice).firstOrNull?.language ?? l10n.english;
+
+  @override
+  Widget build(BuildContext context) {
+    final s = _s;
+    final voice = s?.voice ?? '';
+    final device = _all.where((v) => v.name == voice).firstOrNull;
+    final kind = voiceKind(voice, device);
+    String? inUse(bool yes) => yes ? 'In Use' : null;
+    return TitlePage(
+      key: const Key('voice-page'),
+      action: helpButton(context, 'About Voices', faq: voiceFaq),
+      children: [
+        pageTitle(
+          l10n.voice,
+          s == null
+              ? null
+              : voice.isEmpty
+              ? 'Your phone’s default voice'
+              : '${voiceName(voice, _all)} · $kind',
+        ),
+        pageLabel('Free'),
+        Panel(
+          indent: 56,
+          radius: 20,
+          children: [
+            IconRow(
+              key: const Key('voice-src-device'),
+              icon: 'phone',
+              label: 'Phone Voices',
+              detail: 'Built in · works offline',
+              value: inUse(!voice.contains(':') && !(device?.network ?? false)),
+              onTap: () => _open(DeviceVoicesPage(online: false, language: _language)),
+            ),
+            if (_all.any((v) => v.network))
+              IconRow(
+                key: const Key('voice-src-online'),
+                icon: 'globe',
+                label: 'Phone Voices Online',
+                detail: 'Clearer · needs internet',
+                value: inUse(device?.network ?? false),
+                onTap: () => _open(DeviceVoicesPage(online: true, language: _language)),
+              ),
+            IconRow(
+              key: const Key('voice-src-kokoro'),
+              icon: 'sparkles',
+              label: 'Kokoro',
+              detail: ttsKokoroSize() > BigInt.zero ? 'Natural · downloaded' : 'Natural · one download',
+              value: inUse(voice.startsWith('kokoro:')),
+              onTap: () => _open(const KokoroPage()),
+            ),
+          ],
+        ),
+        pageLabel('With Your Own Key'),
+        Panel(
+          indent: 56,
+          radius: 20,
+          children: [
+            for (final (id, label, detail) in cloudServices)
+              IconRow(
+                key: Key('voice-cloud-$id'),
+                icon: 'key',
+                label: label,
+                detail: hasCloudKey(id) ? 'Key saved' : cloudShort[id] ?? detail,
+                value: inUse(voice.startsWith('$id:')),
+                onTap: () => _open(CloudVoicesPage(service: id, language: _language)),
+              ),
+          ],
+        ),
+        pageLabel(l10n.listening),
+        if (s != null)
+          Panel(
+            indent: 16,
+            children: [
+              Builder(
+                builder: (cx) => OptionRow(
+                  key: const Key('voice-speed'),
+                  label: l10n.speed,
+                  trailing: Row(
+                    mainAxisSize: MainAxisSize.min,
+                    children: [
+                      Text(speedLabel(s.speed), style: Txt.body.copyWith(color: Paper.fg2)),
+                      const SizedBox(width: 6),
+                      BtIcon('chev-right', size: 16, color: Paper.fg2),
+                    ],
+                  ),
+                  onTap: () => _speedMenu(rectOf(cx)),
+                ),
+              ),
+              SwitchRow(
+                key: const Key('voice-keep-playing'),
+                label: l10n.keepPlayingNextChapters,
+                on: s.keepPlaying,
+                onTap: () => _save(
+                  ListenSettings(speed: s.speed, voice: s.voice, keepPlaying: !s.keepPlaying, readTitles: s.readTitles),
+                ),
+              ),
+              SwitchRow(
+                key: const Key('voice-read-titles'),
+                label: l10n.readChapterTitles,
+                on: s.readTitles,
+                onTap: () => _save(
+                  ListenSettings(speed: s.speed, voice: s.voice, keepPlaying: s.keepPlaying, readTitles: !s.readTitles),
+                ),
+              ),
+            ],
+          ),
+        pageNote(
+          voice.contains(':') && !voice.startsWith('kokoro:') || (device?.network ?? false)
+              ? 'If the online voice can’t be reached, this phone’s own voice reads on.'
+              : 'Free voices read on this phone. Nothing you read leaves it.',
+        ),
+      ],
+    );
+  }
+}
+
+/// "Phone voice", "Phone voice · online", "Kokoro", "Gemini"…
+String voiceKind(String voice, Voice? device) {
+  if (voice.startsWith('kokoro:')) return 'Kokoro';
+  for (final (id, label, _) in cloudServices) {
+    if (voice.startsWith('$id:')) return label;
+  }
+  return device?.network ?? false ? 'Phone voice · online' : 'Phone voice';
+}
+
+/// One row of a voice list: name and detail, ✓ when chosen, ▷ to hear it. Tapping the row chooses it.
+class VoiceRow extends StatelessWidget {
+  const VoiceRow({
+    super.key,
+    required this.label,
+    required this.detail,
+    required this.chosen,
+    required this.onTap,
+    this.onPreview,
+  });
+
+  final String label, detail;
+  final bool chosen;
+  final VoidCallback onTap;
+  final VoidCallback? onPreview;
+
+  @override
+  Widget build(BuildContext context) => Semantics(
+    button: true,
+    selected: chosen,
+    child: GestureDetector(
+      behavior: HitTestBehavior.opaque,
+      onTap: onTap,
+      child: ConstrainedBox(
+        constraints: const BoxConstraints(minHeight: 56),
+        child: Row(
+          children: [
+            SizedBox(
+              width: 44,
+              child: chosen ? Center(child: BtIcon('tick', size: 18, color: Paper.accent)) : null,
+            ),
+            Expanded(
+              child: Padding(
+                padding: const EdgeInsets.symmetric(vertical: 9),
+                child: Column(
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  children: [
+                    Text(label, style: Txt.body),
+                    if (detail.isNotEmpty) Text(detail, style: Txt.footnote),
+                  ],
+                ),
+              ),
+            ),
+            if (onPreview != null)
+              GestureDetector(
+                behavior: HitTestBehavior.opaque,
+                onTap: onPreview,
+                child: Semantics(
+                  button: true,
+                  label: 'Hear $label',
+                  child: Container(
+                    width: 52,
+                    height: 56,
+                    alignment: Alignment.center,
+                    child: Container(
+                      width: 30,
+                      height: 30,
+                      alignment: Alignment.center,
+                      decoration: BoxDecoration(color: Paper.accentTint, shape: BoxShape.circle),
+                      child: BtIcon('play', size: 14, color: Paper.accent),
+                    ),
+                  ),
+                ),
+              ),
+          ],
+        ),
+      ),
+    ),
+  );
+}
+
+/// Android's own voices: on the phone ([online] false) or Google's clearer network versions ([online] true).
+/// One language at a time, picked at the top.
+class DeviceVoicesPage extends StatefulWidget {
+  const DeviceVoicesPage({super.key, required this.online, required this.language});
+
+  final bool online;
+  final String language;
+
+  @override
+  State<DeviceVoicesPage> createState() => _DeviceVoicesPageState();
+}
+
+class _DeviceVoicesPageState extends State<DeviceVoicesPage> {
+  late String _lang = widget.language;
+  List<Voice> _all = const [];
+  String _voice = '';
+
+  @override
+  void initState() {
+    super.initState();
+    _load();
+  }
+
+  Future<void> _load() async {
+    final all = [
+      for (final v in await listening.voices())
+        if (v.network == widget.online) v,
+    ];
+    final s = await listenSettings();
+    if (!mounted) return;
+    setState(() {
+      _all = all;
+      _voice = s.voice;
+      if (!all.any((v) => v.language == _lang) && all.isNotEmpty) {
+        _lang = all.any((v) => v.language == l10n.english) ? l10n.english : all.first.language;
+      }
+    });
+  }
+
+  Future<void> _choose(String name) async {
+    setState(() => _voice = name);
+    await listening.setVoice(name);
+  }
+
   Future<void> _pickLanguage() async {
     final langs = {for (final v in _all) v.language}.toList()..sort();
     final picked = await Navigator.of(context).push<String>(
@@ -91,57 +340,41 @@ class _VoicePageState extends State<VoicePage> {
     if (picked != null && mounted) setState(() => _lang = picked);
   }
 
+  /// "US" / "UK" / "India" from the tag, for telling same-language voices apart.
+  String _region(Voice v) {
+    final r = v.lang.contains('-') ? v.lang.split('-').last.toUpperCase() : '';
+    return switch (r) {
+      'GB' => 'UK',
+      'IN' => 'India',
+      'AU' => 'Australia',
+      'NG' => 'Nigeria',
+      _ => r.length <= 3 ? r : '',
+    };
+  }
+
+  String _regionName(String r) => switch (r) {
+    'US' => 'United States',
+    'UK' => 'United Kingdom',
+    '' => 'Voices',
+    _ => r,
+  };
+
   @override
   Widget build(BuildContext context) {
-    final s = _s;
     final shown = [
       for (final v in _all)
         if (v.language == _lang) v,
-    ];
-    Widget voice(String name, String label, String detail) => GestureDetector(
-      key: Key('voice-${name.isEmpty ? 'system' : name}'),
-      behavior: HitTestBehavior.opaque,
-      onTap: () async {
-        await listening.setVoice(name);
-        _load();
-      },
-      child: Padding(
-        padding: const EdgeInsets.fromLTRB(16, 10, 16, 10),
-        child: Row(
-          children: [
-            Expanded(
-              child: Column(
-                crossAxisAlignment: CrossAxisAlignment.start,
-                children: [
-                  Text(label, style: Txt.body),
-                  Text(detail, style: Txt.footnote),
-                ],
-              ),
-            ),
-            if (s?.voice == name) BtIcon('tick', size: 18, color: Paper.accent),
-            if (name.isNotEmpty)
-              GestureDetector(
-                key: Key('voice-preview-$name'),
-                behavior: HitTestBehavior.opaque,
-                onTap: () => listening.preview(name),
-                child: Semantics(
-                  button: true,
-                  label: 'Preview $label',
-                  child: Padding(
-                    padding: const EdgeInsets.only(left: 14),
-                    child: BtIcon('play', size: 18, color: Paper.accent),
-                  ),
-                ),
-              ),
-          ],
-        ),
-      ),
-    );
+    ]..sort((a, b) => '${_region(a)}${voiceName(a.name, _all)}'.compareTo('${_region(b)}${voiceName(b.name, _all)}'));
     return TitlePage(
-      key: const Key('voice-page'),
+      key: Key(widget.online ? 'device-voices-online' : 'device-voices'),
+      action: helpButton(context, 'About Voices', faq: voiceFaq),
       children: [
-        pageTitle(l10n.voice),
-        pageLabel(l10n.voice),
+        pageTitle(
+          widget.online ? 'Phone Voices Online' : 'Phone Voices',
+          widget.online
+              ? 'Google’s clearer versions of your phone’s voices. Free; they need an internet connection.'
+              : 'Your phone’s own voices. Free, and they work offline.',
+        ),
         Panel(
           indent: 16,
           children: [
@@ -151,56 +384,49 @@ class _VoicePageState extends State<VoicePage> {
               trailing: Row(
                 mainAxisSize: MainAxisSize.min,
                 children: [
-                  Text(_lang ?? '', style: Txt.body.copyWith(color: Paper.fg2)),
+                  Text(_lang, style: Txt.body.copyWith(color: Paper.fg2)),
                   const SizedBox(width: 6),
                   BtIcon('chev-right', size: 16, color: Paper.fg2),
                 ],
               ),
               onTap: _all.isEmpty ? null : _pickLanguage,
             ),
-            for (final v in shown) voice(v.name, voiceName(v.name, _all), voiceDetail(v)),
-            voice('', l10n.systemVoice, l10n.usesYourPhonesTextToSpeech),
           ],
         ),
-        pageLabel(l10n.listening),
-        if (s != null)
+        for (final region in {for (final v in shown) _region(v)}) ...[
+          pageLabel(_regionName(region)),
           Panel(
-            indent: 16,
+            indent: 44,
             children: [
-              Builder(
-                builder: (cx) => OptionRow(
-                  key: const Key('voice-speed'),
-                  label: l10n.speed,
-                  trailing: Row(
-                    mainAxisSize: MainAxisSize.min,
-                    children: [
-                      Text(speedLabel(s.speed), style: Txt.body.copyWith(color: Paper.fg2)),
-                      const SizedBox(width: 6),
-                      BtIcon('chev-right', size: 16, color: Paper.fg2),
-                    ],
+              for (final v in shown)
+                if (_region(v) == region)
+                  VoiceRow(
+                    key: Key('voice-${v.name}'),
+                    label: voiceName(v.name, _all),
+                    detail: '',
+                    chosen: _voice == v.name,
+                    onTap: () => _choose(v.name),
+                    onPreview: () => listening.preview(v.name),
                   ),
-                  onTap: () => _speedMenu(rectOf(cx)),
-                ),
-              ),
-              OptionRow(
-                key: const Key('voice-keep-playing'),
-                label: l10n.keepPlayingNextChapters,
-                trailing: BtSwitch(on: s.keepPlaying),
-                onTap: () => _save(
-                  ListenSettings(speed: s.speed, voice: s.voice, keepPlaying: !s.keepPlaying, readTitles: s.readTitles),
-                ),
-              ),
-              OptionRow(
-                key: const Key('voice-read-titles'),
-                label: l10n.readChapterTitles,
-                trailing: BtSwitch(on: s.readTitles),
-                onTap: () => _save(
-                  ListenSettings(speed: s.speed, voice: s.voice, keepPlaying: s.keepPlaying, readTitles: !s.readTitles),
-                ),
+            ],
+          ),
+        ],
+        if (!widget.online) ...[
+          const SizedBox(height: 22),
+          Panel(
+            indent: 44,
+            children: [
+              VoiceRow(
+                key: const Key('voice-system'),
+                label: l10n.systemVoice,
+                detail: 'Whatever your phone is set to',
+                chosen: _voice.isEmpty,
+                onTap: () => _choose(''),
               ),
             ],
           ),
-        pageNote(l10n.voicesRunOnThisDeviceNothing),
+        ],
+        if (widget.online) pageNote('Offline, the same voice reads on from your phone.'),
       ],
     );
   }

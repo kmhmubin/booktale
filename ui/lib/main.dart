@@ -1,9 +1,12 @@
 import 'package:flutter/foundation.dart' show kReleaseMode;
+
 import 'l10n/l10n.dart';
+
 import 'package:flutter/services.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:path_provider/path_provider.dart';
 
+import 'features/listen/cloud_voices.dart' show dropRemovedServices;
 import 'features/more/booktale_folder.dart' show bringLocalBooks, startLogging;
 import 'features/more/settings_extras.dart' show AppLockGate, ErrorScreen;
 import 'features/onboarding/onboarding.dart';
@@ -26,6 +29,7 @@ Future<void> main() async {
   final quarantined = await libraryOpen(dataDir: (await getApplicationSupportDirectory()).path);
   startLogging();
   bringLocalBooks();
+  await dropRemovedServices();
   _onboard.value = await needsOnboarding();
   appLook.load();
   // Figma 7.73 in place of a screen that failed to build; small pieces get a quiet line instead.
@@ -34,11 +38,7 @@ Future<void> main() async {
         ? ErrorScreen(details: '${d.exceptionAsString()}\n\n${d.stack ?? ''}'.trim())
         : Center(child: Text(l10n.somethingWentWrongHere)),
   );
-  runApp(
-    BooktaleApp(
-      notice: quarantined == null ? null : l10n.yourLibraryFileWasDamagedAnd,
-    ),
-  );
+  runApp(BooktaleApp(notice: quarantined == null ? null : l10n.yourLibraryFileWasDamagedAnd));
 }
 
 final _generation = ValueNotifier(0);

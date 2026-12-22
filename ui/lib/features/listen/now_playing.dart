@@ -1,10 +1,10 @@
 import 'dart:math';
+
 import '../../l10n/l10n.dart';
 
 import 'package:material_ui/material_ui.dart';
 
 import '../../src/rust/api/library.dart';
-import '../../src/rust/api/sources.dart' show sourcesList;
 import '../../src/rust/api/tts.dart';
 import '../../theme/components.dart';
 import '../../theme/paper.dart';
@@ -171,11 +171,8 @@ class _NowPlayingPageState extends State<NowPlayingPage> {
 
   Future<void> _voiceMenu(Rect anchor) async {
     final all = await listening.voices();
-    // The book's language is its source's; books from files are taken as English.
-    final source = listening.book?.sourceId;
-    final lang = source == null
-        ? 'en'
-        : (await sourcesList()).where((s) => s.id == source).firstOrNull?.lang.split('-').first ?? 'en';
+    final b = listening.book;
+    final lang = b == null ? 'en' : await bookLang(b.id, b.sourceId);
     if (!mounted) return;
     final shown = voicesFor(lang, all).take(4).toList();
     final v = await showPopover<String>(
@@ -256,6 +253,8 @@ class _NowPlayingPageState extends State<NowPlayingPage> {
     final st = listening.state;
     if (book == null) return const SizedBox();
     final speed = listening.speed;
+    // Between chapters (Figma 3.41b) the bar stays full on the chapter just finished.
+    final between = listening.countdown != null;
     final elapsed = (st?.elapsed ?? 0) / speed, left = (st?.remaining ?? 0) / speed;
     final total = elapsed + left;
     final sleep = listening.sleepLeft;
@@ -377,7 +376,7 @@ class _NowPlayingPageState extends State<NowPlayingPage> {
                 ClipRRect(
                   borderRadius: BorderRadius.circular(3),
                   child: LinearProgressIndicator(
-                    value: total == 0 ? 0 : elapsed / total,
+                    value: between ? 1 : (total == 0 ? 0 : elapsed / total),
                     minHeight: 6,
                     color: p.fg,
                     backgroundColor: Paper.selected,
@@ -386,10 +385,12 @@ class _NowPlayingPageState extends State<NowPlayingPage> {
                 const SizedBox(height: 8),
                 Row(
                   children: [
-                    SizedBox(width: 60, child: Text(clock(elapsed), style: Txt.caption)),
+                    SizedBox(width: 60, child: Text(between ? '' : clock(elapsed), style: Txt.caption)),
                     Expanded(
                       child: Text(
-                        st == null || st.paragraphs == 0
+                        between
+                            ? 'Chapter finished'
+                            : st == null || st.paragraphs == 0
                             ? ''
                             : _readAlong
                             ? 'Chapter ${st.chapterIndex + 1}'
@@ -400,7 +401,7 @@ class _NowPlayingPageState extends State<NowPlayingPage> {
                     ),
                     SizedBox(
                       width: 60,
-                      child: Text('−${clock(left)}', textAlign: TextAlign.right, style: Txt.caption),
+                      child: Text(between ? '' : '−${clock(left)}', textAlign: TextAlign.right, style: Txt.caption),
                     ),
                   ],
                 ),
@@ -414,7 +415,12 @@ class _NowPlayingPageState extends State<NowPlayingPage> {
                       onTap: () => _chapter(-1),
                       child: BtIcon('skip-back', size: 28, color: p.fg),
                     ),
-                    _Round(label: l10n.back15Seconds, size: 56, onTap: () => listening.seek(-15), child: _Fifteen(p.fg)),
+                    _Round(
+                      label: l10n.back15Seconds,
+                      size: 56,
+                      onTap: () => listening.seek(-15),
+                      child: _Fifteen(p.fg),
+                    ),
                     _Round(
                       key: const Key('now-playing-play'),
                       label: listening.playing ? l10n.pause : l10n.play,

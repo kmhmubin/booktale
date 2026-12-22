@@ -19,3 +19,11 @@ reqwest = { version = "0.12.28", default-features = false, features = ["rustls-t
 
 [workspace.lints.rust]
 unsafe_code = "forbid"
+
+# Debug APKs: line tables are enough for panics/backtraces; full DWARF made
+# libbt_ffi.so ~37 MB per ABI and filled the test phone.
+[profile.dev]
+debug = "line-tables-only"
+
+[profile.dev.package."*"]
+debug = false

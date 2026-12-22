@@ -12,17 +12,22 @@ import 'package:flutter_rust_bridge/flutter_rust_bridge_for_generated.dart';
 /// Whether Downloads, Backups, Local and Logs are in a picked folder.
 bool folderOn() => RustLib.instance.api.crateApiFolderFolderOn();
 
-Future<void> folderMove({required bool toPicked}) => RustLib.instance.api.crateApiFolderFolderMove(toPicked: toPicked);
+Future<void> folderMove({required bool toPicked}) =>
+    RustLib.instance.api.crateApiFolderFolderMove(toPicked: toPicked);
 
 /// Bring in EPUB and TXT files dropped in Booktale/Local.
-Future<LocalResult> importLocal() => RustLib.instance.api.crateApiFolderImportLocal();
+Future<LocalResult> importLocal() =>
+    RustLib.instance.api.crateApiFolderImportLocal();
 
 /// One line in today's log (Booktale/Logs), stamped in the phone's time. Never fails: logging mustn't break anything.
-void appLog({required String line, required int offsetMinutes}) =>
-    RustLib.instance.api.crateApiFolderAppLog(line: line, offsetMinutes: offsetMinutes);
+void appLog({required String line, required int offsetMinutes}) => RustLib
+    .instance
+    .api
+    .crateApiFolderAppLog(line: line, offsetMinutes: offsetMinutes);
 
 /// Today's and yesterday's log, newest last, for Report a Problem.
-Future<String> recentLog({required int maxLines}) => RustLib.instance.api.crateApiFolderRecentLog(maxLines: maxLines);
+Future<String> recentLog({required int maxLines}) =>
+    RustLib.instance.api.crateApiFolderRecentLog(maxLines: maxLines);
 
 class LocalResult {
   final int added;
@@ -38,5 +43,8 @@ class LocalResult {
   @override
   bool operator ==(Object other) =>
       identical(this, other) ||
-      other is LocalResult && runtimeType == other.runtimeType && added == other.added && failed == other.failed;
+      other is LocalResult &&
+          runtimeType == other.runtimeType &&
+          added == other.added &&
+          failed == other.failed;
 }

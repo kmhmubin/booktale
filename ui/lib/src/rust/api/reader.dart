@@ -8,4 +8,5 @@ import '../frb_generated.dart';
 import 'package:flutter_rust_bridge/flutter_rust_bridge_for_generated.dart';
 
 /// Split chapter text into paragraphs off the UI thread.
-Future<List<String>> paragraphs({required String text}) => RustLib.instance.api.crateApiReaderParagraphs(text: text);
+Future<List<String>> paragraphs({required String text}) =>
+    RustLib.instance.api.crateApiReaderParagraphs(text: text);

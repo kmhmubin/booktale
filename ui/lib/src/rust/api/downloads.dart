@@ -12,19 +12,27 @@ import 'package:flutter_rust_bridge/flutter_rust_bridge_for_generated.dart';
 // These functions are ignored (category: IgnoreBecauseOwnerTyShouldIgnore): `default`
 
 /// Queue chapters (2.23 Download, 2.20b, Recent swipe). Returns how many were added; the app then starts the worker.
-Future<int> downloadsEnqueue({required Int64List chapterIds}) =>
-    RustLib.instance.api.crateApiDownloadsDownloadsEnqueue(chapterIds: chapterIds);
+Future<int> downloadsEnqueue({required Int64List chapterIds}) => RustLib
+    .instance
+    .api
+    .crateApiDownloadsDownloadsEnqueue(chapterIds: chapterIds);
 
-Future<List<QueueRow>> downloadQueue() => RustLib.instance.api.crateApiDownloadsDownloadQueue();
+Future<List<QueueRow>> downloadQueue() =>
+    RustLib.instance.api.crateApiDownloadsDownloadQueue();
 
-Future<List<DeviceBook>> deviceBooks() => RustLib.instance.api.crateApiDownloadsDeviceBooks();
+Future<List<DeviceBook>> deviceBooks() =>
+    RustLib.instance.api.crateApiDownloadsDeviceBooks();
 
-Future<List<DownloadedChapter>> bookDownloads({required PlatformInt64 bookId}) =>
-    RustLib.instance.api.crateApiDownloadsBookDownloads(bookId: bookId);
+Future<List<DownloadedChapter>> bookDownloads({
+  required PlatformInt64 bookId,
+}) => RustLib.instance.api.crateApiDownloadsBookDownloads(bookId: bookId);
 
 /// Pause or resume one novel, or all (`None`).
 Future<void> downloadsPause({PlatformInt64? bookId, required bool paused}) =>
-    RustLib.instance.api.crateApiDownloadsDownloadsPause(bookId: bookId, paused: paused);
+    RustLib.instance.api.crateApiDownloadsDownloadsPause(
+      bookId: bookId,
+      paused: paused,
+    );
 
 Future<void> downloadsRetry({required PlatformInt64 bookId}) =>
     RustLib.instance.api.crateApiDownloadsDownloadsRetry(bookId: bookId);
@@ -33,19 +41,23 @@ Future<void> downloadsRetry({required PlatformInt64 bookId}) =>
 Future<void> downloadsCancel({PlatformInt64? bookId}) =>
     RustLib.instance.api.crateApiDownloadsDownloadsCancel(bookId: bookId);
 
-Future<DownloadPrefs> downloadPrefs() => RustLib.instance.api.crateApiDownloadsDownloadPrefs();
+Future<DownloadPrefs> downloadPrefs() =>
+    RustLib.instance.api.crateApiDownloadsDownloadPrefs();
 
 Future<void> setDownloadPrefs({required DownloadPrefs prefs}) =>
     RustLib.instance.api.crateApiDownloadsSetDownloadPrefs(prefs: prefs);
 
 /// Chapters that may download now: the app starts the worker when this is above 0.
-Future<int> downloadsWaiting() => RustLib.instance.api.crateApiDownloadsDownloadsWaiting();
+Future<int> downloadsWaiting() =>
+    RustLib.instance.api.crateApiDownloadsDownloadsWaiting();
 
 /// Settings › Downloads › Save to (Figma 7.50): the folder downloaded chapters are in; `None` = the phone.
-Future<String?> contentDir() => RustLib.instance.api.crateApiDownloadsContentDir();
+Future<String?> contentDir() =>
+    RustLib.instance.api.crateApiDownloadsContentDir();
 
 /// Move downloaded chapters to `dir` (the SD card's app folder) or back to the phone (`None`).
-Future<void> setContentDir({String? dir}) => RustLib.instance.api.crateApiDownloadsSetContentDir(dir: dir);
+Future<void> setContentDir({String? dir}) =>
+    RustLib.instance.api.crateApiDownloadsSetContentDir(dir: dir);
 
 class DeviceBook {
   final PlatformInt64 bookId;
@@ -66,7 +78,12 @@ class DeviceBook {
 
   @override
   int get hashCode =>
-      bookId.hashCode ^ title.hashCode ^ coverPath.hashCode ^ coverUrl.hashCode ^ chapters.hashCode ^ bytes.hashCode;
+      bookId.hashCode ^
+      title.hashCode ^
+      coverPath.hashCode ^
+      coverUrl.hashCode ^
+      chapters.hashCode ^
+      bytes.hashCode;
 
   @override
   bool operator ==(Object other) =>
@@ -135,10 +152,16 @@ class DownloadedChapter {
   final String title;
   final BigInt bytes;
 
-  const DownloadedChapter({required this.chapterId, required this.number, required this.title, required this.bytes});
+  const DownloadedChapter({
+    required this.chapterId,
+    required this.number,
+    required this.title,
+    required this.bytes,
+  });
 
   @override
-  int get hashCode => chapterId.hashCode ^ number.hashCode ^ title.hashCode ^ bytes.hashCode;
+  int get hashCode =>
+      chapterId.hashCode ^ number.hashCode ^ title.hashCode ^ bytes.hashCode;
 
   @override
   bool operator ==(Object other) =>

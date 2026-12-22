@@ -9,19 +9,22 @@ import 'package:flutter_rust_bridge/flutter_rust_bridge_for_generated.dart';
 
 // These functions are ignored because they are not marked as `pub`: `lnreader_entries`
 
-Future<BackupState> backupState() => RustLib.instance.api.crateApiBackupBackupState();
+Future<BackupState> backupState() =>
+    RustLib.instance.api.crateApiBackupBackupState();
 
 Future<void> setBackupAuto({required bool enabled}) =>
     RustLib.instance.api.crateApiBackupSetBackupAuto(enabled: enabled);
 
 /// Backups on this device, newest first.
-Future<List<BackupItem>> backupList() => RustLib.instance.api.crateApiBackupBackupList();
+Future<List<BackupItem>> backupList() =>
+    RustLib.instance.api.crateApiBackupBackupList();
 
 /// Back Up Now. Returns how many novels it holds.
 Future<int> backupNow() => RustLib.instance.api.crateApiBackupBackupNow();
 
 /// Replace the library with the backup at `path`. Returns its novel count.
-Future<int> restoreBackup({required String path}) => RustLib.instance.api.crateApiBackupRestoreBackup(path: path);
+Future<int> restoreBackup({required String path}) =>
+    RustLib.instance.api.crateApiBackupRestoreBackup(path: path);
 
 /// Read the LNReader backup zip at `path`. Older LNReader nests the same entries in a `data.zip` inside it.
 Future<LnreaderBackup> readLnreaderBackup({required String path}) =>
@@ -35,10 +38,16 @@ class BackupItem {
   final int novels;
   final BigInt bytes;
 
-  const BackupItem({required this.path, required this.at, required this.novels, required this.bytes});
+  const BackupItem({
+    required this.path,
+    required this.at,
+    required this.novels,
+    required this.bytes,
+  });
 
   @override
-  int get hashCode => path.hashCode ^ at.hashCode ^ novels.hashCode ^ bytes.hashCode;
+  int get hashCode =>
+      path.hashCode ^ at.hashCode ^ novels.hashCode ^ bytes.hashCode;
 
   @override
   bool operator ==(Object other) =>
@@ -65,7 +74,10 @@ class BackupState {
   @override
   bool operator ==(Object other) =>
       identical(this, other) ||
-      other is BackupState && runtimeType == other.runtimeType && auto == other.auto && last == other.last;
+      other is BackupState &&
+          runtimeType == other.runtimeType &&
+          auto == other.auto &&
+          last == other.last;
 }
 
 /// An LNReader backup's library: its `Category.json` ("" when absent) and each `NovelAndChapters/*.json`.

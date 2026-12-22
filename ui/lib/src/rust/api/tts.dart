@@ -7,11 +7,12 @@ import '../frb_generated.dart';
 
 import 'package:flutter_rust_bridge/flutter_rust_bridge_for_generated.dart';
 
-// These functions are ignored because they are not marked as `pub`: `chapter_title`, `next_for_player`, `on_playing`, `queue_chapter`, `session`, `skip_chapter`
+// These functions are ignored because they are not marked as `pub`: `chapter_title`, `kokoro_dir`, `next_for_player`, `on_playing`, `queue_chapter`, `session`, `skip_chapter`, `synth`
 // These types are ignored because they are neither used by any `pub` functions nor (for structs and enums) marked `#[frb(unignore)]`: `Session`
 
 /// Load text into the read-aloud queue. Returns the number of segments (sentences).
-int ttsLoad({required String text}) => RustLib.instance.api.crateApiTtsTtsLoad(text: text);
+int ttsLoad({required String text}) =>
+    RustLib.instance.api.crateApiTtsTtsLoad(text: text);
 
 /// Load reader blocks (paragraphs) into the read-aloud queue. Returns each block's first segment index.
 Uint32List ttsLoadBlocks({required List<String> blocks}) =>
@@ -20,14 +21,22 @@ Uint32List ttsLoadBlocks({required List<String> blocks}) =>
 TtsProgress ttsProgress() => RustLib.instance.api.crateApiTtsTtsProgress();
 
 /// Start reading `book_id` aloud at `chapter_id`, paragraph `block`. Call before starting the player.
-Future<void> ttsStart({required PlatformInt64 bookId, required PlatformInt64 chapterId, required int block}) =>
-    RustLib.instance.api.crateApiTtsTtsStart(bookId: bookId, chapterId: chapterId, block: block);
+Future<void> ttsStart({
+  required PlatformInt64 bookId,
+  required PlatformInt64 chapterId,
+  required int block,
+}) => RustLib.instance.api.crateApiTtsTtsStart(
+  bookId: bookId,
+  chapterId: chapterId,
+  block: block,
+);
 
 /// Stop: forget the session (the player is stopped by the caller).
 void ttsEnd() => RustLib.instance.api.crateApiTtsTtsEnd();
 
 /// Back or forward about `seconds` (Figma 3.38 ±15): the player restarts from there (`restart` on the channel).
-void ttsSeek({required double seconds}) => RustLib.instance.api.crateApiTtsTtsSeek(seconds: seconds);
+void ttsSeek({required double seconds}) =>
+    RustLib.instance.api.crateApiTtsTtsSeek(seconds: seconds);
 
 /// Listen from the top of another chapter of the session's book (previous / next, Chapters sheet 3.38c);
 /// then `restart` the player.
@@ -37,11 +46,102 @@ Future<void> ttsPlayChapter({required PlatformInt64 chapterId}) =>
 /// What is being read now (Now Playing, mini player, reader highlight); None when not listening.
 ListenState? ttsState() => RustLib.instance.api.crateApiTtsTtsState();
 
-Future<ListenSettings> listenSettings() => RustLib.instance.api.crateApiTtsListenSettings();
+Future<ListenSettings> listenSettings() =>
+    RustLib.instance.api.crateApiTtsListenSettings();
 
 /// Save read-aloud choices; a running session picks up Keep Playing and Read Chapter Titles.
 Future<void> setListenSettings({required ListenSettings settings}) =>
     RustLib.instance.api.crateApiTtsSetListenSettings(settings: settings);
+
+/// Voices `service` (azure | google | eleven) offers this key; an error means the key (or region) is wrong.
+Future<List<CloudVoice>> ttsCloudVoices({
+  required String service,
+  required String key,
+}) =>
+    RustLib.instance.api.crateApiTtsTtsCloudVoices(service: service, key: key);
+
+bool ttsIsCloud({required String voice}) =>
+    RustLib.instance.api.crateApiTtsTtsIsCloud(voice: voice);
+
+/// Bytes of cloud audio kept for re-listening.
+Future<BigInt> ttsCacheSize() => RustLib.instance.api.crateApiTtsTtsCacheSize();
+
+Future<void> ttsCacheClear() => RustLib.instance.api.crateApiTtsTtsCacheClear();
+
+/// Kokoro's voices (whether or not the model is downloaded yet).
+List<CloudVoice> ttsKokoroVoices() =>
+    RustLib.instance.api.crateApiTtsTtsKokoroVoices();
+
+/// Bytes the downloaded model takes; 0 = not downloaded.
+BigInt ttsKokoroSize() => RustLib.instance.api.crateApiTtsTtsKokoroSize();
+
+/// Download size before it starts.
+BigInt ttsKokoroDownloadBytes() =>
+    RustLib.instance.api.crateApiTtsTtsKokoroDownloadBytes();
+
+/// Download and unpack the model (about a minute on good Wi-Fi). Poll [tts_kokoro_progress] meanwhile.
+Future<void> ttsKokoroInstall() =>
+    RustLib.instance.api.crateApiTtsTtsKokoroInstall();
+
+KokoroProgress ttsKokoroProgress() =>
+    RustLib.instance.api.crateApiTtsTtsKokoroProgress();
+
+void ttsKokoroCancel() => RustLib.instance.api.crateApiTtsTtsKokoroCancel();
+
+Future<void> ttsKokoroRemove() =>
+    RustLib.instance.api.crateApiTtsTtsKokoroRemove();
+
+class CloudVoice {
+  final String id;
+  final String name;
+  final String lang;
+  final String detail;
+
+  const CloudVoice({
+    required this.id,
+    required this.name,
+    required this.lang,
+    required this.detail,
+  });
+
+  @override
+  int get hashCode =>
+      id.hashCode ^ name.hashCode ^ lang.hashCode ^ detail.hashCode;
+
+  @override
+  bool operator ==(Object other) =>
+      identical(this, other) ||
+      other is CloudVoice &&
+          runtimeType == other.runtimeType &&
+          id == other.id &&
+          name == other.name &&
+          lang == other.lang &&
+          detail == other.detail;
+}
+
+class KokoroProgress {
+  final BigInt done;
+  final BigInt total;
+  final bool busy;
+
+  const KokoroProgress({
+    required this.done,
+    required this.total,
+    required this.busy,
+  });
+
+  @override
+  int get hashCode => done.hashCode ^ total.hashCode ^ busy.hashCode;
+
+  @override
+  bool operator ==(Object other) =>
+      identical(this, other) ||
+      other is KokoroProgress &&
+          runtimeType == other.runtimeType &&
+          done == other.done &&
+          total == other.total &&
+          busy == other.busy;
+}
 
 class ListenSettings {
   final double speed;
@@ -49,10 +149,19 @@ class ListenSettings {
   final bool keepPlaying;
   final bool readTitles;
 
-  const ListenSettings({required this.speed, required this.voice, required this.keepPlaying, required this.readTitles});
+  const ListenSettings({
+    required this.speed,
+    required this.voice,
+    required this.keepPlaying,
+    required this.readTitles,
+  });
 
   @override
-  int get hashCode => speed.hashCode ^ voice.hashCode ^ keepPlaying.hashCode ^ readTitles.hashCode;
+  int get hashCode =>
+      speed.hashCode ^
+      voice.hashCode ^
+      keepPlaying.hashCode ^
+      readTitles.hashCode;
 
   @override
   bool operator ==(Object other) =>
@@ -141,5 +250,8 @@ class TtsProgress {
   @override
   bool operator ==(Object other) =>
       identical(this, other) ||
-      other is TtsProgress && runtimeType == other.runtimeType && playing == other.playing && total == other.total;
+      other is TtsProgress &&
+          runtimeType == other.runtimeType &&
+          playing == other.playing &&
+          total == other.total;
 }

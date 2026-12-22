@@ -1,9 +1,12 @@
 import 'dart:convert';
+import 'dart:io';
 
+import 'package:booktale/src/rust/api/library.dart';
 import 'package:booktale/src/rust/api/tts.dart';
 import 'package:booktale/src/rust/frb_generated.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_test/flutter_test.dart';
+import 'package:path_provider/path_provider.dart';
 import 'package:integration_test/integration_test.dart';
 
 /// Read-aloud stress suite. Plays real audio on the device (~5 min).
@@ -107,4 +110,87 @@ void main() {
     () => 'Hello there. আমি বাংলায় কথা বলি। Back to English now. আবার বাংলা।',
     seconds: 12,
   );
+
+  // Online voice with a key the service refuses: the first sentence falls back to the device voice, the cloud
+  // rests 60 s (one error only), and reading never stops. Run: mise run tts-stress -- --dart-define=SCENARIO=cloud_fallback
+  const only = String.fromEnvironment('SCENARIO');
+  if (only.isEmpty || only == 'cloud_fallback') {
+    testWidgets('cloud_fallback', (t) async {
+      await t.runAsync(() async {
+        await libraryOpen(dataDir: (await Directory.systemTemp.createTemp('bt-cloud')).path);
+        await setAppPref(key: 'voice.keys', value: jsonEncode({'gemini': 'not-a-real-key'}));
+      });
+      ttsLoad(text: alice);
+      await channel.invokeMethod('start');
+      await channel.invokeMethod('voice', 'gemini:Kore');
+      await wait(t, 25000); // the voice applies from the next sentence synthesized
+      final stats = Map<String, dynamic>.from(await channel.invokeMethod('stats'));
+      final p = ttsProgress();
+      // ignore: avoid_print
+      print('TTSSTRESS ${jsonEncode({'scenario': 'cloud_fallback', 'rust_playing': p.playing, ...stats})}');
+      await channel.invokeMethod('voice', '');
+      await channel.invokeMethod('pause');
+      final errors = (stats['errors'] as List).cast<String>();
+      expect(errors, hasLength(1));
+      expect(errors.single, startsWith('cloud: the key was refused'));
+      expect(p.playing ?? 0, greaterThanOrEqualTo(2)); // Alice opens with long sentences: ~3 in 25 s
+      expect(stats['underruns'], 0);
+    }, timeout: const Timeout(Duration(minutes: 2)));
+  }
+
+  // Kokoro on the phone (model already in files/tts_models): how fast it makes speech, and whether playback keeps up.
+  // Run: --dart-define=SCENARIO=kokoro
+  if (only == 'kokoro') {
+    testWidgets('kokoro', (t) async {
+      await t.runAsync(() async {
+        await libraryOpen(dataDir: (await getApplicationSupportDirectory()).path);
+      });
+      // --dart-define=KOKORO_PUSH=1: wait for the model to be pushed over adb instead of downloading it.
+      for (var i = 0; const bool.fromEnvironment('KOKORO_PUSH') && i < 120 && ttsKokoroSize() == BigInt.zero; i++) {
+        await wait(t, 2000);
+      }
+      await wait(t, 3000); // let the copy finish
+      if (ttsKokoroSize() == BigInt.zero) {
+        final sw = Stopwatch()..start();
+        await t.runAsync(() => ttsKokoroInstall()); // the real download: 103 MB, checked, unpacked
+        // ignore: avoid_print
+        print('TTSSTRESS kokoro install ${sw.elapsed.inSeconds} s, ${ttsKokoroSize()} bytes');
+      }
+      expect(ttsKokoroSize(), greaterThan(BigInt.from(100000000)));
+      ttsLoad(text: alice);
+      await channel.invokeMethod('start');
+      await channel.invokeMethod('voice', 'kokoro:1');
+      await wait(t, 60000);
+      final stats = Map<String, dynamic>.from(await channel.invokeMethod('stats'));
+      final p = ttsProgress();
+      // ignore: avoid_print
+      print('TTSSTRESS ${jsonEncode({'scenario': 'kokoro', 'rust_playing': p.playing, ...stats})}');
+      await channel.invokeMethod('voice', '');
+      await channel.invokeMethod('pause');
+    }, timeout: const Timeout(Duration(minutes: 6)));
+  }
+
+  // A Google network voice; the host turns Wi-Fi off ~20 s in (adb shell svc wifi disable): that sentence is redone in
+  // the on-device twin and reading carries on. Run: --dart-define=SCENARIO=network_voice
+  if (only == 'network_voice') {
+    testWidgets('network_voice', (t) async {
+      await t.runAsync(() async {
+        await libraryOpen(dataDir: (await Directory.systemTemp.createTemp('bt-net')).path);
+      });
+      final voices = (await channel.invokeListMethod<Map<Object?, Object?>>('voices'))!;
+      final net = voices.firstWhere((v) => v['network'] == true && '${v['lang']}'.startsWith('en-US'))['name'] as String;
+      ttsLoad(text: alice);
+      await channel.invokeMethod('start');
+      await channel.invokeMethod('voice', net);
+      await wait(t, 70000);
+      final stats = Map<String, dynamic>.from(await channel.invokeMethod('stats'));
+      final p = ttsProgress();
+      // ignore: avoid_print
+      print('TTSSTRESS ${jsonEncode({'scenario': 'network_voice', 'voice': net, 'rust_playing': p.playing, ...stats})}');
+      await channel.invokeMethod('voice', '');
+      await channel.invokeMethod('pause');
+      expect(stats['playing'], true);
+      expect(p.playing ?? 0, greaterThanOrEqualTo(4));
+    }, timeout: const Timeout(Duration(minutes: 3)));
+  }
 }

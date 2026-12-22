@@ -1,5 +1,7 @@
 package app.booktale
 
+import java.io.File
+
 import android.content.Intent
 import android.graphics.Color
 import android.graphics.Rect
@@ -36,8 +38,37 @@ class MainActivity : FlutterFragmentActivity() {
 
     override fun onRequestPermissionsResult(requestCode: Int, permissions: Array<out String>, grantResults: IntArray) {
         super.onRequestPermissionsResult(requestCode, permissions, grantResults)
-        voice.onPermission(requestCode, grantResults.firstOrNull() == android.content.pm.PackageManager.PERMISSION_GRANTED)
+        val granted = grantResults.firstOrNull() == android.content.pm.PackageManager.PERMISSION_GRANTED
+        voice.onPermission(requestCode, granted)
+        if (requestCode == STORAGE_REQUEST) pendingSave?.invoke(granted).also { pendingSave = null }
     }
+
+    /** A save waiting on the storage permission (before Android 10). */
+    private var pendingSave: ((Boolean) -> Unit)? = null
+
+    /** Run [save] for a "saveImage"/"saveFile" call; before Android 10 public folders need the storage
+     *  permission, asked for the first time it is needed. */
+    private fun withStorage(result: MethodChannel.Result, save: () -> Boolean) {
+        val perm = android.Manifest.permission.WRITE_EXTERNAL_STORAGE
+        if (Build.VERSION.SDK_INT >= 29 || checkSelfPermission(perm) == android.content.pm.PackageManager.PERMISSION_GRANTED) {
+            result.success(save())
+            return
+        }
+        pendingSave?.invoke(false)
+        pendingSave = { granted -> result.success(granted && save()) }
+        requestPermissions(arrayOf(perm), STORAGE_REQUEST)
+    }
+
+    /** Before Android 10: copy into a public folder and tell the media scanner. */
+    @Suppress("DEPRECATION")
+    private fun saveLegacy(src: java.io.File, folder: String, name: String): Boolean = runCatching {
+        val dir = java.io.File(android.os.Environment.getExternalStoragePublicDirectory(folder), if (folder == android.os.Environment.DIRECTORY_PICTURES) "Booktale" else "")
+        dir.mkdirs()
+        val out = java.io.File(dir, name)
+        src.copyTo(out, overwrite = true)
+        android.media.MediaScannerConnection.scanFile(this, arrayOf(out.path), null, null)
+        true
+    }.getOrDefault(false)
 
     override fun dispatchKeyEvent(event: KeyEvent): Boolean {
         val dir = when (event.keyCode) {
@@ -80,10 +111,35 @@ class MainActivity : FlutterFragmentActivity() {
     }
 
     private var previewTts: android.speech.tts.TextToSpeech? = null
+    private var previewPlayer: android.media.MediaPlayer? = null
 
     /** Voice page ▷: one line in [name]'s voice, on its own engine so read-aloud carries on untouched. */
     private fun preview(name: String) {
         previewTts?.shutdown()
+        previewPlayer?.release()
+        previewPlayer = null
+        if (RustTts.isCloud(name) || Kokoro.isKokoro(name)) {
+            Thread {
+                val t0 = android.os.SystemClock.elapsedRealtime()
+                val path = if (Kokoro.isKokoro(name)) {
+                    val out = File(cacheDir, "kokoro-preview.wav")
+                    Kokoro.synth(name, previewLine("en"), out).ifEmpty { out.path }
+                } else {
+                    val key = RustTts.cloudKey(name) ?: "!no key saved".also { android.util.Log.i("Preview", "$name: $it") }.let { return@Thread }
+                    RustTts.synth(name, key, previewLine(name.substringAfter(':').substringBefore('-')))
+                }
+                android.util.Log.i("Preview", "$name: ${android.os.SystemClock.elapsedRealtime() - t0} ms ${if (path.startsWith("!")) path else "ok"}")
+                if (path.startsWith("!")) return@Thread
+                runOnUiThread {
+                    previewPlayer = android.media.MediaPlayer().apply {
+                        setDataSource(path)
+                        setOnPreparedListener { it.start() }
+                        prepareAsync()
+                    }
+                }
+            }.start()
+            return
+        }
         var engine: android.speech.tts.TextToSpeech? = null
         engine = android.speech.tts.TextToSpeech(this) { status ->
             val e = engine ?: return@TextToSpeech
@@ -98,6 +154,8 @@ class MainActivity : FlutterFragmentActivity() {
     override fun onDestroy() {
         previewTts?.shutdown()
         previewTts = null
+        previewPlayer?.release()
+        previewPlayer = null
         Translate.close()
         super.onDestroy()
     }
@@ -129,6 +187,7 @@ class MainActivity : FlutterFragmentActivity() {
                         call.argument<Double>("speed")?.let { i.putExtra("speed", it.toFloat()) }
                         call.argument<String>("voice")?.let { i.putExtra("voice", it) }
                         call.argument<String>("book")?.let { i.putExtra("book", it) }
+                        call.argument<String>("lang")?.let { i.putExtra("lang", it) }
                         call.argument<String>("cover")?.let { i.putExtra("cover", it) }
                         startService(i)
                         result.success(null)
@@ -151,6 +210,18 @@ class MainActivity : FlutterFragmentActivity() {
                         preview(call.arguments as String)
                         result.success(null)
                     }
+                    // How many seconds Kokoro takes per second of speech on this phone (> 1 = it can't keep up).
+                    "kokoroSpeed" -> Thread {
+                        val out = File(cacheDir, "kokoro-speed.wav")
+                        val line = "The old lighthouse keeper climbed the stairs slowly, counting each step as he went."
+                        Kokoro.synth("kokoro:0", "Warming up.", out) // the first run loads the model
+                        val t0 = android.os.SystemClock.elapsedRealtime()
+                        val r = Kokoro.synth("kokoro:0", line, out)
+                        val ms = android.os.SystemClock.elapsedRealtime() - t0
+                        val secs = if (r.isEmpty()) (out.length() - 44) / 2.0 / 24000 else 0.0 // 16-bit mono 24 kHz
+                        out.delete()
+                        runOnUiThread { result.success(if (secs > 0) ms / 1000.0 / secs else -1.0) }
+                    }.start()
                     "stats" -> result.success(TtsService.instance?.stats())
                     "stop" -> {
                         stopService(Intent(this, TtsService::class.java))
@@ -258,6 +329,9 @@ class MainActivity : FlutterFragmentActivity() {
                         }
                         result.success(null)
                     }
+                    // AI provider keys, sealed by the Android Keystore (Secrets.kt).
+                    "seal" -> result.success(Secrets.seal(call.arguments as String))
+                    "unseal" -> result.success(Secrets.open(call.arguments as String))
                     // Reader rail (Figma 3.67): keep the system back swipe off it while it shows.
                     // Rects in dp as [left, top, right, bottom]; Android honours at most 200 dp per edge.
                     // Share a quote (Figma Mode Bar > Share) through the system share sheet.
@@ -279,9 +353,9 @@ class MainActivity : FlutterFragmentActivity() {
                         startActivity(Intent.createChooser(send, null))
                         result.success(null)
                     }
-                    "saveImage" -> result.success(saveImage(java.io.File(call.arguments as String)))
+                    "saveImage" -> withStorage(result) { saveImage(java.io.File(call.arguments as String)) }
                     // Export as EPUB (Figma 2.49): a copy in Downloads, and Share.
-                    "saveFile" -> result.success(saveDownload(java.io.File(call.arguments as String)))
+                    "saveFile" -> withStorage(result) { saveDownload(java.io.File(call.arguments as String)) }
                     "shareFile" -> {
                         val src = java.io.File(call.arguments as String)
                         val dir = java.io.File(cacheDir, "shared").apply { mkdirs() }
@@ -413,9 +487,8 @@ class MainActivity : FlutterFragmentActivity() {
     }
 
     /** Copy an illustration into Pictures/Booktale. False before Android 10 (that needs a storage permission). */
-    // ponytail: Android 10+ only; add WRITE_EXTERNAL_STORAGE for older phones if anyone asks.
     private fun saveImage(src: java.io.File): Boolean {
-        if (Build.VERSION.SDK_INT < 29) return false
+        if (Build.VERSION.SDK_INT < 29) return saveLegacy(src, android.os.Environment.DIRECTORY_PICTURES, "booktale-${src.name}")
         val mime = when (src.extension.lowercase()) {
             "png" -> "image/png"
             "webp" -> "image/webp"
@@ -432,10 +505,9 @@ class MainActivity : FlutterFragmentActivity() {
         return true
     }
 
-    /** Copy an exported EPUB into Downloads. False before Android 10 (that needs a storage permission). */
-    // ponytail: Android 10+ only, like saveImage.
+    /** Copy an exported file (EPUB, notes, backup) into Downloads. */
     private fun saveDownload(src: java.io.File): Boolean {
-        if (Build.VERSION.SDK_INT < 29) return false
+        if (Build.VERSION.SDK_INT < 29) return saveLegacy(src, android.os.Environment.DIRECTORY_DOWNLOADS, src.name)
         val values = android.content.ContentValues().apply {
             put(android.provider.MediaStore.Downloads.DISPLAY_NAME, src.name)
             put(android.provider.MediaStore.Downloads.MIME_TYPE, "application/epub+zip")
@@ -484,6 +556,7 @@ class MainActivity : FlutterFragmentActivity() {
 
     companion object {
         private const val REQUEST_CHALLENGE = 7
+        private const val STORAGE_REQUEST = 11
         const val EXTRA_TAB = "tab"
         private const val UNLOCK_HINT = "Use your fingerprint, face or screen lock."
     }

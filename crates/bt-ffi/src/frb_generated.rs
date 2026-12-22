@@ -39,7 +39,7 @@ flutter_rust_bridge::frb_generated_boilerplate!(
     default_rust_auto_opaque = RustAutoOpaqueMoi,
 );
 pub(crate) const FLUTTER_RUST_BRIDGE_CODEGEN_VERSION: &str = "2.13.0";
-pub(crate) const FLUTTER_RUST_BRIDGE_CODEGEN_CONTENT_HASH: i32 = -1596105717;
+pub(crate) const FLUTTER_RUST_BRIDGE_CODEGEN_CONTENT_HASH: i32 = 870909860;
 
 // Section: executor
 
@@ -4758,6 +4758,47 @@ fn wire__crate__api__stats__stats_chapter_read_impl(
         },
     )
 }
+fn wire__crate__api__stats__stats_import_impl(
+    port_: flutter_rust_bridge::for_generated::MessagePort,
+    ptr_: flutter_rust_bridge::for_generated::PlatformGeneralizedUint8ListPtr,
+    rust_vec_len_: i32,
+    data_len_: i32,
+) {
+    FLUTTER_RUST_BRIDGE_HANDLER.wrap_normal::<flutter_rust_bridge::for_generated::SseCodec, _, _>(
+        flutter_rust_bridge::for_generated::TaskInfo {
+            debug_name: "stats_import",
+            port: Some(port_),
+            mode: flutter_rust_bridge::for_generated::FfiCallMode::Normal,
+        },
+        move || {
+            let message = unsafe {
+                flutter_rust_bridge::for_generated::Dart2RustMessageSse::from_wire(
+                    ptr_,
+                    rust_vec_len_,
+                    data_len_,
+                )
+            };
+            let mut deserializer =
+                flutter_rust_bridge::for_generated::SseDeserializer::new(message);
+            let api_book_id = <i64>::sse_decode(&mut deserializer);
+            let api_at = <i64>::sse_decode(&mut deserializer);
+            let api_seconds = <u32>::sse_decode(&mut deserializer);
+            let api_offset_minutes = <i32>::sse_decode(&mut deserializer);
+            deserializer.end();
+            move |context| {
+                transform_result_sse::<_, String>((move || {
+                    let output_ok = crate::api::stats::stats_import(
+                        api_book_id,
+                        api_at,
+                        api_seconds,
+                        api_offset_minutes,
+                    )?;
+                    std::result::Result::Ok(output_ok)
+                })())
+            }
+        },
+    )
+}
 fn wire__crate__api__stats__stats_prefs_impl(
     port_: flutter_rust_bridge::for_generated::MessagePort,
     ptr_: flutter_rust_bridge::for_generated::PlatformGeneralizedUint8ListPtr,
@@ -4931,6 +4972,104 @@ fn wire__crate__api__stats__streak_days_impl(
         },
     )
 }
+fn wire__crate__api__tts__tts_cache_clear_impl(
+    port_: flutter_rust_bridge::for_generated::MessagePort,
+    ptr_: flutter_rust_bridge::for_generated::PlatformGeneralizedUint8ListPtr,
+    rust_vec_len_: i32,
+    data_len_: i32,
+) {
+    FLUTTER_RUST_BRIDGE_HANDLER.wrap_normal::<flutter_rust_bridge::for_generated::SseCodec, _, _>(
+        flutter_rust_bridge::for_generated::TaskInfo {
+            debug_name: "tts_cache_clear",
+            port: Some(port_),
+            mode: flutter_rust_bridge::for_generated::FfiCallMode::Normal,
+        },
+        move || {
+            let message = unsafe {
+                flutter_rust_bridge::for_generated::Dart2RustMessageSse::from_wire(
+                    ptr_,
+                    rust_vec_len_,
+                    data_len_,
+                )
+            };
+            let mut deserializer =
+                flutter_rust_bridge::for_generated::SseDeserializer::new(message);
+            deserializer.end();
+            move |context| {
+                transform_result_sse::<_, String>((move || {
+                    let output_ok = crate::api::tts::tts_cache_clear()?;
+                    std::result::Result::Ok(output_ok)
+                })())
+            }
+        },
+    )
+}
+fn wire__crate__api__tts__tts_cache_size_impl(
+    port_: flutter_rust_bridge::for_generated::MessagePort,
+    ptr_: flutter_rust_bridge::for_generated::PlatformGeneralizedUint8ListPtr,
+    rust_vec_len_: i32,
+    data_len_: i32,
+) {
+    FLUTTER_RUST_BRIDGE_HANDLER.wrap_normal::<flutter_rust_bridge::for_generated::SseCodec, _, _>(
+        flutter_rust_bridge::for_generated::TaskInfo {
+            debug_name: "tts_cache_size",
+            port: Some(port_),
+            mode: flutter_rust_bridge::for_generated::FfiCallMode::Normal,
+        },
+        move || {
+            let message = unsafe {
+                flutter_rust_bridge::for_generated::Dart2RustMessageSse::from_wire(
+                    ptr_,
+                    rust_vec_len_,
+                    data_len_,
+                )
+            };
+            let mut deserializer =
+                flutter_rust_bridge::for_generated::SseDeserializer::new(message);
+            deserializer.end();
+            move |context| {
+                transform_result_sse::<_, String>((move || {
+                    let output_ok = crate::api::tts::tts_cache_size()?;
+                    std::result::Result::Ok(output_ok)
+                })())
+            }
+        },
+    )
+}
+fn wire__crate__api__tts__tts_cloud_voices_impl(
+    port_: flutter_rust_bridge::for_generated::MessagePort,
+    ptr_: flutter_rust_bridge::for_generated::PlatformGeneralizedUint8ListPtr,
+    rust_vec_len_: i32,
+    data_len_: i32,
+) {
+    FLUTTER_RUST_BRIDGE_HANDLER.wrap_normal::<flutter_rust_bridge::for_generated::SseCodec, _, _>(
+        flutter_rust_bridge::for_generated::TaskInfo {
+            debug_name: "tts_cloud_voices",
+            port: Some(port_),
+            mode: flutter_rust_bridge::for_generated::FfiCallMode::Normal,
+        },
+        move || {
+            let message = unsafe {
+                flutter_rust_bridge::for_generated::Dart2RustMessageSse::from_wire(
+                    ptr_,
+                    rust_vec_len_,
+                    data_len_,
+                )
+            };
+            let mut deserializer =
+                flutter_rust_bridge::for_generated::SseDeserializer::new(message);
+            let api_service = <String>::sse_decode(&mut deserializer);
+            let api_key = <String>::sse_decode(&mut deserializer);
+            deserializer.end();
+            move |context| {
+                transform_result_sse::<_, String>((move || {
+                    let output_ok = crate::api::tts::tts_cloud_voices(api_service, api_key)?;
+                    std::result::Result::Ok(output_ok)
+                })())
+            }
+        },
+    )
+}
 fn wire__crate__api__tts__tts_end_impl(
     ptr_: flutter_rust_bridge::for_generated::PlatformGeneralizedUint8ListPtr,
     rust_vec_len_: i32,
@@ -4957,6 +5096,247 @@ fn wire__crate__api__tts__tts_end_impl(
                 let output_ok = Ok::<_, ()>({
                     crate::api::tts::tts_end();
                 })?;
+                std::result::Result::Ok(output_ok)
+            })())
+        },
+    )
+}
+fn wire__crate__api__tts__tts_is_cloud_impl(
+    ptr_: flutter_rust_bridge::for_generated::PlatformGeneralizedUint8ListPtr,
+    rust_vec_len_: i32,
+    data_len_: i32,
+) -> flutter_rust_bridge::for_generated::WireSyncRust2DartSse {
+    FLUTTER_RUST_BRIDGE_HANDLER.wrap_sync::<flutter_rust_bridge::for_generated::SseCodec, _>(
+        flutter_rust_bridge::for_generated::TaskInfo {
+            debug_name: "tts_is_cloud",
+            port: None,
+            mode: flutter_rust_bridge::for_generated::FfiCallMode::Sync,
+        },
+        move || {
+            let message = unsafe {
+                flutter_rust_bridge::for_generated::Dart2RustMessageSse::from_wire(
+                    ptr_,
+                    rust_vec_len_,
+                    data_len_,
+                )
+            };
+            let mut deserializer =
+                flutter_rust_bridge::for_generated::SseDeserializer::new(message);
+            let api_voice = <String>::sse_decode(&mut deserializer);
+            deserializer.end();
+            transform_result_sse::<_, ()>((move || {
+                let output_ok = Ok::<_, ()>(crate::api::tts::tts_is_cloud(api_voice))?;
+                std::result::Result::Ok(output_ok)
+            })())
+        },
+    )
+}
+fn wire__crate__api__tts__tts_kokoro_cancel_impl(
+    ptr_: flutter_rust_bridge::for_generated::PlatformGeneralizedUint8ListPtr,
+    rust_vec_len_: i32,
+    data_len_: i32,
+) -> flutter_rust_bridge::for_generated::WireSyncRust2DartSse {
+    FLUTTER_RUST_BRIDGE_HANDLER.wrap_sync::<flutter_rust_bridge::for_generated::SseCodec, _>(
+        flutter_rust_bridge::for_generated::TaskInfo {
+            debug_name: "tts_kokoro_cancel",
+            port: None,
+            mode: flutter_rust_bridge::for_generated::FfiCallMode::Sync,
+        },
+        move || {
+            let message = unsafe {
+                flutter_rust_bridge::for_generated::Dart2RustMessageSse::from_wire(
+                    ptr_,
+                    rust_vec_len_,
+                    data_len_,
+                )
+            };
+            let mut deserializer =
+                flutter_rust_bridge::for_generated::SseDeserializer::new(message);
+            deserializer.end();
+            transform_result_sse::<_, ()>((move || {
+                let output_ok = Ok::<_, ()>({
+                    crate::api::tts::tts_kokoro_cancel();
+                })?;
+                std::result::Result::Ok(output_ok)
+            })())
+        },
+    )
+}
+fn wire__crate__api__tts__tts_kokoro_download_bytes_impl(
+    ptr_: flutter_rust_bridge::for_generated::PlatformGeneralizedUint8ListPtr,
+    rust_vec_len_: i32,
+    data_len_: i32,
+) -> flutter_rust_bridge::for_generated::WireSyncRust2DartSse {
+    FLUTTER_RUST_BRIDGE_HANDLER.wrap_sync::<flutter_rust_bridge::for_generated::SseCodec, _>(
+        flutter_rust_bridge::for_generated::TaskInfo {
+            debug_name: "tts_kokoro_download_bytes",
+            port: None,
+            mode: flutter_rust_bridge::for_generated::FfiCallMode::Sync,
+        },
+        move || {
+            let message = unsafe {
+                flutter_rust_bridge::for_generated::Dart2RustMessageSse::from_wire(
+                    ptr_,
+                    rust_vec_len_,
+                    data_len_,
+                )
+            };
+            let mut deserializer =
+                flutter_rust_bridge::for_generated::SseDeserializer::new(message);
+            deserializer.end();
+            transform_result_sse::<_, ()>((move || {
+                let output_ok = Ok::<_, ()>(crate::api::tts::tts_kokoro_download_bytes())?;
+                std::result::Result::Ok(output_ok)
+            })())
+        },
+    )
+}
+fn wire__crate__api__tts__tts_kokoro_install_impl(
+    port_: flutter_rust_bridge::for_generated::MessagePort,
+    ptr_: flutter_rust_bridge::for_generated::PlatformGeneralizedUint8ListPtr,
+    rust_vec_len_: i32,
+    data_len_: i32,
+) {
+    FLUTTER_RUST_BRIDGE_HANDLER.wrap_normal::<flutter_rust_bridge::for_generated::SseCodec, _, _>(
+        flutter_rust_bridge::for_generated::TaskInfo {
+            debug_name: "tts_kokoro_install",
+            port: Some(port_),
+            mode: flutter_rust_bridge::for_generated::FfiCallMode::Normal,
+        },
+        move || {
+            let message = unsafe {
+                flutter_rust_bridge::for_generated::Dart2RustMessageSse::from_wire(
+                    ptr_,
+                    rust_vec_len_,
+                    data_len_,
+                )
+            };
+            let mut deserializer =
+                flutter_rust_bridge::for_generated::SseDeserializer::new(message);
+            deserializer.end();
+            move |context| {
+                transform_result_sse::<_, String>((move || {
+                    let output_ok = crate::api::tts::tts_kokoro_install()?;
+                    std::result::Result::Ok(output_ok)
+                })())
+            }
+        },
+    )
+}
+fn wire__crate__api__tts__tts_kokoro_progress_impl(
+    ptr_: flutter_rust_bridge::for_generated::PlatformGeneralizedUint8ListPtr,
+    rust_vec_len_: i32,
+    data_len_: i32,
+) -> flutter_rust_bridge::for_generated::WireSyncRust2DartSse {
+    FLUTTER_RUST_BRIDGE_HANDLER.wrap_sync::<flutter_rust_bridge::for_generated::SseCodec, _>(
+        flutter_rust_bridge::for_generated::TaskInfo {
+            debug_name: "tts_kokoro_progress",
+            port: None,
+            mode: flutter_rust_bridge::for_generated::FfiCallMode::Sync,
+        },
+        move || {
+            let message = unsafe {
+                flutter_rust_bridge::for_generated::Dart2RustMessageSse::from_wire(
+                    ptr_,
+                    rust_vec_len_,
+                    data_len_,
+                )
+            };
+            let mut deserializer =
+                flutter_rust_bridge::for_generated::SseDeserializer::new(message);
+            deserializer.end();
+            transform_result_sse::<_, ()>((move || {
+                let output_ok = Ok::<_, ()>(crate::api::tts::tts_kokoro_progress())?;
+                std::result::Result::Ok(output_ok)
+            })())
+        },
+    )
+}
+fn wire__crate__api__tts__tts_kokoro_remove_impl(
+    port_: flutter_rust_bridge::for_generated::MessagePort,
+    ptr_: flutter_rust_bridge::for_generated::PlatformGeneralizedUint8ListPtr,
+    rust_vec_len_: i32,
+    data_len_: i32,
+) {
+    FLUTTER_RUST_BRIDGE_HANDLER.wrap_normal::<flutter_rust_bridge::for_generated::SseCodec, _, _>(
+        flutter_rust_bridge::for_generated::TaskInfo {
+            debug_name: "tts_kokoro_remove",
+            port: Some(port_),
+            mode: flutter_rust_bridge::for_generated::FfiCallMode::Normal,
+        },
+        move || {
+            let message = unsafe {
+                flutter_rust_bridge::for_generated::Dart2RustMessageSse::from_wire(
+                    ptr_,
+                    rust_vec_len_,
+                    data_len_,
+                )
+            };
+            let mut deserializer =
+                flutter_rust_bridge::for_generated::SseDeserializer::new(message);
+            deserializer.end();
+            move |context| {
+                transform_result_sse::<_, String>((move || {
+                    let output_ok = crate::api::tts::tts_kokoro_remove()?;
+                    std::result::Result::Ok(output_ok)
+                })())
+            }
+        },
+    )
+}
+fn wire__crate__api__tts__tts_kokoro_size_impl(
+    ptr_: flutter_rust_bridge::for_generated::PlatformGeneralizedUint8ListPtr,
+    rust_vec_len_: i32,
+    data_len_: i32,
+) -> flutter_rust_bridge::for_generated::WireSyncRust2DartSse {
+    FLUTTER_RUST_BRIDGE_HANDLER.wrap_sync::<flutter_rust_bridge::for_generated::SseCodec, _>(
+        flutter_rust_bridge::for_generated::TaskInfo {
+            debug_name: "tts_kokoro_size",
+            port: None,
+            mode: flutter_rust_bridge::for_generated::FfiCallMode::Sync,
+        },
+        move || {
+            let message = unsafe {
+                flutter_rust_bridge::for_generated::Dart2RustMessageSse::from_wire(
+                    ptr_,
+                    rust_vec_len_,
+                    data_len_,
+                )
+            };
+            let mut deserializer =
+                flutter_rust_bridge::for_generated::SseDeserializer::new(message);
+            deserializer.end();
+            transform_result_sse::<_, ()>((move || {
+                let output_ok = Ok::<_, ()>(crate::api::tts::tts_kokoro_size())?;
+                std::result::Result::Ok(output_ok)
+            })())
+        },
+    )
+}
+fn wire__crate__api__tts__tts_kokoro_voices_impl(
+    ptr_: flutter_rust_bridge::for_generated::PlatformGeneralizedUint8ListPtr,
+    rust_vec_len_: i32,
+    data_len_: i32,
+) -> flutter_rust_bridge::for_generated::WireSyncRust2DartSse {
+    FLUTTER_RUST_BRIDGE_HANDLER.wrap_sync::<flutter_rust_bridge::for_generated::SseCodec, _>(
+        flutter_rust_bridge::for_generated::TaskInfo {
+            debug_name: "tts_kokoro_voices",
+            port: None,
+            mode: flutter_rust_bridge::for_generated::FfiCallMode::Sync,
+        },
+        move || {
+            let message = unsafe {
+                flutter_rust_bridge::for_generated::Dart2RustMessageSse::from_wire(
+                    ptr_,
+                    rust_vec_len_,
+                    data_len_,
+                )
+            };
+            let mut deserializer =
+                flutter_rust_bridge::for_generated::SseDeserializer::new(message);
+            deserializer.end();
+            transform_result_sse::<_, ()>((move || {
+                let output_ok = Ok::<_, ()>(crate::api::tts::tts_kokoro_voices())?;
                 std::result::Result::Ok(output_ok)
             })())
         },
@@ -5489,6 +5869,13 @@ fn wire__crate__api__updates__updates_finished_impl(
 #[allow(clippy::unnecessary_literal_unwrap)]
 const _: fn() = || {
     {
+        let CloudVoice = None::<crate::api::tts::CloudVoice>.unwrap();
+        let _: String = CloudVoice.id;
+        let _: String = CloudVoice.name;
+        let _: String = CloudVoice.lang;
+        let _: String = CloudVoice.detail;
+    }
+    {
         let DeviceBook = None::<crate::api::downloads::DeviceBook>.unwrap();
         let _: i64 = DeviceBook.book_id;
         let _: String = DeviceBook.title;
@@ -5759,6 +6146,22 @@ impl SseDecode for crate::api::updates::ChapterPattern {
     }
 }
 
+impl SseDecode for crate::api::tts::CloudVoice {
+    // Codec=Sse (Serialization based), see doc to use other codecs
+    fn sse_decode(deserializer: &mut flutter_rust_bridge::for_generated::SseDeserializer) -> Self {
+        let mut var_id = <String>::sse_decode(deserializer);
+        let mut var_name = <String>::sse_decode(deserializer);
+        let mut var_lang = <String>::sse_decode(deserializer);
+        let mut var_detail = <String>::sse_decode(deserializer);
+        return crate::api::tts::CloudVoice {
+            id: var_id,
+            name: var_name,
+            lang: var_lang,
+            detail: var_detail,
+        };
+    }
+}
+
 impl SseDecode for crate::api::downloads::DeviceBook {
     // Codec=Sse (Serialization based), see doc to use other codecs
     fn sse_decode(deserializer: &mut flutter_rust_bridge::for_generated::SseDeserializer) -> Self {
@@ -6003,6 +6406,20 @@ impl SseDecode for i64 {
     }
 }
 
+impl SseDecode for crate::api::tts::KokoroProgress {
+    // Codec=Sse (Serialization based), see doc to use other codecs
+    fn sse_decode(deserializer: &mut flutter_rust_bridge::for_generated::SseDeserializer) -> Self {
+        let mut var_done = <u64>::sse_decode(deserializer);
+        let mut var_total = <u64>::sse_decode(deserializer);
+        let mut var_busy = <bool>::sse_decode(deserializer);
+        return crate::api::tts::KokoroProgress {
+            done: var_done,
+            total: var_total,
+            busy: var_busy,
+        };
+    }
+}
+
 impl SseDecode for crate::api::sources::LibraryMatch {
     // Codec=Sse (Serialization based), see doc to use other codecs
     fn sse_decode(deserializer: &mut flutter_rust_bridge::for_generated::SseDeserializer) -> Self {
@@ -6132,6 +6549,18 @@ impl SseDecode for Vec<crate::api::library::ChapterItem> {
         let mut ans_ = Vec::with_capacity(len_ as usize);
         for idx_ in 0..len_ {
             ans_.push(<crate::api::library::ChapterItem>::sse_decode(deserializer));
+        }
+        return ans_;
+    }
+}
+
+impl SseDecode for Vec<crate::api::tts::CloudVoice> {
+    // Codec=Sse (Serialization based), see doc to use other codecs
+    fn sse_decode(deserializer: &mut flutter_rust_bridge::for_generated::SseDeserializer) -> Self {
+        let mut len_ = <i32>::sse_decode(deserializer);
+        let mut ans_ = Vec::with_capacity(len_ as usize);
+        for idx_ in 0..len_ {
+            ans_.push(<crate::api::tts::CloudVoice>::sse_decode(deserializer));
         }
         return ans_;
     }
@@ -7661,22 +8090,28 @@ fn pde_ffi_dispatcher_primary_impl(
         137 => wire__crate__api__sources__source_pin_impl(port, ptr, rust_vec_len, data_len),
         139 => wire__crate__api__sources__sources_list_impl(port, ptr, rust_vec_len, data_len),
         140 => wire__crate__api__stats__stats_chapter_read_impl(port, ptr, rust_vec_len, data_len),
-        141 => wire__crate__api__stats__stats_prefs_impl(port, ptr, rust_vec_len, data_len),
-        142 => wire__crate__api__stats__stats_recap_impl(port, ptr, rust_vec_len, data_len),
-        143 => wire__crate__api__stats__stats_record_impl(port, ptr, rust_vec_len, data_len),
-        144 => wire__crate__api__stats__stats_view_impl(port, ptr, rust_vec_len, data_len),
-        145 => wire__crate__api__stats__streak_days_impl(port, ptr, rust_vec_len, data_len),
-        149 => wire__crate__api__tts__tts_play_chapter_impl(port, ptr, rust_vec_len, data_len),
-        152 => wire__crate__api__tts__tts_start_impl(port, ptr, rust_vec_len, data_len),
-        154 => wire__crate__api__library__txt_preview_impl(port, ptr, rust_vec_len, data_len),
-        155 => wire__crate__api__updates__update_book_impl(port, ptr, rust_vec_len, data_len),
-        156 => wire__crate__api__updates__update_counts_impl(port, ptr, rust_vec_len, data_len),
-        157 => wire__crate__api__library__update_mark_impl(port, ptr, rust_vec_len, data_len),
-        158 => wire__crate__api__updates__update_problems_impl(port, ptr, rust_vec_len, data_len),
-        159 => wire__crate__api__updates__update_settings_impl(port, ptr, rust_vec_len, data_len),
-        160 => wire__crate__api__updates__update_targets_impl(port, ptr, rust_vec_len, data_len),
-        161 => wire__crate__api__updates__updates_checked_impl(port, ptr, rust_vec_len, data_len),
-        162 => wire__crate__api__updates__updates_finished_impl(port, ptr, rust_vec_len, data_len),
+        141 => wire__crate__api__stats__stats_import_impl(port, ptr, rust_vec_len, data_len),
+        142 => wire__crate__api__stats__stats_prefs_impl(port, ptr, rust_vec_len, data_len),
+        143 => wire__crate__api__stats__stats_recap_impl(port, ptr, rust_vec_len, data_len),
+        144 => wire__crate__api__stats__stats_record_impl(port, ptr, rust_vec_len, data_len),
+        145 => wire__crate__api__stats__stats_view_impl(port, ptr, rust_vec_len, data_len),
+        146 => wire__crate__api__stats__streak_days_impl(port, ptr, rust_vec_len, data_len),
+        147 => wire__crate__api__tts__tts_cache_clear_impl(port, ptr, rust_vec_len, data_len),
+        148 => wire__crate__api__tts__tts_cache_size_impl(port, ptr, rust_vec_len, data_len),
+        149 => wire__crate__api__tts__tts_cloud_voices_impl(port, ptr, rust_vec_len, data_len),
+        154 => wire__crate__api__tts__tts_kokoro_install_impl(port, ptr, rust_vec_len, data_len),
+        156 => wire__crate__api__tts__tts_kokoro_remove_impl(port, ptr, rust_vec_len, data_len),
+        161 => wire__crate__api__tts__tts_play_chapter_impl(port, ptr, rust_vec_len, data_len),
+        164 => wire__crate__api__tts__tts_start_impl(port, ptr, rust_vec_len, data_len),
+        166 => wire__crate__api__library__txt_preview_impl(port, ptr, rust_vec_len, data_len),
+        167 => wire__crate__api__updates__update_book_impl(port, ptr, rust_vec_len, data_len),
+        168 => wire__crate__api__updates__update_counts_impl(port, ptr, rust_vec_len, data_len),
+        169 => wire__crate__api__library__update_mark_impl(port, ptr, rust_vec_len, data_len),
+        170 => wire__crate__api__updates__update_problems_impl(port, ptr, rust_vec_len, data_len),
+        171 => wire__crate__api__updates__update_settings_impl(port, ptr, rust_vec_len, data_len),
+        172 => wire__crate__api__updates__update_targets_impl(port, ptr, rust_vec_len, data_len),
+        173 => wire__crate__api__updates__updates_checked_impl(port, ptr, rust_vec_len, data_len),
+        174 => wire__crate__api__updates__updates_finished_impl(port, ptr, rust_vec_len, data_len),
         _ => unreachable!(),
     }
 }
@@ -7695,12 +8130,18 @@ fn pde_ffi_dispatcher_sync_impl(
         49 => wire__crate__api__hello__greet_impl(ptr, rust_vec_len, data_len),
         126 => wire__crate__api__extensions__set_test_sources_impl(ptr, rust_vec_len, data_len),
         138 => wire__crate__api__sources__source_website_impl(ptr, rust_vec_len, data_len),
-        146 => wire__crate__api__tts__tts_end_impl(ptr, rust_vec_len, data_len),
-        147 => wire__crate__api__tts__tts_load_impl(ptr, rust_vec_len, data_len),
-        148 => wire__crate__api__tts__tts_load_blocks_impl(ptr, rust_vec_len, data_len),
-        150 => wire__crate__api__tts__tts_progress_impl(ptr, rust_vec_len, data_len),
-        151 => wire__crate__api__tts__tts_seek_impl(ptr, rust_vec_len, data_len),
-        153 => wire__crate__api__tts__tts_state_impl(ptr, rust_vec_len, data_len),
+        150 => wire__crate__api__tts__tts_end_impl(ptr, rust_vec_len, data_len),
+        151 => wire__crate__api__tts__tts_is_cloud_impl(ptr, rust_vec_len, data_len),
+        152 => wire__crate__api__tts__tts_kokoro_cancel_impl(ptr, rust_vec_len, data_len),
+        153 => wire__crate__api__tts__tts_kokoro_download_bytes_impl(ptr, rust_vec_len, data_len),
+        155 => wire__crate__api__tts__tts_kokoro_progress_impl(ptr, rust_vec_len, data_len),
+        157 => wire__crate__api__tts__tts_kokoro_size_impl(ptr, rust_vec_len, data_len),
+        158 => wire__crate__api__tts__tts_kokoro_voices_impl(ptr, rust_vec_len, data_len),
+        159 => wire__crate__api__tts__tts_load_impl(ptr, rust_vec_len, data_len),
+        160 => wire__crate__api__tts__tts_load_blocks_impl(ptr, rust_vec_len, data_len),
+        162 => wire__crate__api__tts__tts_progress_impl(ptr, rust_vec_len, data_len),
+        163 => wire__crate__api__tts__tts_seek_impl(ptr, rust_vec_len, data_len),
+        165 => wire__crate__api__tts__tts_state_impl(ptr, rust_vec_len, data_len),
         _ => unreachable!(),
     }
 }
@@ -7918,6 +8359,29 @@ impl flutter_rust_bridge::IntoIntoDart<crate::api::updates::ChapterPattern>
 {
     fn into_into_dart(self) -> crate::api::updates::ChapterPattern {
         self
+    }
+}
+// Codec=Dco (DartCObject based), see doc to use other codecs
+impl flutter_rust_bridge::IntoDart for FrbWrapper<crate::api::tts::CloudVoice> {
+    fn into_dart(self) -> flutter_rust_bridge::for_generated::DartAbi {
+        [
+            self.0.id.into_into_dart().into_dart(),
+            self.0.name.into_into_dart().into_dart(),
+            self.0.lang.into_into_dart().into_dart(),
+            self.0.detail.into_into_dart().into_dart(),
+        ]
+        .into_dart()
+    }
+}
+impl flutter_rust_bridge::for_generated::IntoDartExceptPrimitive
+    for FrbWrapper<crate::api::tts::CloudVoice>
+{
+}
+impl flutter_rust_bridge::IntoIntoDart<FrbWrapper<crate::api::tts::CloudVoice>>
+    for crate::api::tts::CloudVoice
+{
+    fn into_into_dart(self) -> FrbWrapper<crate::api::tts::CloudVoice> {
+        self.into()
     }
 }
 // Codec=Dco (DartCObject based), see doc to use other codecs
@@ -8201,6 +8665,28 @@ impl flutter_rust_bridge::IntoIntoDart<crate::api::updates::HistoryMark>
     for crate::api::updates::HistoryMark
 {
     fn into_into_dart(self) -> crate::api::updates::HistoryMark {
+        self
+    }
+}
+// Codec=Dco (DartCObject based), see doc to use other codecs
+impl flutter_rust_bridge::IntoDart for crate::api::tts::KokoroProgress {
+    fn into_dart(self) -> flutter_rust_bridge::for_generated::DartAbi {
+        [
+            self.done.into_into_dart().into_dart(),
+            self.total.into_into_dart().into_dart(),
+            self.busy.into_into_dart().into_dart(),
+        ]
+        .into_dart()
+    }
+}
+impl flutter_rust_bridge::for_generated::IntoDartExceptPrimitive
+    for crate::api::tts::KokoroProgress
+{
+}
+impl flutter_rust_bridge::IntoIntoDart<crate::api::tts::KokoroProgress>
+    for crate::api::tts::KokoroProgress
+{
+    fn into_into_dart(self) -> crate::api::tts::KokoroProgress {
         self
     }
 }
@@ -9331,6 +9817,16 @@ impl SseEncode for crate::api::updates::ChapterPattern {
     }
 }
 
+impl SseEncode for crate::api::tts::CloudVoice {
+    // Codec=Sse (Serialization based), see doc to use other codecs
+    fn sse_encode(self, serializer: &mut flutter_rust_bridge::for_generated::SseSerializer) {
+        <String>::sse_encode(self.id, serializer);
+        <String>::sse_encode(self.name, serializer);
+        <String>::sse_encode(self.lang, serializer);
+        <String>::sse_encode(self.detail, serializer);
+    }
+}
+
 impl SseEncode for crate::api::downloads::DeviceBook {
     // Codec=Sse (Serialization based), see doc to use other codecs
     fn sse_encode(self, serializer: &mut flutter_rust_bridge::for_generated::SseSerializer) {
@@ -9490,6 +9986,15 @@ impl SseEncode for i64 {
     }
 }
 
+impl SseEncode for crate::api::tts::KokoroProgress {
+    // Codec=Sse (Serialization based), see doc to use other codecs
+    fn sse_encode(self, serializer: &mut flutter_rust_bridge::for_generated::SseSerializer) {
+        <u64>::sse_encode(self.done, serializer);
+        <u64>::sse_encode(self.total, serializer);
+        <bool>::sse_encode(self.busy, serializer);
+    }
+}
+
 impl SseEncode for crate::api::sources::LibraryMatch {
     // Codec=Sse (Serialization based), see doc to use other codecs
     fn sse_encode(self, serializer: &mut flutter_rust_bridge::for_generated::SseSerializer) {
@@ -9586,6 +10091,16 @@ impl SseEncode for Vec<crate::api::library::ChapterItem> {
         <i32>::sse_encode(self.len() as _, serializer);
         for item in self {
             <crate::api::library::ChapterItem>::sse_encode(item, serializer);
+        }
+    }
+}
+
+impl SseEncode for Vec<crate::api::tts::CloudVoice> {
+    // Codec=Sse (Serialization based), see doc to use other codecs
+    fn sse_encode(self, serializer: &mut flutter_rust_bridge::for_generated::SseSerializer) {
+        <i32>::sse_encode(self.len() as _, serializer);
+        for item in self {
+            <crate::api::tts::CloudVoice>::sse_encode(item, serializer);
         }
     }
 }

@@ -17,6 +17,8 @@ import '../browse/browse.dart' show openInBrowser;
 import '../reader/appearance.dart' show ReaderSettingsCopy;
 import 'downloads_page.dart' show sizeOf;
 import 'settings_pages.dart' show SwitchRow;
+import 'settings_help.dart';
+import '../../theme/faq.dart';
 
 const _screen = MethodChannel('booktale/screen');
 const repoUrl = 'https://github.com/kmhmubin/booktale';
@@ -520,6 +522,7 @@ class _TrackingPageState extends State<TrackingPage> {
   @override
   Widget build(BuildContext context) => TitlePage(
     key: const Key('tracking-page'),
+    action: helpButton(context, 'About Tracking', faq: trackingFaq),
     children: [
       pageTitle(
         'Tracking',
@@ -595,8 +598,24 @@ class _TrackingPageState extends State<TrackingPage> {
 
 // ── AI providers (7.60–7.64) ──────────────────────────────────────────
 
-/// Text providers saved on this device: `{service: key or address}`.
+/// Text providers saved on this device: `{service: key or address}`, sealed by the Android Keystore ("ks1:…").
 Map<String, String> aiProviders() => (jsonDecode(appPref(key: 'ai.providers') ?? '{}') as Map).cast<String, String>();
+
+/// The key (or Ollama address) saved for [service]; null when none, or when it was sealed on another phone.
+Future<String?> aiKey(String service) async {
+  final v = aiProviders()[service];
+  if (v == null || !v.startsWith('ks1:')) return v; // saved before keys were sealed
+  return _screen.invokeMethod<String>('unseal', v.substring(4));
+}
+
+/// Seal and save [key] for [service]; also seals keys saved before sealing existed.
+Future<void> saveAiKey(String service, String key) async {
+  final all = {...aiProviders(), service: key};
+  for (final e in all.entries.toList()) {
+    if (!e.value.startsWith('ks1:')) all[e.key] = 'ks1:${await _screen.invokeMethod<String>('seal', e.value)}';
+  }
+  await setAppPref(key: 'ai.providers', value: jsonEncode(all));
+}
 
 const aiServices = [
   ('gemini', 'Gemini', 'Free key from Google AI Studio'),
@@ -680,7 +699,7 @@ class _AddProviderPageState extends State<AddProviderPage> {
     });
     try {
       final n = await checkAiKey(_service, key);
-      await setAppPref(key: 'ai.providers', value: jsonEncode({...aiProviders(), _service: key}));
+      await saveAiKey(_service, key);
       if (!mounted) return;
       Navigator.of(context).pop('${aiServiceName(_service)} is working · $n model${n == 1 ? '' : 's'} found');
     } catch (e) {
@@ -698,14 +717,9 @@ class _AddProviderPageState extends State<AddProviderPage> {
   @override
   Widget build(BuildContext context) {
     final name = aiServiceName(_service);
-    final hint = switch (_service) {
-      'gemini' => ('Get a free key at aistudio.google.com', 'https://aistudio.google.com/apikey'),
-      'openai' => ('Get a key at platform.openai.com', 'https://platform.openai.com/api-keys'),
-      'claude' => ('Get a key at console.anthropic.com', 'https://console.anthropic.com/settings/keys'),
-      _ => ('Set up Ollama at ollama.com', 'https://ollama.com'),
-    };
     return TitlePage(
       key: const Key('add-provider'),
+      action: helpButton(context, name, steps: aiSteps[_service]!, faq: aiFaq),
       children: [
         pageTitle('Add a Provider'),
         pageLabel('Service'),
@@ -800,13 +814,13 @@ class _AddProviderPageState extends State<AddProviderPage> {
             ),
           ),
         ],
-        const SizedBox(height: 8),
-        Padding(
-          padding: const EdgeInsets.only(left: 4),
-          child: GestureDetector(
-            onTap: () => openInBrowser(hint.$2),
-            child: Text(hint.$1, style: Txt.footnote.copyWith(color: Paper.accent)),
-          ),
+        helpLink(
+          context,
+          _ollama ? 'How do I set up Ollama?' : 'Don’t have a key? Get one in ${aiSteps[_service]!.length} steps',
+          name,
+          key: const Key('provider-how'),
+          steps: aiSteps[_service]!,
+          faq: aiFaq,
         ),
         const SizedBox(height: 20),
         GestureDetector(

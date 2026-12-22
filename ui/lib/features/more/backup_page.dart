@@ -9,6 +9,8 @@ import '../onboarding/onboarding.dart' show showBringHow;
 import 'import_backup.dart';
 import 'settings_extras.dart' show showPlainSheet;
 import 'settings_pages.dart' show SwitchRow;
+import 'settings_help.dart';
+import '../../theme/faq.dart';
 
 /// More › Backup & Sync (Figma 7.30, 7.31, 7.36–7.38).
 // ponytail: Sync (7.32–7.35) shows its screens but sign-in waits for a Google Drive client ID (docs/later.md).
@@ -53,6 +55,7 @@ class _BackupPageState extends State<BackupPage> {
     final justNow = s != null && DateTime.now().millisecondsSinceEpoch ~/ 1000 - s.last < 60;
     return TitlePage(
       key: const Key('backup-page'),
+      action: helpButton(context, 'About Backup & Sync', faq: backupFaq),
       children: [
         pageTitle('Backup & Sync'),
         if (s != null) ...[

@@ -12,3 +12,6 @@ GeneratedPluginRegistrant.java
 key.properties
 **/*.keystore
 **/*.jks
+
+# Fetched by app/build.gradle.kts (sherpa-onnx, checksum pinned)
+/app/libs/

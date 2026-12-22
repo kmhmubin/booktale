@@ -276,3 +276,119 @@ pub struct _ListenSettings {
     pub keep_playing: bool,
     pub read_titles: bool,
 }
+
+// --- Online voices (spec §9.3): "gemini:…", "eleven:…" in ListenSettings.voice. ---
+
+pub use bt_core::cloud_tts::CloudVoice;
+
+#[flutter_rust_bridge::frb(mirror(CloudVoice))]
+pub struct _CloudVoice {
+    pub id: String,
+    pub name: String,
+    pub lang: String,
+    pub detail: String,
+}
+
+/// Voices `service` (gemini | eleven) offers this key; an error means the key is wrong.
+pub fn tts_cloud_voices(service: String, key: String) -> Result<Vec<CloudVoice>, String> {
+    bt_core::cloud_tts::voices(&service, &key)
+}
+
+#[flutter_rust_bridge::frb(sync)]
+pub fn tts_is_cloud(voice: String) -> bool {
+    bt_core::cloud_tts::is_cloud(&voice)
+}
+
+/// Bytes of cloud audio kept for re-listening.
+pub fn tts_cache_size() -> Result<u64, String> {
+    let root = with(|s| Ok(s.path("")))?;
+    Ok(bt_core::cloud_tts::cache_size(&root))
+}
+
+pub fn tts_cache_clear() -> Result<(), String> {
+    let root = with(|s| Ok(s.path("")))?;
+    bt_core::cloud_tts::prune(&root.join("tts_cache"), 0);
+    Ok(())
+}
+
+/// Audio file for one segment in a cloud voice (JNI, player thread): path, or `"!<reason>"` so the player
+/// falls back to the device voice for this sentence.
+#[cfg_attr(not(target_os = "android"), allow(dead_code))] // used by jni_tts
+pub(crate) fn synth(voice: &str, key: &str, text: &str) -> String {
+    let root = match with(|s| Ok(s.path(""))) {
+        Ok(r) => r,
+        Err(e) => return format!("!{e}"),
+    };
+    match bt_core::cloud_tts::synthesize(&root, voice, key, text) {
+        Ok(p) => p.display().to_string(),
+        Err(e) => format!("!{e}"),
+    }
+}
+
+// --- On-device neural voice: Kokoro via sherpa-onnx ("kokoro:<speaker>" in ListenSettings.voice). ---
+
+/// Kokoro's voices (whether or not the model is downloaded yet).
+#[flutter_rust_bridge::frb(sync)]
+pub fn tts_kokoro_voices() -> Vec<CloudVoice> {
+    use bt_core::local_tts::KOKORO_VOICES;
+    KOKORO_VOICES
+        .iter()
+        .enumerate()
+        .map(|(i, (name, lang, detail))| CloudVoice {
+            id: format!("kokoro:{i}"),
+            name: (*name).into(),
+            lang: (*lang).into(),
+            detail: (*detail).into(),
+        })
+        .collect()
+}
+
+/// Bytes the downloaded model takes; 0 = not downloaded.
+#[flutter_rust_bridge::frb(sync)]
+pub fn tts_kokoro_size() -> u64 {
+    with(|s| Ok(s.path(""))).map(|r| bt_core::local_tts::kokoro_size(&r)).unwrap_or(0)
+}
+
+/// Download size before it starts.
+#[flutter_rust_bridge::frb(sync)]
+pub fn tts_kokoro_download_bytes() -> u64 {
+    bt_core::local_tts::KOKORO_BYTES
+}
+
+/// Download and unpack the model (about a minute on good Wi-Fi). Poll [tts_kokoro_progress] meanwhile.
+pub fn tts_kokoro_install() -> Result<(), String> {
+    let root = with(|s| Ok(s.path("")))?;
+    bt_core::local_tts::kokoro_install(&root).map(|_| ())
+}
+
+pub struct KokoroProgress {
+    pub done: u64,
+    pub total: u64,
+    pub busy: bool,
+}
+
+#[flutter_rust_bridge::frb(sync)]
+pub fn tts_kokoro_progress() -> KokoroProgress {
+    let (done, total, busy) = bt_core::local_tts::progress();
+    KokoroProgress { done, total, busy }
+}
+
+#[flutter_rust_bridge::frb(sync)]
+pub fn tts_kokoro_cancel() {
+    bt_core::local_tts::cancel();
+}
+
+pub fn tts_kokoro_remove() -> Result<(), String> {
+    let root = with(|s| Ok(s.path("")))?;
+    bt_core::local_tts::kokoro_remove(&root).map_err(|e| e.to_string())
+}
+
+/// The installed model folder for TtsService (JNI), or "".
+#[cfg_attr(not(target_os = "android"), allow(dead_code))]
+pub(crate) fn kokoro_dir() -> String {
+    with(|s| Ok(s.path("")))
+        .ok()
+        .and_then(|r| bt_core::local_tts::kokoro_dir(&r))
+        .map(|d| d.display().to_string())
+        .unwrap_or_default()
+}

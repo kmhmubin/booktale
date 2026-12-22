@@ -2,6 +2,8 @@
 
 pub mod backup;
 pub mod bookmarks;
+pub mod cloud_tts;
+pub mod local_tts;
 pub mod downloads;
 pub mod export;
 pub mod extensions;

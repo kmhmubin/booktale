@@ -19,6 +19,8 @@ import androidx.media3.session.MediaSession
 import androidx.media3.session.MediaSessionService
 import java.io.File
 import java.util.Locale
+import java.util.TreeMap
+import java.util.concurrent.Executors
 
 /**
  * Read-aloud playback that survives the UI closing.
@@ -28,7 +30,11 @@ import java.util.Locale
  * Utterance and media ids are "<generation>-<segment index>": every restart bumps the
  * generation, so late callbacks from a previous run are ignored instead of corrupting this one.
  */
-// ponytail: Phase 0.5 spike. No engine router, WAV files (opus cache comes with Phase 3).
+// Online voices ("gemini:…" WAV, "eleven:…" Opus) come from Rust as cached files; a sentence the service
+// can't deliver is spoken by the device voice instead, and the cloud rests for CLOUD_COOLDOWN_MS (spec §9.3).
+// Kokoro ("kokoro:<n>") runs on the phone through sherpa-onnx on the same ordered worker; a failed sentence also
+// falls back to the device voice. Android's own network voices ("…-network") go through TextToSpeech; when one
+// fails (offline), that sentence is redone in its on-device twin and the network voice rests for the cooldown too.
 class TtsService : MediaSessionService() {
     private lateinit var player: ExoPlayer
     private lateinit var session: MediaSession
@@ -37,6 +43,19 @@ class TtsService : MediaSessionService() {
     private val dir by lazy { File(cacheDir, "tts") }
     private val texts = HashMap<String, String>()
     private val chapters = HashMap<String, Long>() // media id -> chapter id
+    private val files = HashMap<String, File>() // media id -> cloud audio (cache file); device audio is dir/<id>.wav
+    private val ready = TreeMap<Int, String?>() // synthesized out of order, waiting for earlier ones (null = skip)
+    private var nextAdd = 0 // index of the next segment the player gets
+    private val cloud = Executors.newSingleThreadExecutor() // one request at a time, in order
+    // Gemini takes ~5 s per sentence (about as long as the sentence plays), so it fetches the AHEAD queue at once;
+    // flush() puts them back in order. ElevenLabs stays one at a time: its free plan refuses parallel requests.
+    private val gemini = Executors.newFixedThreadPool(AHEAD)
+    private var cloudKey: String? = null // for voiceName's service; null = none saved
+    @Volatile private var cloudDownUntil = 0L // elapsedRealtime; device voice until then
+    private var netDownUntil = 0L // network device voice failed: its on-device twin until then
+    private var netFallback = false // the voice set now is a stand-in for a resting network voice
+    private val langs = HashMap<String, String>() // media id -> segment language, to redo a sentence
+    private val redone = HashSet<String>()
     private var voiceName = "" // chosen device voice ("" = default for the language)
     private var bookTitle = "Booktale"
     private var cover: Uri? = null
@@ -45,10 +64,10 @@ class TtsService : MediaSessionService() {
     private val sleep = Runnable { player.pause(); sleepAt = 0 }
     private var countdownUntil = 0L // next chapter starts then (Figma 3.41b); 0 = none
     private val countdown = Runnable { countdownUntil = 0; player.play() }
-    private val defaultLocale = Locale.US
+    private var defaultLocale = Locale.US // the book's language (Novel Settings › Language, else its source's)
     private var voiceLang = "" // language of the voice currently set ("" = default)
     private var ttsReady = false
-    private var generation = 0
+    @Volatile private var generation = 0
     private var produced = 0
     private var inFlight = 0
     private var finished = false
@@ -147,8 +166,19 @@ class TtsService : MediaSessionService() {
 
                 override fun onError(id: String, errorCode: Int) = main.post {
                     if (!isCurrent(id)) return@post
+                    if (tts.voice?.isNetworkConnectionRequired == true && redone.add(id)) {
+                        // Network voice unreachable: this sentence again in the on-device voice.
+                        errors += "network voice: code $errorCode, on-device voice instead"
+                        netDownUntil = SystemClock.elapsedRealtime() + CLOUD_COOLDOWN_MS
+                        voiceLang = "\u0000" // make useVoice pick again
+                        useVoice(langs[id].orEmpty())
+                        deviceSynth(id, texts[id].orEmpty())
+                        return@post
+                    }
                     errors += "synth $id (${texts[id]?.length} chars): code $errorCode"
                     inFlight--
+                    ready[indexOf(id)] = null
+                    flush()
                     fill()
                 }.let {}
 
@@ -163,7 +193,8 @@ class TtsService : MediaSessionService() {
     override fun onStartCommand(intent: Intent?, flags: Int, startId: Int): Int {
         if (intent?.action == ACTION_START) {
             intent.getFloatExtra("speed", 0f).takeIf { it > 0 }?.let { player.setPlaybackSpeed(it) }
-            voiceName = intent.getStringExtra("voice").orEmpty()
+            setVoiceName(intent.getStringExtra("voice").orEmpty())
+            defaultLocale = intent.getStringExtra("lang")?.takeIf { it.isNotEmpty() }?.let { Locale.forLanguageTag(it) } ?: Locale.US
             bookTitle = intent.getStringExtra("book") ?: "Booktale"
             cover = intent.getStringExtra("cover")?.let { Uri.fromFile(File(it)) }
             voiceLang = "\u0000" // re-pick the voice for the first segment
@@ -182,6 +213,9 @@ class TtsService : MediaSessionService() {
         session.release()
         player.release()
         tts.shutdown()
+        cloud.shutdownNow()
+        gemini.shutdownNow()
+        Thread { Kokoro.release() }.start() // waits for a sentence in progress
         super.onDestroy()
     }
 
@@ -211,7 +245,7 @@ class TtsService : MediaSessionService() {
             "pause" -> { cancelCountdown(); paused = true; startPaused = player.mediaItemCount == 0; player.pause() }
             "play" -> { cancelCountdown(); paused = false; startPaused = false; player.play() }
             "voice" -> { // applies from the next synthesized sentence
-                voiceName = arg as String
+                setVoiceName(arg as String)
                 voiceLang = "\u0000"
             }
             "sleep" -> { // minutes; -1 = at end of chapter; 0 = off
@@ -260,6 +294,15 @@ class TtsService : MediaSessionService() {
         )
     }
 
+    private fun setVoiceName(name: String) {
+        voiceName = name
+        cloudDownUntil = 0
+        cloudKey = null
+        if (RustTts.isCloud(name)) cloudKey = RustTts.cloudKey(name) // a pref read + Keystore decrypt: a few ms
+    }
+
+    private fun audioOf(id: String) = files[id] ?: File(dir, "$id.wav")
+
     private fun isCurrent(id: String) = id.substringBefore('-') == generation.toString()
 
     private fun indexOf(id: String) = id.substringAfter('-').toInt()
@@ -273,6 +316,11 @@ class TtsService : MediaSessionService() {
         player.clearMediaItems()
         texts.clear()
         chapters.clear()
+        files.clear()
+        langs.clear()
+        redone.clear()
+        ready.clear()
+        nextAdd = 0
         main.removeCallbacks(retry)
         cancelCountdown()
         paused = startPaused
@@ -297,8 +345,10 @@ class TtsService : MediaSessionService() {
         while (player.currentMediaItemIndex > 1) {
             val old = player.getMediaItemAt(0)
             player.removeMediaItem(0)
-            File(dir, "${old.mediaId}.wav").delete()
+            File(dir, "${old.mediaId}.wav").delete() // cloud files stay in the cache
+            files.remove(old.mediaId)
             texts.remove(old.mediaId)
+            langs.remove(old.mediaId)
         }
     }
 
@@ -306,7 +356,7 @@ class TtsService : MediaSessionService() {
     private fun fill() {
         if (!ttsReady || resetting) return
         val ahead = (AHEAD * maxOf(1f, player.playbackParameters.speed)).toInt()
-        while (!finished && inFlight + player.mediaItemCount - player.currentMediaItemIndex - 1 < ahead) {
+        while (!finished && inFlight + ready.size + player.mediaItemCount - player.currentMediaItemIndex - 1 < ahead) {
             val next = RustTts.nextSegment()
             if (next.isEmpty()) {
                 finished = true
@@ -320,13 +370,63 @@ class TtsService : MediaSessionService() {
             val chapter = next.substringBefore('|').toLong()
             val lang = next.substringAfter('|').substringBefore(':')
             val text = next.substringAfter(':')
+            if (netFallback && SystemClock.elapsedRealtime() >= netDownUntil) voiceLang = "\u0000" // try network again
             useVoice(lang)
             val id = "$generation-${produced++}"
             texts[id] = text
+            langs[id] = lang
             chapters[id] = chapter
             maxChars = maxOf(maxChars, text.length)
             inFlight++
-            tts.synthesizeToFile(text, null, File(dir, "$id.wav"), id)
+            val key = cloudKey
+            val kokoro = Kokoro.isKokoro(voiceName)
+            if (kokoro || RustTts.isCloud(voiceName) && key != null && SystemClock.elapsedRealtime() >= cloudDownUntil) {
+                val (voice, gen) = voiceName to generation
+                val out = File(dir, "$id.wav")
+                synthStart[id] = SystemClock.elapsedRealtime()
+                (if (voice.startsWith("gemini:")) gemini else cloud).execute {
+                    if (gen != generation) return@execute // restarted meanwhile: don't spend the request
+                    val r = if (kokoro) {
+                        Kokoro.synth(voice, text, out).ifEmpty { out.path }
+                    } else {
+                        // An earlier sentence just failed: don't knock again until the cooldown ends.
+                        val c = if (SystemClock.elapsedRealtime() < cloudDownUntil) "" else RustTts.synth(voice, key!!, text)
+                        // Set here, not on main: the next queued request runs right after this one.
+                        if (c.startsWith("!")) cloudDownUntil = SystemClock.elapsedRealtime() + CLOUD_COOLDOWN_MS
+                        c
+                    }
+                    main.post {
+                        if (!isCurrent(id)) return@post
+                        if (r.isEmpty()) {
+                            deviceSynth(id, text)
+                        } else if (r.startsWith("!")) { // this sentence in the device voice (cloud rests a minute)
+                            errors += "${if (kokoro) "kokoro" else "cloud"}: ${r.drop(1)}"
+                            android.util.Log.w("TtsService", errors.last())
+                            deviceSynth(id, text)
+                        } else {
+                            files[id] = File(r)
+                            onSynthesized(id)
+                        }
+                    }
+                }
+            } else {
+                deviceSynth(id, text)
+            }
+        }
+    }
+
+    private fun deviceSynth(id: String, text: String) {
+        tts.synthesizeToFile(text, null, File(dir, "$id.wav"), id)
+    }
+
+    /** Hand finished segments to the player in reading order (cloud and device finish out of order). */
+    private fun flush() {
+        while (true) {
+            val e = ready.firstEntry() ?: return
+            if (e.key != nextAdd) return
+            ready.pollFirstEntry()
+            nextAdd++
+            e.value?.let { addToPlayer(it) }
         }
     }
 
@@ -342,12 +442,20 @@ class TtsService : MediaSessionService() {
     private fun useVoice(lang: String) {
         if (lang == voiceLang) return
         voiceLang = lang
-        val chosen = tts.voices.orEmpty().firstOrNull { it.name == voiceName }
-        if (chosen != null && (lang.isEmpty() || chosen.locale.language == Locale.forLanguageTag(lang).language)) {
+        val all = tts.voices.orEmpty()
+        var chosen = all.firstOrNull { it.name == voiceName }
+        netFallback = false
+        if (chosen != null && chosen.isNetworkConnectionRequired && SystemClock.elapsedRealtime() < netDownUntil) {
+            // Resting network voice: its on-device twin ("…-network" -> "…-local"), else the language default.
+            netFallback = true
+            chosen = all.firstOrNull { it.name == voiceName.replace("-network", "-local") && !it.isNetworkConnectionRequired }
+        }
+        val want = if (lang.isEmpty()) defaultLocale else Locale.forLanguageTag(lang)
+        if (chosen != null && chosen.locale.language == want.language) {
             tts.voice = chosen
             return
         }
-        val result = tts.setLanguage(if (lang.isEmpty()) defaultLocale else Locale.forLanguageTag(lang))
+        val result = tts.setLanguage(want)
         if (result < TextToSpeech.LANG_AVAILABLE) {
             errors += "no voice for '$lang' ($result), using default"
             tts.language = defaultLocale
@@ -358,14 +466,20 @@ class TtsService : MediaSessionService() {
         inFlight--
         synthStart.remove(id)?.let { synthMs += SystemClock.elapsedRealtime() - it }
         // Some engines report success but write only a WAV header (e.g. voice data not downloaded).
-        if (File(dir, "$id.wav").length() <= WAV_HEADER_BYTES) {
+        if (audioOf(id).length() <= WAV_HEADER_BYTES) {
             errors += "empty audio for $id (voice '$voiceLang' missing data?)"
-            fill()
-            return
+            ready[indexOf(id)] = null
+        } else {
+            ready[indexOf(id)] = id
         }
+        flush()
+        fill()
+    }
+
+    private fun addToPlayer(id: String) {
         val item = MediaItem.Builder()
             .setMediaId(id)
-            .setUri(Uri.fromFile(File(dir, "$id.wav")))
+            .setUri(Uri.fromFile(audioOf(id)))
             .setMediaMetadata(
                 // Lock screen (Figma 3.41c): chapter, book, cover.
                 MediaMetadata.Builder()
@@ -396,7 +510,6 @@ class TtsService : MediaSessionService() {
                 if (!paused) player.play()
             }
         }
-        fill()
     }
 
     companion object {
@@ -405,6 +518,7 @@ class TtsService : MediaSessionService() {
         private const val COUNTDOWN_MS = 3000L
         private const val WAV_HEADER_BYTES = 44L
         private const val PRIME_CHARS = 150
+        private const val CLOUD_COOLDOWN_MS = 60_000L
         private val SKIPS = listOf(
             Player.COMMAND_SEEK_TO_NEXT, Player.COMMAND_SEEK_TO_NEXT_MEDIA_ITEM,
             Player.COMMAND_SEEK_TO_PREVIOUS, Player.COMMAND_SEEK_TO_PREVIOUS_MEDIA_ITEM,
