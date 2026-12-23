@@ -252,6 +252,7 @@ Future<bool> checkAlreadyInLibrary(
 Future<(SourceInfo, String)?> _confirmAndMove(BuildContext context, int bookId, _Match m, int reading) async {
   final ok = await showDialog<bool>(
     context: context,
+    animationStyle: einkStyle,
     barrierColor: Paper.dim,
     builder: (d) => BtAlert(
       title: 'Move to ${m.source.name}?',

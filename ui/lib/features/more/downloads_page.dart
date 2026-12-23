@@ -96,6 +96,7 @@ class _DownloadsPageState extends State<DownloadsPage> {
     final ids = _picked.toList();
     final ok = await showDialog<bool>(
       context: context,
+      animationStyle: einkStyle,
       barrierColor: Paper.dim,
       builder: (context) => BtAlert(
         title: 'Delete ${ids.length} Novel${ids.length == 1 ? '' : 's'}’ Downloads?',
@@ -573,6 +574,7 @@ class _NovelDownloadsPageState extends State<NovelDownloadsPage> {
               onTap: () async {
                 final ok = await showDialog<bool>(
                   context: context,
+                  animationStyle: einkStyle,
                   barrierColor: Paper.dim,
                   builder: (context) => BtAlert(
                     title: l10n.deleteAllDownloads2,

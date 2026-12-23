@@ -290,6 +290,11 @@ abstract final class Paper {
     scaffoldBackgroundColor: bg,
     dividerColor: sep,
     textSelectionTheme: TextSelectionThemeData(cursorColor: accent),
+    // E-ink: no ink ripple or tap highlight (each is a run of flashing frames), and scrollbars stay put instead of
+    // fading in and out.
+    splashFactory: eink ? NoSplash.splashFactory : null,
+    highlightColor: eink ? const Color(0x00000000) : null,
+    scrollbarTheme: eink ? const ScrollbarThemeData(thumbVisibility: WidgetStatePropertyAll(true)) : null,
     pageTransitionsTheme: const PageTransitionsTheme(
       builders: {TargetPlatform.android: _Calm(), TargetPlatform.iOS: _Calm()},
     ),
@@ -298,6 +303,9 @@ abstract final class Paper {
 
 /// A transition's length: none on an E-ink screen.
 Duration motion(int ms) => Paper.eink ? Duration.zero : Duration(milliseconds: ms);
+
+/// Flutter's own dialogs, sheets and snack bars: no animation on E-ink, otherwise their default.
+AnimationStyle? get einkStyle => Paper.eink ? AnimationStyle.noAnimation : null;
 
 /// A route's own transition under the motion settings: Reduce Motion (phone or app) cross-fades instead of
 /// [full]; on E-ink the route has no length (see [motion]), so nothing moves at all.

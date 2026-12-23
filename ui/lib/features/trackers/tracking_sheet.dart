@@ -308,6 +308,7 @@ class _TrackingState extends State<_Tracking> {
     final t = trackerOf(e.service);
     final go = await showDialog<bool>(
       context: context,
+      animationStyle: einkStyle,
       builder: (c) => BtAlert(
         title: 'Stop Tracking?',
         message: 'Your ${t.name} list stays as it is.',

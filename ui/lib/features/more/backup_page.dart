@@ -343,6 +343,7 @@ Future<void> showRestoreSheet(BuildContext context) async {
 Future<void> _restore(BuildContext context, String path, String name) async {
   final ok = await showDialog<bool>(
     context: context,
+    animationStyle: einkStyle,
     barrierColor: Paper.dim,
     builder: (context) => BtAlert(
       title: 'Replace Your Library?',

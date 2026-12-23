@@ -88,6 +88,7 @@ class _LibraryPageState extends State<LibraryPage> {
       case 'remove':
         final ok = await showDialog<bool>(
           context: context,
+          animationStyle: einkStyle,
           builder: (context) => BtAlert(
             title: 'Remove ${books.length == 1 ? '1 Novel' : '${books.length} Novels'}?',
             message:

@@ -886,7 +886,7 @@ Future<T?> showBtSheet<T>(
   final side = onReset != null ? 88.0 : 48.0;
   return showModalBottomSheet<T>(
     context: context,
-    sheetAnimationStyle: Paper.eink ? AnimationStyle.noAnimation : null,
+    sheetAnimationStyle: einkStyle,
     isScrollControlled: true,
     useSafeArea: true,
     backgroundColor: const Color(0x00000000),

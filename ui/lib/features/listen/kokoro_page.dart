@@ -83,6 +83,7 @@ class _KokoroPageState extends State<KokoroPage> {
   Future<void> _remove() async {
     final ok = await showDialog<bool>(
       context: context,
+      animationStyle: einkStyle,
       builder: (context) => BtAlert(
         title: 'Remove Kokoro?',
         message: 'Frees ${_mb(ttsKokoroSize())}. You can download it again any time.',

@@ -24,6 +24,7 @@ Future<String?> showShelfNameDialog(
   String? error;
   return showDialog<String>(
     context: context,
+    animationStyle: einkStyle,
     barrierColor: Paper.dim,
     builder: (context) => StatefulBuilder(
       builder: (context, setState) {
@@ -190,6 +191,7 @@ Future<bool> showEditShelvesSheet(BuildContext context) async {
       Future<void> delete(ShelfItem s) async {
         final ok = await showDialog<bool>(
           context: context,
+          animationStyle: einkStyle,
           barrierColor: Paper.dim,
           builder: (context) => BtAlert(
             title: 'Delete “${s.name}”?',

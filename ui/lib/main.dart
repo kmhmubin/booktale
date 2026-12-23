@@ -68,6 +68,8 @@ class BooktaleApp extends StatelessWidget {
     return MaterialApp(
       title: l10n.booktale,
       theme: Paper.theme(),
+      // E-ink: no overscroll stretch at the list ends.
+      scrollBehavior: Paper.eink ? const MaterialScrollBehavior().copyWith(overscroll: false) : null,
       navigatorObservers: [NavFadeObserver()],
       builder: (context, child) => MediaQuery(
         data: appLook.media(MediaQuery.of(context)),

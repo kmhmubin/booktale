@@ -71,6 +71,24 @@ void main() {
     await tester.pumpAndSettle();
     nav.currentState!.pop();
     await tester.pumpAndSettle();
+
+    // As every showDialog in the app does.
+    showDialog<void>(
+      context: ctx,
+      animationStyle: einkStyle,
+      builder: (c) => BtAlert(key: const Key('alert'), title: 'Alert', action: 'OK', onAction: () => Navigator.of(c).pop()),
+    );
+    await tester.pump();
+    await tester.pump();
+    done.add(shown(find.byKey(const Key('alert'))));
+    await tester.pumpAndSettle();
+    nav.currentState!.pop();
+    await tester.pumpAndSettle();
+
+    // Ripples and scrollbars come from the theme.
+    final theme = Theme.of(tester.element(find.byKey(const Key('anchor'))));
+    done.add(theme.splashFactory == NoSplash.splashFactory);
+    done.add(theme.scrollbarTheme.thumbVisibility?.resolve({}) ?? false);
     return done;
   }
 
@@ -92,11 +110,11 @@ void main() {
 
   testWidgets('E-ink turns motion off across the app', (tester) async {
     appLook.setEink(false);
-    expect(await arrivals(tester), [false, false, false], reason: 'normally pages, menus and sheets animate in');
+    expect(await arrivals(tester), [false, false, false, false, false, false], reason: 'normally pages, menus and sheets animate in');
     expect(await looping(tester), isTrue);
 
     appLook.setEink(true);
-    expect(await arrivals(tester), [true, true, true], reason: 'E-ink: no in-between frames');
+    expect(await arrivals(tester), [true, true, true, true, true, true], reason: 'E-ink: no in-between frames');
     expect(await looping(tester), isFalse, reason: 'E-ink: nothing keeps ticking');
     expect(motion(220), Duration.zero);
 

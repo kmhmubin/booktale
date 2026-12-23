@@ -1111,7 +1111,7 @@ class _Field extends StatelessWidget {
 /// 2.38 Image viewer: Save, Set as Cover, For Character, Create Again, Delete.
 Future<void> showAiImage(BuildContext context, {required AiImage image, required AiBook data}) {
   final nav = Navigator.of(context);
-  void say(String text) => ScaffoldMessenger.maybeOf(context)?.showSnackBar(SnackBar(content: Text(text)));
+  void say(String text) => ScaffoldMessenger.maybeOf(context)?.showSnackBar(SnackBar(content: Text(text)), snackBarAnimationStyle: einkStyle);
   return nav.push(
     PageRouteBuilder<void>(
       opaque: false,
@@ -1696,7 +1696,10 @@ class _AiHelpersPageState extends State<AiHelpersPage> {
                 await aiForget();
                 if (context.mounted) {
                   ScaffoldMessenger.maybeOf(context)
-                      ?.showSnackBar(const SnackBar(content: Text('Forgotten · entries you kept stay')));
+                      ?.showSnackBar(
+                        const SnackBar(content: Text('Forgotten · entries you kept stay')),
+                        snackBarAnimationStyle: einkStyle,
+                      );
                 }
               },
             ),

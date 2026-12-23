@@ -490,6 +490,7 @@ class _TrackingPageState extends State<TrackingPage> {
     }
     final go = await showDialog<bool>(
       context: context,
+      animationStyle: einkStyle,
       builder: (c) => BtAlert(
         title: 'Disconnect ${t.name}?',
         message: 'Tracking stops for every novel. Your ${t.name} list stays as it is.',

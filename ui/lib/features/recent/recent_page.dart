@@ -234,6 +234,7 @@ class RecentPageState extends State<RecentPage> {
       case 'clear':
         final ok = await showDialog<bool>(
           context: context,
+          animationStyle: einkStyle,
           barrierColor: Paper.dim,
           builder: (context) => BtAlert(
             title: 'Clear Reading History?',

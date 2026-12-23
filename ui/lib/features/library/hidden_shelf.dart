@@ -4,6 +4,7 @@ import 'package:material_ui/material_ui.dart';
 
 import '../../src/rust/api/library.dart';
 import '../../theme/components.dart';
+import '../../theme/paper.dart' show einkStyle;
 import '../more/settings_pages.dart' show SwitchRow;
 import 'library_page.dart' show libraryChanged;
 
@@ -43,6 +44,7 @@ class _HiddenShelfPageState extends State<HiddenShelfPage> {
         final n = hidden.length == 1 ? '1 novel goes' : '${hidden.length} novels go';
         final ok = await showDialog<bool>(
           context: context,
+          animationStyle: einkStyle,
           builder: (context) => BtAlert(
             title: 'Turn Off Hidden Shelf?',
             message: '$n back to your library.',
