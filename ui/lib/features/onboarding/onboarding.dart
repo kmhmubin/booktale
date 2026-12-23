@@ -874,7 +874,7 @@ class _RestoreState extends State<_Restore> {
     _go(context, _Restoring.file(path, done));
   }
 
-  /// Google's account sheet (0.11) or Dropbox in the browser, then Choose a Backup (0.12).
+  /// Google's account sheet (0.11) or Dropbox's sign-in page, then Choose a Backup (0.12).
   Future<void> _fromCloud(BuildContext context, String provider) async {
     try {
       final auth = await Sync.auth(provider, interactive: true);
@@ -938,7 +938,30 @@ class _ChooseBackup extends StatefulWidget {
 }
 
 class _ChooseBackupState extends State<_ChooseBackup> {
-  late var _picked = widget.backups.first;
+  late var _auth = widget.auth;
+  late var _backups = widget.backups;
+  late var _picked = _backups.first;
+
+  /// Not the right account? Change: sign in again and list that account's backups instead.
+  Future<void> _change() async {
+    try {
+      final auth = await Sync.changeAccount(_auth.provider);
+      if (auth == null || !mounted) return;
+      final all = await cloudBackups(auth: auth);
+      if (!mounted) return;
+      if (all.isEmpty) {
+        Toast.show(context, 'No Booktale backups found in your ${Sync.name(auth.provider)}', icon: 'alert');
+        return;
+      }
+      setState(() {
+        _auth = auth;
+        _backups = all;
+        _picked = all.first;
+      });
+    } catch (e) {
+      if (mounted) Toast.show(context, Sync.problem(e), icon: 'alert');
+    }
+  }
 
   @override
   Widget build(BuildContext context) {
@@ -948,13 +971,13 @@ class _ChooseBackupState extends State<_ChooseBackup> {
       key: const Key('ob-choose-backup'),
       art: Golpo('Backed Up', size: 100),
       title: 'Choose a backup',
-      text: widget.auth.provider == 'dropbox'
+      text: _auth.provider == 'dropbox'
           ? 'Found in your Dropbox.'
           : Sync.email == null
           ? 'Found in your Google Drive.'
           : 'Found in ${Sync.email}’s Google Drive.',
       body: [
-        for (final b in widget.backups)
+        for (final b in _backups)
           GestureDetector(
             key: Key('ob-backup-${b.id}'),
             onTap: () => setState(() => _picked = b),
@@ -987,6 +1010,26 @@ class _ChooseBackupState extends State<_ChooseBackup> {
               ),
             ),
           ),
+        Padding(
+          padding: const EdgeInsets.only(top: 6),
+          child: Center(
+            child: GestureDetector(
+              key: const Key('ob-change-account'),
+              behavior: HitTestBehavior.opaque,
+              onTap: _change,
+              child: Padding(
+                padding: const EdgeInsets.symmetric(vertical: 10),
+                child: Text.rich(
+                  TextSpan(
+                    text: 'Not the right account? ',
+                    children: [TextSpan(text: 'Change', style: TextStyle(color: Paper.accent))],
+                  ),
+                  style: Txt.footnote,
+                ),
+              ),
+            ),
+          ),
+        ),
       ],
       link: 'Use a Backup File Instead',
       accentLink: true,
@@ -998,12 +1041,12 @@ class _ChooseBackupState extends State<_ChooseBackup> {
         _go(
           context,
           _Restoring(
-            name: '${_picked.device} · ${Sync.name(widget.auth.provider)}',
+            name: '${_picked.device} · ${Sync.name(_auth.provider)}',
             restore: () async {
-              final n = await cloudRestore(auth: widget.auth, id: _picked.id, device: device);
+              final n = await cloudRestore(auth: _auth, id: _picked.id, device: device);
               // Restoring from a cloud keeps this phone in sync with it (the Keep Safe step is skipped after a
               // restore). A failed first sync leaves the restore as it is; Backup & Sync shows why.
-              await Sync.now(provider: widget.auth.provider).catchError((_) => null);
+              await Sync.now(provider: _auth.provider).catchError((_) => null);
               return n;
             },
             failed: Sync.problem,

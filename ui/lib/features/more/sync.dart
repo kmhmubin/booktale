@@ -61,7 +61,7 @@ class Sync {
 
   /// How to reach [provider]; null when the person has to sign in and [interactive] is false, or they didn't.
   /// Dropbox keeps its refresh token sealed by the Android Keystore, like AI keys.
-  static Future<CloudAuth?> auth(String provider, {bool interactive = false}) async {
+  static Future<CloudAuth?> auth(String provider, {bool interactive = false, bool change = false}) async {
     if (provider == 'drive') {
       final t = await token(interactive: interactive);
       return t == null ? null : CloudAuth(provider: 'drive', token: t, appKey: '');
@@ -71,12 +71,25 @@ class Sync {
     final refresh = sealed.isEmpty ? null : await _screen.invokeMethod<String>('unseal', sealed);
     if (refresh != null && key.isNotEmpty) return CloudAuth(provider: 'dropbox', token: refresh, appKey: key);
     if (!interactive) return null;
-    final r = await _drive.invokeMapMethod<String, String>('dropbox');
+    final r = await _drive.invokeMapMethod<String, String>('dropbox', {'change': change});
     if (r == null) return null;
     final fresh = await dropboxConnect(appKey: r['key']!, code: r['code']!, verifier: r['verifier']!, redirect: r['redirect']!);
     await setAppPref(key: 'dropbox.key', value: r['key']!);
     await setAppPref(key: 'dropbox.token', value: await _screen.invokeMethod<String>('seal', fresh) ?? '');
     return CloudAuth(provider: 'dropbox', token: fresh, appKey: r['key']!);
+  }
+
+  /// Not the right account? Change (0.12): forget the account in use and sign in again; null when the person
+  /// closed the sign-in.
+  static Future<CloudAuth?> changeAccount(String provider) async {
+    if (provider == 'dropbox') {
+      await setAppPref(key: 'dropbox.token', value: '');
+      return auth(provider, interactive: true, change: true);
+    }
+    final was = email;
+    if (was != null) await _drive.invokeMethod<void>('forget', {'email': was}).catchError((_) {});
+    email = null;
+    return auth(provider, interactive: true);
   }
 
   /// Drop a credential the service refused, so the next [auth] gets a new one.

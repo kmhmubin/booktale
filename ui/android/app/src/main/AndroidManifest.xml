@@ -20,6 +20,20 @@
             android:grantUriPermissions="true">
             <meta-data android:name="android.support.FILE_PROVIDER_PATHS" android:resource="@xml/file_paths" />
         </provider>
+        <!-- Dropbox sign-in (in a Custom Tab) comes back here: db-<app key>://1/connect, handed on to MainActivity
+             (DropboxAuth.kt). -->
+        <activity
+            android:name=".DropboxRedirect"
+            android:exported="true"
+            android:theme="@android:style/Theme.Translucent.NoTitleBar"
+            android:noHistory="true">
+            <intent-filter>
+                <action android:name="android.intent.action.VIEW"/>
+                <category android:name="android.intent.category.DEFAULT"/>
+                <category android:name="android.intent.category.BROWSABLE"/>
+                <data android:scheme="${dropboxScheme}"/>
+            </intent-filter>
+        </activity>
         <activity
             android:name=".MainActivity"
             android:exported="true"
@@ -54,13 +68,6 @@
                 <action android:name="android.intent.action.SEND"/>
                 <category android:name="android.intent.category.DEFAULT"/>
                 <data android:mimeType="text/plain"/>
-            </intent-filter>
-            <!-- Dropbox sign-in comes back here: db-<app key>://1/connect (Dropbox.kt). -->
-            <intent-filter>
-                <action android:name="android.intent.action.VIEW"/>
-                <category android:name="android.intent.category.DEFAULT"/>
-                <category android:name="android.intent.category.BROWSABLE"/>
-                <data android:scheme="${dropboxScheme}"/>
             </intent-filter>
             <!-- Tracker sign-in comes back here: app.booktale://oauth/<service> (TrackerAuth.kt). -->
             <intent-filter>

@@ -5,6 +5,7 @@ import android.content.Intent
 import com.google.android.gms.auth.api.identity.AuthorizationRequest
 import com.google.android.gms.auth.api.identity.ClearTokenRequest
 import com.google.android.gms.auth.api.identity.Identity
+import com.google.android.gms.auth.api.identity.RevokeAccessRequest
 import com.google.android.gms.common.api.Scope
 import io.flutter.plugin.common.MethodChannel
 
@@ -49,6 +50,14 @@ object Drive {
         Identity.getAuthorizationClient(activity)
             .clearToken(ClearTokenRequest.builder().setToken(token).build())
             .addOnCompleteListener { result.success(null) }
+    }
+
+    /** Not the right account? Change (0.12): take back [email]'s Drive grant, so the next interactive [token]
+     *  shows Google's account sheet again. */
+    fun forget(activity: Activity, email: String, result: MethodChannel.Result) {
+        val request = RevokeAccessRequest.builder()
+            .setAccount(android.accounts.Account(email, "com.google")).setScopes(listOf(SCOPE)).build()
+        Identity.getAuthorizationClient(activity).revokeAccess(request).addOnCompleteListener { result.success(null) }
     }
 
     private fun answer(r: com.google.android.gms.auth.api.identity.AuthorizationResult) =

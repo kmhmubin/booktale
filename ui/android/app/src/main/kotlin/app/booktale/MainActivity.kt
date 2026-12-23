@@ -446,7 +446,8 @@ class MainActivity : FlutterFragmentActivity() {
                 when (call.method) {
                     "token" -> Drive.token(this, call.argument<Boolean>("interactive") ?: false, result)
                     "clear" -> Drive.clear(this, call.argument<String>("token")!!, result)
-                    "dropbox" -> DropboxAuth.signIn(this, result)
+                    "forget" -> Drive.forget(this, call.argument<String>("email")!!, result)
+                    "dropbox" -> DropboxAuth.signIn(this, call.argument<Boolean>("change") ?: false, result)
                     "dropboxReady" -> result.success(DropboxAuth.key(this).isNotEmpty())
                     "tracker" -> TrackerAuth.signIn(this, call, result)
                     "trackerClient" -> result.success(TrackerAuth.clientId(this, call.argument<String>("service")!!))

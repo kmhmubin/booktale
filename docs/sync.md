@@ -72,5 +72,9 @@ out of the repo so each build registers its own app.
 5. Before more than 500 people use it, apply for production status in the Dropbox app console.
 
 The refresh token is sealed by the Android Keystore (like AI keys); a backup restored on another phone can't open
-it, so that phone signs in to Dropbox again. If Android closes Booktale while the browser is open (low memory),
-the sign-in is lost and has to be started again.
+it, so that phone signs in to Dropbox again. Sign-in opens in a Custom Tab over the app; Dropbox's redirect comes
+back through `DropboxRedirect`, which hands it to the app's own task and closes the tab. If Android closes Booktale
+while the tab is open (low memory), the sign-in is lost and has to be started again.
+
+"Not the right account? Change" on Choose a Backup (0.12) takes back the Google account's Drive grant (Google's
+account sheet shows again) or, for Dropbox, drops the token and asks Dropbox to sign in afresh.

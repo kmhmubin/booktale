@@ -47,9 +47,7 @@ Each opens a "Coming in a later update" page today.
   English until translations exist. Update Available (7.72) opens the GitHub release; no in-app download.
 - Downloads: no Undo after Delete (Figma 7.21 shows none; the files are gone, the confirm alert is the guard).
 - Backup & Sync leftovers (Phase 5; 7.30–7.41 are built, Drive sync in docs/sync.md): signing in needs the Google
-  Cloud registration in docs/sync.md. Not synced: settings, covers you set, voice-note audio. 0.12's "Not the right
-  account? Change" isn't built. Tablet has T7.33b–T7.35c; From Dropbox (0.10) is mobile only
-  (no tablet restore screen in onboarding). No desktop frames (desktop is its own design, Phase 7). Backups survive an
+  Cloud registration in docs/sync.md. No desktop frames (desktop is its own design, Phase 7). Backups survive an
   uninstall only with a Booktale folder picked.
 - E-ink mode (7.47) changes the reader only (theme, pages, edge taps, no page-turn animation), not app-wide motion.
   Reduce Motion: pages cross-fade (routes and the reader's Slide/Curl turns); custom PageRouteBuilder routes keep
