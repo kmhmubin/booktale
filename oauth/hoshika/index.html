@@ -1,0 +1,44 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="referrer" content="no-referrer">
+<title>Back to Booktale</title>
+<style>
+  body { font: 17px/1.5 system-ui, sans-serif; margin: 0; min-height: 100vh; display: grid; place-items: center;
+         background: #f5f0e8; color: #1c1915; text-align: center; }
+  main { padding: 24px; max-width: 360px; }
+  a { display: inline-block; margin-top: 16px; padding: 14px 24px; border-radius: 999px; background: #1c1915;
+      color: #fff; text-decoration: none; font-weight: 600; }
+  p { color: #6b6257; }
+</style>
+</head>
+<body>
+<main>
+  <h1>Back to Booktale</h1>
+  <p id="msg">Opening Booktale to finish signing in…</p>
+  <a id="go" href="#">Return to Booktale</a>
+</main>
+<script>
+  // Hoshika only redirects to https, so its sign-in lands here and is handed to the app as-is.
+  // Nothing is stored or sent anywhere: the code is useless without the PKCE verifier only the app holds.
+  (function () {
+    var q = location.search;
+    var ok = /[?&](code|error)=/.test(q);
+    var go = document.getElementById('go');
+    if (!ok) {
+      document.getElementById('msg').textContent = 'Nothing to hand back. Start signing in from Booktale.';
+      go.style.display = 'none';
+      return;
+    }
+    var path = 'oauth/hoshika' + q;
+    var url = /Android/i.test(navigator.userAgent)
+      ? 'intent://' + path + '#Intent;scheme=app.booktale;package=app.booktale;end'
+      : 'app.booktale://' + path;
+    go.href = url;
+    location.replace(url);
+  })();
+</script>
+</body>
+</html>
