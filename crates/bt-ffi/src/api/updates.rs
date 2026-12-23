@@ -197,8 +197,6 @@ pub struct CheckSummary {
     pub failed: u32,
     /// New chapters queued for download (Settings › Download new chapters): the worker starts downloads.
     pub queued: u32,
-    /// The automatic backup was due and didn't finish (Backup problems notification, Figma 7.51).
-    pub backup_failed: bool,
 }
 
 #[flutter_rust_bridge::frb(ignore)]
@@ -229,8 +227,6 @@ pub(crate) fn check_all() -> Result<CheckSummary, String> {
         checks.into_iter().map(|c| c.join().unwrap_or(0)).sum()
     });
     with(|s| s.set_updates_checked(bt_core::storage::now()))?;
-    // A failed automatic backup is retried next check; the worker tells the user (Settings › Notifications).
-    let backup_failed = with(|s| s.backup_if_due()).is_err();
     let mut novels: Vec<NovelNews> = Vec::new();
     let mut chapter_ids = Vec::new();
     let groups = recent_new(started)?;
@@ -264,7 +260,6 @@ pub(crate) fn check_all() -> Result<CheckSummary, String> {
         problem_source_name: fresh.first().map(|p| p.source_name.clone()),
         failed,
         queued,
-        backup_failed,
     })
 }
 

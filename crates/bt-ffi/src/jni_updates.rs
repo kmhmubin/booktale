@@ -42,6 +42,22 @@ pub extern "system" fn Java_app_booktale_RustUpdates_act<'caller>(
     .resolve::<jni::errors::ThrowRuntimeExAndDefault>()
 }
 
+/// The automatic backup, on its own daily worker so it runs with update checks off: 1 made, 0 not due, -1 failed.
+#[unsafe(no_mangle)]
+pub extern "system" fn Java_app_booktale_RustUpdates_backup<'caller>(
+    mut env: EnvUnowned<'caller>,
+    _class: JClass<'caller>,
+    data_dir: JString<'caller>,
+) -> jni::sys::jint {
+    env.with_env(|env| -> jni::errors::Result<jni::sys::jint> {
+        let dir = data_dir.try_to_string(env)?;
+        Ok(crate::api::library::ensure_open(dir)
+            .and_then(|_| crate::api::library::with(|s| s.backup_if_due()))
+            .map_or(-1, |made| made as jni::sys::jint))
+    })
+    .resolve::<jni::errors::ThrowRuntimeExAndDefault>()
+}
+
 /// Reading reminder text as `"title\ntext"`, or `""` when today's goal is met already (no reminder).
 #[unsafe(no_mangle)]
 pub extern "system" fn Java_app_booktale_RustUpdates_reminder<'caller>(

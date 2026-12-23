@@ -101,7 +101,7 @@ object Notify {
             .let { NotificationManagerCompat.from(context).notify(REMINDER_ID, it) }
     }
 
-    /** The automatic backup didn't finish; it runs again at the next update check. */
+    /** The automatic backup didn't finish; BackupWorker tries again in 12 hours. */
     fun backupFailed(context: Context) {
         if (!prefs(context).getBoolean("backup", true) || !UpdateWorker.allowed(context)) return
         channel(context)
@@ -110,7 +110,7 @@ object Notify {
             .setSmallIcon(R.drawable.ic_notify)
             .setColor(0xFF9C4128.toInt())
             .setContentTitle("Backup didn’t finish")
-            .setContentText("Booktale tries again at the next update check.")
+            .setContentText("Booktale tries again in 12 hours.")
             .setContentIntent(open)
             .setAutoCancel(true)
             .quietly(context)

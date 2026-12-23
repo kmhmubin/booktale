@@ -92,6 +92,7 @@ class MainActivity : FlutterFragmentActivity() {
         UpdateWorker.schedule(this)
         SyncWorker.schedule(this)
         SyncWorker.debugRun(this, intent)
+        BackupWorker.schedule(this)
         // Edge to edge: Flutter draws under the clear status and navigation bars.
         window.statusBarColor = Color.TRANSPARENT
         window.navigationBarColor = Color.TRANSPARENT

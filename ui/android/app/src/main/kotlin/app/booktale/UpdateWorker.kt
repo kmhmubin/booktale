@@ -31,7 +31,6 @@ class UpdateWorker(context: Context, params: WorkerParameters) : Worker(context,
         if (json.has("error")) return Result.retry()
         if (json.optBoolean("notify", true)) notify(applicationContext, json)
         if (json.optBoolean("notify_problems", true)) notifyProblems(applicationContext, json)
-        if (json.optBoolean("backup_failed")) Notify.backupFailed(applicationContext)
         if (json.optInt("queued") > 0) {
             val wifi = applicationContext.getSharedPreferences("downloads", Context.MODE_PRIVATE).getBoolean("wifi", true)
             DownloadWorker.start(applicationContext, wifi)
