@@ -60,6 +60,15 @@ void main() {
   );
 
   testWidgets('Tracking: settings, chips, sheet, toast, move options', (tester) async {
+    // The phone keeps its data between runs (adb install -r): put the real sign-ins back afterwards.
+    final saved = {
+      for (final k in ['tracker.anilist', 'tracker.mangabaka']) k: appPref(key: k) ?? '',
+    };
+    addTearDown(() async {
+      for (final e in saved.entries) {
+        await setAppPref(key: e.key, value: e.value);
+      }
+    });
     // 7.57 connected, 7.58 expired.
     await setAppPref(key: 'tracker.anilist', value: jsonEncode({'id': '5', 'name': 'reader_cat', 'scale': '10.5'}));
     await setAppPref(
@@ -71,9 +80,9 @@ void main() {
     for (final t in trackers) {
       expect(find.byKey(Key('tracker-${t.id}')), findsOneWidget);
     }
-    expect(find.text('Connected · reader_cat'), findsOneWidget);
-    expect(find.text('Sign-in expired · tap to reconnect'), findsOneWidget);
-    expect(find.byKey(const Key('tracker-expired-mangabaka')), findsOneWidget);
+    expect(find.text('Connected as reader_cat'), findsOneWidget);
+    expect(find.text('Sign-in expired'), findsOneWidget);
+    expect(find.text('Reconnect'), findsOneWidget);
     await shot();
     await tester.tap(find.byKey(const Key('tracker-hardcover')));
     await pump(tester);
@@ -85,23 +94,37 @@ void main() {
     const url = 'https://freewebnovel.com/novel/shadow-slave';
     final info = await sourceNovel(sourceId: source.id, url: url);
     final book = info.bookId;
+    final before = await trackedServices(bookId: book);
+    addTearDown(() async {
+      for (final s in ['anilist', 'mangabaka']) {
+        if (!before.contains(s)) await trackerUnlink(bookId: book, service: s, remote: false);
+      }
+    });
     await trackerRestore(bookId: book, entry: entry('anilist', 20), remoteId: '1');
     await trackerRestore(bookId: book, entry: entry('mangabaka', 20, private: true), remoteId: '1');
     expect(await trackedServices(bookId: book), ['anilist', 'mangabaka']);
 
     await tester.pumpWidget(app(NovelPage(source: source, url: url, title: info.title)));
-    await until(tester, find.byKey(const Key('novel-trackers')));
+    await until(tester, find.byKey(const Key('novel-tracking')));
     await pump(tester);
     await shot();
 
     // 2.24
-    await tester.tap(find.byKey(const Key('novel-trackers')));
+    await tester.tap(find.byKey(const Key('novel-tracking')));
     await until(tester, find.byKey(const Key('tracker-card-anilist')));
     await pump(tester, 600);
     expect(find.byKey(const Key('tracker-card-mangabaka')), findsOneWidget);
-    expect(find.text('Private'), findsOneWidget);
+    expect(find.byKey(const Key('tracker-private-mangabaka')), findsOneWidget);
     expect(find.text('20 / 2,000'), findsWidgets);
-    expect(find.text('8'), findsWidgets, reason: '80/100 on a 10-with-halves scale');
+    expect(find.text('8 /10'), findsWidgets, reason: '80/100 on a 10-with-halves scale');
+    // Same title as the novel: not repeated under the service name.
+    expect(
+      find.descendant(of: find.byKey(const Key('tracker-card-anilist')), matching: find.text('Shadow Slave')),
+      findsNothing,
+    );
+    expect(find.text('Started 3 Jan 2026'), findsWidgets);
+    expect(find.text('Add'), findsOneWidget);
+    expect(find.text('Add Tracking'), findsNothing);
     expect(find.byKey(const Key('tracker-add-myanimelist')), findsOneWidget);
     await shot();
 
@@ -117,6 +140,18 @@ void main() {
     final a = (await bookTrackers(bookId: book)).firstWhere((e) => e.service == 'anilist');
     expect((a.chapter, a.pending), (21.0, true));
 
+    // 2.24e: one value, a word and a slider instead of a grid of numbers.
+    await tester.tap(find.byKey(const Key('tracker-score-anilist')));
+    await pump(tester, 400);
+    expect(find.text('Very Good'), findsOneWidget);
+    await tester.tap(find.byKey(const Key('tracker-score-more')));
+    await pump(tester);
+    expect(find.text('Great'), findsOneWidget);
+    await shot();
+    await tester.tap(find.byKey(const Key('tracker-score-done')));
+    await pump(tester, 400);
+    expect((await bookTrackers(bookId: book)).firstWhere((e) => e.service == 'anilist').score, 85.0);
+
     // 2.24g → 2.24k: Stop Tracking, then Undo.
     await tester.tap(find.byKey(const Key('tracker-more-mangabaka')));
     await pump(tester);
@@ -125,7 +160,7 @@ void main() {
     expect(find.text('Stop Tracking?'), findsOneWidget);
     await shot();
     await tester.tap(find.byKey(const Key('tracker-stop')));
-    await until(tester, find.text('Stopped tracking on MangaBaka'));
+    await until(tester, find.text('Stopped Tracking'));
     expect(await trackedServices(bookId: book), ['anilist']);
     await shot();
     await tester.tap(find.text('Undo'));
@@ -135,9 +170,9 @@ void main() {
     await pump(tester, 400);
 
     // 3.57: a chapter read moves the links that are behind, with Undo.
-    await Trackers.chapterRead(tester.element(find.byKey(const Key('novel-trackers'))), book, 30);
+    await Trackers.chapterRead(tester.element(find.byKey(const Key('novel-tracking'))), book, 30);
     await pump(tester);
-    expect(find.text('Trackers set to chapter 30'), findsOneWidget);
+    expect(find.text('Updated to chapter 30'), findsOneWidget);
     await shot();
     var all = await bookTrackers(bookId: book);
     expect(all.map((e) => e.chapter), [30.0, 30.0]);

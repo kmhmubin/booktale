@@ -508,7 +508,7 @@ class _SearchPageState extends State<SearchPage> {
             key: const Key('search-none'),
             art: const StateIcon('search'),
             title: l10n.noResults,
-            text: 'Nothing for “$_query” in your library or your sources. Try another spelling.',
+            text: 'No results for “$_query”. Try another spelling.',
           ),
         ),
     ];

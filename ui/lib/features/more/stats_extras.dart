@@ -58,7 +58,7 @@ Future<bool> showDailyGoalSheet(BuildContext context, int current) async {
         ),
         const SizedBox(height: 16),
         Text(
-          'Rest days keep your streak safe if you miss a day or two a month. With No Goal, any reading counts.',
+          'With No Goal, any reading counts.',
           style: Txt.footnote,
         ),
       ],

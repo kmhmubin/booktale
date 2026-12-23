@@ -624,7 +624,7 @@ class _JobPageState extends State<_JobPage> {
           GestureDetector(
             key: const Key('review-more'),
             onTap: () => setState(() => _all = true),
-            child: pageNote('And ${ready.length - 3} more. Tap a novel to pick another match, search, or skip it.'),
+            child: pageNote('And ${ready.length - 3} more. Tap a novel to change its match.'),
           )
         else
           pageNote(l10n.tapANovelToPickAnother),

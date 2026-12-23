@@ -256,8 +256,7 @@ Future<(SourceInfo, String)?> _confirmAndMove(BuildContext context, int bookId, 
     builder: (d) => BtAlert(
       title: 'Move to ${m.source.name}?',
       message:
-          'You’ll continue at Chapter ${reading + 1}. Notes and shelves come with you. '
-          'Downloaded chapters will download again from ${m.source.name}.',
+          'You’ll continue at Chapter ${reading + 1}. Notes and shelves come too; downloads start over.',
       action: l10n.move,
       actionKey: const Key('move-confirm'),
       onAction: () => Navigator.of(d).pop(true),

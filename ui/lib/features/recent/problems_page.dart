@@ -261,7 +261,7 @@ class _ProblemsPageState extends State<ProblemsPage> {
                   ),
                   const SizedBox(height: 14),
                   Text(
-                    'Touch and hold to choose several. Problems clear by themselves when a source works again.',
+                    'Problems clear when a source works again.',
                     style: Txt.footnote,
                   ),
                 ],

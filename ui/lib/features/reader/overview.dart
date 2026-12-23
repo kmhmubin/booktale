@@ -512,8 +512,7 @@ class PinchCoach extends StatelessWidget {
                   Text(l10n.pinchToSeeEveryChapter, style: Txt.headline.copyWith(color: p.fg)),
                   const SizedBox(height: 6),
                   Text(
-                    'Pinch in on the page for a chapter overview, pinch again for all ${_n(total)}. Pinch out or tap '
-                    'a chapter to read.',
+                    'Pinch in to see more chapters. Tap one to read.',
                     textAlign: TextAlign.center,
                     style: Txt.footnote.copyWith(color: p.fg2),
                   ),

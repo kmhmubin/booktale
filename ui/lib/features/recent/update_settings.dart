@@ -269,7 +269,7 @@ class NotificationsOff extends StatelessWidget {
                 Text('Notifications are off', style: Txt.headline.copyWith(color: p.fg)),
                 const SizedBox(height: 1),
                 Text(
-                  'You won’t hear about new chapters. Booktale still checks and shows them here.',
+                  'New chapters still show up here, without a notification.',
                   style: Txt.footnote.copyWith(color: p.fg2),
                 ),
               ],

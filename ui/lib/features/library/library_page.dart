@@ -91,8 +91,7 @@ class _LibraryPageState extends State<LibraryPage> {
           builder: (context) => BtAlert(
             title: 'Remove ${books.length == 1 ? '1 Novel' : '${books.length} Novels'}?',
             message:
-                'Their downloaded chapters will be deleted. Your notes and reading progress are kept if you add '
-                'them again.',
+                'Downloaded chapters are deleted. Notes and progress come back if you add them again.',
             action: 'Remove',
             actionKey: const Key('remove-confirm'),
             destructive: true,

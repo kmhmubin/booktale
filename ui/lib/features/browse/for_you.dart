@@ -921,7 +921,7 @@ class ForYouViewState extends State<ForYouView> {
           Padding(
             padding: const EdgeInsets.symmetric(horizontal: 4),
             child: Text(
-              'Get extra picks chosen by an AI model, using a key from AI Providers. Gemini and OpenRouter keys are free.',
+              'Extra picks chosen by AI. Gemini and OpenRouter keys are free.',
               style: Txt.subhead.copyWith(color: Paper.fg2),
             ),
           ),
@@ -947,8 +947,7 @@ class ForYouViewState extends State<ForYouView> {
           Padding(
             padding: const EdgeInsets.symmetric(horizontal: 4),
             child: Text(
-              'To choose novels, AI Picks sends the titles and genres of novels in your library to the model. Nothing '
-              'else leaves your device.',
+              'AI Picks sends only the titles and genres in your library.',
               style: Txt.caption.copyWith(fontWeight: FontWeight.w400),
             ),
           ),
@@ -1064,7 +1063,7 @@ class ForYouViewState extends State<ForYouView> {
           key: const Key('foryou-start'),
           art: Golpo('Reading'),
           title: 'Your Picks Will Show Up Here',
-          text: 'Add a few novels to your library and For You will learn what you enjoy.',
+          text: 'Add a few novels to your library to get picks.',
           action: widget.sources.isEmpty ? 'Find Sources' : 'Find Novels',
           onAction: widget.sources.isEmpty ? widget.onFindSources : widget.onFindNovels,
         ),
@@ -2064,7 +2063,7 @@ class _HiddenPageState extends State<HiddenPage> {
             child: StateView(
               art: const StateIcon('eye'),
               title: 'Nothing Hidden',
-              text: 'Novels you mark Not for Me show up here, so you can bring them back.',
+              text: 'Novels you mark Not for Me show up here.',
             ),
           ),
         if (novels.isNotEmpty) ...[
@@ -2118,7 +2117,7 @@ class _HiddenPageState extends State<HiddenPage> {
           ),
         ],
         if (novels.isNotEmpty || authors.isNotEmpty)
-          pageNote('Novels you mark Not for Me show up here, so you can bring them back.'),
+          pageNote('Novels you mark Not for Me show up here.'),
       ],
     );
   }

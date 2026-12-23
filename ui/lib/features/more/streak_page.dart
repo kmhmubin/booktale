@@ -190,7 +190,7 @@ class _StreakPageState extends State<StreakPage> {
               ),
               const SizedBox(height: 8),
               Text(
-                'You get 2 free rest days a month. If you miss a day, one is used automatically so your streak stays safe.',
+                '2 rest days a month keep your streak safe if you miss a day.',
                 style: Txt.subhead.copyWith(color: Paper.fg2),
               ),
             ],

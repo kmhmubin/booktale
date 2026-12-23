@@ -260,7 +260,7 @@ class LanguagePage extends StatelessWidget {
           OptionRow(label: 'English'),
         ],
       ),
-      pageNote('Novel text stays in its own language. This changes the app’s menus and buttons.'),
+      pageNote('Changes menus and buttons. Novels stay in their own language.'),
       const SizedBox(height: 14),
       Padding(
         padding: const EdgeInsets.only(left: 4),
@@ -447,13 +447,13 @@ class SvgPictureAppIcon extends StatelessWidget {
 
 const _trackPrefs = [
   ('track.each', 'Update after each chapter', null, true),
-  ('track.toast', 'Show a note when trackers update', 'With Undo, after each chapter', true),
-  ('track.complete', 'Mark Completed at the last chapter', null, true),
+  ('track.toast', 'Show Undo after updates', null, true),
+  ('track.complete', 'Mark Completed at last chapter', null, true),
   ('track.ask', 'Ask before updating', null, false),
-  ('track.marked', 'Update when I mark chapters read', 'Not only when I finish reading them', true),
-  ('track.pull', 'Sync progress both ways', 'Mark chapters read here when a list is further ahead', true),
-  ('track.library', 'Sync trackers on library update', null, true),
-  ('track.onadd', 'Show tracking when I add a novel', null, false),
+  ('track.marked', 'Count chapters I mark read', null, true),
+  ('track.pull', 'Get progress from trackers', 'When you read elsewhere', true),
+  ('track.library', 'Sync when the library updates', null, true),
+  ('track.onadd', 'Open Tracking for new novels', null, false),
 ];
 
 bool _pref(String key, bool def) => (appPref(key: key) ?? (def ? 'on' : 'off')) == 'on';
@@ -491,7 +491,7 @@ class _TrackingPageState extends State<TrackingPage> {
       context: context,
       builder: (c) => BtAlert(
         title: 'Disconnect ${t.name}?',
-        message: 'Signed in as ${l.name}. Your list there stays as it is; Booktale stops updating it.',
+        message: 'Tracking stops for every novel. Your ${t.name} list stays as it is.',
         action: 'Disconnect',
         actionKey: const Key('tracker-disconnect'),
         destructive: true,
@@ -510,40 +510,8 @@ class _TrackingPageState extends State<TrackingPage> {
     children: [
       pageTitle(
         'Tracking',
-        'Keep your reading lists on other sites up to date. Booktale updates them when you finish a chapter.',
+        'Update your lists on other sites as you read.',
       ),
-      for (final tr in trackers)
-        if (Trackers.login(tr.id)?.expired ?? false)
-          Padding(
-            padding: const EdgeInsets.only(top: 8),
-            child: Panel(
-              indent: 16,
-              radius: 20,
-              children: [
-                Padding(
-                  key: Key('tracker-expired-${tr.id}'),
-                  padding: const EdgeInsets.fromLTRB(16, 12, 12, 12),
-                  child: Row(
-                    children: [
-                      BtIcon('alert', size: 20, color: Paper.danger),
-                      const SizedBox(width: 12),
-                      Expanded(
-                        child: Column(
-                          crossAxisAlignment: CrossAxisAlignment.start,
-                          children: [
-                            Text('${tr.name} stopped updating', style: Txt.body),
-                            Text('Its sign-in expired. Reconnect to send your progress.', style: Txt.footnote),
-                          ],
-                        ),
-                      ),
-                      const SizedBox(width: 8),
-                      TintButton(label: 'Reconnect', onTap: () => connectTracker(context, tr)),
-                    ],
-                  ),
-                ),
-              ],
-            ),
-          ),
       pageLabel('Services'),
       Panel(
         indent: 16,
@@ -561,7 +529,7 @@ class _TrackingPageState extends State<TrackingPage> {
                     padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 14),
                     child: Row(
                       children: [
-                        TrackerLogo(tr, size: 32, radius: 9),
+                        TrackerLogo(tr, size: 32),
                         const SizedBox(width: 14),
                         Expanded(
                           child: Column(
@@ -572,20 +540,20 @@ class _TrackingPageState extends State<TrackingPage> {
                                 l == null
                                     ? tr.detail
                                     : l.expired
-                                    ? 'Sign-in expired · tap to reconnect'
-                                    : 'Connected · ${l.name}',
+                                    ? 'Sign-in expired'
+                                    : 'Connected as ${l.name}',
                                 style: Txt.footnote.copyWith(color: l != null && l.expired ? Paper.danger : null),
                               ),
                             ],
                           ),
                         ),
-                        if (l == null)
+                        // The action, in words; a connected service has none here (tap to disconnect).
+                        if (l == null || l.expired)
                           Text(
-                            'Connect',
+                            l == null ? 'Connect' : 'Reconnect',
+                            key: Key('tracker-action-${tr.id}'),
                             style: Txt.button.copyWith(color: Paper.accent, fontWeight: FontWeight.w500),
-                          )
-                        else
-                          BtIcon('chev-right', size: 16, color: Paper.fg2),
+                          ),
                       ],
                     ),
                   ),
@@ -613,8 +581,7 @@ class _TrackingPageState extends State<TrackingPage> {
         ],
       ),
       pageNote(
-        'Only your status, chapter, score and dates are sent, and only to services you connect. Nothing is sent while '
-        'Incognito is on.',
+        'Only status, chapter, score and dates are sent. Nothing is sent in Incognito.',
       ),
     ],
   );
@@ -780,7 +747,7 @@ class _AiProvidersPageState extends State<AiProvidersPage> {
       key: const Key('ai-providers'),
       action: helpButton(context, 'AI Providers', steps: aiSteps['gemini']!, faq: aiFaq),
       children: [
-        pageTitle('AI Providers', 'Add a key or download once. AI Features and voices each choose from these.'),
+        pageTitle('AI Providers', 'Add each one once. AI features and voices use them.'),
         pageLabel('With Your Own Key'),
         Panel(
           indent: 56,
@@ -829,7 +796,7 @@ class _AiProvidersPageState extends State<AiProvidersPage> {
             ),
           ],
         ),
-        pageNote('Keys stay on this device, sealed by Android, and are only sent to their own service.'),
+        pageNote('Keys are encrypted on this device and sent only to their own service.'),
       ],
     );
   }
@@ -1046,7 +1013,7 @@ class _AddProviderPageState extends State<AddProviderPage> {
         Text(
           _ollama
               ? 'Chapters go only to the computer at that address.'
-              : 'Your key stays on this device and is only ever sent to $name.',
+              : 'Your key is sent only to $name.',
           style: Txt.footnote,
         ),
       ],
@@ -1142,7 +1109,7 @@ Future<void> showReportProblem(BuildContext context, String version) async {
           ),
         ),
         const SizedBox(height: 14),
-        Text('Next opens a new issue on GitHub, where you can review it before posting.', style: Txt.footnote),
+        Text('Opens GitHub so you can review it before posting.', style: Txt.footnote),
       ],
     ),
   );
@@ -1195,7 +1162,7 @@ class PrivacyPage extends StatelessWidget {
             ),
         ],
       ),
-      pageNote('Crash reports are off. Details are only sent when you choose to report a problem.'),
+      pageNote('Crash reports are off. Nothing is sent unless you report a problem.'),
     ],
   );
 }
@@ -1371,7 +1338,7 @@ class ErrorScreen extends StatelessWidget {
             Text('Booktale ran into a problem', style: Txt.largeTitle),
             const SizedBox(height: 12),
             Text(
-              'Your library, notes and reading progress are safe. Restarting usually fixes it.',
+              'Your library is safe. Restarting usually fixes it.',
               style: Txt.body.copyWith(color: Paper.fg2),
             ),
             const Spacer(),
@@ -1411,7 +1378,7 @@ class ErrorScreen extends StatelessWidget {
             ),
             const SizedBox(height: 14),
             Text(
-              'The report has no novel text or personal details, and you see it before anything is sent.',
+              'No novel text or personal details. You see it before it’s sent.',
               style: Txt.footnote,
             ),
           ],
@@ -1491,7 +1458,7 @@ class _AppIconPageState extends State<AppIconPage> {
     children: [
       pageTitle(
         'App Icon',
-        'Pick the icon that sits on your home screen. Golpo stays the same, only the colours change.',
+        'Golpo stays the same. Only the colours change.',
       ),
       const SizedBox(height: 8),
       Wrap(

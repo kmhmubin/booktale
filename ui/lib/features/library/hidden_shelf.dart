@@ -92,8 +92,7 @@ class _HiddenShelfPageState extends State<HiddenShelfPage> {
         ],
       ),
       pageNote(
-        'Novels on the hidden shelf don’t show in All, Recent, History, Search or For You. To see them, touch '
-        'and hold the Library tab, then choose Show Hidden Shelf. They hide again when you leave Library.',
+        'Hidden novels don’t show anywhere else. To see them, touch and hold the Library tab.',
       ),
     ],
   );

@@ -295,7 +295,7 @@ Future<bool> showEditShelvesSheet(BuildContext context) async {
           ),
           const SizedBox(height: 14),
           Text(
-            'Tap a shelf to rename it. Drag to change the order. Novels stay in your library when a shelf is deleted.',
+            'Tap to rename. Drag to reorder.',
             style: Txt.caption,
           ),
         ],

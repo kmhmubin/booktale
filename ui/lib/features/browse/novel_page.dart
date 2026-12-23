@@ -779,7 +779,7 @@ class _NovelPageState extends State<NovelPage> {
             ],
           ),
           const SizedBox(height: 10),
-          Text('Downloads keep going in the background. Manage them in More › Downloads.', style: Txt.footnote),
+          Text('Downloads continue in the background.', style: Txt.footnote),
         ],
       ),
     );
@@ -1768,20 +1768,41 @@ class _Header extends StatelessWidget {
                     ),
                   ),
                 ),
-                if (tracked.isNotEmpty) ...[
-                  const SizedBox(width: 8),
-                  GestureDetector(
-                    key: const Key('novel-trackers'),
-                    behavior: HitTestBehavior.opaque,
-                    onTap: onTracking,
-                    child: Padding(
-                      padding: const EdgeInsets.symmetric(vertical: 3),
-                      child: trackerChips(tracked, size: 22, ring: Paper.bg),
-                    ),
-                  ),
-                ],
               ],
             ),
+            if (onTracking != null) ...[
+              const SizedBox(height: 8),
+              // Tracking under the source, so it's easy to find (was only in the ••• menu).
+              GestureDetector(
+                key: const Key('novel-tracking'),
+                onTap: onTracking,
+                child: Container(
+                  height: 28,
+                  padding: EdgeInsets.only(left: tracked.isEmpty ? 10 : 4, right: 10),
+                  decoration: BoxDecoration(
+                    color: tracked.isEmpty ? Paper.selected : Paper.accentTint,
+                    borderRadius: BorderRadius.circular(16),
+                  ),
+                  child: Row(
+                    mainAxisSize: MainAxisSize.min,
+                    children: [
+                      if (tracked.isEmpty)
+                        const BtIcon('bookmark', size: 15)
+                      else
+                        trackerChips(tracked, size: 20, ring: Paper.bg),
+                      const SizedBox(width: 5),
+                      Text(
+                        tracked.isEmpty ? 'Track' : 'Tracking',
+                        style: Txt.caption.copyWith(
+                          color: tracked.isEmpty ? Paper.fg : Paper.accent,
+                          fontWeight: FontWeight.w600,
+                        ),
+                      ),
+                    ],
+                  ),
+                ),
+              ),
+            ],
           ],
         ),
       ),

@@ -93,7 +93,7 @@ class _BackupPageState extends State<BackupPage> {
               ),
             ],
           ),
-          pageNote('Your library, progress and notes. Downloaded chapters aren’t included; they download again.'),
+          pageNote('Library, progress and notes. Downloads aren’t included.'),
           pageLabel('Import'),
           Panel(
             indent: 16,
@@ -218,7 +218,7 @@ Future<String?> showSyncSheet(BuildContext context) async {
         Text('Sync', style: Txt.section),
         const SizedBox(height: 10),
         Text(
-          'Keep your library, progress and notes the same on your phone and computer.',
+          'Keep your library the same on every device.',
           style: Txt.body.copyWith(color: Paper.fg2),
         ),
         const SizedBox(height: 14),
@@ -264,7 +264,7 @@ Future<String?> showSyncSheet(BuildContext context) async {
             ),
           ),
         const SizedBox(height: 12),
-        Text('You can turn sync off any time. Your backups stay in your Drive.', style: Txt.footnote),
+        Text('Turn it off any time. Backups stay in your Drive.', style: Txt.footnote),
       ],
     ),
   );
@@ -331,7 +331,7 @@ Future<void> showRestoreSheet(BuildContext context) async {
         const SizedBox(height: 12),
         pageNote(
           backups.isEmpty
-              ? 'No backups on this device yet. Back Up Now makes one.'
+              ? 'No backups on this device yet.'
               : 'The last 7 backups are kept on this device.',
         ),
       ],

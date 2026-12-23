@@ -1,3 +1,5 @@
+import 'dart:async';
+
 import 'package:flutter/services.dart';
 import 'package:material_ui/material_ui.dart';
 
@@ -5,6 +7,7 @@ import '../../src/rust/api/library.dart' show appPref;
 import '../../src/rust/api/trackers.dart';
 import '../../theme/components.dart';
 import '../../theme/paper.dart';
+import '../more/settings_pages.dart' show SwitchRow;
 import '../browse/browse.dart' show openInBrowser;
 import 'trackers.dart';
 
@@ -72,6 +75,20 @@ String _scaleNote(Tracker t, String scale) => switch (scale) {
   _ => '${t.name} uses a 10-point scale.',
 };
 
+/// A word for a 0–100 score, so a number means something at a glance (MyAnimeList's words).
+String _scoreWord(double v) => switch (v) {
+  >= 95 => 'Masterpiece',
+  >= 85 => 'Great',
+  >= 75 => 'Very Good',
+  >= 65 => 'Good',
+  >= 55 => 'Fine',
+  >= 45 => 'Average',
+  >= 35 => 'Bad',
+  >= 25 => 'Very Bad',
+  >= 15 => 'Horrible',
+  _ => 'Appalling',
+};
+
 String _scoreLabel(String scale, double score) {
   if (score <= 0) return 'Add score';
   final all = _scores(scale);
@@ -104,7 +121,7 @@ TrackerEntry _with(
 );
 
 /// Connect sheet (7.56, 2.24i). True once signed in.
-Future<bool> connectTracker(BuildContext context, Tracker t, {bool fromNovel = false}) async {
+Future<bool> connectTracker(BuildContext context, Tracker t) async {
   final go = await showBtSheet<bool>(
     context,
     title: '',
@@ -117,10 +134,10 @@ Future<bool> connectTracker(BuildContext context, Tracker t, {bool fromNovel = f
         children: [
           TrackerLogo(t, size: 64, radius: 16),
           const SizedBox(height: 14),
-          Text(fromNovel ? 'Sign in to track here' : 'Connect ${t.name}', style: Txt.section),
+          Text('Connect ${t.name}', style: Txt.section),
           const SizedBox(height: 14),
           Text(
-            'You’ll sign in on ${t.name}’s website. Booktale can then update your reading list, nothing else.',
+            'Sign in on ${t.name}’s website. Booktale only updates your list.',
             textAlign: TextAlign.center,
             style: Txt.body.copyWith(color: Paper.fg2),
           ),
@@ -129,7 +146,7 @@ Future<bool> connectTracker(BuildContext context, Tracker t, {bool fromNovel = f
             width: double.infinity,
             child: PillButton(
               key: const Key('tracker-continue'),
-              label: 'Continue to ${t.name}',
+              label: 'Continue',
               height: 52,
               onTap: () => Navigator.of(context).pop(true),
             ),
@@ -249,7 +266,7 @@ class _TrackingState extends State<_Tracking> {
 
   Future<void> _add(Tracker t) async {
     if (Trackers.login(t.id) == null || Trackers.login(t.id)!.expired) {
-      if (!await connectTracker(context, t, fromNovel: true) || !mounted) return;
+      if (!await connectTracker(context, t) || !mounted) return;
     }
     await _link(t);
   }
@@ -277,7 +294,7 @@ class _TrackingState extends State<_Tracking> {
         private: private,
         today: Trackers.today(),
       );
-      _justLinked = 'Linked just now · chapter ${_chapter(e.chapter)} sent';
+      _justLinked = 'Linked · chapter ${_chapter(e.chapter)} sent';
       await Trackers.sync(widget.bookId, force: true); // a list further ahead marks chapters read here
       await _load();
       widget.onChanged?.call();
@@ -293,7 +310,7 @@ class _TrackingState extends State<_Tracking> {
       context: context,
       builder: (c) => BtAlert(
         title: 'Stop Tracking?',
-        message: 'Your list on ${t.name} stays as it is. Booktale just stops updating it for this novel.',
+        message: 'Your ${t.name} list stays as it is.',
         action: 'Stop Tracking',
         actionKey: const Key('tracker-stop'),
         destructive: true,
@@ -307,7 +324,7 @@ class _TrackingState extends State<_Tracking> {
     if (!mounted) return;
     Toast.show(
       context,
-      'Stopped tracking on ${t.name}',
+      'Stopped Tracking',
       icon: 'tick',
       undo: () async {
         await trackerRestore(bookId: widget.bookId, entry: e, remoteId: e.remoteId);
@@ -403,7 +420,7 @@ class _TrackingState extends State<_Tracking> {
           Row(
             mainAxisAlignment: MainAxisAlignment.center,
             children: [
-              GlassButton(icon: 'chev-down', label: 'Fewer', onTap: () => setState(() => n = (n - 1).clamp(0, 99999))),
+              GlassButton(icon: 'minus', label: 'Fewer', onTap: () => setState(() => n = (n - 1).clamp(0, 99999))),
               SizedBox(
                 width: 140,
                 child: Column(
@@ -422,7 +439,7 @@ class _TrackingState extends State<_Tracking> {
           ),
           const SizedBox(height: 18),
           if (mine > 0 && mine != n)
-            SoftButton(label: 'Use my reading progress ($mine)', onTap: () => setState(() => n = mine)),
+            SoftButton(label: 'Use Chapter $mine', onTap: () => setState(() => n = mine)),
         ],
       ),
     );
@@ -439,44 +456,102 @@ class _TrackingState extends State<_Tracking> {
     );
   }
 
+  /// Score (2.24e): one big value on the service's own scale, a word for it, and a slider. Not a grid of numbers.
   Future<void> _scoreSheet(TrackerEntry e) async {
     final t = trackerOf(e.service);
     final scale = Trackers.login(e.service)?.scale ?? '10';
-    final all = [('—', 0.0), ..._scores(scale)];
-    final now = _scoreLabel(scale, e.score);
+    final all = _scores(scale);
+    if (all.isEmpty) return;
+    int nearest(double v) {
+      var best = 0;
+      for (var i = 1; i < all.length; i++) {
+        if ((all[i].$2 - v).abs() < (all[best].$2 - v).abs()) best = i;
+      }
+      return best;
+    }
+
+    int? i = e.score > 0 ? nearest(e.score) : null; // null: not scored yet
+    final suffix = scaleSuffix(scale)?.trim();
     final v = await showBtSheet<double>(
       context,
       title: 'Score',
-      maxHeight: 0.8,
-      builder: (context, _) => Column(
-        mainAxisSize: MainAxisSize.min,
-        crossAxisAlignment: CrossAxisAlignment.stretch,
-        children: [
-          Flexible(
-            child: SingleChildScrollView(
-              child: Wrap(
-                spacing: 8,
-                runSpacing: 8,
-                alignment: WrapAlignment.center,
-                children: [
-                  for (final (label, score) in all)
-                    OptionChip(
-                      label: label,
-                      on: label == now || (score == 0 && e.score <= 0),
-                      onTap: () => Navigator.of(context).pop(score),
-                    ),
-                ],
-              ),
+      confirmKey: const Key('tracker-score-done'),
+      onConfirm: (c) async => Navigator.of(c).pop(i == null ? null : all[i!].$2),
+      builder: (context, setState) {
+        final at = i ?? nearest(70);
+        void go(int n) => setState(() => i = n.clamp(0, all.length - 1));
+        return Column(
+          mainAxisSize: MainAxisSize.min,
+          children: [
+            // Same as the Chapter sheet: − · big number · +. A new score starts mid-scale.
+            Row(
+              mainAxisAlignment: MainAxisAlignment.center,
+              children: [
+                _Repeat(
+                  onStep: () => go(i == null ? at : at - 1),
+                  child: GlassButton(
+                    key: const Key('tracker-score-fewer'),
+                    icon: 'minus',
+                    label: 'Lower',
+                    onTap: () => go(i == null ? at : at - 1),
+                  ),
+                ),
+                SizedBox(
+                  width: 160,
+                  child: Column(
+                    children: [
+                      Text.rich(
+                        TextSpan(
+                          text: i == null ? '—' : all[i!].$1,
+                          children: [
+                            if (i != null && suffix != null)
+                              TextSpan(
+                                text: ' $suffix',
+                                style: Txt.body.copyWith(color: Paper.fg2),
+                              ),
+                          ],
+                        ),
+                        key: const Key('tracker-score-value'),
+                        style: Txt.largeTitle,
+                      ),
+                      Text(
+                        i == null
+                            ? 'Not scored'
+                            : scale == '3'
+                            ? const ['Didn’t like it', 'It was OK', 'Liked it'][i!]
+                            : _scoreWord(all[i!].$2),
+                        key: const Key('tracker-score-word'),
+                        style: Txt.footnote,
+                      ),
+                    ],
+                  ),
+                ),
+                _Repeat(
+                  onStep: () => go(i == null ? at : at + 1),
+                  child: GlassButton(
+                    key: const Key('tracker-score-more'),
+                    icon: 'add',
+                    label: 'Higher',
+                    onTap: () => go(i == null ? at : at + 1),
+                  ),
+                ),
+              ],
             ),
-          ),
-          const SizedBox(height: 14),
-          Text(
-            '${_scaleNote(t, scale)} Scores follow each service’s own scale.',
-            textAlign: TextAlign.center,
-            style: Txt.footnote,
-          ),
-        ],
-      ),
+            const SizedBox(height: 16),
+            if (e.score > 0)
+              GestureDetector(
+                key: const Key('tracker-score-remove'),
+                behavior: HitTestBehavior.opaque,
+                onTap: () => Navigator.of(context).pop(0.0),
+                child: Padding(
+                  padding: const EdgeInsets.only(bottom: 12),
+                  child: Text('Remove Score', style: Txt.button.copyWith(color: Paper.danger)),
+                ),
+              ),
+            Text(_scaleNote(t, scale), textAlign: TextAlign.center, style: Txt.footnote),
+          ],
+        );
+      },
     );
     if (v != null && v != e.score) await _update(_with(e, score: v));
   }
@@ -524,7 +599,7 @@ class _TrackingState extends State<_Tracking> {
           ),
           const SizedBox(height: 14),
           if (finished != Trackers.today())
-            SoftButton(label: 'Set Finished to Today', onTap: () => setState(() => finished = Trackers.today())),
+            SoftButton(label: 'Finished Today', onTap: () => setState(() => finished = Trackers.today())),
         ],
       ),
     );
@@ -533,82 +608,143 @@ class _TrackingState extends State<_Tracking> {
     }
   }
 
-  Widget _cell(String label, String value, {Key? key, void Function(Rect)? onTap, bool hint = false, int flex = 1}) =>
-      Expanded(
-        flex: flex,
-        child: Builder(
-          builder: (b) => GestureDetector(
-            key: key,
-            behavior: HitTestBehavior.opaque,
-            onTap: onTap == null ? null : () => onTap(rectOf(b)),
-            child: Padding(
-              padding: const EdgeInsets.fromLTRB(14, 10, 10, 12),
-              child: Column(
-                crossAxisAlignment: CrossAxisAlignment.start,
-                children: [
-                  Text(label, style: Txt.caption.copyWith(color: Paper.fg2)),
-                  const SizedBox(height: 2),
-                  Text(
-                    value,
-                    style: Txt.body.copyWith(color: hint ? Paper.fg2 : Paper.fg),
-                    maxLines: 1,
-                    overflow: TextOverflow.ellipsis,
-                  ),
-                ],
-              ),
-            ),
-          ),
+  /// A stat, value only (Komikku-style); [hint] dims a placeholder such as "Score" when nothing is set.
+  Widget _cell(Widget value, {Key? key, void Function(Rect)? onTap, int flex = 1}) => Expanded(
+    flex: flex,
+    child: Builder(
+      builder: (b) => GestureDetector(
+        key: key,
+        behavior: HitTestBehavior.opaque,
+        onTap: onTap == null ? null : () => onTap(rectOf(b)),
+        child: Padding(
+          padding: const EdgeInsets.symmetric(horizontal: 6, vertical: 12),
+          child: Center(child: value),
         ),
-      );
+      ),
+    ),
+  );
 
-  Widget _line() => Container(height: 1, color: Paper.sep);
-  Widget _bar() => Container(width: 1, height: 58, color: Paper.sep);
+  Widget _value(String text, {bool hint = false, String? suffix}) => Text.rich(
+    TextSpan(
+      text: text,
+      children: [
+        if (suffix != null)
+          TextSpan(
+            text: suffix,
+            style: Txt.footnote.copyWith(color: Paper.fg2),
+          ),
+      ],
+    ),
+    style: Txt.body.copyWith(color: hint ? Paper.fg2 : Paper.fg),
+    maxLines: 1,
+    overflow: TextOverflow.ellipsis,
+  );
+
+  Widget _bar() => Container(width: 1, height: 24, color: Paper.sep);
+
+  /// "Started 3 Jan 2026 · Finished 9 Feb 2026"; Finished only once set.
+  String _dates(TrackerEntry e) {
+    if (e.started.isEmpty && e.finished.isEmpty) return 'Add Dates';
+    return [
+      if (e.started.isNotEmpty) 'Started ${_date(e.started)}',
+      if (e.finished.isNotEmpty) 'Finished ${_date(e.finished)}',
+    ].join(' · ');
+  }
 
   Widget _card(TrackerEntry e) {
     final t = trackerOf(e.service);
     final login = Trackers.login(e.service);
     final scale = login?.scale ?? '10';
-    final note = e.problem == 'signin' || login == null || login.expired
-        ? 'Sign in again to update ${t.name}'
+    final signIn = e.problem == 'signin' || login == null || login.expired;
+    final linked = _justLinked != null && _lastLinked == e.service;
+    // The title only when the service matched a different name: a wrong match shows itself.
+    final sub = linked
+        ? _justLinked!
         : e.pending
         ? 'Waiting to send'
+        : e.title.trim().toLowerCase() != widget.title.trim().toLowerCase()
+        ? e.title
         : null;
+    final suffix = scaleSuffix(scale);
     return Container(
       key: Key('tracker-card-${e.service}'),
       decoration: BoxDecoration(color: Paper.selected, borderRadius: BorderRadius.circular(20)),
       child: Column(
         children: [
           Padding(
-            padding: const EdgeInsets.fromLTRB(14, 12, 4, 10),
+            padding: const EdgeInsets.fromLTRB(12, 10, 6, 4),
             child: Row(
               children: [
-                TrackerLogo(t, size: 32),
-                const SizedBox(width: 12),
-                Expanded(
-                  child: Column(
-                    crossAxisAlignment: CrossAxisAlignment.start,
+                // Tap: open on the service; hold: copy the link (as in Komikku).
+                GestureDetector(
+                  key: Key('tracker-logo-${e.service}'),
+                  onTap: e.url.isEmpty ? null : () => openInBrowser(e.url),
+                  onLongPress: e.url.isEmpty
+                      ? null
+                      : () async {
+                          await Clipboard.setData(ClipboardData(text: e.url));
+                          if (mounted) Toast.show(context, 'Copied Link', icon: 'tick');
+                        },
+                  child: Stack(
+                    clipBehavior: Clip.none,
                     children: [
-                      Row(
-                        children: [
-                          Text(t.name, style: Txt.headline),
-                          if (e.private) ...[
-                            const SizedBox(width: 8),
-                            BtIcon('eye-off', size: 14, color: Paper.fg2),
-                            const SizedBox(width: 3),
-                            Text('Private', style: Txt.caption.copyWith(color: Paper.fg2)),
-                          ],
-                        ],
-                      ),
-                      Text(e.title, style: Txt.footnote, maxLines: 1, overflow: TextOverflow.ellipsis),
+                      TrackerLogo(t, size: 32),
+                      if (e.private)
+                        Positioned(
+                          right: -5,
+                          bottom: -5,
+                          child: Container(
+                            key: Key('tracker-private-${e.service}'),
+                            width: 18,
+                            height: 18,
+                            alignment: Alignment.center,
+                            decoration: BoxDecoration(
+                              color: Paper.inverse,
+                              shape: BoxShape.circle,
+                              border: Border.all(color: Paper.selected, width: 2),
+                            ),
+                            child: BtIcon('eye-off', size: 10, color: Paper.onInverse),
+                          ),
+                        ),
                     ],
                   ),
                 ),
+                const SizedBox(width: 12),
+                Expanded(
+                  // Tap the name to search again (link a different match).
+                  child: GestureDetector(
+                    behavior: HitTestBehavior.opaque,
+                    onTap: () => _link(t, again: true),
+                    child: Column(
+                      crossAxisAlignment: CrossAxisAlignment.start,
+                      children: [
+                        Text(t.name, style: Txt.headline),
+                        if (sub != null)
+                          Text(
+                            sub,
+                            style: Txt.footnote.copyWith(color: linked ? Paper.accent : Paper.fg2),
+                            maxLines: 1,
+                            overflow: TextOverflow.ellipsis,
+                          ),
+                      ],
+                    ),
+                  ),
+                ),
+                if (signIn)
+                  Padding(
+                    padding: const EdgeInsets.only(right: 6),
+                    child: TintButton(
+                      key: Key('tracker-signin-${e.service}'),
+                      label: 'Reconnect',
+                      onTap: () => _add(t),
+                    ),
+                  ),
                 Builder(
                   builder: (b) => GlassButton(
                     key: Key('tracker-more-${e.service}'),
                     icon: 'more',
                     label: 'More',
-                    size: 36,
+                    size: 34,
                     iconSize: 18,
                     onTap: () => _menu(e, rectOf(b)),
                   ),
@@ -616,63 +752,63 @@ class _TrackingState extends State<_Tracking> {
               ],
             ),
           ),
-          if (note != null || (_justLinked != null && _lastLinked == e.service))
-            GestureDetector(
-              onTap: note != null && note.startsWith('Sign') ? () => _add(t) : null,
-              child: Padding(
-                padding: const EdgeInsets.fromLTRB(14, 0, 14, 10),
-                child: Row(
+          Opacity(
+            // Out of date while signed out: still editable, sent once signed in.
+            opacity: signIn ? 0.55 : 1,
+            child: Column(
+              children: [
+                Row(
                   children: [
-                    BtIcon(note == null ? 'tick' : 'alert', size: 14, color: note == null ? Paper.accent : Paper.fg2),
-                    const SizedBox(width: 6),
-                    Expanded(
-                      child: Text(
-                        note ?? _justLinked!,
-                        style: Txt.footnote.copyWith(color: note == null ? Paper.accent : Paper.fg2),
-                      ),
+                    _cell(
+                      flex: 4,
+                      _value(_statusName(e.status)),
+                      key: Key('tracker-status-${e.service}'),
+                      onTap: (r) => _status(e, r),
                     ),
+                    _bar(),
+                    _cell(
+                      flex: 5,
+                      _value(_chapter(e.chapter), suffix: e.total > 0 ? ' / ${_count(e.total)}' : null),
+                      key: Key('tracker-chapter-${e.service}'),
+                      onTap: (_) => _chapterSheet(e),
+                    ),
+                    if (scale != 'none') ...[
+                      _bar(),
+                      _cell(
+                        flex: 3,
+                        e.score <= 0
+                            ? _value('Add Score', hint: true)
+                            : _value(_scoreLabel(scale, e.score), suffix: suffix),
+                        key: Key('tracker-score-${e.service}'),
+                        onTap: (_) => _scoreSheet(e),
+                      ),
+                    ],
                   ],
                 ),
-              ),
-            ),
-          _line(),
-          Row(
-            children: [
-              _cell(
-                flex: 4,
-                'Status',
-                _statusName(e.status),
-                key: Key('tracker-status-${e.service}'),
-                onTap: (r) => _status(e, r),
-              ),
-              _bar(),
-              _cell(
-                flex: 5,
-                'Chapter',
-                e.total > 0 ? '${_chapter(e.chapter)} / ${_count(e.total)}' : _chapter(e.chapter),
-                key: Key('tracker-chapter-${e.service}'),
-                onTap: (_) => _chapterSheet(e),
-              ),
-              if (scale != 'none') ...[
-                _bar(),
-                _cell(
-                  'Score',
-                  flex: 3,
-                  _scoreLabel(scale, e.score),
-                  hint: e.score <= 0,
-                  key: Key('tracker-score-${e.service}'),
-                  onTap: (_) => _scoreSheet(e),
+                GestureDetector(
+                  key: Key('tracker-dates-${e.service}'),
+                  behavior: HitTestBehavior.opaque,
+                  onTap: () => _datesSheet(e),
+                  child: Padding(
+                    padding: const EdgeInsets.fromLTRB(14, 0, 14, 12),
+                    child: Row(
+                      children: [
+                        BtIcon('clock', size: 13, color: Paper.fg2),
+                        const SizedBox(width: 6),
+                        Expanded(
+                          child: Text(
+                            _dates(e),
+                            style: Txt.footnote.copyWith(color: Paper.fg2),
+                            maxLines: 1,
+                            overflow: TextOverflow.ellipsis,
+                          ),
+                        ),
+                      ],
+                    ),
+                  ),
                 ),
               ],
-            ],
-          ),
-          _line(),
-          Row(
-            children: [
-              _cell('Started', _date(e.started), hint: e.started.isEmpty, onTap: (_) => _datesSheet(e)),
-              _bar(),
-              _cell('Finished', _date(e.finished), hint: e.finished.isEmpty, onTap: (_) => _datesSheet(e)),
-            ],
+            ),
           ),
         ],
       ),
@@ -680,7 +816,6 @@ class _TrackingState extends State<_Tracking> {
   }
 
   String? _lastLinked;
-
 
   @override
   Widget build(BuildContext context) {
@@ -695,9 +830,16 @@ class _TrackingState extends State<_Tracking> {
         crossAxisAlignment: CrossAxisAlignment.stretch,
         children: [
           for (final e in _entries) ...[_card(e), const SizedBox(height: 12)],
-          if (rest.isNotEmpty)
+          if (rest.isNotEmpty) ...[
+            if (_entries.isNotEmpty) ...[
+              const SizedBox(height: 6),
+              Padding(
+                padding: const EdgeInsets.only(left: 14, bottom: 6),
+                child: Text('Add', style: Txt.caption.copyWith(color: Paper.fg2)),
+              ),
+            ],
             Panel(
-              indent: 16,
+              indent: 54,
               radius: 20,
               color: Paper.selected,
               children: [
@@ -713,22 +855,39 @@ class _TrackingState extends State<_Tracking> {
                           TrackerLogo(t, size: 28, radius: 7),
                           const SizedBox(width: 12),
                           Expanded(child: Text(t.name, style: Txt.body)),
-                          BtIcon('add', size: 15, color: Paper.accent),
-                          const SizedBox(width: 4),
-                          Text('Add Tracking', style: Txt.body.copyWith(color: Paper.accent)),
+                          Container(
+                            width: 28,
+                            height: 28,
+                            alignment: Alignment.center,
+                            decoration: BoxDecoration(color: Paper.accentTint, shape: BoxShape.circle),
+                            child: Semantics(
+                              label: 'Add ${t.name}',
+                              child: BtIcon('add', size: 15, color: Paper.accent),
+                            ),
+                          ),
                         ],
                       ),
                     ),
                   ),
               ],
             ),
+          ],
           const SizedBox(height: 14),
-          Text('Booktale updates these when you finish a chapter. Tap any value to change it.', style: Txt.footnote),
+          Text('Updates as you read. Tap a value to change it.', style: Txt.footnote),
         ],
       ),
     );
   }
 }
+
+/// " /10" after a score, so 8 and 80 on two services don't look like they disagree.
+String? scaleSuffix(String scale) => switch (scale) {
+  '10' || '10.5' => ' /10',
+  '100' => ' /100',
+  '5' => ' /5',
+  _ when scale.startsWith('step:') => ' /100',
+  _ => null, // faces and stars carry their own scale
+};
 
 /// Link to… (Figma 2.25): search the service, pick the novel. Pops (hit, private).
 class _LinkSheet extends StatefulWidget {
@@ -748,6 +907,7 @@ class _LinkSheetState extends State<_LinkSheet> {
   List<TrackerHit>? _hits;
   String? _error;
   var _pick = 0;
+  var _private = false;
 
   @override
   void initState() {
@@ -779,7 +939,9 @@ class _LinkSheetState extends State<_LinkSheet> {
       if (mounted) {
         setState(() {
           _hits = const [];
-          _error = '$e'.contains('signin') ? 'Sign in again to search' : 'Couldn’t reach ${widget.tracker.name}';
+          _error = '$e'.contains('signin')
+              ? 'Reconnect ${widget.tracker.name} to search'
+              : 'Couldn’t reach ${widget.tracker.name}';
         });
       }
     }
@@ -826,7 +988,7 @@ class _LinkSheetState extends State<_LinkSheet> {
               : hits.isEmpty
               ? Padding(
                   padding: const EdgeInsets.all(28),
-                  child: Text(_error ?? 'Nothing found on ${t.name}', textAlign: TextAlign.center, style: Txt.footnote),
+                  child: Text(_error ?? 'No Results', textAlign: TextAlign.center, style: Txt.footnote),
                 )
               : ListView.builder(
                   shrinkWrap: true,
@@ -895,27 +1057,67 @@ class _LinkSheetState extends State<_LinkSheet> {
                 ),
         ),
         const SizedBox(height: 12),
+        // One action; private is a choice about it, not a second button.
+        if (_canHide.contains(t.id)) ...[
+          Panel(
+            radius: 20,
+            color: Paper.selected,
+            children: [
+              SwitchRow(
+                key: const Key('tracker-link-private'),
+                label: 'Track Privately',
+                detail: 'Only you can see it',
+                on: _private,
+                onTap: () => setState(() => _private = !_private),
+              ),
+            ],
+          ),
+          const SizedBox(height: 12),
+        ],
         PillButton(
           key: const Key('tracker-link-sync'),
-          label: 'Link and Sync Progress',
+          label: 'Link to ${t.name}',
           height: 52,
-          onTap: hits == null || hits.isEmpty ? null : () => Navigator.of(context).pop((hits[_pick], false)),
+          onTap: hits == null || hits.isEmpty ? null : () => Navigator.of(context).pop((hits[_pick], _private)),
         ),
-        if (_canHide.contains(t.id)) ...[
-          const SizedBox(height: 8),
-          SoftButton(
-            label: 'Track Privately',
-            icon: 'eye-off',
-            onTap: hits == null || hits.isEmpty ? null : () => Navigator.of(context).pop((hits[_pick], true)),
-          ),
-        ],
         const SizedBox(height: 10),
         Text(
-          'Your chapter${chapter > 0 ? ' ($chapter)' : ''} and status will be sent to ${t.name}.',
+          chapter > 0 ? 'Sends chapter $chapter and your status.' : 'Sends your status.',
           textAlign: TextAlign.center,
           style: Txt.footnote,
         ),
       ],
     );
   }
+}
+
+/// Holding − or + keeps stepping, like a volume button.
+class _Repeat extends StatefulWidget {
+  const _Repeat({required this.onStep, required this.child});
+
+  final VoidCallback onStep;
+  final Widget child;
+
+  @override
+  State<_Repeat> createState() => _RepeatState();
+}
+
+class _RepeatState extends State<_Repeat> {
+  Timer? _timer;
+
+  void _stop() => _timer?.cancel();
+
+  @override
+  void dispose() {
+    _stop();
+    super.dispose();
+  }
+
+  @override
+  Widget build(BuildContext context) => GestureDetector(
+    onLongPressStart: (_) => _timer = Timer.periodic(const Duration(milliseconds: 140), (_) => widget.onStep()),
+    onLongPressEnd: (_) => _stop(),
+    onLongPressCancel: _stop,
+    child: widget.child,
+  );
 }

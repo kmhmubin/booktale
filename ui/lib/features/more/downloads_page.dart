@@ -542,7 +542,7 @@ class _NovelDownloadsPageState extends State<NovelDownloadsPage> {
           ],
         ),
         if (!_all && _chapters.length > 5) ...[
-          pageNote('Showing 5 of ${_chapters.length} · Swipe a chapter to delete it.'),
+          pageNote('Showing 5 of ${_chapters.length} · Swipe to delete'),
           const SizedBox(height: 8),
           Panel(
             indent: 16,

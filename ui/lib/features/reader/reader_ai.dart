@@ -290,7 +290,7 @@ class _TranslateCardState extends State<TranslateCard> {
         setState(
           () => _error = e.code == 'language'
               ? 'This language can’t be translated on the phone.'
-              : 'Couldn’t translate. The first time needs the internet to get the language.',
+              : 'Couldn’t translate. The first time needs internet.',
         );
       }
     } on MissingPluginException {
@@ -489,8 +489,7 @@ class WhosWhoNotBuiltCard extends StatelessWidget {
           ),
           const SizedBox(height: 6),
           Text(
-            'Who’s Who isn’t built for this novel yet. Build it from Chapters 1–$chapter to see who people are '
-            'while you read.',
+            'Build Who’s Who from Chapters 1–$chapter to see who people are.',
             style: Txt.body.copyWith(fontSize: 15, height: 21 / 15, color: p.fg),
           ),
           const SizedBox(height: 10),

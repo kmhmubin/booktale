@@ -181,7 +181,7 @@ class _VoicePageState extends State<VoicePage> {
           ),
         pageNote(
           voice.contains(':') && !voice.startsWith('kokoro:') || (device?.network ?? false)
-              ? 'If the online voice can’t be reached, this phone’s own voice reads on.'
+              ? 'Offline, your phone’s own voice takes over.'
               : 'Free voices read on this phone. Nothing you read leaves it.',
         ),
       ],
@@ -372,7 +372,7 @@ class _DeviceVoicesPageState extends State<DeviceVoicesPage> {
         pageTitle(
           widget.online ? 'Phone Voices Online' : 'Phone Voices',
           widget.online
-              ? 'Google’s clearer versions of your phone’s voices. Free; they need an internet connection.'
+              ? 'Clearer versions of your phone’s voices. Free, needs internet.'
               : 'Your phone’s own voices. Free, and they work offline.',
         ),
         Panel(

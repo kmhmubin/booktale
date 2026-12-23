@@ -149,8 +149,7 @@ class Sync {
       builder: (context) => BtAlert(
         title: 'Turn Off Sync?',
         message:
-            'This device stops syncing. The copy in your ${name(status.value?.provider)} stays, so you can turn it '
-            'back on later.',
+            'Your ${name(status.value?.provider)} copy stays, so you can turn it back on later.',
         action: 'Turn Off',
         actionKey: const Key('sync-off'),
         destructive: true,
@@ -350,16 +349,14 @@ Future<void> showSyncSettings(BuildContext context) async {
             Group(children: [toggle('reader', 'Reader Settings', s.reader, (v) => copy(reader: v))]),
             const SizedBox(height: 12),
             Text(
-              'Theme, font, text size and layout. Off: each device keeps its own look, handy when a phone and a '
-              'tablet want different sizes.',
+              'Theme, font, text size and layout. Turn off to style each device on its own.',
               style: Txt.footnote,
             ),
             const SizedBox(height: 12),
             Text(
               last == 0
-                  ? 'Not synced yet. The phone may run background syncs a little later than set, to save battery.'
-                  : 'Last synced ${backupWhen(context, last)}. The phone may run background syncs a little later '
-                        'than set, to save battery.',
+                  ? 'Not synced yet.'
+                  : 'Last synced ${backupWhen(context, last)}.',
               style: Txt.footnote,
             ),
           ],

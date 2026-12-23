@@ -291,8 +291,7 @@ Future<void> showAppImport(BuildContext context, String fileName, AppBackup b) a
         ),
         const SizedBox(height: 12),
         Text(
-          'Novels already in your library are merged, not duplicated. Novels from sources you don’t have yet are '
-          'listed after import.',
+          'Novels you already have are merged. Missing sources are listed after import.',
           style: Txt.footnote,
         ),
       ],
@@ -546,7 +545,7 @@ class _MatchesPageState extends State<MatchesPage> {
       key: const Key('matches-page'),
       children: [
         pageTitle('Check $n match${n == 1 ? '' : 'es'}'),
-        pageNote('These look like the same novel under a slightly different name. We only join them if you say so.'),
+        pageNote('These may be the same novel under another name. They’re joined only if you say so.'),
         const SizedBox(height: 12),
         for (final (i, c) in widget.checks.indexed) ...[
           MatchCard(key: Key('match-$i'), check: c, same: _same[i], onChanged: (v) => setState(() => _same[i] = v)),
@@ -601,7 +600,7 @@ class ImportProgressCard extends StatelessWidget {
                   ImportShelf(run: run),
                   if (!run.finished) ...[
                     const SizedBox(height: 4),
-                    Text('You can keep using the app. Importing continues in the background.', style: Txt.footnote),
+                    Text('Importing continues in the background.', style: Txt.footnote),
                   ],
                 ],
               ),

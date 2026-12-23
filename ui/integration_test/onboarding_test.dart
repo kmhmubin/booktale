@@ -200,7 +200,7 @@ void main() {
     await tap(tester, 'ob-by-link');
     await tester.enterText(find.byKey(const Key('ob-link-field')), 'not a link');
     await tap(tester, 'ob-next', 1500);
-    expect(find.textContaining('There’s no source list at that link'), findsOneWidget);
+    expect(find.textContaining('No source list at that link'), findsOneWidget);
 
     // A GitHub file page, the way people share it; HEAD keeps it apart from the bundled test list.
     await tester.enterText(

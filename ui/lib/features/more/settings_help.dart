@@ -136,7 +136,7 @@ const backupFaq = [
 const trackingFaq = [
   (
     q: 'What does tracking do?',
-    a: 'It keeps your reading list on sites like AniList or NovelUpdates up to date, so you don’t have to mark chapters there yourself.',
+    a: 'It updates your lists on sites like AniList or NovelUpdates as you read.',
     link: null,
     url: null,
   ),
@@ -148,7 +148,7 @@ const trackingFaq = [
   ),
   (
     q: 'What gets sent?',
-    a: 'Only each novel’s status, chapter, score and dates, and only to services you connect. Your password stays with the service: you sign in on its own website.',
+    a: 'Only status, chapter, score and dates, and only to services you connect. You sign in on the service’s own website, so Booktale never sees your password.',
     link: null,
     url: null,
   ),
@@ -166,7 +166,7 @@ const trackingFaq = [
   ),
   (
     q: 'What does “Get progress from trackers” do?',
-    a: 'If you read somewhere else, Booktale moves its own progress forward to match the tracker. It never moves progress backwards.',
+    a: 'If you read somewhere else, Booktale catches up to the tracker. It never moves progress backwards.',
     link: null,
     url: null,
   ),

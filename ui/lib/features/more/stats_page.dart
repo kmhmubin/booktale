@@ -630,7 +630,7 @@ class _AwardsCard extends StatelessWidget {
             ],
           ),
           const SizedBox(height: 6),
-          Text('Just for fun. Awards never expire and nothing is lost if you take a break.', style: Txt.footnote),
+          Text('Just for fun. Awards never expire.', style: Txt.footnote),
         ],
       ),
     );

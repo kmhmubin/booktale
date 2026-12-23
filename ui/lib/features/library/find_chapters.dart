@@ -215,8 +215,7 @@ Future<int?> showFindChapters(BuildContext context, String fileName, Uint8List b
             ],
           ),
           pageNote(
-            'Other options: every N lines, blank-line breaks, or one long chapter. Chinese, Korean and Russian '
-            'encodings are found for you.',
+            'Other options: every N lines, blank lines, or one chapter.',
           ),
         ],
       );

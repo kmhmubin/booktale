@@ -362,8 +362,7 @@ class _Folder extends StatelessWidget {
       key: const Key('ob-folder'),
       art: Golpo('Moving', size: 110),
       title: 'Where should Booktale\nkeep your files?',
-      text: 'Pick a folder and Booktale makes a Booktale folder in it, easy to find in your Files app. It stays even '
-          'if you uninstall the app.',
+      text: 'Booktale makes its folder there, easy to find in Files. It stays if you uninstall.',
       body: [
         Padding(
           padding: const EdgeInsets.symmetric(horizontal: 16),
@@ -377,7 +376,7 @@ class _Folder extends StatelessWidget {
           ),
         ),
       ],
-      note: 'Documents is a good place. You can move it later in Settings › Downloads.',
+      note: 'Documents works well. You can move it later.',
       link: 'Not Now',
       onLink: next,
       action: 'Choose Folder',
@@ -526,7 +525,7 @@ Future<bool?> showBringHow(BuildContext context, {int app = 0}) {
             crossAxisAlignment: CrossAxisAlignment.stretch,
             children: [
               Text(
-                'Booktale reads backups from these apps. Pick yours to see how to make one.',
+                'Pick your app to see how to make a backup.',
                 style: Txt.subhead.copyWith(color: p.fg2),
               ),
               const SizedBox(height: 12),
@@ -560,8 +559,8 @@ Future<bool?> showBringHow(BuildContext context, {int app = 0}) {
               const SizedBox(height: 12),
               Text(
                 a.file.startsWith('.')
-                    ? 'The file ends in ${a.file}. Booktale reads it on this phone; nothing is uploaded.'
-                    : 'The file starts with ${a.file}. Booktale reads it on this phone; nothing is uploaded.',
+                    ? 'The file ends in ${a.file}.'
+                    : 'The file starts with ${a.file}.',
                 style: Txt.footnote,
               ),
               const SizedBox(height: 16),
@@ -599,7 +598,7 @@ class _CouldntRead extends StatelessWidget {
     centre: true,
     art: Golpo('No Connection', size: 110),
     title: 'We couldn’t read\nthis file',
-    text: 'Booktale reads backups from Kothagolp, Novery, LNReader and QuickNovel. Choose the file one of them saved.',
+    text: 'Choose a backup from Kothagolp, Novery, LNReader or QuickNovel.',
     link: 'Start Fresh Instead',
     accentLink: true,
     onLink: () => _swap(context, _Sources(done: done)),
@@ -796,7 +795,7 @@ class _MatchesState extends State<_Matches> {
       key: const Key('ob-matches'),
       back: false,
       title: 'Check $n match${n == 1 ? '' : 'es'}',
-      text: 'These look like the same novel under a slightly different name. We only join them if you say so.',
+      text: 'These may be the same novel under another name. They’re joined only if you say so.',
       body: [
         for (final (i, c) in widget.checks.indexed)
           Padding(
@@ -897,7 +896,7 @@ class _RestoreState extends State<_Restore> {
     key: const Key('ob-restore-page'),
     art: Golpo('Backed Up', size: 100),
     title: 'Restore your library',
-    text: 'Bring back your novels, progress, notes and settings from a Booktale backup.',
+    text: 'Bring back your library from a Booktale backup.',
     body: [
       _Choice(
         key: const Key('ob-drive'),
@@ -1152,8 +1151,7 @@ class _SourcesState extends State<_Sources> {
     art: Golpo('Add Source', size: 100),
     title: 'Where do novels\ncome from?',
     text:
-        'Booktale doesn’t include any novels or sources. Sources are small add-ons made and shared by the '
-        'community, each one reading a single website.',
+        'Booktale comes without novels. Sources are community add-ons, each reading one website.',
     body: [
       _Choice(
         key: const Key('ob-by-link'),
@@ -1215,7 +1213,7 @@ class _ListByLinkState extends State<_ListByLink> {
     } catch (_) {
       setState(
         () => _error =
-            'There’s no source list at that link. Check that it points to the list’s folder or its index.json.',
+            'No source list at that link. Link to the list’s folder or its index.json.',
       );
     }
     if (mounted) setState(() => _busy = false);
@@ -1229,8 +1227,7 @@ class _ListByLinkState extends State<_ListByLink> {
       art: Golpo('Add Source', size: 100),
       title: 'Add a source list',
       text:
-          'Paste the link to a source list, from GitHub or any website. You’ll see what’s in it before anything '
-          'is installed.',
+          'Paste a source list link. You’ll see what’s in it before anything is installed.',
       body: [
         Container(
           height: 56,
@@ -1264,7 +1261,7 @@ class _ListByLinkState extends State<_ListByLink> {
                 key: const Key('ob-link-preview'),
                 icon: r.official ? 'tick' : 'alert',
                 label: '${r.name} · ${r.count} source${r.count == 1 ? '' : 's'}',
-                detail: 'Made and run by its owner, not Booktale. Only add lists from people you trust.',
+                detail: 'Run by its owner, not Booktale. Add only lists you trust.',
                 trailing: const SizedBox(),
               ),
             ],
@@ -1601,8 +1598,7 @@ class _KeepSafeState extends State<_KeepSafe> {
       art: Golpo('Backed Up', size: 100),
       title: 'Keep your library safe',
       text:
-          'Booktale has no account, so your library lives on this phone. A backup brings it back if you lose or '
-          'change it.',
+          'Booktale has no account, so a backup is how you get your library back.',
       body: [
         option('ob-backup-daily', 'clock', 'Back Up Every Day', 'On this phone · keeps the last 7 · recommended', true),
         GestureDetector(
@@ -1642,7 +1638,7 @@ Future<void> askAfterFirstAdd(BuildContext context) async {
     key: 'ob-notify',
     art: 'Notify',
     title: 'Know when new chapters arrive?',
-    text: 'Only for novels in your library. No ads, ever. You can change this in Settings › Updates.',
+    text: 'Only for novels in your library. No ads, ever.',
     action: 'Turn On Notifications',
   );
   if (on != true) return;
@@ -1656,8 +1652,7 @@ Future<void> askAfterFirstAdd(BuildContext context) async {
     art: 'Rest',
     title: 'One more thing for new chapters',
     text:
-        'Android pauses apps in the background to save battery. To check while you’re away, allow Booktale to run '
-        'without battery limits.',
+        'To check while you’re away, let Booktale run without battery limits.',
     points: const [
       ('timer', 'Checks every 12 hours, only for novels in your library'),
       ('wifi-off', 'Skips checks on mobile data if you ask it to'),

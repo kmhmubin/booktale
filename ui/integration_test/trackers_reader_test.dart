@@ -14,8 +14,8 @@ import 'live_trackers.dart';
 
 /// The real reader driving each real tracker (3.57). For every connected service, a novel linked to it is
 /// read by scrolling:
-/// - through chapter 1: "Trackers set to chapter 1" shows and the app sends it by itself;
-/// - through chapter 2 with "Show a note when trackers update" off: no toast, still sent;
+/// - through chapter 1: "Updated to chapter 1" shows and the app sends it by itself;
+/// - through chapter 2 with "Show Undo after updates" off: no toast, still sent;
 /// - through chapter 3 with "Update after each chapter" off: nothing queued.
 /// The title is taken off the list again. Run it like trackers_live_test.dart (adb install -r, then read
 /// `adb logcat -s flutter`).
@@ -54,7 +54,7 @@ void main() {
         await settle(tester, 600);
 
         // Chapter 1, note on.
-        await readUntil(tester, find.text('Trackers set to chapter 1'));
+        await readUntil(tester, find.text('Updated to chapter 1'));
         await sentByApp(tester, book, 1);
         await tester.runAsync(() async {
           expect((await pullUntil(t.id, auth, book, (e) => e?.chapter == 1))?.chapter, 1);
@@ -65,7 +65,7 @@ void main() {
         // Chapter 2, note off: no toast, still sent.
         await readUntil(tester, find.text('Chapter 3'), extra: 4); // its heading up to the top
         await settle(tester, 800);
-        expect(find.text('Trackers set to chapter 2'), findsNothing, reason: 'the note is switched off');
+        expect(find.text('Updated to chapter 2'), findsNothing, reason: 'the note is switched off');
         await sentByApp(tester, book, 2);
         await tester.runAsync(() async {
           expect((await pullUntil(t.id, auth, book, (e) => e?.chapter == 2))?.chapter, 2);
@@ -76,7 +76,7 @@ void main() {
         // Chapter 3, updates off: nothing queued.
         await readUntil(tester, find.text('Chapter 4'), extra: 4);
         await settle(tester, 1500);
-        expect(find.text('Trackers set to chapter 3'), findsNothing);
+        expect(find.text('Updated to chapter 3'), findsNothing);
         await tester.runAsync(() async {
           final l = (await bookTrackers(bookId: book)).single;
           expect((l.chapter, l.pending), (2.0, false), reason: 'nothing queued with updates off');

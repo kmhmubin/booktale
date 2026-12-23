@@ -551,7 +551,7 @@ class _SourcePageState extends State<SourcePage> {
               Padding(
                 padding: const EdgeInsets.symmetric(horizontal: 4),
                 child: Text(
-                  'Filters come from ${widget.source.name}. Other sources offer different ones.',
+                  'Filters come from ${widget.source.name}.',
                   style: Txt.caption,
                 ),
               ),

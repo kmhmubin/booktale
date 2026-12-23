@@ -451,7 +451,7 @@ class _NovelSettingsPageState extends State<NovelSettingsPage> {
               ),
             ],
           ),
-          pageNote('These settings only change ${widget.title}. Defaults for every novel are in Settings.'),
+          pageNote('Only for ${widget.title}. Defaults are in Settings.'),
           const SizedBox(height: 18),
           Padding(
             padding: const EdgeInsets.only(left: 4),

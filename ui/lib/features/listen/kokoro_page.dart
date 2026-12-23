@@ -108,8 +108,7 @@ class _KokoroPageState extends State<KokoroPage> {
       key: const Key('kokoro-slow'),
       padding: const EdgeInsets.fromLTRB(4, 8, 4, 0),
       child: Text(
-        'This phone makes Kokoro’s speech about ${rtf.toStringAsFixed(1)}× slower than it’s read aloud, so listening '
-        'will pause between sentences. Phone Voices are smoother here.',
+        'Kokoro runs about ${rtf.toStringAsFixed(1)}× too slow here, so it pauses between sentences. Phone Voices are smoother.',
         style: Txt.footnote.copyWith(color: Paper.danger),
       ),
     );
@@ -123,7 +122,7 @@ class _KokoroPageState extends State<KokoroPage> {
       key: const Key('kokoro-page'),
       action: helpButton(context, 'About Kokoro', faq: kokoroFaq),
       children: [
-        pageTitle('Kokoro', 'A natural-sounding voice that runs on this phone. Free, and nothing you read leaves it.'),
+        pageTitle('Kokoro', 'A natural voice that runs on this phone. Free and private.'),
         if (!_installed) ...[
           Panel(
             indent: 56,
@@ -188,7 +187,7 @@ class _KokoroPageState extends State<KokoroPage> {
               ),
             )
           else
-            pageNote('Needs about 350 MB of space. If the connection drops, it carries on where it stopped.'),
+            pageNote('Needs about 350 MB. Resumes if the connection drops.'),
           pageLabel('Voices You’ll Get'),
         ] else ...[
           _speedNote(),

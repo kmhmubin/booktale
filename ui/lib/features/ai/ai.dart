@@ -91,7 +91,7 @@ class AiProblem {
   static const notSetUp = AiProblem('AI isn’t set up yet', 'Add a key in AI Providers to use it.');
   static const noImageProvider = AiProblem(
     'No image provider yet',
-    'Image providers arrive in a later update. Try again then, or change the provider.',
+    'Image providers come in a later update.',
   );
 }
 
@@ -250,7 +250,7 @@ class _Recap extends StatelessWidget {
           Text('Nothing to recap yet', style: Txt.section),
           const SizedBox(height: 8),
           Text(
-            'Recaps cover the chapters you’ve read, never past them. Start reading and come back.',
+            'Recaps cover only chapters you’ve read. Start reading to get one.',
             style: Txt.subhead.copyWith(color: Paper.fg2),
           ),
           if (onContinue != null) ...[const SizedBox(height: 18), PillButton(label: continueLabel, onTap: onContinue)],
@@ -267,7 +267,7 @@ class _Recap extends StatelessWidget {
           Text('Catch up on $chaptersRead chapters?', style: Txt.section),
           const SizedBox(height: 8),
           Text(
-            'Booktale will summarise the chapters you’ve read, once. After that, recaps are instant and free.',
+            'Booktale summarises your read chapters once. Later recaps are instant.',
             style: Txt.subhead.copyWith(color: Paper.fg2),
           ),
           const SizedBox(height: 16),
@@ -590,7 +590,7 @@ class _NotBuilt extends StatelessWidget {
       Text('No Who’s Who yet', style: Txt.section),
       const SizedBox(height: 8),
       Text(
-        'Build it once from the chapters you’ve read, and people, places and terms show here.',
+        'Build it once to see people, places and terms from what you’ve read.',
         style: Txt.subhead.copyWith(color: Paper.fg2),
       ),
       const SizedBox(height: 18),
@@ -1057,7 +1057,7 @@ class _WhosWhoPageState extends State<WhosWhoPage> {
             padding: const EdgeInsets.only(top: 60),
             child: AiProgress(
               title: 'Building Who’s Who',
-              body: 'Reading your finished chapters for people, places and terms. Nothing past where you are.',
+              body: 'Finding people, places and terms in chapters you’ve read.',
               job: job,
               onStop: () => Navigator.of(context).pop(),
             ),
@@ -1075,8 +1075,7 @@ class _WhosWhoPageState extends State<WhosWhoPage> {
           Text('Build Who’s Who', style: Txt.section, textAlign: TextAlign.center),
           const SizedBox(height: 8),
           Text(
-            'Booktale reads the chapters you’ve finished and keeps a list of people, places and terms. '
-            'Nothing past where you are.',
+            'A list of people, places and terms from chapters you’ve finished.',
             style: Txt.subhead.copyWith(color: Paper.fg2),
             textAlign: TextAlign.center,
           ),
@@ -1222,7 +1221,7 @@ class _AiHelpersPageState extends State<AiHelpersPage> {
     return TitlePage(
       key: const Key('ai-helpers'),
       children: [
-        pageTitle('AI Features', 'Optional help, chosen by you. Off until you turn it on, and never shows anything past where you are.'),
+        pageTitle('AI Features', 'Off until you turn it on. Never shows anything past where you are.'),
         pageLabel('Features'),
         Panel(
           indent: 16,
@@ -1272,8 +1271,8 @@ class _AiHelpersPageState extends State<AiHelpersPage> {
           ],
         ),
         pageNote(
-          'AI Picks sends the titles and genres of novels in your library. Recap and Characters send the text of chapters '
-          'you’ve read. Images send only the picture’s description to AI Horde. Keys stay on this device.',
+          'AI Picks sends titles and genres. Recap and Characters send chapters you’ve read. Images send only a '
+          'description. Keys stay on this device.',
         ),
       ],
     );

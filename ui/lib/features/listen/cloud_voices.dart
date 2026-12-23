@@ -182,7 +182,7 @@ class _CloudVoicesPageState extends State<CloudVoicesPage> {
           ),
           if (shown.isEmpty) pageNote('Your ${_info.$2} account has no voices yet.'),
           const SizedBox(height: 20),
-          pageNote('Uses your ${_info.$2} key from More › AI Providers. Change or remove it there.'),
+          pageNote('Uses your ${_info.$2} key from AI Providers.'),
         ],
         pageNote(
           'Listening again is free: audio is kept on this phone.',

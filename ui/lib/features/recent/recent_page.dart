@@ -237,7 +237,7 @@ class RecentPageState extends State<RecentPage> {
           barrierColor: Paper.dim,
           builder: (context) => BtAlert(
             title: 'Clear Reading History?',
-            message: 'Your place in each novel is kept. Only this list is cleared.',
+            message: 'Your place in each novel is kept.',
             action: 'Clear',
             actionKey: const Key('history-clear-confirm'),
             destructive: true,
@@ -834,8 +834,8 @@ class RecentPageState extends State<RecentPage> {
             art: const Golpo('Caught Up'),
             title: 'Nothing New Yet',
             text: empty
-                ? 'Add novels to your library and their new chapters will show up here.'
-                : 'New chapters of your library novels will show up here.',
+                ? 'New chapters of library novels show up here.'
+                : 'New chapters show up here.',
             action: empty ? 'Browse Novels' : null,
             onAction: empty ? widget.onBrowse : null,
             primary: true,
@@ -898,7 +898,7 @@ class RecentPageState extends State<RecentPage> {
             key: const Key('history-empty'),
             art: const Golpo('Reading'),
             title: 'No Reading History',
-            text: 'Chapters you open will show up here, newest first.',
+            text: 'Chapters you open show up here.',
           ),
         ),
       ];
@@ -1433,7 +1433,7 @@ class _KeepChecking extends StatelessWidget {
               Text('Keep checking for new chapters?', textAlign: TextAlign.center, style: Txt.section),
               const SizedBox(height: 14),
               Text(
-                'Android pauses apps in the background to save battery. To check while you’re away, allow Booktale to run without battery limits.',
+                'To check while you’re away, let Booktale run without battery limits.',
                 textAlign: TextAlign.center,
                 style: Txt.body.copyWith(color: Paper.fg2),
               ),

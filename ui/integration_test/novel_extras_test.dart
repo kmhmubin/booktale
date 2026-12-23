@@ -61,6 +61,8 @@ void main() {
     await open();
     // 2.1b: every helper off → no ✦.
     expect(find.byKey(const Key('novel-ai')), findsNothing);
+    // Tracking sits under the source, "Track" until a tracker is linked.
+    expect(find.descendant(of: find.byKey(const Key('novel-tracking')), matching: find.text('Track')), findsOneWidget);
     await shot();
 
     // 2.15

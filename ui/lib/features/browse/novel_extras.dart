@@ -199,8 +199,7 @@ Future<void> showRatings(BuildContext context, {required double rating, int? cou
           ),
           const SizedBox(height: 16),
           Text(
-            'Reviews come from $source. $source doesn’t share written reviews, and moving to another source may show '
-            'a different rating.',
+            '$source doesn’t share written reviews. Other sources may rate it differently.',
             style: Txt.caption.copyWith(fontWeight: FontWeight.w400),
           ),
         ],

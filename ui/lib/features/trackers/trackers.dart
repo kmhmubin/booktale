@@ -455,7 +455,7 @@ abstract final class Trackers {
   static final _synced = <int, DateTime>{};
 
   /// Two-way sync for one novel (Mihon/Komikku's refresh): lists further ahead mark chapters read here when
-  /// "Sync progress both ways" is on; lists behind move up to Booktale. [force] skips the 10-minute rest per
+  /// "Get progress from trackers" is on; lists behind move up to Booktale. [force] skips the 10-minute rest per
   /// novel (after linking, library update). Returns the chapter now read through here, or 0.
   static Future<int> sync(int bookId, {bool force = false}) async {
     installWeb();
@@ -493,7 +493,7 @@ abstract final class Trackers {
   static bool _pref(String key, bool def) => (appPref(key: key) ?? (def ? 'on' : 'off')) == 'on';
 
   /// Chapter [chapter] (1-based) was read ([marked]: marked read on the novel page). Behind links move to it
-  /// after the Undo window, with "Trackers set to chapter N · Undo" (3.57, 2.44), or after asking (2.45).
+  /// after the Undo window, with "Updated to chapter N · Undo" (3.57, 2.44), or after asking (2.45).
   static Future<void> chapterRead(
     BuildContext context,
     int bookId,
@@ -514,9 +514,9 @@ abstract final class Trackers {
         context: context,
         builder: (c) => BtAlert(
           key: const Key('tracker-ask'),
-          title: 'Update trackers to chapter $chapter?',
+          title: 'Update to Chapter $chapter?',
           message:
-              '$what still ${names.length == 1 ? 'says' : 'say'} ${chapter - 1}. You ${marked ? 'marked' : 'read'} $chapter here.',
+              '$what still ${names.length == 1 ? 'shows' : 'show'} chapter ${chapter - 1}.',
           action: 'Update',
           actionKey: const Key('tracker-ask-update'),
           onAction: () => Navigator.of(c).pop(true),
@@ -526,11 +526,11 @@ abstract final class Trackers {
     }
     final moved = await trackerChapterRead(bookId: bookId, chapter: chapter.toDouble(), today: _today());
     if (moved.isEmpty) return;
-    // "Show a note when trackers update" off: the same update, sent after the same wait, without the toast.
+    // "Show Undo after updates" off: the same update, sent after the same wait, without the toast.
     if (context.mounted && _pref('track.toast', true)) {
       Toast.show(
         context,
-        'Trackers set to chapter $chapter',
+        'Updated to chapter $chapter',
         bottom: bottom,
         undo: () => trackerUndo(bookId: bookId).ignore(),
         leading: trackerChips(moved, ring: Paper.inverse),

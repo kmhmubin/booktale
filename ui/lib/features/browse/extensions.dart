@@ -815,7 +815,7 @@ class _ReposPageState extends State<ReposPage> {
         if (untrusted.isNotEmpty) ...[
           pageLabel('Not Trusted'),
           Panel(indent: 56, children: [for (final r in untrusted) _row(r)]),
-          pageNote('Extensions from repositories you haven’t trusted stay off until you review them.'),
+          pageNote('Extensions from untrusted repositories stay off until you review them.'),
         ],
         const SizedBox(height: 22),
         Panel(
