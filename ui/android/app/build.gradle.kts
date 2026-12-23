@@ -17,7 +17,8 @@ val dropboxKey: String = Properties().apply {
 // Trackers (Settings › Tracking): each service's OAuth client id, from local.properties
 // `tracker.<service>.clientId=…` or TRACKER_<SERVICE>_CLIENT_ID. A missing one hides that sign-in.
 // Hoshika only registers confidential clients, so its `tracker.hoshika.clientSecret` (TRACKER_HOSHIKA_CLIENT_SECRET)
-// is built in too; like any secret in an app it can be read out of the APK, and PKCE still guards each sign-in.
+// goes into debug builds only: anything built into an APK can be read out of it, so release builds carry no
+// secret and the app hides Hoshika until Hoshika lets apps sign in with PKCE alone (no secret).
 val localProps = Properties().apply {
     rootProject.file("local.properties").takeIf { it.exists() }?.inputStream()?.use { load(it) }
 }
@@ -55,7 +56,7 @@ android {
         manifestPlaceholders["dropboxScheme"] = "db-" + dropboxKey.ifEmpty { "none" }
         resValue("string", "dropbox_key", dropboxKey)
         trackerIds.forEach { (service, id) -> resValue("string", "tracker_$service", id) }
-        trackerSecrets.forEach { (service, secret) -> resValue("string", "tracker_${service}_secret", secret) }
+        trackerSecrets.keys.forEach { service -> resValue("string", "tracker_${service}_secret", "") }
     }
 
     // Pack only the ABIs flutter asked for (flutter run / --target-platform pass target-platform), so
@@ -66,6 +67,9 @@ android {
     }
 
     buildTypes {
+        debug {
+            trackerSecrets.forEach { (service, secret) -> resValue("string", "tracker_${service}_secret", secret) }
+        }
         release {
             // TODO: Add your own signing config for the release build.
             // Signing with the debug keys for now, so `flutter run --release` works.

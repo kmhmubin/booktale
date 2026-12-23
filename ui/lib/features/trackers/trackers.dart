@@ -1,6 +1,7 @@
 import 'dart:async';
 import 'dart:convert';
 
+import 'package:flutter/foundation.dart' show kDebugMode;
 import 'package:flutter/services.dart';
 import 'package:material_ui/material_ui.dart';
 
@@ -25,6 +26,7 @@ class Tracker {
     this.scope,
     this.issuer,
     this.redirect,
+    this.secret = false,
     this.paused = false,
   });
 
@@ -41,6 +43,10 @@ class Tracker {
   /// An https hand-off page for services that refuse app redirects (Hoshika); it passes the code on to
   /// `app.booktale://oauth/<id>`. Null: the app redirect itself.
   final String? redirect;
+
+  /// The service only signs apps in with a client secret (Hoshika). Only debug builds carry one, so without
+  /// it the service stays hidden.
+  final bool secret;
 
   /// Kept but not offered: hidden from Settings and Add Tracking until the service works again. Its client,
   /// sign-in and links stay in place, so turning it back on is this one flag.
@@ -123,11 +129,16 @@ const allTrackers = [
     scope: 'openid profile offline_access',
     // Hoshika only redirects to https; this GitHub Pages page (gh-pages branch) hands the code to the app.
     redirect: 'https://kmhmubin.github.io/booktale/oauth/hoshika/',
+    secret: true,
   ),
 ];
 
 /// The services offered in the app.
-final trackers = [for (final t in allTrackers) if (!t.paused) t];
+/// The services offered: not paused, and secret-bound ones only in debug builds (the only ones with a secret).
+final trackers = [
+  for (final t in allTrackers)
+    if (!t.paused && (!t.secret || kDebugMode)) t,
+];
 
 Tracker trackerOf(String id) => allTrackers.firstWhere((t) => t.id == id);
 
@@ -229,7 +240,8 @@ abstract final class Trackers {
 
   static Future<bool> available(Tracker t) async =>
       t.authorize == null ||
-      ((await _drive.invokeMethod<String>('trackerClient', {'service': t.id}).catchError((_) => '')) ?? '').isNotEmpty;
+      ((await _drive.invokeMethod<String>('trackerClient', {'service': t.id}).catchError((_) => '')) ?? '').isNotEmpty &&
+          (!t.secret || (await _secret(t.id)).isNotEmpty);
 
   static Future<void> _save(String service, TrackerAccount me, Map<String, Object?> token) async {
     await setAppPref(
