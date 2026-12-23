@@ -494,18 +494,20 @@ abstract final class Trackers {
 
   /// Chapter [chapter] (1-based) was read ([marked]: marked read on the novel page). Behind links move to it
   /// after the Undo window, with "Updated to chapter N · Undo" (3.57, 2.44), or after asking (2.45).
-  static Future<void> chapterRead(
+  /// Returns whether any tracker moved. [toast] false: the caller shows one toast for both (Figma 2.56).
+  static Future<bool> chapterRead(
     BuildContext context,
     int bookId,
     int chapter, {
     bool marked = false,
     double? bottom,
+    bool toast = true,
   }) async {
-    if (!_pref(marked ? 'track.marked' : 'track.each', true)) return;
-    if (await historyPaused().catchError((_) => false)) return; // Incognito sends nothing
+    if (!_pref(marked ? 'track.marked' : 'track.each', true)) return false;
+    if (await historyPaused().catchError((_) => false)) return false; // Incognito sends nothing
     if (_pref('track.ask', false)) {
       final behind = await trackersBehind(bookId: bookId, chapter: chapter.toDouble());
-      if (behind.isEmpty || !context.mounted) return;
+      if (behind.isEmpty || !context.mounted) return false;
       final names = behind.map((s) => trackerOf(s).name).toList();
       final what = names.length == 1
           ? names.first
@@ -522,12 +524,12 @@ abstract final class Trackers {
           onAction: () => Navigator.of(c).pop(true),
         ),
       );
-      if (go != true || !context.mounted) return;
+      if (go != true || !context.mounted) return false;
     }
     final moved = await trackerChapterRead(bookId: bookId, chapter: chapter.toDouble(), today: _today());
-    if (moved.isEmpty) return;
+    if (moved.isEmpty) return false;
     // "Show Undo after updates" off: the same update, sent after the same wait, without the toast.
-    if (context.mounted && _pref('track.toast', true)) {
+    if (toast && context.mounted && _pref('track.toast', true)) {
       Toast.show(
         context,
         'Updated to chapter $chapter',
@@ -538,6 +540,7 @@ abstract final class Trackers {
     }
     _timer?.cancel();
     _timer = Timer(const Duration(seconds: 7), flush); // bt-core UNDO_SECS = 6
+    return true;
   }
 
   static String today() => _today();

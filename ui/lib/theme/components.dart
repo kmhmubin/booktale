@@ -1117,6 +1117,7 @@ abstract final class Toast {
     String action = 'Undo',
     double? bottom,
     Widget? leading,
+    Key? key,
   }) {
     hide();
     final overlay = Overlay.of(context, rootOverlay: true);
@@ -1129,6 +1130,7 @@ abstract final class Toast {
           child: Material(
             type: MaterialType.transparency,
             child: Container(
+              key: key,
               height: 44,
               padding: const EdgeInsets.symmetric(horizontal: 16),
               decoration: BoxDecoration(

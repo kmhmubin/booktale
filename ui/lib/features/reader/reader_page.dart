@@ -216,7 +216,7 @@ class _ReaderPageState extends State<ReaderPage> with SingleTickerProviderStateM
     if (chapter < 0 || chapter >= _chapters.length) return;
     statsChapterRead(chapterId: _chapters[chapter].id, offsetMinutes: _offset).ignore();
     // Figma 3.57: linked trackers follow, after an Undo window.
-    Trackers.chapterRead(_inner, widget.book.id, chapter + 1, bottom: 28).catchError((_) {});
+    Trackers.chapterRead(_inner, widget.book.id, chapter + 1, bottom: 28).catchError((_) => false);
     // Recap and Who's Who keep up (every 5 chapters, in the background), once the read mark has landed.
     Future<void>.delayed(const Duration(seconds: 3), () => aiCatchUp(widget.book.id, widget.book.title)).ignore();
   }

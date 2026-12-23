@@ -718,16 +718,17 @@ void main() {
     await Scrollable.ensureVisible(tester.element(find.byKey(const Key('chapter-1'))), alignment: 0.3);
     await tester.pumpAndSettle();
     await tester.tap(find.byKey(const Key('chapter-1')));
-    // Hold another row: everything between is selected (2.53).
+    // Hold another row › Select Up to Here (2.57).
     await tester.longPress(find.byKey(const Key('chapter-3')));
     await tester.pumpAndSettle();
-    expect(find.text('Selected 3 chapters'), findsOneWidget);
-    Toast.hide();
+    await tester.tap(find.byKey(const Key('select-up-to-here')));
+    await tester.pumpAndSettle();
+    expect(find.text('3 Selected'), findsOneWidget);
     await tester.tap(find.byKey(const Key('chapter-3'))); // 1 and 2 stay, picked only by the range
     await tester.pump();
-    expect(find.byKey(const Key('select-read')), findsOneWidget);
-    await tester.tap(find.byKey(const Key('select-read')));
-    await until(find.text('Marked as Read'));
+    expect(find.byKey(const Key('range-pill-read')), findsOneWidget); // two chapters: the range bar (2.55)
+    await tester.tap(find.byKey(const Key('range-pill-read')));
+    await until(find.text('2 marked as read'));
     Toast.hide();
     var now = await bookChapters(bookId: id);
     expect([for (final c in now.take(4)) c.isRead], [false, true, true, false]);
