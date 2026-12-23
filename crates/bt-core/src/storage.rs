@@ -278,6 +278,65 @@ INSERT INTO reading_time2(day, hour, book_id, seconds) SELECT day, hour, book_id
 DROP TABLE reading_time;
 ALTER TABLE reading_time2 RENAME TO reading_time;
 CREATE INDEX reading_time_day ON reading_time(day);
+", r"
+-- For You's candidate pool (recommend.rs): every novel a source list showed, so picks improve over time.
+CREATE TABLE rec_pool(
+    url TEXT PRIMARY KEY,
+    source_id TEXT NOT NULL,
+    title TEXT NOT NULL,
+    cover TEXT,
+    genres TEXT NOT NULL DEFAULT '[]',
+    seen_at INTEGER NOT NULL
+);
+CREATE INDEX rec_pool_seen ON rec_pool(seen_at);
+", r"
+-- AI helpers (lore.rs): chapter summaries, the story so far, Who's Who and pictures; spoiler-bounded by
+-- reading_progress.furthest_chapter_index when made.
+CREATE TABLE ai_summaries(
+    book_id INTEGER NOT NULL REFERENCES books(id) ON DELETE CASCADE,
+    chapter INTEGER NOT NULL,
+    text TEXT NOT NULL,
+    created_at INTEGER NOT NULL,
+    PRIMARY KEY(book_id, chapter)
+);
+CREATE TABLE ai_recaps(
+    book_id INTEGER PRIMARY KEY REFERENCES books(id) ON DELETE CASCADE,
+    upto INTEGER NOT NULL,
+    paragraphs TEXT NOT NULL,
+    created_at INTEGER NOT NULL
+);
+CREATE TABLE lore_entries(
+    id INTEGER PRIMARY KEY,
+    book_id INTEGER NOT NULL REFERENCES books(id) ON DELETE CASCADE,
+    name TEXT NOT NULL,
+    kind TEXT NOT NULL DEFAULT 'person',
+    role TEXT NOT NULL DEFAULT '',
+    aka TEXT NOT NULL DEFAULT '[]',
+    about TEXT NOT NULL DEFAULT '',
+    since INTEGER NOT NULL DEFAULT 1,
+    relations TEXT NOT NULL DEFAULT '[]',
+    keep INTEGER NOT NULL DEFAULT 0
+);
+CREATE INDEX lore_book ON lore_entries(book_id);
+CREATE TABLE ai_images(
+    id INTEGER PRIMARY KEY,
+    book_id INTEGER NOT NULL REFERENCES books(id) ON DELETE CASCADE,
+    path TEXT NOT NULL,
+    title TEXT NOT NULL,
+    caption TEXT NOT NULL DEFAULT '',
+    style TEXT NOT NULL DEFAULT '',
+    subject TEXT,
+    created_at INTEGER NOT NULL
+);
+", r"
+-- Who's Who as a graph: which chapters each entry appears in (lore.rs). 'Appears with' is worked out from shared
+-- chapters, so the AI never writes relationships.
+CREATE TABLE lore_mentions(
+    entry_id INTEGER NOT NULL REFERENCES lore_entries(id) ON DELETE CASCADE,
+    chapter INTEGER NOT NULL,
+    PRIMARY KEY(entry_id, chapter)
+);
+CREATE INDEX lore_mentions_chapter ON lore_mentions(chapter);
 "];
 
 pub struct Store {

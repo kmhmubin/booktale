@@ -1,6 +1,6 @@
 import 'dart:async';
 import 'dart:convert';
-import 'dart:math' show log, min;
+import 'dart:math' show log;
 
 import 'package:material_ui/material_ui.dart';
 
@@ -9,7 +9,8 @@ import '../../src/rust/api/sources.dart';
 import '../../theme/components.dart';
 import '../../theme/golpo.dart';
 import '../../theme/paper.dart';
-import '../../src/rust/api/ai.dart' show AiCandidate, aiPicks;
+import '../../src/rust/api/ai.dart' show AiCandidate, aiDiscover, aiPicks;
+import '../../src/rust/api/recommend.dart';
 import '../ai/ai.dart' show AiProblem, AiHelpersPage;
 import '../more/settings_extras.dart' show AiProvidersPage, aiActive, aiModel, aiProvider, aiServiceName;
 import '../more/settings_pages.dart' show SwitchRow;
@@ -249,15 +250,48 @@ bool get allSources => appPref(key: 'foryou.allSources') != 'off';
 
 bool get aiPicksOn => appPref(key: 'ai.picks') == 'on';
 
+/// What the reader told For You, for the recommender: Not for Me, hidden authors, Your Taste.
+RecFeedback recFeedback() {
+  final t = tastePicks();
+  return RecFeedback(
+    notForMe: [for (final h in hiddenNovels()) '${h['u']}'],
+    hiddenAuthors: hiddenAuthors(),
+    liked: [for (final e in t.entries) if (e.value > 0) e.key],
+    avoided: [for (final e in t.entries) if (e.value < 0) e.key],
+  );
+}
+
+/// AI Discovery: novels the model knows outside the pool, kept only when a source has that exact title, so
+/// nothing invented shows. At most [max].
+Future<List<Pick>> aiDiscoverFor(
+  List<SourceInfo> sources,
+  ({String service, String key, String model}) a,
+  String profile,
+  List<String> known, {
+  int max = 4,
+}) async {
+  final got = await aiDiscover(service: a.service, key: a.key, model: a.model, profile: profile, exclude: known);
+  final out = <Pick>[];
+  for (final g in got) {
+    if (out.length >= max) break;
+    for (final s in sources.take(3)) {
+      final cards = await sourceNovels(sourceId: s.id, query: g.title, picked: const [], page: 1)
+          .then((r) => r.novels)
+          .catchError((Object _) => <NovelCard>[]);
+      final hit = cards.where((c) => _norm(c.title) == _norm(g.title) && !c.inLibrary).firstOrNull;
+      if (hit != null) {
+        out.add(Pick(source: s, card: hit, reason: g.reason.isEmpty ? 'The AI thinks you’ll like it' : g.reason));
+        break;
+      }
+    }
+  }
+  return out;
+}
+
 /// AI Picks (5.14–5.16): the model chooses among picks For You already found, so every card opens on a source.
 /// Null when there are too few picks to choose from. Throws the provider's problem as a sentence.
-Future<List<Pick>?> aiPicksFor(ForYouData d, ({String service, String key, String model}) a) async {
-  final seen = <String>{};
-  final cands = [
-    for (final p in visible([...d.top, ...d.genrePicks, ...d.different, for (final r in d.like) ...r.picks, ...d.justAdded]))
-      if (!p.card.inLibrary && seen.add(p.card.url)) p,
-  ].take(40).toList();
-  if (cands.length < 8) return null;
+/// The reader as the AI sees them: library novels (most read first) and Your Taste.
+Future<String> aiProfile() async {
   // Library novels, most read first ("12 read" says how far in).
   final lib = [
     for (final b in await forYouSeed())
@@ -272,12 +306,21 @@ Future<List<Pick>?> aiPicksFor(ForYouData d, ({String service, String key, Strin
     for (final e in t.entries)
       if (liked ? e.value > 0 : e.value < 0) e.key,
   ].join(', ');
-  final profile = [
+  return [
     'Reader profile:',
     'In their library: ${read.isEmpty ? 'nothing yet' : read.join('; ')}',
     if (genres(true).isNotEmpty) 'Likes: ${genres(true)}',
     if (genres(false).isNotEmpty) 'Not interested in: ${genres(false)}',
   ].join('\n');
+}
+
+Future<List<Pick>?> aiPicksFor(ForYouData d, ({String service, String key, String model}) a, String profile) async {
+  final seen = <String>{};
+  final cands = [
+    for (final p in visible([...d.top, ...d.genrePicks, ...d.different, for (final r in d.like) ...r.picks, ...d.justAdded]))
+      if (!p.card.inLibrary && seen.add(p.card.url)) p,
+  ].take(40).toList();
+  if (cands.length < 8) return null;
   final got = await aiPicks(
     service: a.service,
     key: a.key,
@@ -427,7 +470,6 @@ Future<ForYouData> buildForYou(List<SourceInfo> all, {void Function(String sourc
     if (v < 0) weight.remove(_norm(g));
   }
   final ranked = (weight.entries.toList()..sort((a, b) => b.value.compareTo(a.value))).map((e) => label[e.key]!);
-  final top = (weight.values.isEmpty ? 1.0 : weight.values.reduce((a, b) => a > b ? a : b));
   final byId = {for (final s in all) s.id: s};
 
   // More Like (5.3, 5.7): the most-read library novels that have related novels.
@@ -510,22 +552,29 @@ Future<ForYouData> buildForYou(List<SourceInfo> all, {void Function(String sourc
     r.picks.retainWhere((p) => p.card.inLibrary || !owned.contains(_norm(p.card.title)));
   }
 
-  // Top Picks: related novels of what you read, and your top genre's popular ones; more lists = higher.
-  final cands = <String, Pick>{};
-  void add(Pick p, double score) {
-    final c = cands.putIfAbsent(p.card.url, () => p);
-    c.score += score + (p.card.genre == null ? 0 : (weight[_norm(p.card.genre!)] ?? 0) / top * 2);
-  }
-
-  for (final (i, r) in like.indexed) {
-    for (final p in r.picks) {
-      add(p, 4 - i * 0.5);
-    }
-  }
-  for (final (i, p) in genrePicks.indexed) {
-    add(p, 2 - min(i, 20) * 0.05);
-  }
-  final topPicks = visible(cands.values.toList()..sort((a, b) => b.score.compareTo(a.score))).take(10).toList();
+  // Top Picks (recommend.rs): everything fetched joins the pool, then the whole pool is ranked by taste.
+  final seen = [
+    for (final p in [...genrePicks, ...different, ...justAdded, for (final r in like) ...r.picks])
+      RecCard(
+        sourceId: p.source.id,
+        url: p.card.url,
+        title: p.card.title,
+        cover: p.card.cover,
+        genres: recSplitGenres(text: p.card.genre ?? ''),
+      ),
+  ];
+  final best = await recRank(fresh: seen, feedback: recFeedback(), limit: 10);
+  final topPicks = visible([
+    for (final r in best)
+      if (byId[r.sourceId] case final src? when sources.contains(src))
+        Pick(
+          source: src,
+          card: NovelCard(title: r.title, url: r.url, cover: r.cover, inLibrary: false, genre: r.genre),
+          reason: r.reason,
+          score: r.score,
+          anchor: r.anchor,
+        ),
+  ]);
 
   // By Authors You Like: novels opened but not added, by authors in the library.
   final authors = {for (final b in lib) ?b.author};
@@ -992,13 +1041,20 @@ class ForYouViewState extends State<ForYouView> {
         _aiNoSetup = true;
         return;
       }
-      final got = await aiPicksFor(d, a);
+      final profile = await aiProfile();
+      final got = await aiPicksFor(d, a, profile);
+      // Discovery reaches past the pool; a failure there keeps the picks.
+      final known = [
+        for (final b in await forYouSeed()) b.title,
+        for (final p in [...d.top, ...d.genrePicks, ...d.different, ...?got]) p.card.title,
+      ];
+      final found = await aiDiscoverFor(widget.sources, a, profile, known).catchError((Object _) => <Pick>[]);
       _aiFailedAt = null;
       if (!identical(d, _data)) return; // a newer build replaced these picks; _aiAgain runs on it
-      if (got == null) {
+      if (got == null && found.isEmpty) {
         _aiFew = true;
       } else {
-        d.ai = got;
+        d.ai = [...?got, ...found];
         await setAppPref(key: 'foryou.cache', value: jsonEncode(d.toJson()));
       }
     } catch (e) {

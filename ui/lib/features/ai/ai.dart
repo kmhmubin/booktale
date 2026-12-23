@@ -1,20 +1,45 @@
 import 'dart:io' show File;
+import 'dart:typed_data' show Uint32List;
 
 import 'package:material_ui/material_ui.dart';
 
 import '../../src/rust/api/library.dart' show appPref, setAppPref;
+import '../../src/rust/api/sources.dart' show novelSetCover;
 import '../../theme/components.dart';
 import '../../theme/golpo.dart';
 import '../../theme/paper.dart';
-import '../../src/rust/api/ai.dart' show aiModels;
+import '../../src/rust/api/ai.dart'
+    show
+        AiJobState,
+        LoreEntry,
+        aiBook,
+        aiBuild,
+        aiForget,
+        aiImageCreate,
+        aiImageDelete,
+        aiImageFor,
+        aiJob,
+        aiLoreDelete,
+        aiLoreSave,
+        aiModels,
+        aiStop;
 import '../more/settings_extras.dart'
-    show AiProvidersPage, aiActive, aiModel, aiProvider, aiProviders, aiServiceName, aiTextServices, setAiModel, setAiProvider;
+    show
+        AiProvidersPage,
+        aiActive,
+        aiModel,
+        aiProvider,
+        aiProviders,
+        aiServiceName,
+        aiTextServices,
+        setAiModel,
+        setAiProvider;
 import '../more/settings_pages.dart' show SwitchRow;
 import '../reader/chapter_image.dart' show ImageViewer;
 
-/// AI helpers (Figma 2.27–2.41, 7.60). Keys live in AI Providers (settings_extras.dart); calls go through Rust
-/// bt-core ai.rs. Recap, Who's Who and images are still screens that take their data (phase 2–4 of the AI spec).
-// ponytail: nothing is stored yet; [AiBook.of] is empty and actions end at "isn't set up yet" (2.35, 2.37).
+/// AI helpers (Figma 2.27–2.41, 7.60). Keys live in AI Providers (settings_extras.dart); text calls go through
+/// Rust bt-core ai.rs, what they make is kept by lore.rs (bt-ffi api/ai.rs runs the building job), pictures come
+/// from AI Horde (horde.rs). Everything is bounded by the chapters read so far.
 
 /// More › AI Features switches (7.60). All off by default (2.1b: no ✦ on the novel page).
 const aiHelpers = ['recap', 'characters', 'images'];
@@ -28,14 +53,34 @@ class AiEntry {
   AiEntry({
     required this.name,
     required this.role,
+    this.id = 0,
+    this.bookId = 0,
     this.kind = AiKind.person,
     this.aka = const [],
     this.about = '',
     this.since = 1,
     this.relations = const [],
+    this.chapters = const [],
     this.keep = false,
+    this.picture,
   });
 
+  factory AiEntry.of(int bookId, LoreEntry e, String? picture) => AiEntry(
+    id: e.id,
+    bookId: bookId,
+    name: e.name,
+    role: e.role,
+    kind: AiKind.values.firstWhere((k) => k.name == e.kind, orElse: () => AiKind.person),
+    aka: e.aka,
+    about: e.about,
+    since: e.since,
+    relations: [for (final r in e.relations) (r.name, r.relation)],
+    chapters: e.chapters,
+    keep: e.keep,
+    picture: picture,
+  );
+
+  final int id, bookId;
   String name, role, about;
   AiKind kind;
   List<String> aka;
@@ -43,26 +88,87 @@ class AiEntry {
   /// First chapter they appear in ("Chapter 1 onward").
   int since;
 
-  /// (name, relation) — "Deruth Henituse · Father".
+  /// Appears with: (name, "12 chapters together"), worked out from shared chapters, never written by the AI.
   List<(String, String)> relations;
+
+  /// Chapters it appears in (Who's Who's graph links), in order.
+  final List<int> chapters;
 
   /// Keep my changes: the AI won't rewrite this entry.
   bool keep;
+
+  /// Portrait picked with "For Character" (2.38).
+  final String? picture;
+
+  /// Saved as edited; the reader's edits are what Keep my changes protects.
+  Future<void> save() => aiLoreSave(
+    bookId: bookId,
+    entry: LoreEntry(
+      id: id,
+      name: name,
+      kind: kind.name,
+      role: role,
+      aka: aka,
+      about: about,
+      since: since,
+      chapters: Uint32List.fromList(chapters),
+      relations: const [],
+      keep: keep,
+    ),
+  );
 }
 
 /// A picture made by the image provider (2.29, 2.38).
 class AiImage {
-  const AiImage({required this.title, required this.caption, required this.path, this.style = 'Storybook'});
+  const AiImage({
+    required this.title,
+    required this.caption,
+    required this.path,
+    this.id = 0,
+    this.style = 'Storybook',
+    this.subject,
+  });
 
+  final int id;
   final String title, caption, path, style;
+  final String? subject;
 }
 
 /// What the helpers know about one novel, up to where the reader is.
 class AiBook {
-  AiBook({this.recap = const [], this.lastChapter, this.whosWho, this.images = const []});
+  AiBook({
+    this.bookId = 0,
+    this.chaptersRead = 0,
+    this.recap = const [],
+    this.recapUpto = 0,
+    this.pending = 0,
+    this.earlier = 0,
+    this.fromChapter = 0,
+    this.toUnlock = 0,
+    this.lastChapter,
+    this.whosWho,
+    this.images = const [],
+  });
+
+  final int bookId;
+
+  /// Chapters the helpers may use: read so far (bt-core lore.rs ai_read_chapters).
+  final int chaptersRead;
 
   /// The story so far (2.27), a paragraph each; empty until prepared (2.33).
   final List<String> recap;
+
+  /// Chapters [recap] covers; behind [chaptersRead] once the reader reads on.
+  final int recapUpto;
+
+  /// Recent read chapters not summarised yet; [earlier] read ones before the first build's window (lore.rs WINDOW).
+  final int pending, earlier;
+
+  /// First chapter summarised: recaps cover [fromChapter]–[recapUpto].
+  final int fromChapter;
+
+  /// Chapters left to read before Recap and Who's Who start (lore.rs MIN_READ: 5, or the whole novel if shorter).
+  final int toUnlock;
 
   /// Recap of the last chapter read ("Recap only Chapter 507").
   final String? lastChapter;
@@ -71,29 +177,103 @@ class AiBook {
   List<AiEntry>? whosWho;
   final List<AiImage> images;
 
-  static AiBook of(int bookId) => AiBook(); // ponytail: the AI system fills this in later
+  static AiBook of(int bookId) {
+    try {
+      final d = aiBook(bookId: bookId);
+      final images = [
+        for (final p in d.images)
+          AiImage(id: p.id, title: p.title, caption: p.caption, path: p.path, style: p.style, subject: p.subject),
+      ];
+      String? portrait(String name) => images.where((i) => i.subject == name).firstOrNull?.path;
+      return AiBook(
+        bookId: bookId,
+        chaptersRead: d.chaptersRead,
+        recap: d.recap,
+        recapUpto: d.recapUpto,
+        pending: d.pending,
+        earlier: d.earlier,
+        fromChapter: d.fromChapter,
+        toUnlock: d.toUnlock,
+        lastChapter: d.lastChapter?.isEmpty ?? true ? null : d.lastChapter,
+        whosWho: d.whosWho == null ? null : [for (final e in d.whosWho!) AiEntry.of(bookId, e, portrait(e.name))],
+        images: images,
+      );
+    } on Object {
+      return AiBook(bookId: bookId); // library not open (tests) or the book is gone
+    }
+  }
 }
 
 /// A long job (2.34 recap, 2.40 Who's Who, 2.36 image): done of total, minutes left.
 class AiJob {
   const AiJob({required this.done, required this.total, this.found = 0, this.minutesLeft});
 
+  AiJob.of(AiJobState s) : this(done: s.done, total: s.total, found: s.found);
+
   final int done, total, found;
   final int? minutesLeft;
 }
 
-/// Why a helper couldn't run (2.35, 2.37). Until providers exist it is always "not set up".
+/// Why a helper couldn't run (2.35, 2.37).
 class AiProblem {
   const AiProblem(this.title, this.body);
 
   final String title, body;
 
   static const notSetUp = AiProblem('AI isn’t set up yet', 'Add a key in AI Providers to use it.');
-  static const noImageProvider = AiProblem(
-    'No image provider yet',
-    'Image providers come in a later update.',
-  );
 }
+
+/// Run the building job for [bookId] (summaries, Who's Who, the story so far) and report progress until it ends.
+/// Returns why it stopped, or null when it finished (or was stopped). A job already running is joined, not
+/// restarted, so closing and reopening a sheet just watches it again.
+/// [earlier] also reads chapters before the latest 30 ("Read Earlier Chapters").
+Future<AiProblem?> runAiBuild(int bookId, String title, void Function(AiJob) onProgress, {bool earlier = false}) async {
+  if (aiJob(bookId: bookId)?.running != true) {
+    final a = await aiActive();
+    if (a == null) return AiProblem.notSetUp;
+    aiBuild(bookId: bookId, title: title, service: a.service, key: a.key, model: a.model, earlier: earlier).ignore();
+    await Future<void>.delayed(const Duration(milliseconds: 300));
+  }
+  while (true) {
+    final s = aiJob(bookId: bookId);
+    if (s == null) return null;
+    onProgress(AiJob.of(s));
+    if (!s.running) return s.error == null ? null : AiProblem('Couldn’t finish', s.error!);
+    await Future<void>.delayed(const Duration(seconds: 1));
+  }
+}
+
+final _catchUpFailed = <int, DateTime>{};
+
+/// Quiet update as you read: once [BATCH] or more read chapters wait, summarise them in the background (one small
+/// request per 5 chapters). Only with Recap or Characters on, only after the reader built once themselves (the first
+/// build is their choice), and not within 30 minutes of a failure.
+Future<void> aiCatchUp(int bookId, String title) async {
+  if (!aiHelperOn('recap') && !aiHelperOn('characters')) return;
+  if (aiJob(bookId: bookId)?.running == true) return;
+  final failed = _catchUpFailed[bookId];
+  if (failed != null && DateTime.now().difference(failed) < const Duration(minutes: 30)) return;
+  final d = AiBook.of(bookId);
+  if (d.fromChapter == 0 || d.pending < 5) return;
+  if (await runAiBuild(bookId, title, (_) {}) != null) _catchUpFailed[bookId] = DateTime.now();
+}
+
+/// "3, 7, 12–15": chapter numbers as short ranges.
+String chapterRanges(List<int> chapters) {
+  final out = <String>[];
+  for (var i = 0; i < chapters.length; i++) {
+    final start = chapters[i];
+    while (i + 1 < chapters.length && chapters[i + 1] == chapters[i] + 1) {
+      i++;
+    }
+    out.add(start == chapters[i] ? '$start' : '$start–${chapters[i]}');
+  }
+  return out.length > 6 ? '${out.take(6).join(', ')} and ${out.length - 6} more' : out.join(', ');
+}
+
+/// "Read 3 more chapters first": shown instead of a build button while [AiBook.toUnlock] > 0.
+String readMoreFirst(int n, String what) =>
+    'Read $n more chapter${n == 1 ? '' : 's'} first. $what needs a few chapters to get things right.';
 
 Widget _sparkleButton(String label, VoidCallback onTap, {Key? key}) => GestureDetector(
   key: key,
@@ -119,25 +299,39 @@ Widget _note(String text) => Padding(
 
 /// Round initial (Figma "Character avatar"): accent letter on a tint circle.
 class Initial extends StatelessWidget {
-  const Initial(this.name, {super.key, this.size = 36});
+  const Initial(this.name, {super.key, this.size = 36, this.picture});
 
   final String name;
   final double size;
 
+  /// Portrait from "For Character" (2.38), shown instead of the letter.
+  final String? picture;
+
   @override
-  Widget build(BuildContext context) => Container(
-    width: size,
-    height: size,
-    alignment: Alignment.center,
-    decoration: BoxDecoration(color: Paper.accentTint, shape: BoxShape.circle),
-    child: Text(
-      name.characters.firstOrNull?.toUpperCase() ?? '?',
-      style: (size > 48 ? Txt.section : Txt.subhead).copyWith(color: Paper.accent, fontWeight: FontWeight.w600),
-    ),
-  );
+  Widget build(BuildContext context) => picture != null
+      ? ClipOval(
+          child: Image.file(
+            File(picture!),
+            width: size,
+            height: size,
+            fit: BoxFit.cover,
+            errorBuilder: (_, _, _) => Initial(name, size: size),
+          ),
+        )
+      : Container(
+          width: size,
+          height: size,
+          alignment: Alignment.center,
+          decoration: BoxDecoration(color: Paper.accentTint, shape: BoxShape.circle),
+          child: Text(
+            name.characters.firstOrNull?.toUpperCase() ?? '?',
+            style: (size > 48 ? Txt.section : Txt.subhead).copyWith(color: Paper.accent, fontWeight: FontWeight.w600),
+          ),
+        );
 }
 
-/// The ✦ sheet (Figma 2.27 Recap, 2.28 Characters, 2.29 Images, states 2.33–2.36).
+/// The ✦ sheet (Figma 2.27 Recap, 2.28 Characters, 2.29 Images, states 2.33–2.36). [chaptersRead] is only a
+/// fallback: what the helpers may use comes from [AiBook.chaptersRead].
 Future<void> showAiSheet(
   BuildContext context, {
   required int bookId,
@@ -147,9 +341,6 @@ Future<void> showAiSheet(
   VoidCallback? onContinue,
   String continueLabel = 'Continue',
   int tab = 0,
-
-  /// A picture being made (2.36).
-  String? making,
 }) {
   final tabs = [
     for (final (h, label) in [('recap', 'Recap'), ('characters', 'Characters'), ('images', 'Images')])
@@ -157,7 +348,31 @@ Future<void> showAiSheet(
   ];
   if (tabs.isEmpty) return Future.value();
   var at = tab.clamp(0, tabs.length - 1);
-  var recapState = data.recap.isEmpty ? 'first' : 'ready'; // first, failed (2.35)
+  final read = data.chaptersRead > 0 ? data.chaptersRead : chaptersRead;
+  var recapState = data.recap.isEmpty ? 'first' : 'ready'; // first, preparing (2.34), failed (2.35), ready
+  AiProblem? problem;
+  var job = const AiJob(done: 0, total: 0);
+  var open = true;
+  StateSetter? sheetState;
+  void update(VoidCallback f) => open ? sheetState?.call(f) : f();
+
+  Future<void> prepare({bool earlier = false}) async {
+    update(() => recapState = 'preparing');
+    final p = await runAiBuild(bookId, title, (j) => update(() => job = j), earlier: earlier);
+    final fresh = AiBook.of(bookId);
+    update(() {
+      data = fresh;
+      problem = p;
+      recapState = p != null ? 'failed' : (fresh.recap.isEmpty ? 'first' : 'ready');
+    });
+  }
+
+  // Read on since the last recap: bring it up to date (only the new chapters are sent).
+  if (aiHelperOn('recap') && data.recap.isNotEmpty && data.recapUpto < read) {
+    runAiBuild(bookId, title, (_) {}).then((p) {
+      if (p == null) update(() => data = AiBook.of(bookId));
+    }).ignore();
+  }
   return showBtSheet<void>(
     context,
     title: '',
@@ -178,70 +393,88 @@ Future<void> showAiSheet(
         ),
       ],
     ),
-    builder: (context, setState) => SingleChildScrollView(
-      child: switch (tabs[at]) {
-        'Recap' => _Recap(
-          state: recapState,
-          data: data,
-          chaptersRead: chaptersRead,
-          continueLabel: continueLabel,
-          onContinue: onContinue == null
-              ? null
-              : () {
-                  Navigator.of(context).pop();
-                  onContinue();
-                },
-          onPrepare: () => setState(() => recapState = 'failed'),
-          onNotNow: () => Navigator.of(context).pop(),
-        ),
-        'Characters' => _Characters(
-          data: data,
-          chaptersRead: chaptersRead,
-          onWhosWho: () {
-            Navigator.of(context).pop();
-            Navigator.of(context).push(
-              MaterialPageRoute<void>(
-                builder: (_) => WhosWhoPage(title: title, chaptersRead: chaptersRead, data: data),
-              ),
-            );
-          },
-        ),
-        _ => _Images(
-          data: data,
-          title: title,
-          making: making,
-          onCreate: () {
-            Navigator.of(context).pop();
-            showCreateImage(context, data: data);
-          },
-        ),
-      },
-    ),
-  );
+    builder: (context, setState) {
+      sheetState = setState;
+      return SingleChildScrollView(
+        child: switch (tabs[at]) {
+          'Recap' =>
+            recapState == 'preparing'
+                ? AiProgress(
+                    title: 'Preparing your recap',
+                    body: 'Summarising chapters you’ve read. You can close this and keep reading.',
+                    job: job,
+                    onStop: () => aiStop(bookId: bookId),
+                  )
+                : _Recap(
+                    state: recapState,
+                    problem: problem,
+                    data: data,
+                    chaptersRead: read,
+                    continueLabel: continueLabel,
+                    onContinue: onContinue == null
+                        ? null
+                        : () {
+                            Navigator.of(context).pop();
+                            onContinue();
+                          },
+                    onPrepare: prepare,
+                    onEarlier: () => prepare(earlier: true),
+                    onNotNow: () => Navigator.of(context).pop(),
+                  ),
+          'Characters' => _Characters(
+            data: data,
+            chaptersRead: read,
+            onWhosWho: () {
+              Navigator.of(context).pop();
+              Navigator.of(context).push(
+                MaterialPageRoute<void>(
+                  builder: (_) => WhosWhoPage(title: title, chaptersRead: read, data: data),
+                ),
+              );
+            },
+          ),
+          _ => _Images(
+            data: data,
+            title: title,
+            onCreate: () {
+              Navigator.of(context).pop();
+              showCreateImage(context, data: data);
+            },
+          ),
+        },
+      );
+    },
+  ).whenComplete(() => open = false);
 }
 
 class _Recap extends StatelessWidget {
   const _Recap({
     required this.state,
+    this.problem,
     required this.data,
     required this.chaptersRead,
     required this.continueLabel,
     required this.onContinue,
     required this.onPrepare,
+    this.onEarlier,
     required this.onNotNow,
   });
 
   final String state;
+  final AiProblem? problem;
   final AiBook data;
   final int chaptersRead;
   final String continueLabel;
   final VoidCallback? onContinue;
   final VoidCallback onPrepare, onNotNow;
 
+  /// Read Earlier Chapters: the read chapters before the first build's latest 30.
+  final VoidCallback? onEarlier;
+
   @override
   Widget build(BuildContext context) {
-    if (state == 'failed') return const AiUnavailable(problem: AiProblem.notSetUp);
-    if (state == 'first' && chaptersRead == 0) {
+    if (state == 'failed') return AiUnavailable(problem: problem ?? AiProblem.notSetUp, onRetry: onPrepare);
+    if (state == 'first' && (chaptersRead == 0 || data.toUnlock > 0)) {
       return Column(
         key: const Key('ai-recap-nothing'),
         crossAxisAlignment: CrossAxisAlignment.stretch,
@@ -250,7 +483,9 @@ class _Recap extends StatelessWidget {
           Text('Nothing to recap yet', style: Txt.section),
           const SizedBox(height: 8),
           Text(
-            'Recaps cover only chapters you’ve read. Start reading to get one.',
+            data.toUnlock > 0
+                ? readMoreFirst(data.toUnlock, 'A recap')
+                : 'Recaps cover only chapters you’ve read. Start reading to get one.',
             style: Txt.subhead.copyWith(color: Paper.fg2),
           ),
           if (onContinue != null) ...[const SizedBox(height: 18), PillButton(label: continueLabel, onTap: onContinue)],
@@ -264,10 +499,13 @@ class _Recap extends StatelessWidget {
         crossAxisAlignment: CrossAxisAlignment.stretch,
         children: [
           const SizedBox(height: 4),
-          Text('Catch up on $chaptersRead chapters?', style: Txt.section),
+          Text('Catch up on ${data.pending > 0 ? data.pending : chaptersRead} chapters?', style: Txt.section),
           const SizedBox(height: 8),
           Text(
-            'Booktale summarises your read chapters once. Later recaps are instant.',
+            data.earlier > 0
+                ? 'Booktale summarises the latest chapters you’ve read once, then keeps up as you read. You can add '
+                      'the ${data.earlier} earlier ones later.'
+                : 'Booktale summarises your read chapters once, then keeps up as you read.',
             style: Txt.subhead.copyWith(color: Paper.fg2),
           ),
           const SizedBox(height: 16),
@@ -315,7 +553,10 @@ class _Recap extends StatelessWidget {
             children: [
               BtIcon('sparkles', size: 13, color: Paper.accent),
               const SizedBox(width: 6),
-              Text('Chapters 1–$chaptersRead · No spoilers', style: Txt.caption.copyWith(color: Paper.accent)),
+              Text(
+                'Chapters ${data.fromChapter > 0 ? data.fromChapter : 1}–${data.recapUpto} · No spoilers',
+                style: Txt.caption.copyWith(color: Paper.accent),
+              ),
             ],
           ),
         ),
@@ -349,6 +590,15 @@ class _Recap extends StatelessWidget {
             child: PillButton(label: continueLabel, onTap: onContinue),
           ),
         ],
+        if (data.earlier > 0 && onEarlier != null)
+          Padding(
+            padding: const EdgeInsets.only(top: 8),
+            child: LinkButton(
+              key: const Key('ai-read-earlier'),
+              label: 'Read Earlier Chapters (${data.earlier})',
+              onTap: onEarlier!,
+            ),
+          ),
         _note('Made by your AI provider from chapters you’ve read. It can get details wrong.'),
       ],
     );
@@ -487,7 +737,7 @@ class _EntryRow extends StatelessWidget {
       height: 58,
       child: Row(
         children: [
-          Initial(entry.name),
+          Initial(entry.name, picture: entry.picture),
           const SizedBox(width: 12),
           Expanded(
             child: Column(
@@ -532,7 +782,7 @@ class _CharactersState extends State<_Characters> {
   Widget build(BuildContext context) {
     final all = widget.data.whosWho;
     if (all == null) {
-      return _NotBuilt(chaptersRead: widget.chaptersRead, onOpen: widget.onWhosWho);
+      return _NotBuilt(toUnlock: widget.data.toUnlock, onOpen: widget.onWhosWho);
     }
     final q = _q.trim().toLowerCase();
     final shown = all.where((e) => q.isEmpty ? e.kind == _kind : e.name.toLowerCase().contains(q)).take(5).toList();
@@ -577,9 +827,9 @@ class _CharactersState extends State<_Characters> {
 
 /// Characters before Who's Who is built: points at 2.39.
 class _NotBuilt extends StatelessWidget {
-  const _NotBuilt({required this.chaptersRead, required this.onOpen});
+  const _NotBuilt({required this.toUnlock, required this.onOpen});
 
-  final int chaptersRead;
+  final int toUnlock;
   final VoidCallback onOpen;
 
   @override
@@ -590,25 +840,26 @@ class _NotBuilt extends StatelessWidget {
       Text('No Who’s Who yet', style: Txt.section),
       const SizedBox(height: 8),
       Text(
-        'Build it once to see people, places and terms from what you’ve read.',
+        toUnlock > 0
+            ? readMoreFirst(toUnlock, 'Who’s Who')
+            : 'Build it once to see people, places and terms from what you’ve read.',
         style: Txt.subhead.copyWith(color: Paper.fg2),
       ),
-      const SizedBox(height: 18),
-      _sparkleButton('Open Who’s Who', onOpen, key: const Key('ai-open-whos-who')),
+      if (toUnlock == 0) ...[
+        const SizedBox(height: 18),
+        _sparkleButton('Open Who’s Who', onOpen, key: const Key('ai-open-whos-who')),
+      ],
     ],
   );
 }
 
 /// 2.29 Images tab (2.36 while one is being made).
 class _Images extends StatelessWidget {
-  const _Images({required this.data, required this.title, required this.onCreate, this.making});
+  const _Images({required this.data, required this.title, required this.onCreate});
 
   final AiBook data;
   final String title;
   final VoidCallback onCreate;
-
-  /// Name of the picture being made (2.36 "Painting… about 30 s").
-  final String? making;
 
   @override
   Widget build(BuildContext context) {
@@ -629,24 +880,6 @@ class _Images extends StatelessWidget {
       ),
     );
     final cards = [
-      if (making != null)
-        card(
-          Container(
-            color: Paper.selected,
-            alignment: Alignment.center,
-            child: Column(
-              mainAxisSize: MainAxisSize.min,
-              children: [
-                const LoadingDot(),
-                const SizedBox(height: 8),
-                Text('Painting… about 30 s', style: Txt.caption),
-              ],
-            ),
-          ),
-          making!,
-          '',
-          key: const Key('ai-image-making'),
-        ),
       for (final (i, img) in data.images.indexed)
         card(
           Image.file(
@@ -657,7 +890,7 @@ class _Images extends StatelessWidget {
           img.title,
           img.caption,
           key: Key('ai-image-$i'),
-          onTap: () => showAiImage(context, image: img),
+          onTap: () => showAiImage(context, image: img, data: data),
         ),
     ];
     return Column(
@@ -691,12 +924,13 @@ class _Images extends StatelessWidget {
 }
 
 /// 2.30 Create Image (2.37 when it fails).
-Future<void> showCreateImage(BuildContext context, {required AiBook data, AiEntry? subject}) {
+Future<void> showCreateImage(BuildContext context, {required AiBook data, AiEntry? subject, String? description}) {
   var kind = 0; // Character, Place, Moment
   var style = 'Storybook';
   var who = subject ?? data.whosWho?.firstOrNull;
-  final about = TextEditingController(text: who?.about ?? '');
+  final about = TextEditingController(text: description ?? who?.about ?? '');
   AiProblem? problem;
+  var painting = false;
   return showBtSheet<void>(
     context,
     title: '',
@@ -801,13 +1035,49 @@ Future<void> showCreateImage(BuildContext context, {required AiBook data, AiEntr
                   PillButton(label: 'Try Again', padding: 20, onTap: () => setState(() => problem = null)),
                 ],
               ),
-            ] else
-              _sparkleButton(
-                'Create',
-                () => setState(() => problem = AiProblem.noImageProvider),
-                key: const Key('ai-create-go'),
-              ),
-            _note('Only this description is sent to your image provider, never chapter text.'),
+            ] else if (painting)
+              Container(
+                key: const Key('ai-image-making'),
+                height: 48,
+                alignment: Alignment.center,
+                child: Row(
+                  mainAxisSize: MainAxisSize.min,
+                  children: [
+                    const LoadingDot(),
+                    const SizedBox(width: 10),
+                    Text('Painting… a minute or two when AI Horde is busy', style: Txt.footnote),
+                  ],
+                ),
+              )
+            else
+              _sparkleButton('Create', () async {
+                final text = about.text.trim();
+                if (text.isEmpty) return;
+                setState(() => painting = true);
+                final named = kind < 2 ? who?.name : null;
+                try {
+                  final img = await aiImageCreate(
+                    bookId: data.bookId,
+                    description: text,
+                    title: named ?? (kind == 1 ? 'A place' : 'A moment'),
+                    style: style,
+                    subject: null,
+                  );
+                  if (!context.mounted) return;
+                  Navigator.of(context).pop();
+                  final fresh = AiBook.of(data.bookId);
+                  final shown = fresh.images.where((i) => i.id == img.id).firstOrNull;
+                  if (shown != null) await showAiImage(context, image: shown, data: fresh);
+                } catch (e) {
+                  if (context.mounted) {
+                    setState(() {
+                      painting = false;
+                      problem = AiProblem('Couldn’t make the picture', e is String ? e : 'Try again in a moment.');
+                    });
+                  }
+                }
+              }, key: const Key('ai-create-go')),
+            _note('Only this description is sent to AI Horde, never chapter text. Pictures stay on this device.'),
           ],
         ),
       );
@@ -839,23 +1109,76 @@ class _Field extends StatelessWidget {
 }
 
 /// 2.38 Image viewer: Save, Set as Cover, For Character, Create Again, Delete.
-Future<void> showAiImage(BuildContext context, {required AiImage image}) => Navigator.of(context).push(
-  PageRouteBuilder<void>(
-    opaque: false,
-    pageBuilder: (_, _, _) => ImageViewer(
-      path: image.path,
-      title: image.title,
-      subtitle: '${image.style} · made with your image provider',
-      actions: [
-        // ponytail: Set as Cover / For Character / Create Again / Delete wait for the AI system's image store.
-        ('cover', 'book', 'Set as Cover', null),
-        ('character', 'users', 'For Character', null),
-        ('again', 'sparkles', 'Create Again', null),
-        ('delete', 'delete', 'Delete', null),
-      ],
+Future<void> showAiImage(BuildContext context, {required AiImage image, required AiBook data}) {
+  final nav = Navigator.of(context);
+  void say(String text) => ScaffoldMessenger.maybeOf(context)?.showSnackBar(SnackBar(content: Text(text)));
+  return nav.push(
+    PageRouteBuilder<void>(
+      opaque: false,
+      pageBuilder: (viewer, _, _) => ImageViewer(
+        path: image.path,
+        title: image.title,
+        subtitle: '${image.style} · made with AI Horde',
+        actions: [
+          (
+            'cover',
+            'book',
+            'Set as Cover',
+            () async {
+              try {
+                await novelSetCover(bookId: data.bookId, path: image.path);
+                say('Cover changed');
+              } catch (_) {
+                say('Couldn’t change the cover');
+              }
+            },
+          ),
+          (
+            'character',
+            'users',
+            'For Character',
+            () async {
+              final people = [
+                for (final e in data.whosWho ?? <AiEntry>[])
+                  if (e.kind != AiKind.term) e,
+              ];
+              if (people.isEmpty) return say('Build Who’s Who first');
+              final e = await showBtSheet<AiEntry>(
+                viewer,
+                title: 'For Character',
+                builder: (c, _) => Group(
+                  children: [for (final e in people) MenuRow(label: e.name, onTap: () => Navigator.of(c).pop(e))],
+                ),
+              );
+              if (e == null) return;
+              await aiImageFor(id: image.id, subject: e.name);
+              say('Now ${e.name}’s picture');
+            },
+          ),
+          (
+            'again',
+            'sparkles',
+            'Create Again',
+            () {
+              nav.pop();
+              final who = data.whosWho?.where((e) => e.name == image.title).firstOrNull;
+              showCreateImage(context, data: data, subject: who, description: image.caption);
+            },
+          ),
+          (
+            'delete',
+            'delete',
+            'Delete',
+            () async {
+              await aiImageDelete(id: image.id);
+              nav.pop();
+            },
+          ),
+        ],
+      ),
     ),
-  ),
-);
+  );
+}
 
 /// 2.32 Character sheet; Edit opens 2.41.
 Future<void> showCharacter(BuildContext context, {required AiEntry entry, required int chaptersRead}) =>
@@ -869,7 +1192,9 @@ Future<void> showCharacter(BuildContext context, {required AiEntry entry, requir
           LinkButton(
             label: 'Edit',
             onTap: () async {
-              await showEditCharacter(context, entry: entry);
+              final r = await showEditCharacter(context, entry: entry);
+              if (!context.mounted) return;
+              if (r == 'delete') return Navigator.of(context).pop();
               setState(() {});
             },
           ),
@@ -884,7 +1209,7 @@ Future<void> showCharacter(BuildContext context, {required AiEntry entry, requir
           children: [
             Row(
               children: [
-                Initial(entry.name, size: 56),
+                Initial(entry.name, size: 56, picture: entry.picture),
                 const SizedBox(width: 14),
                 Expanded(
                   child: Column(
@@ -905,9 +1230,17 @@ Future<void> showCharacter(BuildContext context, {required AiEntry entry, requir
               const SizedBox(height: 12),
               Text(entry.about, style: Txt.reading.copyWith(fontSize: 16, height: 24 / 16)),
             ],
+            if (entry.chapters.isNotEmpty) ...[
+              const SizedBox(height: 12),
+              Text(
+                'Appears in ${chapterRanges(entry.chapters)} · last seen in Chapter ${entry.chapters.last}',
+                key: const Key('ai-appears-in'),
+                style: Txt.footnote,
+              ),
+            ],
             if (entry.relations.isNotEmpty) ...[
               const SizedBox(height: 16),
-              Text('Relationships', style: Txt.footnote),
+              Text('Appears with', style: Txt.footnote),
               const SizedBox(height: 8),
               Group(
                 children: [
@@ -968,7 +1301,10 @@ Future<String?> showEditCharacter(BuildContext context, {required AiEntry entry}
         ..about = about.text.trim()
         ..kind = kind
         ..keep = keep;
-      Navigator.of(context).pop('saved');
+      try {
+        await entry.save();
+      } catch (_) {} // ponytail: a failed write keeps the edit on screen only; it's a local SQLite write
+      if (context.mounted) Navigator.of(context).pop('saved');
     },
     builder: (context, setState) => SingleChildScrollView(
       child: Column(
@@ -1009,7 +1345,10 @@ Future<String?> showEditCharacter(BuildContext context, {required AiEntry entry}
           Center(
             child: TextButton(
               key: const Key('ai-edit-delete'),
-              onPressed: () => Navigator.of(context).pop('delete'),
+              onPressed: () async {
+                if (entry.id != 0) await aiLoreDelete(id: entry.id);
+                if (context.mounted) Navigator.of(context).pop('delete');
+              },
               child: Text('Delete Character', style: Txt.body.copyWith(color: Paper.danger)),
             ),
           ),
@@ -1021,14 +1360,11 @@ Future<String?> showEditCharacter(BuildContext context, {required AiEntry entry}
 
 /// 2.31 Who's Who (2.39 not built yet, 2.40 building).
 class WhosWhoPage extends StatefulWidget {
-  const WhosWhoPage({super.key, required this.title, required this.chaptersRead, required this.data, this.building});
+  const WhosWhoPage({super.key, required this.title, required this.chaptersRead, required this.data});
 
   final String title;
   final int chaptersRead;
   final AiBook data;
-
-  /// 2.40, while the AI reads.
-  final AiJob? building;
 
   @override
   State<WhosWhoPage> createState() => _WhosWhoPageState();
@@ -1037,35 +1373,67 @@ class WhosWhoPage extends StatefulWidget {
 class _WhosWhoPageState extends State<WhosWhoPage> {
   AiKind? _kind; // null = All
   var _q = '';
-  var _failed = false;
+  late var _data = widget.data;
+  AiProblem? _problem;
+
+  /// 2.40, while the AI reads.
+  AiJob? _job;
+
+  int get _read => _data.chaptersRead > 0 ? _data.chaptersRead : widget.chaptersRead;
+
+  @override
+  void initState() {
+    super.initState();
+    if (aiJob(bookId: _data.bookId)?.running == true) _build(); // already building: watch it
+  }
+
+  Future<void> _build({bool earlier = false}) async {
+    setState(() {
+      _problem = null;
+      _job = const AiJob(done: 0, total: 0);
+    });
+    final p = await runAiBuild(_data.bookId, widget.title, (j) {
+      if (mounted) setState(() => _job = j);
+    }, earlier: earlier);
+    if (!mounted) return;
+    setState(() {
+      _job = null;
+      _problem = p;
+      _data = AiBook.of(_data.bookId);
+    });
+  }
+
+  Future<void> _reload() async {
+    if (mounted) setState(() => _data = AiBook.of(_data.bookId));
+  }
 
   @override
   Widget build(BuildContext context) {
-    final all = widget.data.whosWho;
+    final all = _data.whosWho;
     final q = _q.trim().toLowerCase();
     final shown = [
       for (final e in all ?? <AiEntry>[])
         if ((_kind == null || e.kind == _kind) && (q.isEmpty || e.name.toLowerCase().contains(q))) e,
     ];
-    final sub = '${widget.title} · up to Chapter ${widget.chaptersRead}';
+    final sub = '${widget.title} · up to Chapter $_read';
     return TitlePage(
       key: const Key('whos-who'),
       children: [
         pageTitle('Who’s Who', sub),
-        if (widget.building case final job?)
+        if (_job case final job?)
           Padding(
             padding: const EdgeInsets.only(top: 60),
             child: AiProgress(
               title: 'Building Who’s Who',
               body: 'Finding people, places and terms in chapters you’ve read.',
               job: job,
-              onStop: () => Navigator.of(context).pop(),
+              onStop: () => aiStop(bookId: _data.bookId),
             ),
           )
-        else if (_failed)
+        else if (_problem case final problem?)
           Padding(
             padding: const EdgeInsets.only(top: 40),
-            child: AiUnavailable(problem: AiProblem.notSetUp, onRetry: () => setState(() => _failed = false)),
+            child: AiUnavailable(problem: problem, onRetry: _build),
           )
         else if (all == null) ...[
           // 2.39
@@ -1080,11 +1448,19 @@ class _WhosWhoPageState extends State<WhosWhoPage> {
             textAlign: TextAlign.center,
           ),
           const SizedBox(height: 18),
-          _sparkleButton(
-            'Build from ${widget.chaptersRead} Chapters',
-            () => setState(() => _failed = true),
-            key: const Key('whos-who-build'),
-          ),
+          if (_data.toUnlock > 0)
+            Text(
+              readMoreFirst(_data.toUnlock, 'Who’s Who'),
+              key: const Key('whos-who-locked'),
+              style: Txt.subhead,
+              textAlign: TextAlign.center,
+            )
+          else
+            _sparkleButton(
+              'Build from ${_data.pending > 0 ? _data.pending : _read} Chapters',
+              _read == 0 ? () {} : _build,
+              key: const Key('whos-who-build'),
+            ),
           const SizedBox(height: 10),
           Text(
             'Uses your AI provider once. A few cents on a paid key, or your free quota.',
@@ -1119,11 +1495,30 @@ class _WhosWhoPageState extends State<WhosWhoPage> {
             _EntryRow(
               entry: e,
               onTap: () async {
-                await showCharacter(context, entry: e, chaptersRead: widget.chaptersRead);
-                if (mounted) setState(() {});
+                await showCharacter(context, entry: e, chaptersRead: _read);
+                await _reload();
               },
             ),
-          pageNote('Up to Chapter ${widget.chaptersRead} · updated as you read. Tap a name to edit it.'),
+          if (_data.pending > 0)
+            Center(
+              child: LinkButton(
+                key: const Key('whos-who-update'),
+                label: 'Add ${_data.pending} New Chapter${_data.pending == 1 ? '' : 's'}',
+                onTap: _build,
+              ),
+            ),
+          if (_data.earlier > 0)
+            Center(
+              child: LinkButton(
+                key: const Key('ai-read-earlier'),
+                label: 'Read Earlier Chapters (${_data.earlier})',
+                onTap: () => _build(earlier: true),
+              ),
+            ),
+          pageNote(
+            '${_data.fromChapter > 1 ? 'From Chapter ${_data.fromChapter} up' : 'Up'} to Chapter $_read · updated as you '
+            'read. Tap a name to edit it.',
+          ),
         ],
       ],
     );
@@ -1141,7 +1536,10 @@ class AiHelpersPage extends StatefulWidget {
 /// More › AI (7.60): which helpers are on and what they use. Keys live in AI Providers.
 class _AiHelpersPageState extends State<AiHelpersPage> {
   Future<void> _flip(String key) async {
-    await setAppPref(key: key, value: appPref(key: key) == 'on' ? 'off' : 'on');
+    await setAppPref(
+      key: key,
+      value: appPref(key: key) == 'on' ? 'off' : 'on',
+    );
     if (mounted) setState(() {});
   }
 
@@ -1250,7 +1648,10 @@ class _AiHelpersPageState extends State<AiHelpersPage> {
             OptionRow(
               key: const Key('ai-uses-provider'),
               label: 'Provider',
-              trailing: Text(provider == null ? 'None' : aiServiceName(provider), style: Txt.body.copyWith(color: Paper.fg2)),
+              trailing: Text(
+                provider == null ? 'None' : aiServiceName(provider),
+                style: Txt.body.copyWith(color: Paper.fg2),
+              ),
               onTap: provider == null ? _providers : _chooseProvider,
             ),
             if (provider != null)
@@ -1259,20 +1660,52 @@ class _AiHelpersPageState extends State<AiHelpersPage> {
                 label: 'Model',
                 trailing: ConstrainedBox(
                   constraints: const BoxConstraints(maxWidth: 200),
-                  child: Text(aiModel(provider), overflow: TextOverflow.ellipsis, style: Txt.body.copyWith(color: Paper.fg2)),
+                  child: Text(
+                    aiModel(provider),
+                    overflow: TextOverflow.ellipsis,
+                    style: Txt.body.copyWith(color: Paper.fg2),
+                  ),
                 ),
                 onTap: _chooseModel,
               ),
+          ],
+        ),
+        pageLabel('Image Provider'),
+        Panel(
+          indent: 16,
+          radius: 20,
+          children: [
             OptionRow(
               key: const Key('ai-uses-images'),
-              label: 'Images',
-              trailing: Text('AI Horde', style: Txt.body.copyWith(color: Paper.fg2)),
+              label: 'AI Horde',
+              trailing: Text('Free · no key', style: Txt.body.copyWith(color: Paper.fg2)),
+            ),
+          ],
+        ),
+        pageNote('Run by volunteers, so a picture can take a minute or two when it’s busy.'),
+        pageLabel('Privacy'),
+        Panel(
+          indent: 16,
+          radius: 20,
+          children: [
+            OptionRow(
+              key: const Key('ai-forget'),
+              label: 'Forget Recaps and Who’s Who',
+              color: Paper.danger,
+              onTap: () async {
+                await aiForget();
+                if (context.mounted) {
+                  ScaffoldMessenger.maybeOf(context)
+                      ?.showSnackBar(const SnackBar(content: Text('Forgotten · entries you kept stay')));
+                }
+              },
             ),
           ],
         ),
         pageNote(
-          'AI Picks sends titles and genres. Recap and Characters send chapters you’ve read. Images send only a '
-          'description. Keys stay on this device.',
+          'AI Picks sends the titles and genres of novels in your library. Recap and Characters send the text of '
+          'chapters you’ve read, never later ones. Images send only the description you write. Everything goes '
+          'only to the provider you chose, and keys stay sealed on this device.',
         ),
       ],
     );

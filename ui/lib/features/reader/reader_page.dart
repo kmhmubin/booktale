@@ -36,7 +36,7 @@ import 'page_curl.dart';
 import 'session.dart';
 import '../trackers/trackers.dart' show Trackers;
 import 'reader_ai.dart';
-import '../ai/ai.dart' show AiBook, AiEntry, aiOn, showCharacter, WhosWhoPage;
+import '../ai/ai.dart' show AiBook, AiEntry, aiCatchUp, aiOn, showCharacter, WhosWhoPage;
 
 part 'pages.dart';
 
@@ -217,6 +217,8 @@ class _ReaderPageState extends State<ReaderPage> with SingleTickerProviderStateM
     statsChapterRead(chapterId: _chapters[chapter].id, offsetMinutes: _offset).ignore();
     // Figma 3.57: linked trackers follow, after an Undo window.
     Trackers.chapterRead(_inner, widget.book.id, chapter + 1, bottom: 28).catchError((_) {});
+    // Recap and Who's Who keep up (every 5 chapters, in the background), once the read mark has landed.
+    Future<void>.delayed(const Duration(seconds: 3), () => aiCatchUp(widget.book.id, widget.book.title)).ignore();
   }
 
   @override
@@ -2197,7 +2199,8 @@ class _ReaderPageState extends State<ReaderPage> with SingleTickerProviderStateM
         bookId: widget.book.id,
         bookTitle: widget.book.title,
         chapter: c + 1,
-        percent: (_fraction * 100).round(),
+        chapterId: _chapters[c].id,
+        fraction: _fraction,
       );
     }
     if (pick == 'search' && anchor.mounted) return _openSearch(anchor);

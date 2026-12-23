@@ -7,6 +7,9 @@ import '../frb_generated.dart';
 
 import 'package:flutter_rust_bridge/flutter_rust_bridge_for_generated.dart';
 
+// These functions are ignored because they are not marked as `pub`: `chapter_text`, `job_set`, `stopped`
+// These function are ignored because they are on traits that is not defined in current crate (put an empty `#[frb]` on it to unignore): `clone`
+
 /// Model ids the key can use; also the key check.
 Future<List<String>> aiModels({required String service, required String key}) =>
     RustLib.instance.api.crateApiAiAiModels(service: service, key: key);
@@ -25,6 +28,180 @@ Future<List<AiChoice>> aiPicks({
   profile: profile,
   candidates: candidates,
 );
+
+/// AI Discovery: up to 10 well-known novels outside `exclude`; the app checks each exists on a source.
+Future<List<AiSuggestion>> aiDiscover({
+  required String service,
+  required String key,
+  required String model,
+  required String profile,
+  required List<String> exclude,
+}) => RustLib.instance.api.crateApiAiAiDiscover(
+  service: service,
+  key: key,
+  model: model,
+  profile: profile,
+  exclude: exclude,
+);
+
+AiBookData aiBook({required PlatformInt64 bookId}) =>
+    RustLib.instance.api.crateApiAiAiBook(bookId: bookId);
+
+AiJobState? aiJob({required PlatformInt64 bookId}) =>
+    RustLib.instance.api.crateApiAiAiJob(bookId: bookId);
+
+void aiStop({required PlatformInt64 bookId}) =>
+    RustLib.instance.api.crateApiAiAiStop(bookId: bookId);
+
+/// Summarise read chapters the AI hasn't seen (the latest 30, or with `earlier` all of them), link names to their
+/// chapters in Who's Who, then write the story so far. Runs until done or [ai_stop]; progress via [ai_job].
+/// Stopping or failing keeps what's done.
+Future<void> aiBuild({
+  required PlatformInt64 bookId,
+  required String title,
+  required String service,
+  required String key,
+  required String model,
+  required bool earlier,
+}) => RustLib.instance.api.crateApiAiAiBuild(
+  bookId: bookId,
+  title: title,
+  service: service,
+  key: key,
+  model: model,
+  earlier: earlier,
+);
+
+/// "This chapter so far" (reader 3.55): a summary of `chapter_id` up to `fraction` of its text. Not stored.
+Future<List<String>> aiChapterSoFar({
+  required String title,
+  required int chapter,
+  required PlatformInt64 chapterId,
+  required double fraction,
+  required String service,
+  required String key,
+  required String model,
+}) => RustLib.instance.api.crateApiAiAiChapterSoFar(
+  title: title,
+  chapter: chapter,
+  chapterId: chapterId,
+  fraction: fraction,
+  service: service,
+  key: key,
+  model: model,
+);
+
+/// Save a Who's Who entry as edited (id 0 = new). Returns its id.
+Future<PlatformInt64> aiLoreSave({
+  required PlatformInt64 bookId,
+  required LoreEntry entry,
+}) => RustLib.instance.api.crateApiAiAiLoreSave(bookId: bookId, entry: entry);
+
+Future<void> aiLoreDelete({required PlatformInt64 id}) =>
+    RustLib.instance.api.crateApiAiAiLoreDelete(id: id);
+
+/// Forget recaps and Who's Who (kept entries stay), for one novel or, without one, all of them.
+Future<void> aiForget({PlatformInt64? bookId}) =>
+    RustLib.instance.api.crateApiAiAiForget(bookId: bookId);
+
+/// Paint a picture with AI Horde and keep it. Takes minutes when Horde is busy.
+Future<AiPicture> aiImageCreate({
+  required PlatformInt64 bookId,
+  required String description,
+  required String title,
+  required String style,
+  String? subject,
+}) => RustLib.instance.api.crateApiAiAiImageCreate(
+  bookId: bookId,
+  description: description,
+  title: title,
+  style: style,
+  subject: subject,
+);
+
+Future<void> aiImageDelete({required PlatformInt64 id}) =>
+    RustLib.instance.api.crateApiAiAiImageDelete(id: id);
+
+/// "For Character" (2.38): the picture becomes the entry's portrait.
+Future<void> aiImageFor({required PlatformInt64 id, required String subject}) =>
+    RustLib.instance.api.crateApiAiAiImageFor(id: id, subject: subject);
+
+/// Everything the helpers have for one novel, up to where the reader is.
+class AiBookData {
+  /// Chapters the helpers may use (read so far).
+  final int chaptersRead;
+
+  /// Of those, how many are summarised.
+  final int summarised;
+
+  /// Recent read chapters not summarised yet (what the next update sends).
+  final int pending;
+
+  /// Read chapters before the first build's window, not summarised ("Read Earlier Chapters").
+  final int earlier;
+
+  /// First chapter summarised (0 = none): recaps say "Chapters 471–500".
+  final int fromChapter;
+
+  /// Chapters to read before Recap and Who's Who can start (0 = ready): [MIN_READ], or the whole novel when shorter.
+  final int toUnlock;
+
+  /// The story so far, and how many chapters it covers (0 = none yet).
+  final List<String> recap;
+  final int recapUpto;
+
+  /// Summary of the last chapter read.
+  final String? lastChapter;
+
+  /// None until Who's Who is built.
+  final List<LoreEntry>? whosWho;
+  final List<AiPicture> images;
+
+  const AiBookData({
+    required this.chaptersRead,
+    required this.summarised,
+    required this.pending,
+    required this.earlier,
+    required this.fromChapter,
+    required this.toUnlock,
+    required this.recap,
+    required this.recapUpto,
+    this.lastChapter,
+    this.whosWho,
+    required this.images,
+  });
+
+  @override
+  int get hashCode =>
+      chaptersRead.hashCode ^
+      summarised.hashCode ^
+      pending.hashCode ^
+      earlier.hashCode ^
+      fromChapter.hashCode ^
+      toUnlock.hashCode ^
+      recap.hashCode ^
+      recapUpto.hashCode ^
+      lastChapter.hashCode ^
+      whosWho.hashCode ^
+      images.hashCode;
+
+  @override
+  bool operator ==(Object other) =>
+      identical(this, other) ||
+      other is AiBookData &&
+          runtimeType == other.runtimeType &&
+          chaptersRead == other.chaptersRead &&
+          summarised == other.summarised &&
+          pending == other.pending &&
+          earlier == other.earlier &&
+          fromChapter == other.fromChapter &&
+          toUnlock == other.toUnlock &&
+          recap == other.recap &&
+          recapUpto == other.recapUpto &&
+          lastChapter == other.lastChapter &&
+          whosWho == other.whosWho &&
+          images == other.images;
+}
 
 class AiCandidate {
   final String id;
@@ -70,4 +247,183 @@ class AiChoice {
           runtimeType == other.runtimeType &&
           id == other.id &&
           reason == other.reason;
+}
+
+/// A building job's progress (Figma 2.34, 2.40).
+class AiJobState {
+  final bool running;
+  final int done;
+  final int total;
+
+  /// Who's Who names so far.
+  final int found;
+
+  /// Why it stopped, as a sentence; None when it finished or is running.
+  final String? error;
+
+  const AiJobState({
+    required this.running,
+    required this.done,
+    required this.total,
+    required this.found,
+    this.error,
+  });
+
+  static Future<AiJobState> default_() =>
+      RustLib.instance.api.crateApiAiAiJobStateDefault();
+
+  @override
+  int get hashCode =>
+      running.hashCode ^
+      done.hashCode ^
+      total.hashCode ^
+      found.hashCode ^
+      error.hashCode;
+
+  @override
+  bool operator ==(Object other) =>
+      identical(this, other) ||
+      other is AiJobState &&
+          runtimeType == other.runtimeType &&
+          running == other.running &&
+          done == other.done &&
+          total == other.total &&
+          found == other.found &&
+          error == other.error;
+}
+
+class AiPicture {
+  final PlatformInt64 id;
+  final String path;
+  final String title;
+  final String caption;
+  final String style;
+  final String? subject;
+
+  const AiPicture({
+    required this.id,
+    required this.path,
+    required this.title,
+    required this.caption,
+    required this.style,
+    this.subject,
+  });
+
+  @override
+  int get hashCode =>
+      id.hashCode ^
+      path.hashCode ^
+      title.hashCode ^
+      caption.hashCode ^
+      style.hashCode ^
+      subject.hashCode;
+
+  @override
+  bool operator ==(Object other) =>
+      identical(this, other) ||
+      other is AiPicture &&
+          runtimeType == other.runtimeType &&
+          id == other.id &&
+          path == other.path &&
+          title == other.title &&
+          caption == other.caption &&
+          style == other.style &&
+          subject == other.subject;
+}
+
+class AiSuggestion {
+  final String title;
+  final String author;
+  final String reason;
+
+  const AiSuggestion({
+    required this.title,
+    required this.author,
+    required this.reason,
+  });
+
+  @override
+  int get hashCode => title.hashCode ^ author.hashCode ^ reason.hashCode;
+
+  @override
+  bool operator ==(Object other) =>
+      identical(this, other) ||
+      other is AiSuggestion &&
+          runtimeType == other.runtimeType &&
+          title == other.title &&
+          author == other.author &&
+          reason == other.reason;
+}
+
+class LoreEntry {
+  final PlatformInt64 id;
+  final String name;
+  final String kind;
+  final String role;
+  final List<String> aka;
+  final String about;
+  final int since;
+  final Uint32List chapters;
+  final List<LoreRelation> relations;
+  final bool keep;
+
+  const LoreEntry({
+    required this.id,
+    required this.name,
+    required this.kind,
+    required this.role,
+    required this.aka,
+    required this.about,
+    required this.since,
+    required this.chapters,
+    required this.relations,
+    required this.keep,
+  });
+
+  @override
+  int get hashCode =>
+      id.hashCode ^
+      name.hashCode ^
+      kind.hashCode ^
+      role.hashCode ^
+      aka.hashCode ^
+      about.hashCode ^
+      since.hashCode ^
+      chapters.hashCode ^
+      relations.hashCode ^
+      keep.hashCode;
+
+  @override
+  bool operator ==(Object other) =>
+      identical(this, other) ||
+      other is LoreEntry &&
+          runtimeType == other.runtimeType &&
+          id == other.id &&
+          name == other.name &&
+          kind == other.kind &&
+          role == other.role &&
+          aka == other.aka &&
+          about == other.about &&
+          since == other.since &&
+          chapters == other.chapters &&
+          relations == other.relations &&
+          keep == other.keep;
+}
+
+class LoreRelation {
+  final String name;
+  final String relation;
+
+  const LoreRelation({required this.name, required this.relation});
+
+  @override
+  int get hashCode => name.hashCode ^ relation.hashCode;
+
+  @override
+  bool operator ==(Object other) =>
+      identical(this, other) ||
+      other is LoreRelation &&
+          runtimeType == other.runtimeType &&
+          name == other.name &&
+          relation == other.relation;
 }

@@ -43,7 +43,7 @@ Each opens a "Coming in a later update" page today.
 - E-ink mode (7.47) changes the reader only (theme, pages, edge taps, no page-turn animation), not app-wide motion.
   Reduce Motion: pages cross-fade (routes and the reader's Slide/Curl turns); custom PageRouteBuilder routes keep
   their own transitions.
-- AI Helpers: image provider and Privacy sections (7.60); Other (OpenAI-compatible) provider (7.61). Keys are sealed
+- AI keys are sealed
   by the Android Keystore (Secrets.kt); a backup restored on another phone can't open them (enter the key again).
 - Report a Problem (7.69) sends device details, not app logs: the issue is a prefilled link, too small and too public
   for them. Logs are in Booktale/Logs (a week) to attach by hand.
@@ -61,12 +61,13 @@ Each opens a "Coming in a later update" page today.
 ## Novel page
 - Review cards in Ratings & Reviews (2.15): no source hands out written reviews yet; the sheet shows the score.
 - Copy Original Title (2.6): sources give no original-language title.
-- AI system (spec docs/superpowers/specs/2026-12-22-ai-system-design.md). Done (phase 1): Rust client bt-core ai.rs
-  (Gemini, OpenRouter, OpenAI, Claude, Ollama), More › AI Providers holds every key (voice keys moved there),
-  More › AI picks provider/model, AI Picks on For You. Still screens only: recap / Who's Who / image jobs, storing
-  entries and pictures, Set as Cover / For Character / Create Again / Delete (2.38). Next: On This Phone (local
-  model spike, Task 6 of plans/2026-12-22-ai-phase1-providers-picks.md). Figma 5.14, 7.60, 7.61, Voice page need
-  updating to match (AI Providers screen, missing-key sheet, "Free with a free key").
+- AI system (spec docs/superpowers/specs/2026-12-22-ai-system-design.md). Done: Rust client bt-core ai.rs
+  (Gemini, OpenRouter, OpenAI, Claude, Ollama, Other OpenAI-compatible), More › AI Providers holds every key,
+  AI Picks + AI Discovery on For You, personal Top Picks (recommend.rs), recap / Who's Who / "this chapter so far"
+  (lore.rs, job in bt-ffi api/ai.rs, bounded by chapters marked read), AI Horde pictures (horde.rs) with Set as
+  Cover / For Character / Create Again / Delete. Builds cover the latest 30 read chapters first (Read Earlier
+  Chapters for the rest) and keep up every 5 chapters read. On This Phone text AI was dropped (23 Dec). "Last chapter"
+  recap is the furthest chapter read, not the one before where you are when re-reading.
 - Volumes (sources give no volume data yet).
 - Export as EPUB before Android 10 asks for the storage permission (untested: the test phone is newer).
 
@@ -75,7 +76,6 @@ Each opens a "Coming in a later update" page today.
   record without one.
 - Translate (3.74): ML Kit on the phone; the first use of a language downloads its model (about 30 MB).
 - Fonts: Charter, Lexie Readable, Source Serif/Sans Pro use open stand-ins (Charis SIL, Andika, Source 4/3).
-- Character cards (3.84–3.87) and the chapter recap read Who's Who / AI data, which stays empty until the AI system lands.
 - Chapter images: saved as JPEG/PNG at most 1600 px wide, not webp (the image crate writes lossless webp only);
   Save before Android 10 asks for the storage permission (untested); image alt text / captions from the book; TXT pictures at
   local paths (the picker hands over the file alone, so only web links are fetched).

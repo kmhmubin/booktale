@@ -1,4 +1,7 @@
+import 'dart:convert';
 import 'dart:io';
+
+import 'package:flutter_rust_bridge/flutter_rust_bridge_for_generated.dart' show Int64List;
 
 import 'package:booktale/features/ai/ai.dart';
 import 'package:booktale/features/browse/novel_page.dart';
@@ -139,8 +142,124 @@ void main() {
     expect(find.byKey(const Key('ai-create')), findsOneWidget);
     await tester.tap(find.byKey(const Key('ai-create-go')));
     await pump(tester);
-    expect(find.byKey(const Key('ai-create-failed')), findsOneWidget);
+    expect(find.byKey(const Key('ai-image-making')), findsNothing, reason: 'no description: nothing is sent');
     await shot();
+    Navigator.of(tester.element(find.byKey(const Key('ai-create')))).pop();
+    await pump(tester, 400);
+
+    // Building for real against a stand-in provider (ollama on 127.0.0.1): two chapters read, a third not.
+    await setChaptersRead(chapterIds: Int64List.fromList([chapters[0].id, chapters[1].id]), read: true);
+    final asked = <String>[];
+    final server = await HttpServer.bind('127.0.0.1', 0);
+    server.listen((req) async {
+      final body = await utf8.decoder.bind(req).join();
+      asked.add(body);
+      final answer = body.contains('story so far')
+          ? {
+              'paragraphs': ['Sunny survived the First Nightmare.', 'He came back to the waking world.'],
+            }
+          : {
+              'chapters': [
+                {'chapter': 1, 'summary': 'Sunny is chosen by the Nightmare Spell.'},
+                {'chapter': 2, 'summary': 'Sunny wakes up as a slave.'},
+              ],
+              'entries': [
+                {
+                  'name': 'Sunny',
+                  'kind': 'person',
+                  'role': 'Main character',
+                  'aka': ['Sunless'],
+                  'about': 'A boy from the outskirts.',
+                  'chapters': [1, 2, 9],
+                },
+                {
+                  'name': 'The Forgotten Shore',
+                  'kind': 'place',
+                  'role': 'A Nightmare realm',
+                  'chapters': [2],
+                },
+              ],
+            };
+      req.response
+        ..headers.contentType = ContentType.json
+        ..write(
+          jsonEncode({
+            'choices': [
+              {
+                'message': {'content': jsonEncode(answer)},
+              },
+            ],
+          }),
+        );
+      await req.response.close();
+    });
+    await setAppPref(key: 'ai.providers', value: jsonEncode({'ollama': '127.0.0.1:${server.port}'}));
+    await setAppPref(key: 'ai.provider', value: 'ollama');
+    await setAppPref(key: 'ai.model.ollama', value: 'tiny');
+    // Two chapters read: too few for a useful Who's Who (5 needed), and nothing is sent.
+    await tester.pumpWidget(app(WhosWhoPage(title: info.title, chaptersRead: 0, data: AiBook.of(info.bookId))));
+    await pump(tester);
+    expect(find.byKey(const Key('whos-who-locked')), findsOneWidget);
+    expect(find.textContaining('Read 3 more chapters first'), findsOneWidget);
+    expect(find.byKey(const Key('whos-who-build')), findsNothing);
+    expect(asked, isEmpty);
+    await shot();
+    await setChaptersRead(chapterIds: Int64List.fromList([for (final c in chapters.take(5)) c.id]), read: true);
+    await tester.pumpWidget(app(WhosWhoPage(title: info.title, chaptersRead: 0, data: AiBook.of(info.bookId))));
+    await pump(tester);
+    expect(find.text('Build from 5 Chapters'), findsOneWidget);
+    await tester.tap(find.byKey(const Key('whos-who-build')));
+    await until(tester, find.byKey(const Key('ai-entry-Sunny')), seconds: 60);
+    expect(find.text('All · 2'), findsOneWidget);
+    expect(asked.length, 2, reason: 'one batch, one story so far');
+    expect(asked.first, contains('=== Chapter 5 ==='));
+    expect(asked.first, isNot(contains('=== Chapter 6 ===')), reason: 'nothing past what was read');
+    await shot();
+    // Edit + Keep my changes survives the next build.
+    await tester.tap(find.byKey(const Key('ai-entry-Sunny')));
+    await pump(tester, 400);
+    // Graph links: chapter 9 was never sent, so it isn't linked; "Appears with" comes from the shared chapter 2.
+    expect(find.text('Appears in 1–2 · last seen in Chapter 2'), findsOneWidget);
+    expect(find.text('Appears with'), findsOneWidget);
+    expect(find.text('1 chapter together'), findsOneWidget);
+    await shot();
+    await tester.tap(find.text('Edit'));
+    await pump(tester, 400);
+    await tester.enterText(find.byKey(const Key('ai-edit-name')), 'Sunny (mine)');
+    await tester.tap(find.text('Keep my changes'));
+    await tester.tap(find.byKey(const Key('ai-edit-done')));
+    await pump(tester, 400);
+    final kept = AiBook.of(info.bookId).whosWho!.firstWhere((e) => e.keep);
+    expect(kept.name, 'Sunny (mine)');
+    // The recap is ready now.
+    await tester.pumpWidget(
+      app(
+        Builder(
+          builder: (context) => Center(
+            child: GestureDetector(
+              key: const Key('open'),
+              onTap: () => showAiSheet(
+                context,
+                bookId: info.bookId,
+                title: info.title,
+                chaptersRead: 0,
+                data: AiBook.of(info.bookId),
+              ),
+              child: const Text('Open'),
+            ),
+          ),
+        ),
+      ),
+    );
+    await pump(tester);
+    await tester.tap(find.byKey(const Key('open')));
+    await pump(tester);
+    expect(find.text('The story so far'), findsOneWidget);
+    expect(find.text('Chapters 1–5 · No spoilers'), findsOneWidget);
+    expect(find.text('Sunny survived the First Nightmare.'), findsOneWidget);
+    await shot();
+    await server.close(force: true);
+    await setAppPref(key: 'ai.providers', value: '');
     for (final h in aiHelpers) {
       await setAppPref(key: 'ai.$h', value: 'off');
     }
@@ -158,6 +277,7 @@ void main() {
       relations: [('Deruth Henituse', 'Father'), ('Choi Han', 'Sworn ally')],
     );
     final data = AiBook(
+      recapUpto: 507,
       recap: ['Cale has spent the last arc in the Northern Alliance.', 'Most recently, Cale came home.'],
       lastChapter: 'His father asked to speak with him alone.',
       whosWho: [
@@ -268,11 +388,15 @@ void main() {
     expect(find.byKey(const Key('ai-unavailable')), findsOneWidget);
     await tester.pumpWidget(
       app(
-        WhosWhoPage(
-          title: 'Trash',
-          chaptersRead: 507,
-          data: AiBook(),
-          building: const AiJob(done: 203, total: 507, found: 38),
+        Material(
+          child: Center(
+            child: AiProgress(
+              title: 'Building Who’s Who',
+              body: '',
+              job: const AiJob(done: 203, total: 507, found: 38),
+              onStop: () {},
+            ),
+          ),
         ),
       ),
     );

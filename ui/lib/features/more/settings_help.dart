@@ -94,6 +94,11 @@ final aiSteps = <String, List<SetupStep>>{
     ),
     step('Enter the address', 'Your computer’s local IP and port 11434, like 192.168.1.20:11434.'),
   ],
+  'other': [
+    step('Find the API address', 'Any service that speaks the OpenAI API: Groq, Together, Mistral, LM Studio and more. Its docs give a base URL, usually ending in /v1.'),
+    step('Make a key', 'In that service’s account settings. Local servers like LM Studio need no key.'),
+    step('Enter both here', 'The address goes in Address, the key in API key. The key is only ever sent to that address.'),
+  ],
 };
 
 // ── Backup & Sync ─────────────────────────────────────────────────────

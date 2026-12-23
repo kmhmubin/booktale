@@ -4,7 +4,9 @@ import 'dart:io';
 import 'package:flutter/services.dart';
 import 'package:material_ui/material_ui.dart';
 
+import '../../src/rust/api/ai.dart' show aiChapterSoFar;
 import '../../src/rust/api/library.dart' show appPref, setAppPref;
+import '../more/settings_extras.dart' show aiActive;
 import '../../theme/components.dart';
 import '../../theme/paper.dart';
 import '../ai/ai.dart';
@@ -12,8 +14,7 @@ import '../browse/browse.dart' show openInBrowser;
 import 'marks.dart';
 
 /// AI, trackers, Look Up and Translate inside the reader (Figma 3.54, 3.55, 3.57, 3.74, 3.75, 3.84–3.87).
-/// The AI system and trackers aren't built yet (docs/later.md): these screens take their data, and today
-/// end where ai.dart's do, at "isn't set up yet".
+/// Trackers aren't built yet (docs/later.md).
 
 /// Figma 3.55: Recap from the reader. "This chapter so far" stops at where you are; "Last chapter" is the
 /// one before. Nothing is ever past the page you're on.
@@ -22,17 +23,45 @@ Future<void> showReaderRecap(
   required int bookId,
   required String bookTitle,
   required int chapter,
-  required int percent,
+  required int chapterId,
+  required double fraction,
 }) {
+  final percent = (fraction * 100).round();
   final data = AiBook.of(bookId);
   var tab = 0;
+  List<String>? soFar; // null while asking
+  AiProblem? problem;
+  var open = true;
+  StateSetter? sheet;
+  () async {
+    final a = await aiActive();
+    if (a == null) {
+      problem = AiProblem.notSetUp;
+    } else {
+      try {
+        soFar = await aiChapterSoFar(
+          title: bookTitle,
+          chapter: chapter,
+          chapterId: chapterId,
+          fraction: fraction,
+          service: a.service,
+          key: a.key,
+          model: a.model,
+        );
+      } catch (e) {
+        problem = AiProblem('Couldn’t make the recap', e is String ? e : 'Try again in a moment.');
+      }
+    }
+    if (open) sheet?.call(() {});
+  }();
   return showBtSheet<void>(
     context,
     title: 'Recap',
     maxHeight: 0.8,
     builder: (context, setSheet) {
+      sheet = setSheet;
       final p = Palette.of(context);
-      final lines = tab == 0 ? data.recap : [?data.lastChapter];
+      final lines = tab == 0 ? (soFar ?? const <String>[]) : [?data.lastChapter];
       return Column(
         key: const Key('reader-recap'),
         crossAxisAlignment: CrossAxisAlignment.start,
@@ -53,16 +82,29 @@ Future<void> showReaderRecap(
                 BtIcon('sparkles', size: 13, color: p.accent),
                 const SizedBox(width: 6),
                 Text(
-                  tab == 0 ? 'Chapter $chapter · up to $percent% · No spoilers' : 'Chapter ${chapter - 1} · No spoilers',
+                  tab == 0
+                      ? 'Chapter $chapter · up to $percent% · No spoilers'
+                      : 'Chapter ${chapter - 1} · No spoilers',
                   style: Txt.caption.copyWith(color: p.accent),
                 ),
               ],
             ),
           ),
           const SizedBox(height: 14),
-          if (lines.isEmpty)
-            const AiUnavailable(problem: AiProblem.notSetUp)
-          else ...[
+          if (tab == 0 && problem != null)
+            AiUnavailable(problem: problem!)
+          else if (tab == 0 && soFar == null)
+            const Padding(
+              padding: EdgeInsets.symmetric(vertical: 24),
+              child: Center(child: LoadingDot()),
+            )
+          else if (lines.isEmpty)
+            Text(
+              'No recap of the last chapter yet. Prepare one from the whole story below.',
+              key: const Key('recap-last-none'),
+              style: Txt.subhead.copyWith(color: p.fg2),
+            ),
+          ...[
             for (final l in lines)
               Padding(
                 padding: const EdgeInsets.only(bottom: 10),
@@ -71,9 +113,15 @@ Future<void> showReaderRecap(
                   children: [
                     Padding(
                       padding: const EdgeInsets.only(top: 9, right: 10),
-                      child: Container(width: 5, height: 5, decoration: BoxDecoration(color: p.accent, shape: BoxShape.circle)),
+                      child: Container(
+                        width: 5,
+                        height: 5,
+                        decoration: BoxDecoration(color: p.accent, shape: BoxShape.circle),
+                      ),
                     ),
-                    Expanded(child: Text(l, style: Txt.reading.copyWith(fontSize: 16, height: 1.55, color: p.fg))),
+                    Expanded(
+                      child: Text(l, style: Txt.reading.copyWith(fontSize: 16, height: 1.55, color: p.fg)),
+                    ),
                   ],
                 ),
               ),
@@ -94,15 +142,12 @@ Future<void> showReaderRecap(
               ),
             ),
             const SizedBox(height: 12),
-            Text(
-              'Made from what you’ve read. It can get details wrong.',
-              style: Txt.caption.copyWith(color: p.fg2),
-            ),
+            Text('Made from what you’ve read. It can get details wrong.', style: Txt.caption.copyWith(color: p.fg2)),
           ],
         ],
       );
     },
-  );
+  ).whenComplete(() => open = false);
 }
 
 /// A word's dictionary entry (Figma 3.75).
@@ -139,7 +184,8 @@ Definition? parseDefinition(String body) {
   if (defs.isEmpty) return null;
   var phonetic = e['phonetic'] as String? ?? '';
   if (phonetic.isEmpty) {
-    phonetic = ((e['phonetics'] as List?) ?? const [])
+    phonetic =
+        ((e['phonetics'] as List?) ?? const [])
             .map((p) => (p as Map)['text'] as String?)
             .firstWhere((t) => t != null && t.isNotEmpty, orElse: () => '') ??
         '';
@@ -209,7 +255,9 @@ class _LookUpCardState extends State<LookUpCard> {
               else
                 Text(
                   d?.meaning ??
-                      (snap.hasError ? 'Couldn’t reach the dictionary. Check your connection.' : 'No definition found.'),
+                      (snap.hasError
+                          ? 'Couldn’t reach the dictionary. Check your connection.'
+                          : 'No definition found.'),
                   style: Txt.body.copyWith(fontSize: 15, height: 21 / 15, color: d == null ? p.fg2 : p.fg),
                 ),
               const SizedBox(height: 6),
@@ -437,7 +485,10 @@ class CharacterCard extends StatelessWidget {
           ),
           if (entry.about.isNotEmpty) ...[
             const SizedBox(height: 8),
-            Text(entry.about, style: Txt.body.copyWith(fontSize: 15, height: 21 / 15, color: p.fg)),
+            Text(
+              entry.about,
+              style: Txt.body.copyWith(fontSize: 15, height: 21 / 15, color: p.fg),
+            ),
           ],
           const SizedBox(height: 6),
           Row(
@@ -465,7 +516,13 @@ class CharacterCard extends StatelessWidget {
 
 /// Figma 3.87: a marked name before Who's Who exists for this novel.
 class WhosWhoNotBuiltCard extends StatelessWidget {
-  const WhosWhoNotBuiltCard({super.key, required this.name, required this.chapter, required this.onBuild, required this.onHide});
+  const WhosWhoNotBuiltCard({
+    super.key,
+    required this.name,
+    required this.chapter,
+    required this.onBuild,
+    required this.onHide,
+  });
 
   final String name;
   final int chapter;

@@ -233,6 +233,11 @@ void main() {
     await tester.pumpWidget(app(const AddProviderPage()));
     await pump(tester);
     await tester.enterText(find.byKey(const Key('provider-key')), 'not-a-real-key');
+    // Seven services push Save below the fold; the keyboard can drop it from the lazy list, so close it first.
+    FocusManager.instance.primaryFocus?.unfocus();
+    await pump(tester, 600);
+    await tester.ensureVisible(find.byKey(const Key('provider-save')));
+    await tester.pump(const Duration(milliseconds: 300));
     await tester.tap(find.byKey(const Key('provider-save')));
     await until(tester, find.byKey(const Key('provider-error')));
     expect(aiProviders(), isEmpty);
@@ -248,7 +253,9 @@ void main() {
     await pump(tester);
     expect(find.text('Text · Voices'), findsOneWidget);
     expect(find.text('OpenRouter'), findsOneWidget);
-    expect(find.byKey(const Key('ai-provider-horde')), findsOneWidget);
+    expect(find.byKey(const Key('ai-provider-other')), findsOneWidget, reason: 'any OpenAI-compatible service');
+    // Seven keyed services push On This Phone and Free below the fold of the lazy list.
+    await tester.scrollUntilVisible(find.byKey(const Key('ai-provider-horde')), 200, scrollable: find.byType(Scrollable).first);
     expect(find.byKey(const Key('ai-provider-kokoro')), findsOneWidget, reason: 'Kokoro downloads from AI Providers');
     await tester.pumpWidget(app(const AiHelpersPage()));
     await pump(tester);

@@ -214,9 +214,7 @@ Flow in `ForYouViewState`: after a build saves, and when the sheet turns AI Pick
 - [ ] **Step 4:** Drive `for_you_test.dart` and `more_extras_test.dart` → PASS; `flutter analyze` clean; `cargo test --workspace --exclude bt_ffi` PASS.
 - [ ] **Step 5:** Install debug APK on the phone; update `docs/later.md` (AI Picks done; recap/Who's Who/images remain) and note Figma 5.14, 7.60, 7.61 and Voice page changes. User checks real picks with their own key.
 
-### Task 6: On This Phone — local model (user, 22 Dec) — spike first
+### Task 6: On This Phone — local model — dropped (user, 23 Dec)
 
-AI Providers row `On This Phone` · `Text · free, private · one download`. Service id `local`, same `complete()` interface.
-Spike before building: llama.cpp in Rust (crate `llama-cpp-2`, Android NDK arm64) running a ~1–2B GGUF (Qwen3 1.7B or
-Gemma 3 1B, Q4) on the test phone; measure load time, tokens/s, RAM for one AI Picks prompt. Download reuses
-`bt-core/src/local_tts.rs` (resumable, sha-pinned). Go/no-go and model choice come back to the user with numbers.
+Dropped before the spike: a ~1 GB download, slow and hot on 4 GB phones, and 1–2B models write poor summaries and get
+names wrong. Kokoro (on-device voices) stays under AI Providers › On This Phone.

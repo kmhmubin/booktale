@@ -591,7 +591,14 @@ class _TrackingPageState extends State<TrackingPage> {
 
 /// Keys saved on this device: `{service: key or address}`, sealed by the Android Keystore ("ks1:…"). Text AI
 /// (gemini, openrouter, openai, claude, ollama) and voices (gemini, eleven) share this one store.
-Map<String, String> aiProviders() => (jsonDecode(appPref(key: 'ai.providers') ?? '{}') as Map).cast<String, String>();
+/// An empty or damaged value reads as no keys (never a crash in every AI screen).
+Map<String, String> aiProviders() {
+  try {
+    return (jsonDecode(appPref(key: 'ai.providers') ?? '{}') as Map).cast<String, String>();
+  } on Object {
+    return {};
+  }
+}
 
 /// The key (or Ollama address) saved for [service]; null when none, or when it was sealed on another phone.
 Future<String?> aiKey(String service) async {
@@ -624,6 +631,7 @@ const aiServices = [
   ('openai', 'OpenAI', 'Your own key'),
   ('claude', 'Claude', 'Your own key'),
   ('ollama', 'Ollama', 'Runs on your own computer, no key'),
+  ('other', 'Other', 'Any OpenAI-compatible service'),
   ('eleven', 'ElevenLabs', 'Natural voices · your own key'),
 ];
 
@@ -634,11 +642,12 @@ const aiUnlocks = {
   'openai': 'Text',
   'claude': 'Text',
   'ollama': 'Text',
+  'other': 'Text',
   'eleven': 'Voices',
 };
 
 /// Services that answer text (the AI helpers and AI Picks).
-const aiTextServices = ['gemini', 'openrouter', 'openai', 'claude', 'ollama'];
+const aiTextServices = ['gemini', 'openrouter', 'openai', 'claude', 'ollama', 'other'];
 
 String aiServiceName(String id) => aiServices.firstWhere((s) => s.$1 == id, orElse: () => (id, id, '')).$2;
 
@@ -816,21 +825,25 @@ class AddProviderPage extends StatefulWidget {
 class _AddProviderPageState extends State<AddProviderPage> {
   late var _service = widget.service ?? 'gemini';
   final _key = TextEditingController();
+  final _base = TextEditingController(); // Other: the API address
   var _checking = false;
   String? _error;
 
   @override
   void dispose() {
     _key.dispose();
+    _base.dispose();
     super.dispose();
   }
 
   bool get _ollama => _service == 'ollama';
+  bool get _other => _service == 'other';
   List<SetupStep> get _steps => aiSteps[_service] ?? serviceHelp['eleven']!.steps;
 
   Future<void> _save() async {
-    final key = _key.text.trim();
-    if (key.isEmpty || _checking) return;
+    // Other is stored as "<address> <key>" (bt-core ai.rs other_parts); its key may be empty.
+    final key = _other ? '${_base.text.trim()} ${_key.text.trim()}'.trim() : _key.text.trim();
+    if (key.isEmpty || _checking || (_other && _base.text.trim().isEmpty)) return;
     setState(() {
       _checking = true;
       _error = null;
@@ -919,7 +932,28 @@ class _AddProviderPageState extends State<AddProviderPage> {
             ],
           ),
         ],
-        pageLabel(_ollama ? 'Address' : (saved ? 'Replace key' : 'API key')),
+        if (_other) ...[
+          pageLabel('Address'),
+          Container(
+            height: 52,
+            padding: const EdgeInsets.symmetric(horizontal: 16),
+            alignment: Alignment.centerLeft,
+            decoration: BoxDecoration(color: Paper.panel, borderRadius: BorderRadius.circular(16)),
+            child: TextField(
+              key: const Key('provider-base'),
+              controller: _base,
+              autocorrect: false,
+              enableSuggestions: false,
+              keyboardType: TextInputType.url,
+              style: Txt.body,
+              decoration: InputDecoration.collapsed(
+                hintText: 'https://api.groq.com/openai/v1',
+                hintStyle: Txt.body.copyWith(color: Paper.fg2),
+              ),
+            ),
+          ),
+        ],
+        pageLabel(_ollama ? 'Address' : (saved ? 'Replace key' : (_other ? 'API key (if it needs one)' : 'API key'))),
         Container(
           height: 52,
           padding: const EdgeInsets.symmetric(horizontal: 16),

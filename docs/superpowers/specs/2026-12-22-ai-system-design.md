@@ -60,6 +60,18 @@ Chapters without stored text are fetched through the source first (as the reader
 stored summaries. Reader "This chapter so far" = one call over the current chapter's text up to the reading offset
 (not stored). Entity merge: by name or aka, case-folded; `since` = first chapter; locked entries skipped.
 
+**Read as you go (user, 23 Dec).** Recap and Who's Who start after 5 chapters read (`lore.rs MIN_READ`; a shorter
+novel needs all its chapters): fewer gives thin, misleading results, so the screens say "Read N more chapters first"
+and nothing is sent. "This chapter so far" has no minimum. Only chapters already read are ever summarised. The first build (the reader's tap)
+covers the latest 30 read (`lore.rs WINDOW`); "Read Earlier Chapters" adds the rest. After that, every 5 chapters
+finished triggers one background request (`aiCatchUp`, reader), never before a first build, 30-minute pause after a
+failure. Each chapter's summary is stored once and never sent again.
+
+**Graph-style data, no graph screen (user, 23 Dec).** `lore_mentions(entry_id, chapter)` links names to the chapters
+they appear in. From those links, on the phone and without AI: first and last seen, "Appears in 3, 7, 12–15", and
+"Appears with" (entries sharing the most chapters). The AI no longer writes relationships. Each building call gets the
+40 most recently seen names with their description so far, so descriptions grow without resending old chapters.
+
 **AI Picks.** Port Kothagolp's rerank: profile (titles + genres of novels read, Your Taste likes/avoids, hidden) +
 up to 40 candidates For You already fetched → model returns 8 `{id, reason}`; ids not in the list are dropped.
 Cached in `foryou.cache` beside the rows; rebuilt with For You; 60 s cooldown after a failure.

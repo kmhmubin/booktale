@@ -15,6 +15,7 @@ import 'api/hello.dart';
 import 'api/library.dart';
 import 'api/net.dart';
 import 'api/reader.dart';
+import 'api/recommend.dart';
 import 'api/sources.dart';
 import 'api/stats.dart';
 import 'api/sync.dart';
@@ -51,10 +52,22 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
   String dco_decode_String(dynamic raw);
 
   @protected
+  AiBookData dco_decode_ai_book_data(dynamic raw);
+
+  @protected
   AiCandidate dco_decode_ai_candidate(dynamic raw);
 
   @protected
   AiChoice dco_decode_ai_choice(dynamic raw);
+
+  @protected
+  AiJobState dco_decode_ai_job_state(dynamic raw);
+
+  @protected
+  AiPicture dco_decode_ai_picture(dynamic raw);
+
+  @protected
+  AiSuggestion dco_decode_ai_suggestion(dynamic raw);
 
   @protected
   AwardItem dco_decode_award_item(dynamic raw);
@@ -76,6 +89,9 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
 
   @protected
   bool dco_decode_bool(dynamic raw);
+
+  @protected
+  AiJobState dco_decode_box_autoadd_ai_job_state(dynamic raw);
 
   @protected
   BookItem dco_decode_box_autoadd_book_item(dynamic raw);
@@ -108,6 +124,9 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
   ListenState dco_decode_box_autoadd_listen_state(dynamic raw);
 
   @protected
+  LoreEntry dco_decode_box_autoadd_lore_entry(dynamic raw);
+
+  @protected
   MostRead dco_decode_box_autoadd_most_read(dynamic raw);
 
   @protected
@@ -124,6 +143,9 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
 
   @protected
   ReadingPosition dco_decode_box_autoadd_reading_position(dynamic raw);
+
+  @protected
+  RecFeedback dco_decode_box_autoadd_rec_feedback(dynamic raw);
 
   @protected
   RestNotice dco_decode_box_autoadd_rest_notice(dynamic raw);
@@ -237,6 +259,12 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
   List<AiChoice> dco_decode_list_ai_choice(dynamic raw);
 
   @protected
+  List<AiPicture> dco_decode_list_ai_picture(dynamic raw);
+
+  @protected
+  List<AiSuggestion> dco_decode_list_ai_suggestion(dynamic raw);
+
+  @protected
   List<AwardItem> dco_decode_list_award_item(dynamic raw);
 
   @protected
@@ -291,6 +319,12 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
   List<LibraryTag> dco_decode_list_library_tag(dynamic raw);
 
   @protected
+  List<LoreEntry> dco_decode_list_lore_entry(dynamic raw);
+
+  @protected
+  List<LoreRelation> dco_decode_list_lore_relation(dynamic raw);
+
+  @protected
   List<MarkItem> dco_decode_list_mark_item(dynamic raw);
 
   @protected
@@ -322,6 +356,12 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
 
   @protected
   List<QueueRow> dco_decode_list_queue_row(dynamic raw);
+
+  @protected
+  List<RecCard> dco_decode_list_rec_card(dynamic raw);
+
+  @protected
+  List<RecPick> dco_decode_list_rec_pick(dynamic raw);
 
   @protected
   List<(String, TrackerAuth)> dco_decode_list_record_string_tracker_auth(
@@ -374,6 +414,12 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
   LocalResult dco_decode_local_result(dynamic raw);
 
   @protected
+  LoreEntry dco_decode_lore_entry(dynamic raw);
+
+  @protected
+  LoreRelation dco_decode_lore_relation(dynamic raw);
+
+  @protected
   Margins dco_decode_margins(dynamic raw);
 
   @protected
@@ -411,6 +457,9 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
 
   @protected
   String? dco_decode_opt_String(dynamic raw);
+
+  @protected
+  AiJobState? dco_decode_opt_box_autoadd_ai_job_state(dynamic raw);
 
   @protected
   BookItem? dco_decode_opt_box_autoadd_book_item(dynamic raw);
@@ -452,6 +501,9 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
   int? dco_decode_opt_box_autoadd_u_32(dynamic raw);
 
   @protected
+  List<LoreEntry>? dco_decode_opt_list_lore_entry(dynamic raw);
+
+  @protected
   QueueRow dco_decode_queue_row(dynamic raw);
 
   @protected
@@ -459,6 +511,15 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
 
   @protected
   ReadingPosition dco_decode_reading_position(dynamic raw);
+
+  @protected
+  RecCard dco_decode_rec_card(dynamic raw);
+
+  @protected
+  RecFeedback dco_decode_rec_feedback(dynamic raw);
+
+  @protected
+  RecPick dco_decode_rec_pick(dynamic raw);
 
   @protected
   RecapView dco_decode_recap_view(dynamic raw);
@@ -578,10 +639,22 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
   String sse_decode_String(SseDeserializer deserializer);
 
   @protected
+  AiBookData sse_decode_ai_book_data(SseDeserializer deserializer);
+
+  @protected
   AiCandidate sse_decode_ai_candidate(SseDeserializer deserializer);
 
   @protected
   AiChoice sse_decode_ai_choice(SseDeserializer deserializer);
+
+  @protected
+  AiJobState sse_decode_ai_job_state(SseDeserializer deserializer);
+
+  @protected
+  AiPicture sse_decode_ai_picture(SseDeserializer deserializer);
+
+  @protected
+  AiSuggestion sse_decode_ai_suggestion(SseDeserializer deserializer);
 
   @protected
   AwardItem sse_decode_award_item(SseDeserializer deserializer);
@@ -603,6 +676,9 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
 
   @protected
   bool sse_decode_bool(SseDeserializer deserializer);
+
+  @protected
+  AiJobState sse_decode_box_autoadd_ai_job_state(SseDeserializer deserializer);
 
   @protected
   BookItem sse_decode_box_autoadd_book_item(SseDeserializer deserializer);
@@ -645,6 +721,9 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
   ListenState sse_decode_box_autoadd_listen_state(SseDeserializer deserializer);
 
   @protected
+  LoreEntry sse_decode_box_autoadd_lore_entry(SseDeserializer deserializer);
+
+  @protected
   MostRead sse_decode_box_autoadd_most_read(SseDeserializer deserializer);
 
   @protected
@@ -667,6 +746,9 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
   ReadingPosition sse_decode_box_autoadd_reading_position(
     SseDeserializer deserializer,
   );
+
+  @protected
+  RecFeedback sse_decode_box_autoadd_rec_feedback(SseDeserializer deserializer);
 
   @protected
   RestNotice sse_decode_box_autoadd_rest_notice(SseDeserializer deserializer);
@@ -788,6 +870,14 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
   List<AiChoice> sse_decode_list_ai_choice(SseDeserializer deserializer);
 
   @protected
+  List<AiPicture> sse_decode_list_ai_picture(SseDeserializer deserializer);
+
+  @protected
+  List<AiSuggestion> sse_decode_list_ai_suggestion(
+    SseDeserializer deserializer,
+  );
+
+  @protected
   List<AwardItem> sse_decode_list_award_item(SseDeserializer deserializer);
 
   @protected
@@ -850,6 +940,14 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
   List<LibraryTag> sse_decode_list_library_tag(SseDeserializer deserializer);
 
   @protected
+  List<LoreEntry> sse_decode_list_lore_entry(SseDeserializer deserializer);
+
+  @protected
+  List<LoreRelation> sse_decode_list_lore_relation(
+    SseDeserializer deserializer,
+  );
+
+  @protected
   List<MarkItem> sse_decode_list_mark_item(SseDeserializer deserializer);
 
   @protected
@@ -883,6 +981,12 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
 
   @protected
   List<QueueRow> sse_decode_list_queue_row(SseDeserializer deserializer);
+
+  @protected
+  List<RecCard> sse_decode_list_rec_card(SseDeserializer deserializer);
+
+  @protected
+  List<RecPick> sse_decode_list_rec_pick(SseDeserializer deserializer);
 
   @protected
   List<(String, TrackerAuth)> sse_decode_list_record_string_tracker_auth(
@@ -941,6 +1045,12 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
   LocalResult sse_decode_local_result(SseDeserializer deserializer);
 
   @protected
+  LoreEntry sse_decode_lore_entry(SseDeserializer deserializer);
+
+  @protected
+  LoreRelation sse_decode_lore_relation(SseDeserializer deserializer);
+
+  @protected
   Margins sse_decode_margins(SseDeserializer deserializer);
 
   @protected
@@ -978,6 +1088,11 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
 
   @protected
   String? sse_decode_opt_String(SseDeserializer deserializer);
+
+  @protected
+  AiJobState? sse_decode_opt_box_autoadd_ai_job_state(
+    SseDeserializer deserializer,
+  );
 
   @protected
   BookItem? sse_decode_opt_box_autoadd_book_item(SseDeserializer deserializer);
@@ -1035,6 +1150,9 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
   int? sse_decode_opt_box_autoadd_u_32(SseDeserializer deserializer);
 
   @protected
+  List<LoreEntry>? sse_decode_opt_list_lore_entry(SseDeserializer deserializer);
+
+  @protected
   QueueRow sse_decode_queue_row(SseDeserializer deserializer);
 
   @protected
@@ -1042,6 +1160,15 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
 
   @protected
   ReadingPosition sse_decode_reading_position(SseDeserializer deserializer);
+
+  @protected
+  RecCard sse_decode_rec_card(SseDeserializer deserializer);
+
+  @protected
+  RecFeedback sse_decode_rec_feedback(SseDeserializer deserializer);
+
+  @protected
+  RecPick sse_decode_rec_pick(SseDeserializer deserializer);
 
   @protected
   RecapView sse_decode_recap_view(SseDeserializer deserializer);
@@ -1174,10 +1301,22 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
   void sse_encode_String(String self, SseSerializer serializer);
 
   @protected
+  void sse_encode_ai_book_data(AiBookData self, SseSerializer serializer);
+
+  @protected
   void sse_encode_ai_candidate(AiCandidate self, SseSerializer serializer);
 
   @protected
   void sse_encode_ai_choice(AiChoice self, SseSerializer serializer);
+
+  @protected
+  void sse_encode_ai_job_state(AiJobState self, SseSerializer serializer);
+
+  @protected
+  void sse_encode_ai_picture(AiPicture self, SseSerializer serializer);
+
+  @protected
+  void sse_encode_ai_suggestion(AiSuggestion self, SseSerializer serializer);
 
   @protected
   void sse_encode_award_item(AwardItem self, SseSerializer serializer);
@@ -1199,6 +1338,12 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
 
   @protected
   void sse_encode_bool(bool self, SseSerializer serializer);
+
+  @protected
+  void sse_encode_box_autoadd_ai_job_state(
+    AiJobState self,
+    SseSerializer serializer,
+  );
 
   @protected
   void sse_encode_box_autoadd_book_item(
@@ -1258,6 +1403,12 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
   );
 
   @protected
+  void sse_encode_box_autoadd_lore_entry(
+    LoreEntry self,
+    SseSerializer serializer,
+  );
+
+  @protected
   void sse_encode_box_autoadd_most_read(
     MostRead self,
     SseSerializer serializer,
@@ -1290,6 +1441,12 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
   @protected
   void sse_encode_box_autoadd_reading_position(
     ReadingPosition self,
+    SseSerializer serializer,
+  );
+
+  @protected
+  void sse_encode_box_autoadd_rec_feedback(
+    RecFeedback self,
     SseSerializer serializer,
   );
 
@@ -1447,6 +1604,18 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
   void sse_encode_list_ai_choice(List<AiChoice> self, SseSerializer serializer);
 
   @protected
+  void sse_encode_list_ai_picture(
+    List<AiPicture> self,
+    SseSerializer serializer,
+  );
+
+  @protected
+  void sse_encode_list_ai_suggestion(
+    List<AiSuggestion> self,
+    SseSerializer serializer,
+  );
+
+  @protected
   void sse_encode_list_award_item(
     List<AwardItem> self,
     SseSerializer serializer,
@@ -1549,6 +1718,18 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
   );
 
   @protected
+  void sse_encode_list_lore_entry(
+    List<LoreEntry> self,
+    SseSerializer serializer,
+  );
+
+  @protected
+  void sse_encode_list_lore_relation(
+    List<LoreRelation> self,
+    SseSerializer serializer,
+  );
+
+  @protected
   void sse_encode_list_mark_item(List<MarkItem> self, SseSerializer serializer);
 
   @protected
@@ -1598,6 +1779,12 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
 
   @protected
   void sse_encode_list_queue_row(List<QueueRow> self, SseSerializer serializer);
+
+  @protected
+  void sse_encode_list_rec_card(List<RecCard> self, SseSerializer serializer);
+
+  @protected
+  void sse_encode_list_rec_pick(List<RecPick> self, SseSerializer serializer);
 
   @protected
   void sse_encode_list_record_string_tracker_auth(
@@ -1684,6 +1871,12 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
   void sse_encode_local_result(LocalResult self, SseSerializer serializer);
 
   @protected
+  void sse_encode_lore_entry(LoreEntry self, SseSerializer serializer);
+
+  @protected
+  void sse_encode_lore_relation(LoreRelation self, SseSerializer serializer);
+
+  @protected
   void sse_encode_margins(Margins self, SseSerializer serializer);
 
   @protected
@@ -1724,6 +1917,12 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
 
   @protected
   void sse_encode_opt_String(String? self, SseSerializer serializer);
+
+  @protected
+  void sse_encode_opt_box_autoadd_ai_job_state(
+    AiJobState? self,
+    SseSerializer serializer,
+  );
 
   @protected
   void sse_encode_opt_box_autoadd_book_item(
@@ -1798,6 +1997,12 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
   void sse_encode_opt_box_autoadd_u_32(int? self, SseSerializer serializer);
 
   @protected
+  void sse_encode_opt_list_lore_entry(
+    List<LoreEntry>? self,
+    SseSerializer serializer,
+  );
+
+  @protected
   void sse_encode_queue_row(QueueRow self, SseSerializer serializer);
 
   @protected
@@ -1811,6 +2016,15 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
     ReadingPosition self,
     SseSerializer serializer,
   );
+
+  @protected
+  void sse_encode_rec_card(RecCard self, SseSerializer serializer);
+
+  @protected
+  void sse_encode_rec_feedback(RecFeedback self, SseSerializer serializer);
+
+  @protected
+  void sse_encode_rec_pick(RecPick self, SseSerializer serializer);
 
   @protected
   void sse_encode_recap_view(RecapView self, SseSerializer serializer);

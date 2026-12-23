@@ -50,7 +50,7 @@ pub struct Req {
 }
 
 /// The services this client speaks to. Anything else is refused, so a key never goes to the wrong host.
-pub const SERVICES: [&str; 5] = ["gemini", "claude", "openai", "openrouter", "ollama"];
+pub const SERVICES: [&str; 6] = ["gemini", "claude", "openai", "openrouter", "ollama", "other"];
 
 fn known(service: &str) -> Result<(), AiError> {
     if SERVICES.contains(&service) { Ok(()) } else { Err(AiError::BadKey) }
@@ -62,11 +62,19 @@ fn ollama_base(addr: &str) -> String {
     if a.contains("://") { a.to_string() } else { format!("http://{a}") }
 }
 
+/// "Other" (Figma 7.61): any OpenAI-compatible API. Its stored value is "<base URL> <key>"; the key may be
+/// missing (local servers). The key only ever goes to the base URL the reader typed.
+pub fn other_parts(value: &str) -> (String, String) {
+    let mut it = value.split_whitespace();
+    (ollama_base(it.next().unwrap_or_default()), it.next().unwrap_or_default().to_string())
+}
+
 /// Base of an OpenAI-compatible API (ends in `/v1`).
 fn compat_base(service: &str, key: &str) -> String {
     match service {
         "openrouter" => "https://openrouter.ai/api/v1".into(),
         "ollama" => format!("{}/v1", ollama_base(key)),
+        "other" => other_parts(key).0,
         _ => "https://api.openai.com/v1".into(),
     }
 }
@@ -77,6 +85,10 @@ fn auth_headers(service: &str, key: &str) -> Vec<(String, String)> {
         "gemini" => vec![h("x-goog-api-key", key)],
         "claude" => vec![h("x-api-key", key), h("anthropic-version", "2023-06-01")],
         "ollama" => vec![],
+        "other" => match other_parts(key).1.as_str() {
+            "" => vec![],
+            k => vec![h("authorization", &format!("Bearer {k}"))],
+        },
         "openrouter" => vec![
             h("authorization", &format!("Bearer {key}")),
             h("HTTP-Referer", "https://github.com/kmhmubin/booktale"),
@@ -118,7 +130,8 @@ pub fn request(c: &AiCall) -> Req {
                 "model": c.model,
                 "messages": [{ "role": "system", "content": c.system }, { "role": "user", "content": c.user }],
             });
-            if c.json && c.service != "ollama" {
+            // Ollama and many OpenAI-compatible servers refuse response_format; the prompt asks for JSON anyway.
+            if c.json && !matches!(c.service, "ollama" | "other") {
                 body["response_format"] = json!({ "type": "json_object" });
             }
             Req { url: format!("{}/chat/completions", compat_base(c.service, c.key)), headers, body }
@@ -288,6 +301,56 @@ pub fn picks(service: &str, key: &str, model: &str, profile: &str, cands: &[AiCa
     if got.is_empty() { Err(AiError::NoAnswer) } else { Ok(got) }
 }
 
+// ── AI Discovery: well-known novels outside the pool, verified on the reader's sources by the app ──
+
+#[derive(Debug, Clone, PartialEq)]
+pub struct AiSuggestion {
+    pub title: String,
+    pub author: String,
+    pub reason: String,
+}
+
+/// (system, user) prompts. Port of Kothagolp's OpenRouterService.suggestTitles.
+pub fn discover_prompt(profile: &str, exclude: &[String], count: usize) -> (String, String) {
+    let skip = if exclude.is_empty() { "nothing".to_string() } else { exclude.join("; ") };
+    let user = format!(
+        "{profile}\n\nAlready known to them (don't suggest): {skip}\n\n\
+         Suggest {count} real, well-known web novels or light novels (translated Chinese/Korean/Japanese, or English \
+         originals like Royal Road) that this reader would love. Use the exact English title readers search for. Only \
+         suggest novels you are sure exist. For each, one sentence (max 20 words) on why it fits this reader. \
+         Answer as JSON: {{\"novels\":[{{\"title\":\"…\",\"author\":\"…\",\"reason\":\"…\"}}]}}"
+    );
+    (PICKS_SYSTEM.into(), user)
+}
+
+/// Suggestions with a title, excluded titles dropped (case-folded), repeats skipped.
+pub fn parse_discover(text: &str, exclude: &[String], count: usize) -> Vec<AiSuggestion> {
+    let fold = |t: &str| t.trim().to_lowercase();
+    let mut seen: Vec<String> = exclude.iter().map(|t| fold(t)).collect();
+    let mut out = vec![];
+    let Some(v) = json_text(text) else { return out };
+    for n in v["novels"].as_array().into_iter().flatten() {
+        let title = n["title"].as_str().unwrap_or_default().trim().to_string();
+        if title.is_empty() || seen.contains(&fold(&title)) || out.len() >= count {
+            continue;
+        }
+        seen.push(fold(&title));
+        out.push(AiSuggestion {
+            title,
+            author: n["author"].as_str().unwrap_or_default().trim().to_string(),
+            reason: n["reason"].as_str().unwrap_or_default().trim().to_string(),
+        });
+    }
+    out
+}
+
+pub fn discover(service: &str, key: &str, model: &str, profile: &str, exclude: &[String]) -> Result<Vec<AiSuggestion>, AiError> {
+    let (system, user) = discover_prompt(profile, exclude, 10);
+    let text = complete(&AiCall { service, key, model, system: &system, user: &user, json: true })?;
+    let got = parse_discover(&text, exclude, 10);
+    if got.is_empty() { Err(AiError::NoAnswer) } else { Ok(got) }
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -324,6 +387,11 @@ mod tests {
         assert!(!r.headers.iter().any(|(k, _)| k == "authorization"));
         assert!(r.body.get("response_format").is_none());
         assert_eq!(request(&call("ollama", "https://box.local", false)).url, "https://box.local/v1/chat/completions");
+        let r = request(&call("other", "https://api.groq.com/openai/v1/ gsk_1", true));
+        assert_eq!(r.url, "https://api.groq.com/openai/v1/chat/completions");
+        assert!(r.headers.contains(&("authorization".into(), "Bearer gsk_1".into())));
+        assert!(r.body.get("response_format").is_none());
+        assert!(request(&call("other", "localhost:1234/v1", false)).headers.is_empty(), "no key, no header");
     }
 
     #[test]
@@ -379,6 +447,19 @@ mod tests {
         assert!(user.contains("1 | A | Fantasy | NovelBin"));
         assert!(user.contains("Use only ids from the list"));
         assert!(user.starts_with("Read: X"));
+    }
+
+    #[test]
+    fn discover_skips_known() {
+        let got = parse_discover(
+            r#"{"novels":[{"title":"Lord of Mysteries","author":"Cuttlefish"},{"title":" Omniscient Reader ","reason":"r"},
+                {"title":"omniscient reader"},{"title":""}]}"#,
+            &["lord of mysteries".into()],
+            10,
+        );
+        assert_eq!(got.len(), 1);
+        assert_eq!(got[0].title, "Omniscient Reader");
+        assert!(discover_prompt("P", &["X".into()], 10).1.contains("don't suggest): X"));
     }
 
     #[test]
