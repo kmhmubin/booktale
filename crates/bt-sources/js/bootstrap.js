@@ -41,7 +41,7 @@ function defineHtmlSource(c) {
     if (!src || src.startsWith('data:')) return null;
     return c.fixCover ? c.fixCover(abs(src)) : abs(src);
   };
-  /** One novel per `cfg.item` in `html`: `{ title, url, cover, chapters?, genre? }`. */
+  /** One novel per `cfg.item` in `html`: `{ title, url, cover, chapters?, genre?, author? }`. */
   const novels = (html, cfg) =>
     bt.html
       .select(html, cfg.item)
@@ -54,6 +54,7 @@ function defineHtmlSource(c) {
           cover: img(one(row.outer, cfg.cover)),
           chapters: num(text(row.outer, cfg.chapters)),
           genre: text(row.outer, cfg.genre),
+          author: text(row.outer, cfg.author)?.trim() || null,
         };
       })
       .filter((n) => n && n.title);

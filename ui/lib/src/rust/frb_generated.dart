@@ -9033,8 +9033,8 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
   NovelCard dco_decode_novel_card(dynamic raw) {
     // Codec=Dco (DartCObject based), see doc to use other codecs
     final arr = raw as List<dynamic>;
-    if (arr.length != 6)
-      throw Exception('unexpected arr length: expect 6 but see ${arr.length}');
+    if (arr.length != 7)
+      throw Exception('unexpected arr length: expect 7 but see ${arr.length}');
     return NovelCard(
       title: dco_decode_String(arr[0]),
       url: dco_decode_String(arr[1]),
@@ -9042,6 +9042,7 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
       inLibrary: dco_decode_bool(arr[3]),
       chapters: dco_decode_opt_box_autoadd_u_32(arr[4]),
       genre: dco_decode_opt_String(arr[5]),
+      author: dco_decode_opt_String(arr[6]),
     );
   }
 
@@ -11391,6 +11392,7 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
     var var_inLibrary = sse_decode_bool(deserializer);
     var var_chapters = sse_decode_opt_box_autoadd_u_32(deserializer);
     var var_genre = sse_decode_opt_String(deserializer);
+    var var_author = sse_decode_opt_String(deserializer);
     return NovelCard(
       title: var_title,
       url: var_url,
@@ -11398,6 +11400,7 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
       inLibrary: var_inLibrary,
       chapters: var_chapters,
       genre: var_genre,
+      author: var_author,
     );
   }
 
@@ -13716,6 +13719,7 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
     sse_encode_bool(self.inLibrary, serializer);
     sse_encode_opt_box_autoadd_u_32(self.chapters, serializer);
     sse_encode_opt_String(self.genre, serializer);
+    sse_encode_opt_String(self.author, serializer);
   }
 
   @protected

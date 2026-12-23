@@ -376,6 +376,7 @@ class NovelCard {
   final bool inLibrary;
   final int? chapters;
   final String? genre;
+  final String? author;
 
   const NovelCard({
     required this.title,
@@ -384,6 +385,7 @@ class NovelCard {
     required this.inLibrary,
     this.chapters,
     this.genre,
+    this.author,
   });
 
   @override
@@ -393,7 +395,8 @@ class NovelCard {
       cover.hashCode ^
       inLibrary.hashCode ^
       chapters.hashCode ^
-      genre.hashCode;
+      genre.hashCode ^
+      author.hashCode;
 
   @override
   bool operator ==(Object other) =>
@@ -405,7 +408,8 @@ class NovelCard {
           cover == other.cover &&
           inLibrary == other.inLibrary &&
           chapters == other.chapters &&
-          genre == other.genre;
+          genre == other.genre &&
+          author == other.author;
 }
 
 class NovelCards {

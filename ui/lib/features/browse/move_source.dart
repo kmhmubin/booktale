@@ -388,7 +388,10 @@ class _MoveSearchPageState extends State<MoveSearchPage> {
                           crossAxisAlignment: CrossAxisAlignment.start,
                           children: [
                             Text(c.title, style: Txt.novelTitleS, maxLines: 2, overflow: TextOverflow.ellipsis),
-                            if (c.chapters != null) Text('${c.chapters} chapters', style: Txt.footnote),
+                            // 1.47d: "1,322 chapters · Yu Ryeo Han"; either half may be missing, then no line.
+                            if ([if (c.chapters != null) '${c.chapters} chapters', ?c.author] case final m
+                                when m.isNotEmpty)
+                              Text(m.join(' · '), style: Txt.footnote, maxLines: 1, overflow: TextOverflow.ellipsis),
                           ],
                         ),
                       ),

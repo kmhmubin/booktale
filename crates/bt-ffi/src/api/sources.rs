@@ -223,6 +223,7 @@ pub struct NovelCard {
     pub in_library: bool,
     pub chapters: Option<u32>,
     pub genre: Option<String>,
+    pub author: Option<String>,
 }
 
 /// Cards for `novels`, marking the ones in the library.
@@ -238,6 +239,7 @@ fn cards(source_id: &str, novels: Vec<NovelItem>) -> Result<Vec<NovelCard>, Stri
             cover: n.cover,
             chapters: n.chapters,
             genre: n.genre,
+            author: n.author,
         })
         .collect())
 }

@@ -30,6 +30,9 @@ pub struct NovelItem {
     pub chapters: Option<u32>,
     #[serde(default)]
     pub genre: Option<String>,
+    /// Author, when the list row shows one (Figma 1.47d Search Manually).
+    #[serde(default)]
+    pub author: Option<String>,
 }
 
 #[derive(Debug, Clone, PartialEq, Deserialize)]
@@ -477,6 +480,7 @@ mod tests {
         assert!(genre.novels.len() == 20 && genre.has_next);
         let found = s.search("slave", 1).unwrap();
         assert!(found.novels.len() >= 10 && found.novels.iter().any(|n| n.title == "Shadow Slave"));
+        assert_eq!(found.novels.iter().find(|n| n.title == "Shadow Slave").unwrap().author.as_deref(), Some("Guiltythree"));
 
         let d = s.novel(novel).unwrap();
         assert_eq!((d.title.as_str(), d.author.as_deref(), d.status.as_deref()), ("Shadow Slave", Some("Guiltythree"), Some("Ongoing")));

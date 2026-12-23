@@ -33,7 +33,7 @@ A plugin calls `defineHtmlSource({...})`. Fields marked * are required.
 | `popularUrl(page, filters)`* `searchUrl(q, page, filters)` `latestUrl(page)` | URL builders | Source page |
 | `filters` | `[{ id, label, kind: 'chips'│'segments'│'multi', optional?, disabledBy?, options: [{ id, label }] }]` | Sort & Filter (5.41) |
 | `browseUrl(page, picked)` | URL for `{ filterId: [optionId] }`; only groups set away from their default are passed | Sort & Filter |
-| `list` | `{ item, link, cover, next, chapters?, genre?, status? }` selectors | grid + list view (5.40) |
+| `list` | `{ item, link, cover, next, chapters?, genre?, author?, status? }` selectors | grid + list view (5.40), Search Manually (1.47d) |
 | `novelPage` | `{ title, author, cover, summary, status, genres, chapterCount? }`; each a selector, `selector@attr` or `(html) => value` | Novel page (2.1) |
 | `chapters(url, html)` | full chapter list in as few requests as the site allows | Novel page |
 | `chapterPage(url, page)` | `{ chapters, hasNext }`, when the site only pages | progressive TOC |
@@ -42,7 +42,7 @@ A plugin calls `defineHtmlSource({...})`. Fields marked * are required.
 
 What the host guarantees back to the app (`bt-sources` types):
 
-- `NovelItem { title, url, cover?, chapters?, genre? }`
+- `NovelItem { title, url, cover?, chapters?, genre?, author? }`
 - `NovelDetails { title, url, author?, cover?, summary?, status, genres, chapterCount?, similar: [NovelItem], chapters: [ChapterLink], moreChapters }`
 - `ChapterLink { title, url }`
 - Status (Ongoing, Completed, Hiatus, else the site's word), whitespace, relative URLs, `data:` covers and the

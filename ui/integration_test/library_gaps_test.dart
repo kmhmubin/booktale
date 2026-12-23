@@ -4,9 +4,11 @@ import 'dart:typed_data';
 
 import 'package:booktale/features/browse/move_many.dart';
 import 'package:booktale/features/browse/move_options.dart';
+import 'package:booktale/features/browse/move_source.dart';
 import 'package:booktale/features/library/find_chapters.dart';
 import 'package:booktale/features/library/hidden_shelf.dart';
 import 'package:booktale/main.dart';
+import 'package:booktale/src/rust/api/extensions.dart';
 import 'package:booktale/src/rust/api/library.dart';
 import 'package:booktale/src/rust/api/sources.dart';
 import 'package:booktale/src/rust/frb_generated.dart';
@@ -175,6 +177,31 @@ void main() {
     expect(o.off, {'sh'});
     expect(o.deleteOld, isTrue);
     expect(o.searched(sources).map((s) => s.id), ['rr', 'ww']);
+    await shot();
+  });
+
+  testWidgets('Search Manually rows show the author (Figma 1.47d)', (tester) async {
+    setTestSources(on_: true);
+    final nb = (await sourcesList()).firstWhere((s) => s.id == 'novelbin');
+    await tester.pumpWidget(
+      host(
+        (c) => Navigator.of(c).push(
+          MaterialPageRoute<void>(
+            builder: (_) =>
+                MoveSearchPage(bookId: 0, title: 'Shadow Slave', current: nb, sources: [nb], reading: 0, pick: true),
+          ),
+        ),
+      ),
+    );
+    await pump(tester);
+    await tester.tap(find.byKey(const Key('open')));
+    await pump(tester);
+    for (var i = 0; i < 60 && find.textContaining('· searching…').evaluate().isNotEmpty; i++) {
+      await tester.runAsync(() => Future<void>.delayed(const Duration(milliseconds: 500)));
+      await tester.pump();
+    }
+    await pump(tester);
+    expect(find.text('Guiltythree'), findsWidgets); // live novelbin.me search; no chapter count there, so no ·
     await shot();
   });
 

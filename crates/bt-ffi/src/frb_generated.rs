@@ -9294,6 +9294,7 @@ impl SseDecode for crate::api::sources::NovelCard {
         let mut var_inLibrary = <bool>::sse_decode(deserializer);
         let mut var_chapters = <Option<u32>>::sse_decode(deserializer);
         let mut var_genre = <Option<String>>::sse_decode(deserializer);
+        let mut var_author = <Option<String>>::sse_decode(deserializer);
         return crate::api::sources::NovelCard {
             title: var_title,
             url: var_url,
@@ -9301,6 +9302,7 @@ impl SseDecode for crate::api::sources::NovelCard {
             in_library: var_inLibrary,
             chapters: var_chapters,
             genre: var_genre,
+            author: var_author,
         };
     }
 }
@@ -11754,6 +11756,7 @@ impl flutter_rust_bridge::IntoDart for crate::api::sources::NovelCard {
             self.in_library.into_into_dart().into_dart(),
             self.chapters.into_into_dart().into_dart(),
             self.genre.into_into_dart().into_dart(),
+            self.author.into_into_dart().into_dart(),
         ]
         .into_dart()
     }
@@ -13776,6 +13779,7 @@ impl SseEncode for crate::api::sources::NovelCard {
         <bool>::sse_encode(self.in_library, serializer);
         <Option<u32>>::sse_encode(self.chapters, serializer);
         <Option<String>>::sse_encode(self.genre, serializer);
+        <Option<String>>::sse_encode(self.author, serializer);
     }
 }
 

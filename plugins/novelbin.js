@@ -12,7 +12,7 @@ defineHtmlSource({
   name: 'NovelBin',
   baseUrl: 'https://novelbin.me',
   lang: 'en',
-  version: '1.1.0',
+  version: '1.2.0',
   allowedDomains: ['novelbin.me', 'novelbin.com'],
   popularUrl: (page) => `https://novelbin.me/sort/novelbin-popular${page > 1 ? '?page=' + page : ''}`,
   searchUrl: (q, page) => `https://novelbin.me/search?keyword=${q}${page > 1 ? '&page=' + page : ''}`,
@@ -64,6 +64,7 @@ defineHtmlSource({
     item: 'div.list-novel > div.row',
     link: 'h3.novel-title > a',
     cover: 'img.cover',
+    author: 'span.author',
     next: 'ul.pagination li.next:not(.disabled) a',
   },
   novelPage: {

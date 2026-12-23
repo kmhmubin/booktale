@@ -15,9 +15,9 @@
       "id": "novelbin",
       "name": "NovelBin",
       "lang": "en",
-      "version": "1.1.0",
+      "version": "1.2.0",
       "url": "novelbin.js",
-      "sha256": "6925f346531714318b6b48befcfc3fc31fc9c12d75b79d0d497dc6deb7311a96",
+      "sha256": "96b7770fdc20c61b9ab45c2f54678992df26a089fdc9d6e39dcaa78ddc274f86",
       "base_url": "https://novelbin.me",
       "allowed_domains": [
         "novelbin.me",
