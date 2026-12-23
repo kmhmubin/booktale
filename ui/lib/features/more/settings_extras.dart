@@ -10,6 +10,7 @@ import 'package:path_provider/path_provider.dart';
 import '../../main.dart' show restartApp;
 import '../../src/rust/api/backup.dart';
 import '../../src/rust/api/ai.dart';
+import '../../src/rust/api/folder.dart' show recentLog;
 import '../../src/rust/api/library.dart';
 import '../../src/rust/api/tts.dart';
 import '../../theme/components.dart';
@@ -1104,6 +1105,28 @@ Future<void> showWhatsNew(BuildContext context, String version) => showBtSheet<v
   ),
 );
 
+/// The issue link for Report a Problem: what happened, then (with [log]) the version, Android and recent app logs,
+/// folded away. The issue is public, so file names (Local lines name the person's books) become "a file" and links
+/// keep only their site. The oldest log lines go first until the link fits GitHub's limit.
+Uri reportUrl(String text, String version, String? log) {
+  Uri url(String body) => Uri.parse('$repoUrl/issues/new').replace(queryParameters: {'body': body});
+  if (log == null) return url(text);
+  final details = '$text\n\n---\nBooktale $version · ${Platform.operatingSystem} ${Platform.operatingSystemVersion}';
+  var lines = [
+    for (final l in const LineSplitter().convert(log))
+      l
+          .replaceAllMapped(RegExp(r"Local: .+ isn't a readable"), (_) => "Local: a file isn't a readable")
+          .replaceAllMapped(RegExp(r'(https?://[^/\s]+)[^\s]*'), (m) => '${m[1]}/…'),
+  ];
+  // ponytail: GitHub refuses issue links much past 8 KB; a log too long for that would need a file attachment.
+  while (true) {
+    final logs = lines.isEmpty ? '' : '\n\n<details><summary>App logs</summary>\n\n```\n${lines.join('\n')}\n```\n</details>';
+    final u = url('$details$logs');
+    if (lines.isEmpty || u.toString().length <= 7500) return u;
+    lines = lines.sublist(lines.length > 10 ? lines.length ~/ 10 : 1);
+  }
+}
+
 /// Report a Problem (Figma 7.69): opens a prefilled GitHub issue to review before posting.
 Future<void> showReportProblem(BuildContext context, String version) async {
   final text = TextEditingController();
@@ -1138,8 +1161,9 @@ Future<void> showReportProblem(BuildContext context, String version) async {
         Container(
           decoration: BoxDecoration(color: Paper.selected, borderRadius: BorderRadius.circular(14)),
           child: SwitchRow(
-            label: 'Include Device Details',
-            detail: 'App version, Android version and phone model. Never your library or notes.',
+            key: const Key('report-logs'),
+            label: 'Include App Logs',
+            detail: 'Helps fix the problem. Logs never include your library or notes.',
             on: logs,
             onTap: () => setState(() => logs = !logs),
           ),
@@ -1151,11 +1175,8 @@ Future<void> showReportProblem(BuildContext context, String version) async {
   );
   final body = text.text.trim();
   if (go != true) return;
-  final details = logs
-      ? '\n\n---\nBooktale $version · ${Platform.operatingSystem} ${Platform.operatingSystemVersion}'
-      : '';
-  final url = Uri.parse('$repoUrl/issues/new').replace(queryParameters: {'body': '$body$details'});
-  openInBrowser(url.toString());
+  final log = logs ? await recentLog(maxLines: 200).catchError((_) => '') : null;
+  openInBrowser(reportUrl(body, version, log).toString());
 }
 
 /// Privacy (Figma 7.70).

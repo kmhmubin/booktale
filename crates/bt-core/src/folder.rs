@@ -317,11 +317,12 @@ impl Store {
         Ok(())
     }
 
-    /// The last `max` lines of yesterday's and today's logs.
+    /// The last `max` lines of yesterday's and today's logs. Files are named by the phone's date, which can be a day
+    /// either side of UTC's, so the days around UTC's today are all read.
     pub fn recent_log(&self, max: usize) -> String {
         let t = now();
         let mut lines: Vec<String> = Vec::new();
-        for d in [day(t - 86_400), day(t)] {
+        for d in [day(t - 2 * 86_400), day(t - 86_400), day(t), day(t + 86_400)] {
             if let Ok(b) = self.read_rel(&format!("Logs/booktale-{d}.log")) {
                 lines.extend(String::from_utf8_lossy(&b).lines().map(|l| format!("{d} {l}")));
             }
@@ -502,5 +503,15 @@ mod tests {
         assert!(s.recent_log(5).ends_with(" today"));
         let names: Vec<_> = std::fs::read_dir(picked.join("Logs")).unwrap().map(|e| e.unwrap().file_name()).collect();
         assert_eq!(names.len(), 1);
+    }
+
+    #[test]
+    fn recent_log_reads_a_phone_ahead_of_utc() {
+        let (_dir, s) = store();
+        // Kiribati is 14 hours ahead: its date is often UTC's tomorrow.
+        s.log("from the future", 14 * 3600).unwrap();
+        s.log("from behind", -12 * 3600).unwrap();
+        let log = s.recent_log(10);
+        assert!(log.contains("from the future") && log.contains("from behind"), "{log}");
     }
 }
