@@ -643,12 +643,14 @@ class _ReaderPageState extends State<ReaderPage> with SingleTickerProviderStateM
             : Column(
                 crossAxisAlignment: CrossAxisAlignment.stretch,
                 children: [
-                  Text('CHAPTER ${it.chapter + 1}', style: kicker),
-                  const SizedBox(height: 9),
+                  if (chapterHead(it.chapter, _chapters[it.chapter].title).$1 case final k?) ...[
+                    Text(k.toUpperCase(), style: kicker),
+                    const SizedBox(height: 9),
+                  ],
                   if (b.heading)
                     text
                   else ...[
-                    Text(_chapters[it.chapter].title, style: heading),
+                    Text(chapterHead(it.chapter, _chapters[it.chapter].title).$2, style: heading),
                     const SizedBox(height: 24),
                     text,
                   ],
@@ -1850,19 +1852,24 @@ class _ReaderPageState extends State<ReaderPage> with SingleTickerProviderStateM
                           child: Column(
                             mainAxisSize: MainAxisSize.min,
                             children: [
-                              Text(
-                                'Chapter ${current + 1}',
-                                key: const Key('reader-chapter'),
-                                maxLines: 1,
-                                overflow: TextOverflow.ellipsis,
-                                style: Txt.caption.copyWith(color: p.fg2),
-                              ),
-                              Text(
-                                _chapters[current].title,
-                                maxLines: 1,
-                                overflow: TextOverflow.ellipsis,
-                                style: Txt.subhead.copyWith(color: p.fg),
-                              ),
+                              // Number over name (3.3); a title that is only its number shows once.
+                              if (chapterHead(current, _chapters[current].title) case (final kicker, final name)) ...[
+                                if (kicker != null)
+                                  Text(
+                                    kicker,
+                                    key: const Key('reader-chapter'),
+                                    maxLines: 1,
+                                    overflow: TextOverflow.ellipsis,
+                                    style: Txt.caption.copyWith(color: p.fg2),
+                                  ),
+                                Text(
+                                  name,
+                                  key: Key(kicker == null ? 'reader-chapter' : 'reader-chapter-name'),
+                                  maxLines: 1,
+                                  overflow: TextOverflow.ellipsis,
+                                  style: Txt.subhead.copyWith(color: p.fg),
+                                ),
+                              ],
                             ],
                           ),
                         ),

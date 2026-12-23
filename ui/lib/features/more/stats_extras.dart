@@ -148,7 +148,7 @@ Future<void> showAwardSheet(BuildContext context, AwardItem a, int? earnedDay) {
         if (earned && date != null)
           Text(
             'Earned ${date.day} ${monthNames[date.month - 1]} ${date.year}',
-            style: Txt.footnote.copyWith(color: Paper.accent, fontWeight: FontWeight.w500),
+            style: Txt.footnote.copyWith(color: Paper.accent, fontWeight: FontWeight.w500, fontVariations: const [FontVariation.weight(500)]),
           )
         else if (!earned) ...[
           ClipRRect(
@@ -164,7 +164,7 @@ Future<void> showAwardSheet(BuildContext context, AwardItem a, int? earnedDay) {
             ),
           ),
           const SizedBox(height: 10),
-          Text('$progress · no rush', style: Txt.footnote.copyWith(fontWeight: FontWeight.w500)),
+          Text('$progress · no rush', style: Txt.footnote.copyWith(fontWeight: FontWeight.w500, fontVariations: const [FontVariation.weight(500)])),
         ],
         const SizedBox(height: 18),
         SizedBox(
@@ -386,7 +386,7 @@ class _RecapPageState extends State<RecapPage> {
                             Text('${r.chapters}', key: const Key('recap-chapters'), style: Txt.largeTitle),
                             Text(
                               'chapters ${widget.previous ? 'that month' : 'this month'}',
-                              style: Txt.body.copyWith(fontSize: 15, fontWeight: FontWeight.w500, color: Paper.fg2),
+                              style: Txt.body.copyWith(fontSize: 15, fontWeight: FontWeight.w500, fontVariations: const [FontVariation.weight(500)], color: Paper.fg2),
                             ),
                             if (r.previousChapters > 0 && diff != 0)
                               Text(

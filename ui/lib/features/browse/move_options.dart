@@ -112,7 +112,7 @@ class _MoveOptionsPageState extends State<MoveOptionsPage> {
     decoration: BoxDecoration(color: Paper.accent, borderRadius: BorderRadius.circular(9)),
     child: Text(
       s.name.characters.firstOrNull?.toUpperCase() ?? '?',
-      style: Txt.headline.copyWith(color: const Color(0xFFFFFFFF)),
+      style: Txt.headline.copyWith(color: Paper.onInverse),
     ),
   );
 

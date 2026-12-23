@@ -200,7 +200,7 @@ class Tokens {
     inverse: Color(0xFF2A2112),
     fg: Color(0xFF2A2112),
     fg2: Color(0xFF6E5B36),
-    textAccent: Color(0xFF94620B),
+    textAccent: Color(0xFF855809),
     onInverse: Color(0xFFF6EAD0),
     danger: Color(0xFFC4302B),
     sep: Color(0xFFE6D3A8),

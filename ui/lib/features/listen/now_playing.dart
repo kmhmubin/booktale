@@ -310,7 +310,7 @@ class _NowPlayingPageState extends State<NowPlayingPage> {
                             book.title,
                             maxLines: 1,
                             overflow: TextOverflow.ellipsis,
-                            style: Txt.subhead.copyWith(fontWeight: FontWeight.w600, color: p.fg),
+                            style: Txt.subhead.copyWith(fontWeight: FontWeight.w600, fontVariations: const [FontVariation.weight(600)], color: p.fg),
                           ),
                         ],
                       ),
@@ -740,7 +740,7 @@ class _ChapterRow extends StatelessWidget {
                     fontWeight: current ? FontWeight.w600 : null,
                   ),
                 ),
-                if (detail != null) Text(detail!, style: Txt.caption.copyWith(fontWeight: FontWeight.w400)),
+                if (detail != null) Text(detail!, style: Txt.caption.copyWith(fontWeight: FontWeight.w400, fontVariations: const [FontVariation.weight(400)])),
               ],
             ),
           ),
@@ -783,7 +783,7 @@ class _Countdown extends StatelessWidget {
                   color: Paper.accent,
                   backgroundColor: Paper.selected,
                 ),
-                Text('$s', style: Txt.subhead.copyWith(fontWeight: FontWeight.w600)),
+                Text('$s', style: Txt.subhead.copyWith(fontWeight: FontWeight.w600, fontVariations: const [FontVariation.weight(600)])),
               ],
             ),
           ),
@@ -794,7 +794,7 @@ class _Countdown extends StatelessWidget {
               children: [
                 Text(
                   st == null ? 'Next chapter starts in $s s' : 'Chapter ${st.chapterIndex + 1} starts in $s s',
-                  style: Txt.subhead.copyWith(fontWeight: FontWeight.w600),
+                  style: Txt.subhead.copyWith(fontWeight: FontWeight.w600, fontVariations: const [FontVariation.weight(600)]),
                 ),
                 if (st != null)
                   Text(st.chapterTitle, maxLines: 1, overflow: TextOverflow.ellipsis, style: Txt.footnote),

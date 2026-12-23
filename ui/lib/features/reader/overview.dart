@@ -373,7 +373,7 @@ class _Badge extends StatelessWidget {
     return Container(
       padding: const EdgeInsets.symmetric(horizontal: 6, vertical: 2),
       decoration: BoxDecoration(color: p.accent, borderRadius: BorderRadius.circular(8)),
-      child: Text(label, style: Txt.caption.copyWith(fontSize: 10, color: p.onAccent, fontWeight: FontWeight.w600)),
+      child: Text(label, style: Txt.caption.copyWith(fontSize: 10, color: p.onAccent, fontWeight: FontWeight.w600, fontVariations: const [FontVariation.weight(600)])),
     );
   }
 }

@@ -200,7 +200,7 @@ Future<void> showRatings(BuildContext context, {required double rating, int? cou
           const SizedBox(height: 16),
           Text(
             '$source doesn’t share written reviews. Other sources may rate it differently.',
-            style: Txt.caption.copyWith(fontWeight: FontWeight.w400),
+            style: Txt.caption.copyWith(fontWeight: FontWeight.w400, fontVariations: const [FontVariation.weight(400)]),
           ),
         ],
       ),
@@ -316,7 +316,7 @@ Future<void> showExportEpub(
         const SizedBox(height: 12),
         Text(
           l10n.makesOneEpubFileYouCan,
-          style: Txt.caption.copyWith(fontWeight: FontWeight.w400),
+          style: Txt.caption.copyWith(fontWeight: FontWeight.w400, fontVariations: const [FontVariation.weight(400)]),
         ),
       ],
     ),

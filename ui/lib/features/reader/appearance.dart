@@ -112,6 +112,7 @@ Future<void> showAppearanceSheet(BuildContext context, ValueNotifier<ReaderSetti
   Toast.hide();
   return showModalBottomSheet<void>(
     context: context,
+    sheetAnimationStyle: einkStyle,
     isScrollControlled: true,
     useSafeArea: true,
     backgroundColor: const Color(0x00000000),
@@ -221,9 +222,8 @@ class _AppearanceSheetState extends State<_AppearanceSheet> {
             type: MaterialType.transparency,
             child: Padding(
               padding: const EdgeInsets.fromLTRB(20, 18, 20, 22),
-              child: AnimatedSize(
+              child: animatedSize(
                 duration: motion(220),
-                curve: Curves.easeOutCubic,
                 alignment: Alignment.bottomCenter,
                 // Narrow phones with the keyboard up: the page scrolls inside the sheet.
                 child: _page == _Page.fonts

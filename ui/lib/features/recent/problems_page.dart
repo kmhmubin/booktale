@@ -188,7 +188,7 @@ class _ProblemsPageState extends State<ProblemsPage> {
                         Expanded(
                           child: Text(
                             '$title · ${items.length}',
-                            style: Txt.subhead.copyWith(fontWeight: FontWeight.w600),
+                            style: Txt.subhead.copyWith(fontWeight: FontWeight.w600, fontVariations: const [FontVariation.weight(600)]),
                             maxLines: 1,
                             overflow: TextOverflow.ellipsis,
                           ),

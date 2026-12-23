@@ -170,7 +170,7 @@ Future<void> showEraseAll(BuildContext context) async {
                     BtIcon(icon, size: 18, color: Paper.fg2),
                     const SizedBox(width: 10),
                     Expanded(
-                      child: Text(text, style: Txt.body.copyWith(fontSize: 15, fontWeight: FontWeight.w500)),
+                      child: Text(text, style: Txt.body.copyWith(fontSize: 15, fontWeight: FontWeight.w500, fontVariations: const [FontVariation.weight(500)])),
                     ),
                   ],
                 ),
@@ -555,7 +555,7 @@ class _TrackingPageState extends State<TrackingPage> {
                           Text(
                             l == null ? 'Connect' : 'Reconnect',
                             key: Key('tracker-action-${tr.id}'),
-                            style: Txt.button.copyWith(color: Paper.accent, fontWeight: FontWeight.w500),
+                            style: Txt.button.copyWith(color: Paper.accent, fontWeight: FontWeight.w500, fontVariations: const [FontVariation.weight(500)]),
                           ),
                       ],
                     ),
@@ -990,7 +990,7 @@ class _AddProviderPageState extends State<AddProviderPage> {
                 },
                 child: Text(
                   'Paste',
-                  style: Txt.button.copyWith(color: Paper.accent, fontWeight: FontWeight.w500),
+                  style: Txt.button.copyWith(color: Paper.accent, fontWeight: FontWeight.w500, fontVariations: const [FontVariation.weight(500)]),
                 ),
               ),
             ],
@@ -1361,7 +1361,7 @@ Future<void> showUpdateAvailable(
           onTap: () => Navigator.of(context).pop(),
           child: Text(
             'Later',
-            style: Txt.button.copyWith(color: Paper.fg2, fontWeight: FontWeight.w500),
+            style: Txt.button.copyWith(color: Paper.fg2, fontWeight: FontWeight.w500, fontVariations: const [FontVariation.weight(500)]),
           ),
         ),
       ),
@@ -1429,7 +1429,7 @@ class ErrorScreen extends StatelessWidget {
                 },
                 child: Text(
                   'Copy Details',
-                  style: Txt.button.copyWith(color: Paper.accent, fontWeight: FontWeight.w500),
+                  style: Txt.button.copyWith(color: Paper.accent, fontWeight: FontWeight.w500, fontVariations: const [FontVariation.weight(500)]),
                 ),
               ),
             ),
@@ -1570,7 +1570,7 @@ Widget _einkRow(String icon, String text) => Padding(
       BtIcon(icon, size: 18, color: Paper.fg2),
       const SizedBox(width: 10),
       Expanded(
-        child: Text(text, style: Txt.body.copyWith(fontSize: 15, fontWeight: FontWeight.w500)),
+        child: Text(text, style: Txt.body.copyWith(fontSize: 15, fontWeight: FontWeight.w500, fontVariations: const [FontVariation.weight(500)])),
       ),
     ],
   ),

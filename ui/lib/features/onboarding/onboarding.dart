@@ -147,7 +147,7 @@ class _Step extends StatelessWidget {
                         child: Text(
                           note!,
                           textAlign: TextAlign.center,
-                          style: Txt.caption.copyWith(fontWeight: FontWeight.w400),
+                          style: Txt.caption.copyWith(fontWeight: FontWeight.w400, fontVariations: const [FontVariation.weight(400)]),
                         ),
                       ),
                     if (link != null)
@@ -423,7 +423,7 @@ class _Start extends StatelessWidget {
       Text(
         'Your files are read on this phone. Nothing is uploaded.',
         textAlign: TextAlign.center,
-        style: Txt.caption.copyWith(fontWeight: FontWeight.w400),
+        style: Txt.caption.copyWith(fontWeight: FontWeight.w400, fontVariations: const [FontVariation.weight(400)]),
       ),
     ],
     link: 'Set Up Later',
@@ -677,7 +677,7 @@ class _NeedSourcesState extends State<_NeedSources> {
         Text(
           'Novels from missing sources stay behind until you install them.',
           textAlign: TextAlign.center,
-          style: Txt.caption.copyWith(fontWeight: FontWeight.w400, color: p.fg2),
+          style: Txt.caption.copyWith(fontWeight: FontWeight.w400, fontVariations: const [FontVariation.weight(400)], color: p.fg2),
         ),
       ],
       link: left.isEmpty ? null : 'Not Now',
@@ -1134,7 +1134,7 @@ class _RestoringState extends State<_Restoring> {
       Text(
         'Downloaded chapters come back as you open them.',
         textAlign: TextAlign.center,
-        style: Txt.caption.copyWith(fontWeight: FontWeight.w400),
+        style: Txt.caption.copyWith(fontWeight: FontWeight.w400, fontVariations: const [FontVariation.weight(400)]),
       ),
     ],
   );
@@ -1215,7 +1215,7 @@ class _SourcesState extends State<_Sources> {
       Text(
         'Booktale doesn’t make, check or host community sources.',
         textAlign: TextAlign.center,
-        style: Txt.caption.copyWith(fontWeight: FontWeight.w400),
+        style: Txt.caption.copyWith(fontWeight: FontWeight.w400, fontVariations: const [FontVariation.weight(400)]),
       ),
     ],
     link: 'Not Now',
@@ -1314,7 +1314,7 @@ class _ListByLinkState extends State<_ListByLink> {
         Text(
           'A source only reads the website it’s made for. It can’t see your library, notes or files.',
           textAlign: TextAlign.center,
-          style: Txt.caption.copyWith(fontWeight: FontWeight.w400),
+          style: Txt.caption.copyWith(fontWeight: FontWeight.w400, fontVariations: const [FontVariation.weight(400)]),
         ),
       ],
       action: _repo != null
@@ -1448,7 +1448,7 @@ class _InstallingState extends State<_Installing> {
       Text(
         'Takes a few seconds.',
         textAlign: TextAlign.center,
-        style: Txt.caption.copyWith(fontWeight: FontWeight.w400),
+        style: Txt.caption.copyWith(fontWeight: FontWeight.w400, fontVariations: const [FontVariation.weight(400)]),
       ),
     ],
   );
@@ -1527,7 +1527,7 @@ class _TasteState extends State<_Taste> {
           padding: const EdgeInsets.fromLTRB(4, 8, 4, 0),
           child: Text(
             'Change it any time in For You › Your Taste.',
-            style: Txt.caption.copyWith(fontWeight: FontWeight.w400, color: p.fg2),
+            style: Txt.caption.copyWith(fontWeight: FontWeight.w400, fontVariations: const [FontVariation.weight(400)], color: p.fg2),
           ),
         ),
       ],
@@ -1658,7 +1658,7 @@ class _KeepSafeState extends State<_KeepSafe> {
         Text(
           'Change it any time in More › Backup & Sync.',
           textAlign: TextAlign.center,
-          style: Txt.caption.copyWith(fontWeight: FontWeight.w400),
+          style: Txt.caption.copyWith(fontWeight: FontWeight.w400, fontVariations: const [FontVariation.weight(400)]),
         ),
       ],
       link: 'Not Now',

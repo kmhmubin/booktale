@@ -37,11 +37,24 @@ const _slack = 6.0; // note glyphs widen a line a little; keep a hair of room
 /// the next page.
 // ponytail: lays out the whole chapter at once (~1 ms per paragraph); fine for web-novel chapters, split the
 // work across frames if very long chapters ever stutter.
-List<_Page> _paginate(int chapter, List<_Item> items, String title, _PageSpec spec, {required bool last}) {
+/// A chapter's heading lines (Figma 3.1, 3.3): the number as the source gives it and the name.
+/// "Chapter 12: The Storm" → ('Chapter 12', 'The Storm'); "Chapter 12" → (null, 'Chapter 12'), so the number isn't
+/// said twice; a title with no number ("Prologue") keeps its place in the list as the number.
+(String?, String) chapterHead(int index, String title) {
+  final m = _numbered.firstMatch(title);
+  if (m == null) return ('Chapter ${index + 1}', title);
+  final name = m[2]!.trim();
+  return name.isEmpty ? (null, 'Chapter ${m[1]}') : ('Chapter ${m[1]}', name);
+}
+
+final _numbered = RegExp(r'^\s*(?:chapter|chap\.?|ch\.?)\s*(\d+)\b\s*[:.\-–—·|]?\s*(.*)$', caseSensitive: false, dotAll: true);
+
+List<_Page> _paginate(int chapter, List<_Item> items, (String?, String) heads, _PageSpec spec, {required bool last}) {
+  final (kicker, title) = heads;
   final w = spec.size.width, h = spec.size.height - _slack;
   final pages = <_Page>[];
   var page = _Page(chapter, opening: true);
-  var used = _openingTop + _measure('CHAPTER ${chapter + 1}', spec.kicker, w, spec) + 9 + 12;
+  var used = _openingTop + (kicker == null ? 0 : _measure(kicker.toUpperCase(), spec.kicker, w, spec) + 9) + 12;
   void next() {
     pages.add(page);
     page = _Page(chapter);
@@ -204,7 +217,7 @@ class _PagesState extends State<_Pages> with SingleTickerProviderStateMixin {
     return _cache[c] ??= _paginate(
       c,
       [for (final i in widget.items) if (i.chapter == c) i],
-      widget.titleOf(c),
+      chapterHead(c, widget.titleOf(c)),
       widget.spec,
       last: c == widget.total - 1,
     );
@@ -409,10 +422,13 @@ class _PagesState extends State<_Pages> with SingleTickerProviderStateMixin {
                   children: [
                     if (p.opening) ...[
                       const SizedBox(height: _openingTop),
-                      Text('CHAPTER ${p.chapter + 1}', textAlign: TextAlign.center, style: spec.kicker),
-                      const SizedBox(height: 9),
-                      if (!headingBlock)
-                        Text(widget.titleOf(p.chapter), textAlign: TextAlign.center, style: spec.heading),
+                      if (chapterHead(p.chapter, widget.titleOf(p.chapter)) case (final kicker, final name)) ...[
+                        if (kicker != null) ...[
+                          Text(kicker.toUpperCase(), textAlign: TextAlign.center, style: spec.kicker),
+                          const SizedBox(height: 9),
+                        ],
+                        if (!headingBlock) Text(name, textAlign: TextAlign.center, style: spec.heading),
+                      ],
                     ],
                     for (final s in p.slices) ...[
                       if (p.opening && identical(s, first) && headingBlock)
@@ -461,14 +477,14 @@ class _PagesState extends State<_Pages> with SingleTickerProviderStateMixin {
           const SizedBox(height: 30),
           if (next == null)
             Text(l10n.youveReachedTheLastChapter, style: Txt.subhead.copyWith(color: p.fg2))
-          else ...[
+          else if (chapterHead(next, widget.titleOf(next)) case (final kicker, final name)) ...[
             Text(
-              'NEXT · CHAPTER ${next + 1}',
+              kicker == null ? 'NEXT' : 'NEXT · ${kicker.toUpperCase()}',
               style: Txt.label.copyWith(letterSpacing: 1.32, color: p.accent),
             ),
             const SizedBox(height: 6),
             Text(
-              widget.titleOf(next),
+              name,
               textAlign: TextAlign.center,
               maxLines: 2,
               overflow: TextOverflow.ellipsis,

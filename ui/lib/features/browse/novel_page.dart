@@ -1982,7 +1982,7 @@ class _Header extends StatelessWidget {
                                 source,
                                 maxLines: 1,
                                 overflow: TextOverflow.ellipsis,
-                                style: Txt.caption.copyWith(color: Paper.fg, fontWeight: FontWeight.w600),
+                                style: Txt.caption.copyWith(color: Paper.fg, fontWeight: FontWeight.w600, fontVariations: const [FontVariation.weight(600)]),
                               ),
                             ),
                             const SizedBox(width: 5),
@@ -2020,7 +2020,7 @@ class _Header extends StatelessWidget {
                         tracked.isEmpty ? 'Track' : 'Tracking',
                         style: Txt.caption.copyWith(
                           color: tracked.isEmpty ? Paper.fg : Paper.accent,
-                          fontWeight: FontWeight.w600,
+                          fontWeight: FontWeight.w600, fontVariations: const [FontVariation.weight(600)],
                         ),
                       ),
                     ],
@@ -2146,7 +2146,7 @@ class _ChapterRow extends StatelessWidget {
                           numbersOnly ? 'Chapter ${chapter.index + 1}' : chapter.title,
                           style: Txt.body.copyWith(
                             fontSize: 15,
-                            fontWeight: FontWeight.w500,
+                            fontWeight: FontWeight.w500, fontVariations: const [FontVariation.weight(500)],
                             color: chapter.isRead && !current ? Paper.fg2 : Paper.fg,
                           ),
                           maxLines: 1,
@@ -2160,8 +2160,8 @@ class _ChapterRow extends StatelessWidget {
                     Text(
                       sub,
                       style: current
-                          ? Txt.caption.copyWith(color: Paper.accent, fontWeight: FontWeight.w600)
-                          : Txt.caption.copyWith(fontWeight: FontWeight.w400),
+                          ? Txt.caption.copyWith(color: Paper.accent, fontWeight: FontWeight.w600, fontVariations: const [FontVariation.weight(600)])
+                          : Txt.caption.copyWith(fontWeight: FontWeight.w400, fontVariations: const [FontVariation.weight(400)]),
                     ),
                   ],
                 ],
@@ -2190,7 +2190,7 @@ class _ChapterRow extends StatelessWidget {
                       color: checked! ? Paper.accent : null,
                       border: checked! ? null : Border.all(color: Paper.fg2, width: 1.5),
                     ),
-                    child: checked! ? const Center(child: BtIcon('tick', size: 14, color: Color(0xFFFFFFFF))) : null,
+                    child: checked! ? Center(child: BtIcon('tick', size: 14, color: Paper.onInverse)) : null,
                   ),
                 ),
               )
@@ -2231,7 +2231,7 @@ class _Synopsis extends StatelessWidget {
   final VoidCallback onTap;
 
   static final _style = TextStyle(fontFamily: Txt.book, fontSize: 16, height: 1.5, color: Paper.fg2);
-  static final _more = Txt.subhead.copyWith(color: Paper.accent, fontWeight: FontWeight.w600, height: 24 / 14);
+  static final _more = Txt.subhead.copyWith(color: Paper.accent, fontWeight: FontWeight.w600, fontVariations: const [FontVariation.weight(600)], height: 24 / 14);
 
   @override
   Widget build(BuildContext context) => GestureDetector(
@@ -2351,7 +2351,7 @@ class _Notes extends StatelessWidget {
                                     if (index[m.chapterId] != null) 'Chapter ${index[m.chapterId]! + 1}',
                                     dayLabel(m.createdAt),
                                   ].join(' · '),
-                                  style: Txt.caption.copyWith(fontWeight: FontWeight.w400),
+                                  style: Txt.caption.copyWith(fontWeight: FontWeight.w400, fontVariations: const [FontVariation.weight(400)]),
                                 ),
                               ],
                             ),
@@ -2456,7 +2456,7 @@ Future<void> showPattern(BuildContext context, ChapterPattern p, String source, 
                         Text(switch (_date(p.firstWeek.toInt() + 7 * i)) {
                           final d when i == 0 || d.day <= 7 => '${d.day} ${_month[d.month - 1]}',
                           final d => '${d.day}',
-                        }, style: Txt.caption.copyWith(fontWeight: FontWeight.w400)),
+                        }, style: Txt.caption.copyWith(fontWeight: FontWeight.w400, fontVariations: const [FontVariation.weight(400)])),
                       ],
                     ),
                   ),
@@ -2603,7 +2603,7 @@ class _RangeBar extends StatelessWidget {
             Text(
               label,
               key: const Key('range-label'),
-              style: Txt.caption.copyWith(fontSize: 12, fontWeight: FontWeight.w500, color: Paper.fg2),
+              style: Txt.caption.copyWith(fontSize: 12, fontWeight: FontWeight.w500, fontVariations: const [FontVariation.weight(500)], color: Paper.fg2),
             ),
             const SizedBox(height: 8),
             Row(
@@ -2618,15 +2618,15 @@ class _RangeBar extends StatelessWidget {
                       opacity: on(pill) ? 1 : 0.35,
                       child: Container(
                         padding: const EdgeInsets.fromLTRB(14, 10, 16, 10),
-                        decoration: BoxDecoration(color: Paper.t.accent, borderRadius: BorderRadius.circular(20)),
+                        decoration: BoxDecoration(color: Paper.accent, borderRadius: BorderRadius.circular(20)),
                         child: Row(
                           mainAxisSize: MainAxisSize.min,
                           children: [
-                            BtIcon(pillIcon, size: 18, color: Color(0xFFFFFFFF)),
+                            BtIcon(pillIcon, size: 18, color: Paper.onInverse),
                             const SizedBox(width: 6),
                             Text(
                               pillText,
-                              style: Txt.subhead.copyWith(fontWeight: FontWeight.w600, color: Color(0xFFFFFFFF)),
+                              style: Txt.subhead.copyWith(fontWeight: FontWeight.w600, fontVariations: const [FontVariation.weight(600)], color: Paper.onInverse),
                             ),
                           ],
                         ),

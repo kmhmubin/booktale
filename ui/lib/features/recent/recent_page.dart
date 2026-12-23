@@ -21,6 +21,10 @@ import 'update_settings.dart';
 /// Unread new chapters, for the Recent tab badge (Figma 1.1).
 final recentBadge = ValueNotifier(0);
 
+/// Recent's subtitle when there is nothing to check: an empty library (Figma 4.8), or one holding only your own
+/// book files, which never get new chapters.
+String emptySubtitle(int books) => books == 0 ? 'Your library is empty' : 'Nothing to check';
+
 /// Recent (Figma 4.1–4.8, 4.19, 4.27): New chapters found by update checks, and reading History.
 class RecentPage extends StatefulWidget {
   const RecentPage({super.key, required this.visible, required this.onBrowse, required this.selecting});
@@ -45,6 +49,8 @@ class RecentPageState extends State<RecentPage> {
   final _historyField = TextEditingController();
   int? _checked;
   int _targets = 0;
+  int _books = 0; // library books, own book files included
+  final _edge = ValueNotifier(false); // scrolled past the title
   (int, int)? _progress; // checking i of n
   List<UpdateProblemItem> _problems = const [];
   final _open = <int>{}; // expanded cards by book id
@@ -82,6 +88,7 @@ class RecentPageState extends State<RecentPage> {
     libraryChanged.removeListener(_changed);
     _poll?.cancel();
     _life.dispose();
+    _edge.dispose();
     super.dispose();
   }
 
@@ -95,6 +102,8 @@ class RecentPageState extends State<RecentPage> {
       updateProblems(),
       historyPaused(),
       downloadQueue(),
+      libraryBooks(hidden: false),
+      libraryBooks(hidden: true),
     ]);
     if (!mounted) return;
     setState(() {
@@ -105,6 +114,7 @@ class RecentPageState extends State<RecentPage> {
       _problems = results[4] as List<UpdateProblemItem>;
       _paused = results[5] as bool;
       _queue = {for (final q in results[6] as List<QueueRow>) q.bookId.toInt(): q};
+      _books = (results[7] as List<BookItem>).length + (results[8] as List<BookItem>).length;
       if (_open.isEmpty && _new!.isNotEmpty) _open.add(_new!.first.book.id); // newest card starts open (4.1)
     });
     // ponytail: polls every 2 s while anything downloads; a progress stream if that ever shows.
@@ -140,6 +150,7 @@ class RecentPageState extends State<RecentPage> {
     };
     final allow = await showModalBottomSheet<bool>(
       context: context,
+      sheetAnimationStyle: einkStyle,
       isScrollControlled: true,
       useSafeArea: true,
       backgroundColor: const Color(0x00000000),
@@ -648,7 +659,7 @@ class RecentPageState extends State<RecentPage> {
 
   String get _subtitle {
     if (_progress case (final i, final n)) return 'Checking $i of $n…';
-    if (_targets == 0 && (_new?.isEmpty ?? true)) return 'Your library is empty';
+    if (_targets == 0 && (_new?.isEmpty ?? true)) return emptySubtitle(_books);
     final c = _checked;
     if (c == null) return 'Not checked yet';
     return 'Updated ${_ago(c, long: true)}';
@@ -675,7 +686,9 @@ class RecentPageState extends State<RecentPage> {
             backgroundColor: Paper.panel,
             edgeOffset: pad.top,
             onRefresh: _check,
-            child: ListView(
+            child: NotificationListener<ScrollNotification>(
+              onNotification: watchScroll(_edge),
+              child: ListView(
               physics: const AlwaysScrollableScrollPhysics(),
               padding: EdgeInsets.fromLTRB(16, pad.top + 18, 16, pad.bottom + 140),
               children: [
@@ -767,7 +780,9 @@ class RecentPageState extends State<RecentPage> {
                 ...list,
               ],
             ),
+            ),
           ),
+          ScrollEdge(shown: _edge, title: _sel == null ? 'Recent' : '${_sel!.length} Selected', top: 16),
           Positioned(
             top: pad.top + 16,
             right: 16,
@@ -928,7 +943,7 @@ class RecentPageState extends State<RecentPage> {
                     Text('History is paused', style: Txt.subhead),
                     Text(
                       'Chapters you read now won’t be saved',
-                      style: Txt.caption.copyWith(fontWeight: FontWeight.w400),
+                      style: Txt.caption.copyWith(fontWeight: FontWeight.w400, fontVariations: const [FontVariation.weight(400)]),
                     ),
                   ],
                 ),

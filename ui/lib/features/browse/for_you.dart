@@ -997,7 +997,7 @@ class ForYouViewState extends State<ForYouView> {
             padding: const EdgeInsets.symmetric(horizontal: 4),
             child: Text(
               'AI Picks sends only the titles and genres in your library.',
-              style: Txt.caption.copyWith(fontWeight: FontWeight.w400),
+              style: Txt.caption.copyWith(fontWeight: FontWeight.w400, fontVariations: const [FontVariation.weight(400)]),
             ),
           ),
           const SizedBox(height: 16),
@@ -1515,7 +1515,7 @@ class _Row extends StatelessWidget {
                             Flexible(
                               child: Text(
                                 choice!,
-                                style: Txt.headline.copyWith(color: Paper.accent, fontWeight: FontWeight.w500),
+                                style: Txt.headline.copyWith(color: Paper.accent, fontWeight: FontWeight.w500, fontVariations: const [FontVariation.weight(500)]),
                                 maxLines: 1,
                                 overflow: TextOverflow.ellipsis,
                               ),
@@ -1893,7 +1893,7 @@ class _GenrePageState extends State<GenrePage> {
               padding: const EdgeInsets.symmetric(horizontal: 4),
               child: Text(
                 '${widget.genre} novels from every source you’ve added. Turn a source off to leave it out.',
-                style: Txt.caption.copyWith(fontWeight: FontWeight.w400),
+                style: Txt.caption.copyWith(fontWeight: FontWeight.w400, fontVariations: const [FontVariation.weight(400)]),
               ),
             ),
           ],

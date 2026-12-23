@@ -46,6 +46,7 @@ class LibraryPage extends StatefulWidget {
 
 class _LibraryPageState extends State<LibraryPage> {
   List<BookItem>? _books;
+  final _edge = ValueNotifier(false); // scrolled past the title (1.2)
 
   /// Library novels of the source that fails most (Figma 1.44); empty when nothing is broken.
   List<UpdateProblemItem> _broken = const [];
@@ -202,6 +203,7 @@ class _LibraryPageState extends State<LibraryPage> {
   void dispose() {
     widget.hiddenShelf.removeListener(_hiddenChanged);
     libraryChanged.removeListener(_refresh);
+    _edge.dispose();
     super.dispose();
   }
 
@@ -626,7 +628,9 @@ class _LibraryPageState extends State<LibraryPage> {
       },
       child: Stack(
         children: [
-          CustomScrollView(
+          NotificationListener<ScrollNotification>(
+            onNotification: watchScroll(_edge),
+            child: CustomScrollView(
             slivers: [
               SliverSafeArea(
                 bottom: false,
@@ -664,34 +668,7 @@ class _LibraryPageState extends State<LibraryPage> {
                             ],
                           ),
                         ),
-                        if (_importing)
-                          Padding(
-                            padding: EdgeInsets.only(right: 12),
-                            child: SizedBox.square(
-                              dimension: 20,
-                              child: CircularProgressIndicator(strokeWidth: 2, color: Paper.accent),
-                            ),
-                          ),
-                        if (_sel != null)
-                          GestureDetector(
-                            key: const Key('select-done'),
-                            onTap: () => _selectMode(false),
-                            child: SizedBox(
-                              height: 44, // same as the ••• button, so nothing below moves
-                              child: Center(
-                                child: Text('Done', style: Txt.button.copyWith(color: Paper.accent)),
-                              ),
-                            ),
-                          )
-                        else
-                          Builder(
-                            builder: (button) => GlassButton(
-                              key: const Key('library-more'),
-                              icon: 'more',
-                              label: 'Library Menu',
-                              onTap: () => _moreMenu(button),
-                            ),
-                          ),
+                        const SizedBox(height: 44), // the pinned buttons' row
                       ],
                     ),
                   ),
@@ -729,6 +706,51 @@ class _LibraryPageState extends State<LibraryPage> {
               else
                 _bookSliver(books, view!, bottom),
             ],
+          ),
+          ),
+          ScrollEdge(
+            shown: _edge,
+            title: _sel == null ? 'Library' : '${_sel!.length} Selected',
+            top: 16,
+            start: true,
+          ),
+          // Pinned so it stays when the grid scrolls under the scroll edge (1.2).
+          Positioned(
+            top: MediaQuery.paddingOf(context).top + 16,
+            right: 16,
+            child: Row(
+              mainAxisSize: MainAxisSize.min,
+              children: [
+                if (_importing)
+                  Padding(
+                    padding: EdgeInsets.only(right: 12),
+                    child: SizedBox.square(
+                      dimension: 20,
+                      child: CircularProgressIndicator(strokeWidth: 2, color: Paper.accent),
+                    ),
+                  ),
+                if (_sel != null)
+                  GestureDetector(
+                    key: const Key('select-done'),
+                    onTap: () => _selectMode(false),
+                    child: SizedBox(
+                      height: 44, // same as the ••• button, so nothing below moves
+                      child: Center(
+                        child: Text('Done', style: Txt.button.copyWith(color: Paper.accent)),
+                      ),
+                    ),
+                  )
+                else
+                  Builder(
+                    builder: (button) => GlassButton(
+                      key: const Key('library-more'),
+                      icon: 'more',
+                      label: 'Library Menu',
+                      onTap: () => _moreMenu(button),
+                    ),
+                  ),
+              ],
+            ),
           ),
           if (_sel != null) Positioned(left: 0, right: 0, bottom: 0, height: 150 + bottom, child: const BottomFade()),
           if (_sel != null)
@@ -787,7 +809,7 @@ class _Check extends StatelessWidget {
       shape: BoxShape.circle,
       border: Border.all(color: const Color(0xFFFFFFFF), width: 2),
     ),
-    child: on ? const Center(child: BtIcon('tick', size: 14, color: Color(0xFFFFFFFF))) : null,
+    child: on ? Center(child: BtIcon('tick', size: 14, color: Paper.onInverse)) : null,
   );
 }
 

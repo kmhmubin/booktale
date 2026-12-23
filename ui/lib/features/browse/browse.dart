@@ -35,6 +35,14 @@ class BrowsePage extends StatefulWidget {
 }
 
 class _BrowsePageState extends State<BrowsePage> {
+  final _edge = ValueNotifier(false); // scrolled past the title (5.5)
+
+  @override
+  void dispose() {
+    _edge.dispose();
+    super.dispose();
+  }
+
   var _tab = appPref(key: 'browse.tab') == 'sources' ? 1 : 0;
   final _forYou = GlobalKey<ForYouViewState>();
   List<SourceInfo>? _sources;
@@ -141,6 +149,65 @@ class _BrowsePageState extends State<BrowsePage> {
     final sources = _sources ?? const <SourceInfo>[];
     return ColoredBox(
       color: Paper.bg,
+      child: Stack(
+        children: [
+          NotificationListener<ScrollNotification>(
+            onNotification: watchScroll(_edge),
+            child: _list(top, sources),
+          ),
+          ScrollEdge(shown: _edge, title: l10n.browse, top: 15),
+          Positioned(top: top + 15, right: 16, child: _menuButton()),
+        ],
+      ),
+    );
+  }
+
+  /// For You menu or Extensions, pinned top right so it stays when the page scrolls (5.5).
+  Widget _menuButton() => _tab == 0
+      // For You menu (5.6).
+      ? Builder(
+          builder: (b) => GlassButton(
+            key: const Key('foryou-menu'),
+            icon: 'more',
+            label: l10n.forYouOptions,
+            onTap: () => _forYou.currentState?.menu(rectOf(b)),
+          ),
+        )
+      // Extensions (5.22 → 5.27), badge = updates waiting.
+      // Glass like the For You menu in the same spot, so switching tabs doesn't swap styles.
+      : SizedBox(
+          width: 44,
+          height: 44,
+          child: Stack(
+            clipBehavior: Clip.none,
+            alignment: Alignment.center,
+            children: [
+              GlassButton(
+                key: const Key('browse-extensions'),
+                icon: 'extension',
+                label: l10n.extensions,
+                onTap: _extensions,
+              ),
+              if (_ext?.updates.length case final n? when n > 0)
+                Positioned(
+                  top: 2,
+                  right: 0,
+                  child: Container(
+                    constraints: const BoxConstraints(minWidth: 18),
+                    height: 18,
+                    alignment: Alignment.center,
+                    padding: const EdgeInsets.symmetric(horizontal: 5),
+                    decoration: BoxDecoration(color: Paper.accent, borderRadius: BorderRadius.circular(9)),
+                    child: Text('$n', style: Txt.label.copyWith(color: Paper.onInverse)),
+                  ),
+                ),
+            ],
+          ),
+        );
+
+  Widget _list(double top, List<SourceInfo> sources) {
+    return ColoredBox(
+      color: Paper.bg,
       child: ListView(
         padding: EdgeInsets.fromLTRB(16, top + 15, 16, 140),
         children: [
@@ -152,48 +219,7 @@ class _BrowsePageState extends State<BrowsePage> {
                   child: Text(l10n.browse, style: Txt.largeTitle),
                 ),
               ),
-              if (_tab == 0)
-                // For You menu (5.6).
-                Builder(
-                  builder: (b) => GlassButton(
-                    key: const Key('foryou-menu'),
-                    icon: 'more',
-                    label: l10n.forYouOptions,
-                    onTap: () => _forYou.currentState?.menu(rectOf(b)),
-                  ),
-                )
-              else
-                // Extensions (5.22 → 5.27), badge = updates waiting.
-                // Glass like the For You menu in the same spot, so switching tabs doesn't swap styles.
-                SizedBox(
-                  width: 44,
-                  height: 44,
-                  child: Stack(
-                    clipBehavior: Clip.none,
-                    alignment: Alignment.center,
-                    children: [
-                      GlassButton(
-                        key: const Key('browse-extensions'),
-                        icon: 'extension',
-                        label: l10n.extensions,
-                        onTap: _extensions,
-                      ),
-                      if (_ext?.updates.length case final n? when n > 0)
-                        Positioned(
-                          top: 2,
-                          right: 0,
-                          child: Container(
-                            constraints: const BoxConstraints(minWidth: 18),
-                            height: 18,
-                            alignment: Alignment.center,
-                            padding: const EdgeInsets.symmetric(horizontal: 5),
-                            decoration: BoxDecoration(color: Paper.accent, borderRadius: BorderRadius.circular(9)),
-                            child: Text('$n', style: Txt.label.copyWith(color: Paper.onInverse)),
-                          ),
-                        ),
-                    ],
-                  ),
-                ),
+              const SizedBox(height: 44), // the pinned button's row (_menuButton)
             ],
           ),
           const SizedBox(height: 16),
@@ -1210,16 +1236,18 @@ class InLibraryBadge extends StatelessWidget {
             width: 30,
             height: 30,
             alignment: Alignment.center,
+            // The theme's raised glass, light catching the top-left; white in the light themes, the dark themes'
+            // raised grey at night.
             decoration: BoxDecoration(
               shape: BoxShape.circle,
-              gradient: const LinearGradient(
+              gradient: LinearGradient(
                 begin: Alignment.topLeft,
                 end: Alignment.bottomRight,
-                colors: [Color(0xE6FFFFFF), Color(0xB3FFFBF5)], // light catching the top-left
+                colors: [Paper.t.raised.withValues(alpha: 0.9), Paper.t.raised.withValues(alpha: 0.7)],
               ),
-              border: Border.all(color: const Color(0xCCFFFFFF), width: 1),
+              border: Border.all(color: Paper.glassBorder, width: 1),
             ),
-            child: BtIcon('bookmark-fill', size: 16, color: Tokens.paper.accent),
+            child: BtIcon('bookmark-fill', size: 16, color: Paper.accent),
           ),
         ),
       ),

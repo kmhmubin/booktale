@@ -878,7 +878,7 @@ class _AppearancePageState extends State<AppearancePage> {
                     child: Row(
                       mainAxisSize: MainAxisSize.min,
                       children: [
-                        Text(modeLabel, style: Txt.body.copyWith(fontWeight: FontWeight.w500)),
+                        Text(modeLabel, style: Txt.body.copyWith(fontWeight: FontWeight.w500, fontVariations: const [FontVariation.weight(500)])),
                         const SizedBox(width: 8),
                         BtIcon('chev-down', size: 15, color: Paper.fg2),
                       ],

@@ -2,7 +2,7 @@ import 'dart:async';
 import 'dart:math' show max;
 import 'dart:ui' show ImageFilter;
 
-import 'package:flutter/foundation.dart' show TargetPlatform, defaultTargetPlatform;
+import 'package:flutter/foundation.dart' show TargetPlatform, ValueListenable, defaultTargetPlatform;
 
 import 'package:flutter_svg/flutter_svg.dart';
 import 'package:material_ui/material_ui.dart';
@@ -25,6 +25,56 @@ class BtIcon extends StatelessWidget {
     colorFilter: ColorFilter.mode(color ?? Palette.of(context).fg, BlendMode.srcIn),
   );
 }
+
+/// Press feedback (HIG Buttons: a control answers the finger): while held, a button's content dims, or a row fills
+/// with [highlight]. Letting go fades back; under Reduce Motion and E-ink it snaps back. Every shared button and row
+/// taps through this, so screens get it for free.
+class Pressable extends StatefulWidget {
+  const Pressable({super.key, required this.child, this.onTap, this.onLongPress, this.highlight});
+
+  final Widget child;
+  final VoidCallback? onTap, onLongPress;
+
+  /// A row's fill while held, in place of dimming.
+  final Color? highlight;
+
+  @override
+  State<Pressable> createState() => _PressableState();
+}
+
+class _PressableState extends State<Pressable> {
+  var _down = false;
+
+  void _hold(bool down) {
+    if (_down != down) setState(() => _down = down);
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final live = widget.onTap != null || widget.onLongPress != null;
+    // Down shows at once; the release fades unless motion is off.
+    final d = _down || MediaQuery.disableAnimationsOf(context) ? Duration.zero : motion(180);
+    final fill = widget.highlight;
+    return GestureDetector(
+      behavior: HitTestBehavior.opaque,
+      onTap: widget.onTap,
+      onLongPress: widget.onLongPress,
+      onTapDown: live ? (_) => _hold(true) : null,
+      onTapUp: live ? (_) => _hold(false) : null,
+      onTapCancel: live ? () => _hold(false) : null,
+      child: fill == null
+          ? AnimatedOpacity(opacity: _down ? 0.55 : 1, duration: d, child: widget.child)
+          : AnimatedContainer(duration: d, color: _down ? fill : fill.withValues(alpha: 0), child: widget.child),
+    );
+  }
+}
+
+/// [AnimatedSize] that steps straight to the new size when motion is off (E-ink): a zero-length AnimatedSize
+/// re-lays itself out in the middle of layout, which Flutter asserts against.
+Widget animatedSize({required Duration duration, required Widget child, AlignmentGeometry alignment = Alignment.center}) =>
+    duration == Duration.zero
+    ? child
+    : AnimatedSize(duration: duration, curve: Curves.easeOutCubic, alignment: alignment, child: child);
 
 /// Golpo illustration (assets/golpo): its Paper ink and rust are swapped for the current palette's (the reader's
 /// inside reader sheets, else the app theme's).
@@ -120,7 +170,7 @@ class GlassButton extends StatelessWidget {
   Widget build(BuildContext context) => Semantics(
     button: true,
     label: label,
-    child: GestureDetector(
+    child: Pressable(
       onTap: onTap,
       child: Glass(
         radius: size / 2,
@@ -146,7 +196,7 @@ class OptionChip extends StatelessWidget {
     selected: on,
     button: true,
     enabled: enabled,
-    child: GestureDetector(
+    child: Pressable(
       onTap: enabled ? onTap : null,
       child: Opacity(
         opacity: enabled ? 1 : 0.4,
@@ -182,7 +232,7 @@ class ShelfChip extends StatelessWidget {
     return Semantics(
       selected: selected,
       button: true,
-      child: GestureDetector(
+      child: Pressable(
         onTap: onTap,
         child: Container(
           height: 36,
@@ -215,7 +265,7 @@ class PillButton extends StatelessWidget {
   @override
   Widget build(BuildContext context) => Semantics(
     button: true,
-    child: GestureDetector(
+    child: Pressable(
       onTap: onTap,
       child: Container(
         height: height,
@@ -256,7 +306,7 @@ class SoftButton extends StatelessWidget {
     final color = on ? Paper.accent : Paper.fg;
     return Semantics(
       button: true,
-      child: GestureDetector(
+      child: Pressable(
         onTap: onTap,
         child: Container(
           height: 48,
@@ -485,8 +535,7 @@ class LinkButton extends StatelessWidget {
   @override
   Widget build(BuildContext context) => Semantics(
     button: true,
-    child: GestureDetector(
-      behavior: HitTestBehavior.opaque,
+    child: Pressable(
       onTap: onTap,
       child: Padding(
         padding: const EdgeInsets.symmetric(vertical: 4),
@@ -503,7 +552,8 @@ class Group extends StatelessWidget {
   final List<Widget> children;
 
   @override
-  Widget build(BuildContext context) => DecoratedBox(
+  Widget build(BuildContext context) => Container(
+    clipBehavior: Clip.antiAlias, // a held row's fill keeps the corners
     decoration: BoxDecoration(color: Palette.of(context).fill, borderRadius: BorderRadius.circular(18)),
     child: Column(
       children: [
@@ -542,9 +592,10 @@ class MenuRow extends StatelessWidget {
     final color = this.color ?? Palette.of(context).fg;
     return Semantics(
       button: onTap != null,
-      child: InkWell(
+      child: Pressable(
         onTap: onTap,
         onLongPress: onLongPress,
+        highlight: Palette.of(context).fill,
         child: Container(
           constraints: BoxConstraints(minHeight: detail == null ? 46 : 56),
           padding: const EdgeInsets.symmetric(horizontal: 18),
@@ -597,9 +648,9 @@ class OptionRow extends StatelessWidget {
   @override
   Widget build(BuildContext context) => Semantics(
     button: onTap != null,
-    child: GestureDetector(
-      behavior: HitTestBehavior.opaque,
+    child: Pressable(
       onTap: onTap,
+      highlight: Palette.of(context).fill,
       child: Container(
         height: 52,
         padding: const EdgeInsets.symmetric(horizontal: 16),
@@ -959,7 +1010,7 @@ Future<T?> showBtSheet<T>(
                                           Semantics(
                                             button: true,
                                             label: 'Done',
-                                            child: GestureDetector(
+                                            child: Pressable(
                                               key: confirmKey,
                                               onTap: () => onConfirm(context),
                                               child: Container(
@@ -1019,9 +1070,10 @@ class BtAlert extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     Widget button(String label, TextStyle style, VoidCallback onTap, {Key? key}) => Expanded(
-      child: InkWell(
+      child: Pressable(
         key: key,
         onTap: onTap,
+        highlight: Paper.selected,
         child: SizedBox(
           height: 46,
           child: Center(child: Text(label, style: style)),
@@ -1161,8 +1213,7 @@ abstract final class Toast {
                   ),
                   if (undo != null) ...[
                     const SizedBox(width: 10),
-                    GestureDetector(
-                      behavior: HitTestBehavior.opaque,
+                    Pressable(
                       onTap: () {
                         hide();
                         undo();
@@ -1253,9 +1304,8 @@ class SelectBar extends StatelessWidget {
           return Semantics(
             button: true,
             enabled: on,
-            child: GestureDetector(
+            child: Pressable(
               key: Key('select-$id'),
-              behavior: HitTestBehavior.opaque,
               onTap: on ? () => id == 'more' ? onMore(button) : onAction(id) : null,
               child: Opacity(
                 opacity: on ? 1 : 0.35,
@@ -1399,7 +1449,7 @@ class TintButton extends StatelessWidget {
   @override
   Widget build(BuildContext context) => Semantics(
     button: true,
-    child: GestureDetector(
+    child: Pressable(
       onTap: onTap,
       child: Container(
         height: 30,
@@ -1444,43 +1494,173 @@ class LetterTile extends StatelessWidget {
   );
 }
 
-/// Big screen title with the back button above it (Figma 5.27, 5.30, 5.55).
-class TitlePage extends StatelessWidget {
+/// Top scroll edge (Figma 1.2, 5.5, 7.6 "Top scroll edge"): once the large title has scrolled away, a frosted band
+/// fades in under the status bar with the title inline, centred between the screen's pinned buttons. It sits in the
+/// screen's Stack above the list and below those buttons; [watchScroll] on the list drives [shown].
+class ScrollEdge extends StatelessWidget {
+  const ScrollEdge({super.key, required this.shown, this.title, this.top = 6, this.start = false, this.bottom});
+
+  final ValueListenable<bool> shown;
+  final String? title;
+
+  /// Title at the left, as Library's (1.2), instead of centred (5.5, 7.6).
+  final bool start;
+
+  /// The pinned buttons' top, below the status bar; the inline title centres on them.
+  final double top;
+
+  /// A 36-high row pinned under the title, as Library's shelf chips (1.2); tappable only while the band shows.
+  final Widget? bottom;
+
+  @override
+  Widget build(BuildContext context) {
+    final pad = MediaQuery.paddingOf(context);
+    final h = pad.top + top + 54 + (bottom == null ? 0 : 46);
+    return Positioned(
+      top: 0,
+      left: 0,
+      right: 0,
+      height: h + 16,
+      child: ValueListenableBuilder(
+          valueListenable: shown,
+          builder: (context, on, _) => IgnorePointer(
+            ignoring: !on || bottom == null,
+            child: AnimatedOpacity(
+            key: const Key('scroll-edge'),
+            opacity: on ? 1 : 0,
+            duration: motion(180),
+            child: Stack(
+              children: [
+                Positioned(
+                  top: 0,
+                  left: 0,
+                  right: 0,
+                  height: h,
+                  child: ClipRect(
+                    child: BackdropFilter(
+                      filter: ImageFilter.blur(sigmaX: 20, sigmaY: 20),
+                      child: ColoredBox(color: Paper.bg.withValues(alpha: 0.72)),
+                    ),
+                  ),
+                ),
+                // The band's lower edge softens into the page.
+                Positioned(
+                  top: h,
+                  left: 0,
+                  right: 0,
+                  height: 16,
+                  child: DecoratedBox(
+                    decoration: BoxDecoration(
+                      gradient: LinearGradient(
+                        begin: Alignment.topCenter,
+                        end: Alignment.bottomCenter,
+                        colors: [Paper.bg.withValues(alpha: 0.72), Paper.bg.withValues(alpha: 0)],
+                      ),
+                    ),
+                  ),
+                ),
+                if (title != null)
+                  Positioned(
+                    top: pad.top + top,
+                    left: start ? 20 : 72,
+                    right: 72,
+                    height: 44,
+                    child: Align(
+                      alignment: start ? Alignment.centerLeft : Alignment.center,
+                      child: Text(
+                        title!,
+                        key: const Key('scroll-edge-title'),
+                        maxLines: 1,
+                        overflow: TextOverflow.ellipsis,
+                        style: Txt.headline,
+                      ),
+                    ),
+                  ),
+                // Only while shown, so the list's own row stays the one finders and screen readers meet.
+                if (bottom != null && on) Positioned(top: pad.top + top + 54, left: 0, right: 0, height: 36, child: bottom!),
+              ],
+            ),
+          ),
+        ),
+      ),
+    );
+  }
+}
+
+/// Feeds a [ScrollEdge]: [shown] turns on once the list's own scroll (not a nested one) passes [after], about where
+/// the large title has gone under the band.
+NotificationListenerCallback<ScrollNotification> watchScroll(ValueNotifier<bool> shown, {double after = 34}) => (n) {
+  if (n.depth == 0 && n.metrics.axis == Axis.vertical) shown.value = n.metrics.pixels > after;
+  return false;
+};
+
+/// Big screen title with the back button above it (Figma 5.27, 5.30, 5.55). Scrolled, the [pageTitle] among
+/// [children] moves into a [ScrollEdge] (7.6).
+class TitlePage extends StatefulWidget {
   const TitlePage({super.key, required this.children, this.action});
 
   final List<Widget> children;
   final Widget? action;
 
   @override
+  State<TitlePage> createState() => _TitlePageState();
+}
+
+class _TitlePageState extends State<TitlePage> {
+  final _edge = ValueNotifier(false);
+
+  @override
+  void dispose() {
+    _edge.dispose();
+    super.dispose();
+  }
+
+  @override
   Widget build(BuildContext context) {
     final pad = MediaQuery.paddingOf(context);
+    final (children, action) = (widget.children, widget.action);
     return Scaffold(
       backgroundColor: Paper.bg,
       body: Stack(
         children: [
-          ListView(padding: EdgeInsets.fromLTRB(16, pad.top + 60, 16, pad.bottom + 32), children: children),
+          NotificationListener<ScrollNotification>(
+            onNotification: watchScroll(_edge, after: 38),
+            child: ListView(padding: EdgeInsets.fromLTRB(16, pad.top + 60, 16, pad.bottom + 32), children: children),
+          ),
+          ScrollEdge(shown: _edge, title: children.whereType<PageTitle>().firstOrNull?.text),
           Positioned(
             top: pad.top + 6,
             left: 16,
             child: GlassButton(icon: 'back', label: 'Back', onTap: () => Navigator.of(context).maybePop()),
           ),
-          if (action != null) Positioned(top: pad.top + 6, right: 16, child: action!),
+          if (action != null) Positioned(top: pad.top + 6, right: 16, child: action),
         ],
       ),
     );
   }
 }
 
-Widget pageTitle(String text, [String? sub]) => Padding(
-  padding: const EdgeInsets.only(left: 4, bottom: 14),
-  child: Column(
-    crossAxisAlignment: CrossAxisAlignment.start,
-    children: [
-      Text(text, style: Txt.largeTitle),
-      if (sub != null) ...[const SizedBox(height: 6), Text(sub, style: Txt.subhead.copyWith(color: Paper.fg2))],
-    ],
-  ),
-);
+Widget pageTitle(String text, [String? sub]) => PageTitle(text, sub);
+
+/// A [TitlePage]'s large title; the page shows [text] inline once it scrolls away.
+class PageTitle extends StatelessWidget {
+  const PageTitle(this.text, this.sub, {super.key});
+
+  final String text;
+  final String? sub;
+
+  @override
+  Widget build(BuildContext context) => Padding(
+    padding: const EdgeInsets.only(left: 4, bottom: 14),
+    child: Column(
+      crossAxisAlignment: CrossAxisAlignment.start,
+      children: [
+        Text(text, style: Txt.largeTitle),
+        if (sub != null) ...[const SizedBox(height: 6), Text(sub!, style: Txt.subhead.copyWith(color: Paper.fg2))],
+      ],
+    ),
+  );
+}
 
 Widget pageLabel(String text, {Widget? trailing}) => Padding(
   padding: const EdgeInsets.fromLTRB(4, 18, 4, 8),
@@ -1494,7 +1674,7 @@ Widget pageLabel(String text, {Widget? trailing}) => Padding(
 
 Widget pageNote(String text) => Padding(
   padding: const EdgeInsets.fromLTRB(4, 8, 4, 0),
-  child: Text(text, style: Txt.caption.copyWith(fontWeight: FontWeight.w400)),
+  child: Text(text, style: Txt.caption.copyWith(fontWeight: FontWeight.w400, fontVariations: const [FontVariation.weight(400)])),
 );
 
 /// Hub row (Figma 7.1 More, 7.42 Settings): accent-tint icon tile, label (+ detail), value or badge, chevron.
@@ -1528,9 +1708,9 @@ class IconRow extends StatelessWidget {
   @override
   Widget build(BuildContext context) => Semantics(
     button: onTap != null,
-    child: GestureDetector(
-      behavior: HitTestBehavior.opaque,
+    child: Pressable(
       onTap: onTap,
+      highlight: Paper.selected,
       child: SizedBox(
         height: detail == null ? 52 : 60,
         child: Padding(

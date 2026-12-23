@@ -294,7 +294,7 @@ Widget _sparkleButton(String label, VoidCallback onTap, {Key? key}) => GestureDe
 
 Widget _note(String text) => Padding(
   padding: const EdgeInsets.only(top: 12),
-  child: Text(text, style: Txt.caption.copyWith(fontWeight: FontWeight.w400)),
+  child: Text(text, style: Txt.caption.copyWith(fontWeight: FontWeight.w400, fontVariations: const [FontVariation.weight(400)])),
 );
 
 /// Round initial (Figma "Character avatar"): accent letter on a tint circle.
@@ -325,7 +325,7 @@ class Initial extends StatelessWidget {
           decoration: BoxDecoration(color: Paper.accentTint, shape: BoxShape.circle),
           child: Text(
             name.characters.firstOrNull?.toUpperCase() ?? '?',
-            style: (size > 48 ? Txt.section : Txt.subhead).copyWith(color: Paper.accent, fontWeight: FontWeight.w600),
+            style: (size > 48 ? Txt.section : Txt.subhead).copyWith(color: Paper.accent, fontWeight: FontWeight.w600, fontVariations: const [FontVariation.weight(600)]),
           ),
         );
 }
@@ -874,7 +874,7 @@ class _Images extends StatelessWidget {
             child: ClipRRect(borderRadius: BorderRadius.circular(16), child: image),
           ),
           const SizedBox(height: 6),
-          Text(name, style: Txt.subhead.copyWith(fontWeight: FontWeight.w600), maxLines: 1),
+          Text(name, style: Txt.subhead.copyWith(fontWeight: FontWeight.w600, fontVariations: const [FontVariation.weight(600)]), maxLines: 1),
           Text(caption, style: Txt.caption, maxLines: 1),
         ],
       ),
@@ -1464,7 +1464,7 @@ class _WhosWhoPageState extends State<WhosWhoPage> {
           const SizedBox(height: 10),
           Text(
             'Uses your AI provider once. A few cents on a paid key, or your free quota.',
-            style: Txt.caption.copyWith(fontWeight: FontWeight.w400),
+            style: Txt.caption.copyWith(fontWeight: FontWeight.w400, fontVariations: const [FontVariation.weight(400)]),
             textAlign: TextAlign.center,
           ),
         ] else ...[

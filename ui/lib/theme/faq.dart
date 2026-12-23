@@ -71,9 +71,8 @@ class _FaqListState extends State<FaqList> {
                       BtIcon(_open == i ? 'chev-up' : 'chev-down', size: 16, color: Paper.fg2),
                     ],
                   ),
-                  AnimatedSize(
+                  animatedSize(
                     duration: motion(220),
-                    curve: Curves.easeOutCubic,
                     alignment: Alignment.topCenter,
                     child: _open != i
                         ? const SizedBox(width: double.infinity)
@@ -123,7 +122,7 @@ class StepList extends StatelessWidget {
                 decoration: BoxDecoration(color: Paper.accentTint, shape: BoxShape.circle),
                 child: Text(
                   '${i + 1}',
-                  style: Txt.footnote.copyWith(color: Paper.accent, fontWeight: FontWeight.w600),
+                  style: Txt.footnote.copyWith(color: Paper.accent, fontWeight: FontWeight.w600, fontVariations: const [FontVariation.weight(600)]),
                 ),
               ),
               Expanded(

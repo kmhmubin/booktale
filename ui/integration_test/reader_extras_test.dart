@@ -177,7 +177,9 @@ void main() {
     await tester.tapAt(Offset(size.width * 0.9, size.height / 2));
     await tester.pumpAndSettle();
     expect(page(), startsWith('1 of '));
-    expect(find.text('CHAPTER 2'), findsWidgets);
+    // A title that is only its number shows once, as the heading (audit H8).
+    expect(find.text('Chapter 2'), findsWidgets);
+    expect(find.text('CHAPTER 2'), findsNothing);
     await shot();
     // Curl and Fade turn too.
     for (final t in ['curl', 'fade']) {

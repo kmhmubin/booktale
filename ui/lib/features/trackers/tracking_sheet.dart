@@ -156,7 +156,7 @@ Future<bool> connectTracker(BuildContext context, Tracker t) async {
             onTap: () => Navigator.of(context).pop(false),
             child: Text(
               'Cancel',
-              style: Txt.button.copyWith(color: Paper.fg2, fontWeight: FontWeight.w500),
+              style: Txt.button.copyWith(color: Paper.fg2, fontWeight: FontWeight.w500, fontVariations: const [FontVariation.weight(500)]),
             ),
           ),
         ],
@@ -1035,7 +1035,7 @@ class _LinkSheetState extends State<_LinkSheet> {
                                   if (i == 0)
                                     Text(
                                       'Best match',
-                                      style: Txt.caption.copyWith(color: Paper.accent, fontWeight: FontWeight.w600),
+                                      style: Txt.caption.copyWith(color: Paper.accent, fontWeight: FontWeight.w600, fontVariations: const [FontVariation.weight(600)]),
                                     ),
                                   Text(h.title, style: Txt.body, maxLines: 2, overflow: TextOverflow.ellipsis),
                                   if (h.detail.isNotEmpty)

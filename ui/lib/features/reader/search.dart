@@ -31,6 +31,7 @@ Future<SearchState?> showSearchSheet(
   final palette = Palette.of(context);
   return showModalBottomSheet<SearchState>(
     context: context,
+    sheetAnimationStyle: einkStyle,
     isScrollControlled: true,
     useSafeArea: true,
     backgroundColor: const Color(0x00000000),

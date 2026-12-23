@@ -43,6 +43,14 @@ class MorePage extends StatefulWidget {
 }
 
 class _MorePageState extends State<MorePage> {
+  final _edge = ValueNotifier(false); // scrolled past the title (7.1 → scroll edge)
+
+  @override
+  void dispose() {
+    _edge.dispose();
+    super.dispose();
+  }
+
   bool _incognito = false;
   int _extUpdates = 0;
   int _downloading = 0;
@@ -84,6 +92,18 @@ class _MorePageState extends State<MorePage> {
   @override
   Widget build(BuildContext context) {
     final pad = MediaQuery.paddingOf(context);
+    return Stack(
+      children: [
+        NotificationListener<ScrollNotification>(
+          onNotification: watchScroll(_edge),
+          child: _list(pad),
+        ),
+        ScrollEdge(shown: _edge, title: l10n.more, top: 12),
+      ],
+    );
+  }
+
+  Widget _list(EdgeInsets pad) {
     return ListView(
       key: const Key('more-page'),
       padding: EdgeInsets.fromLTRB(16, pad.top + 18, 16, pad.bottom + 120),

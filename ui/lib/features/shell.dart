@@ -314,8 +314,7 @@ class _TabCell extends StatelessWidget {
     return Semantics(
       selected: selected,
       button: true,
-      child: GestureDetector(
-        behavior: HitTestBehavior.opaque,
+      child: Pressable(
         onTap: onTap,
         onLongPress: onLongPress,
         child: Container(

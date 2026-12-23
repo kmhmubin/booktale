@@ -603,6 +603,7 @@ Future<void> showRestDayNotice(BuildContext context) async {
   if (n == null || !context.mounted) return;
   await showModalBottomSheet<void>(
     context: context,
+    sheetAnimationStyle: einkStyle,
     backgroundColor: Paper.panel,
     barrierColor: Paper.dim,
     shape: const RoundedRectangleBorder(borderRadius: BorderRadius.vertical(top: Radius.circular(28))),

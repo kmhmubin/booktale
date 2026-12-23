@@ -203,9 +203,8 @@ class _LibraryMenuState extends State<LibraryMenu> {
         },
       ];
     }
-    return AnimatedSize(
+    return animatedSize(
       duration: motion(180),
-      curve: Curves.easeOutCubic,
       alignment: Alignment.topCenter,
       child: Column(key: ValueKey(page), mainAxisSize: MainAxisSize.min, children: rows),
     );
@@ -279,7 +278,7 @@ class UnreadBadge extends StatelessWidget {
       ),
       child: Text(
         '$count',
-        style: Txt.caption.copyWith(color: Paper.onInverse, fontWeight: FontWeight.w700),
+        style: Txt.caption.copyWith(color: Paper.onInverse, fontWeight: FontWeight.w700, fontVariations: const [FontVariation.weight(700)]),
       ),
     );
   }

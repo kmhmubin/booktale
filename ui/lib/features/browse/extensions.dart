@@ -197,7 +197,7 @@ class _ExtensionsPageState extends State<ExtensionsPage> {
                           detail,
                           maxLines: 1,
                           overflow: TextOverflow.ellipsis,
-                          style: Txt.caption.copyWith(fontWeight: FontWeight.w400, color: detailColor ?? Paper.fg),
+                          style: Txt.caption.copyWith(fontWeight: FontWeight.w400, fontVariations: const [FontVariation.weight(400)], color: detailColor ?? Paper.fg),
                         ),
                       ),
                     ],
@@ -325,6 +325,7 @@ Future<String?> _cardSheet(
   Color? linkColor,
 }) => showModalBottomSheet<String>(
   context: context,
+  sheetAnimationStyle: einkStyle,
   backgroundColor: Colors.transparent,
   barrierColor: Paper.dim,
   builder: (context) => SafeArea(
@@ -775,7 +776,7 @@ class _ReposPageState extends State<ReposPage> {
                         ? ''
                         : ' · Not verified'}',
                     style: Txt.caption.copyWith(
-                      fontWeight: FontWeight.w400,
+                      fontWeight: FontWeight.w400, fontVariations: const [FontVariation.weight(400)],
                       color: r.trusted ? Paper.fg2 : Paper.danger,
                     ),
                   ),

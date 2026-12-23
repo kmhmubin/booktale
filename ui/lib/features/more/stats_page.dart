@@ -614,7 +614,7 @@ class _AwardsCard extends StatelessWidget {
                         overflow: TextOverflow.fade,
                         style: Txt.caption.copyWith(
                           color: a.progress >= a.target ? Paper.fg : Paper.fg2,
-                          fontWeight: FontWeight.w600,
+                          fontWeight: FontWeight.w600, fontVariations: const [FontVariation.weight(600)],
                         ),
                       ),
                       const SizedBox(height: 2),
@@ -622,7 +622,7 @@ class _AwardsCard extends StatelessWidget {
                         a.progress >= a.target ? a.goal : '${a.progress} of ${a.target}',
                         textAlign: TextAlign.center,
                         maxLines: 2,
-                        style: Txt.caption.copyWith(fontWeight: FontWeight.w400, fontSize: 11),
+                        style: Txt.caption.copyWith(fontWeight: FontWeight.w400, fontVariations: const [FontVariation.weight(400)], fontSize: 11),
                       ),
                     ],
                   ),

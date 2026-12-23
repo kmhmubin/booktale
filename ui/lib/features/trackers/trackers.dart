@@ -186,7 +186,7 @@ class TrackerLogo extends StatelessWidget {
           child: Center(
             child: Text(
               t.letter,
-              style: Txt.caption.copyWith(color: const Color(0xFFFFFFFF), fontSize: size * 0.5, fontWeight: FontWeight.w700),
+              style: Txt.caption.copyWith(color: const Color(0xFFFFFFFF), fontSize: size * 0.5, fontWeight: FontWeight.w700, fontVariations: const [FontVariation.weight(700)]),
             ),
           ),
         ),
