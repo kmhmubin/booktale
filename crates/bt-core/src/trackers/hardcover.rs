@@ -152,8 +152,17 @@ pub fn save(auth: &Auth, t: &Track) -> TrackResult<Track> {
             d["insert_user_book"]["id"].as_i64().unwrap_or(0)
         }
     };
-    // The status change starts or finishes a read on the server; then set its dates and progress.
-    if let Some(r) = row(auth, book)? {
+    // The status change starts or finishes a read on the server, sometimes a moment later: wait for it
+    // rather than add a second read that the server's empty one would then hide. Then set dates and progress.
+    let mut r = row(auth, book)?;
+    for _ in 0..3 {
+        if t.status == Status::Planning || r.as_ref().is_none_or(|r| !r.read.is_null()) {
+            break;
+        }
+        std::thread::sleep(std::time::Duration::from_millis(700));
+        r = row(auth, book)?;
+    }
+    if let Some(r) = r {
         let mut read = json!({ "started_at": date(&t.started), "finished_at": date(&t.finished) });
         if r.pages > 0 && t.total > 0 && t.chapter > 0.0 {
             let share = (t.chapter / t.total as f64).min(1.0);

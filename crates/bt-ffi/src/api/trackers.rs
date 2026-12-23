@@ -367,6 +367,11 @@ pub fn trackers_due() -> Result<Vec<String>, String> {
     Ok(v)
 }
 
+/// Services with changes still to send, due now or later; the app keeps retrying while one is signed in.
+pub fn trackers_waiting() -> Result<Vec<String>, String> {
+    with(|s| s.waiting_services())
+}
+
 /// Send what's due for the services in `auths` (service, auth). Returns the services that need sign-in again.
 pub fn trackers_flush(auths: Vec<(String, TrackerAuth)>) -> Result<Vec<String>, String> {
     let auths: Vec<(String, Auth)> = auths.into_iter().map(|(s, a)| (s, auth(a))).collect();

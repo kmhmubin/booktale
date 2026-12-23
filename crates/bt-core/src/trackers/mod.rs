@@ -652,6 +652,13 @@ impl Store {
     }
 
     /// Links waiting to be sent whose Undo window has passed.
+    /// Services with changes still to send, due now or later (in the Undo window, or waiting out "slow down").
+    pub fn waiting_services(&self) -> Result<Vec<String>> {
+        let mut st = self.conn.prepare("SELECT DISTINCT service FROM book_tracks WHERE dirty = 1 ORDER BY service")?;
+        let v = st.query_map([], |r| r.get(0))?.collect::<rusqlite::Result<Vec<String>>>()?;
+        Ok(v)
+    }
+
     pub fn due_book_tracks(&self) -> Result<Vec<BookTrack>> {
         let mut st = self.conn.prepare(&format!(
             "SELECT {COLS} FROM book_tracks WHERE dirty = 1 AND not_before <= ?1 ORDER BY not_before"
@@ -668,9 +675,10 @@ impl Store {
                      entry_id = CASE WHEN ?4 = '' THEN entry_id ELSE ?4 END WHERE book_id = ?1 AND service = ?2",
                 params![book_id, service, now(), entry_id],
             )?,
+            // "busy:N": the service asked for N seconds' quiet; the change waits that long before it is due again.
             Some(p) => self.conn.execute(
-                "UPDATE book_tracks SET problem = ?3 WHERE book_id = ?1 AND service = ?2",
-                params![book_id, service, p],
+                "UPDATE book_tracks SET problem = ?3, not_before = MAX(not_before, ?4) WHERE book_id = ?1 AND service = ?2",
+                params![book_id, service, p, now() + p.strip_prefix("busy:").and_then(|n| n.parse::<i64>().ok()).unwrap_or(0)],
             )?,
         };
         Ok(())
@@ -764,7 +772,13 @@ mod tests {
         s.tracks_chapter_read(1, 6.0, "d").unwrap();
         s.conn.execute("UPDATE book_tracks SET not_before = 0", []).unwrap();
         assert_eq!(s.due_book_tracks().unwrap().len(), 1);
+        s.book_track_sent(1, "anilist", "", Some("Network unreachable")).unwrap();
+        assert_eq!(s.due_book_tracks().unwrap().len(), 1, "offline: still due, retried next time");
+        s.book_track_sent(1, "anilist", "", Some("busy:60")).unwrap();
+        assert!(s.due_book_tracks().unwrap().is_empty(), "slow down: waits the minute out");
+        assert_eq!(s.waiting_services().unwrap(), vec!["anilist"], "but is still waiting to be sent");
         s.book_track_sent(1, "anilist", "77", None).unwrap();
+        assert!(s.waiting_services().unwrap().is_empty());
         let b = &s.book_tracks(1).unwrap()[0];
         assert!(!b.dirty && b.track.entry_id == "77");
     }

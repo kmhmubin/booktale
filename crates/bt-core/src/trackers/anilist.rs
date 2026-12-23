@@ -72,11 +72,11 @@ pub fn search(auth: &Auth, query: &str) -> TrackResult<Vec<Hit>> {
 pub fn fetch(auth: &Auth, remote_id: &str) -> TrackResult<Option<Track>> {
     let id: i64 = remote_id.parse().unwrap_or(0);
     let gql = format!(
-        "query($id: Int, $user: Int) {{ Media(id: $id) {{ {MEDIA} mediaListEntry {{ id status progress score(format: POINT_100)
+        "query($id: Int) {{ Media(id: $id) {{ {MEDIA} mediaListEntry {{ id status progress score(format: POINT_100)
          private startedAt {{ year month day }} completedAt {{ year month day }} }} }} }}"
     );
-    let user: Option<i64> = auth.user_id.parse().ok();
-    let d = q(auth, &gql, json!({ "id": id, "user": user }))?;
+    // mediaListEntry is the signed-in reader's own entry (AniList rejects unused variables).
+    let d = q(auth, &gql, json!({ "id": id }))?;
     let m = &d["Media"];
     let e = &m["mediaListEntry"];
     if e.is_null() {

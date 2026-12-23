@@ -447,6 +447,7 @@ class SvgPictureAppIcon extends StatelessWidget {
 
 const _trackPrefs = [
   ('track.each', 'Update after each chapter', null, true),
+  ('track.toast', 'Show a note when trackers update', 'With Undo, after each chapter', true),
   ('track.complete', 'Mark Completed at the last chapter', null, true),
   ('track.ask', 'Ask before updating', null, false),
   ('track.marked', 'Update when I mark chapters read', 'Not only when I finish reading them', true),

@@ -333,7 +333,10 @@ abstract final class Trackers {
   static Future<TrackerAuth?> auth(String service) {
     final l = login(service);
     if (l == null || l.expired) return Future.value();
-    return _refreshing[service] ??= _auth(service, l).whenComplete(() => _refreshing.remove(service));
+    // A block body: returning the removed future (this one) from whenComplete would make it wait on itself.
+    return _refreshing[service] ??= _auth(service, l).whenComplete(() {
+      _refreshing.remove(service);
+    });
   }
 
   static Future<TrackerAuth?> _auth(String service, TrackerLogin l) async {
@@ -383,7 +386,6 @@ abstract final class Trackers {
 
   static bool _flushing = false;
 
-  /// Send what's waiting (after the Undo window, at start, back in the app). Quiet: problems show on the novel.
   /// The client secret for services that only register confidential clients (Hoshika); '' for the rest.
   static Future<String> _secret(String service) async =>
       await _drive.invokeMethod<String>('trackerSecret', {'service': service}).catchError((_) => '') ?? '';
@@ -414,6 +416,7 @@ abstract final class Trackers {
     );
   }
 
+  /// Send what's waiting (after the Undo window, at start, back in the app). Quiet: problems show on the novel.
   static Future<void> flush() async {
     installWeb();
     if (_flushing) return;
@@ -432,8 +435,22 @@ abstract final class Trackers {
       // offline; the outbox keeps it
     } finally {
       _flushing = false;
+      // Offline (a sign-in couldn't refresh, or a send failed) or a service asked to slow down: the outbox
+      // keeps those; try again later. Changes for a signed-out service wait for the next sign-in instead.
+      final waiting = await trackersWaiting().catchError((_) => <String>[]);
+      if (waiting.any((s) => login(s)?.expired == false)) _retryLater();
     }
   }
+
+  static Timer? _retry;
+
+  static void _retryLater() {
+    _retry?.cancel();
+    _retry = Timer(retryAfter, flush);
+  }
+
+  /// How long a send that failed (offline, busy) waits before trying again; tests shorten it.
+  static Duration retryAfter = const Duration(minutes: 1);
 
   static final _synced = <int, DateTime>{};
 
@@ -509,7 +526,8 @@ abstract final class Trackers {
     }
     final moved = await trackerChapterRead(bookId: bookId, chapter: chapter.toDouble(), today: _today());
     if (moved.isEmpty) return;
-    if (context.mounted) {
+    // "Show a note when trackers update" off: the same update, sent after the same wait, without the toast.
+    if (context.mounted && _pref('track.toast', true)) {
       Toast.show(
         context,
         'Trackers set to chapter $chapter',

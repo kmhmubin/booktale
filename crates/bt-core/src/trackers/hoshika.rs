@@ -82,7 +82,7 @@ fn is_novel(m: &Value) -> bool {
 
 /// Light novels and novels first; the rest of the manga side only when there are none.
 pub fn search(_auth: &Auth, query: &str) -> TrackResult<Vec<Hit>> {
-    let url = reqwest::Url::parse_with_params(&format!("{API}/search"), &[("q", query), ("limit", "25")])
+    let url = reqwest::Url::parse_with_params(&format!("{API}/search"), &[("q", query), ("limit", "20")])
         .map_err(|e| TrackError::Net(e.to_string()))?;
     let v = super::json(send(CLIENT.get(url), "Hoshika")?)?;
     let all = v["manga"].as_array().cloned().unwrap_or_default();

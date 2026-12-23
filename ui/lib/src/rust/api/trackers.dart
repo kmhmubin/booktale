@@ -188,6 +188,10 @@ Future<void> trackerUndo({required PlatformInt64 bookId}) =>
 Future<List<String>> trackersDue() =>
     RustLib.instance.api.crateApiTrackersTrackersDue();
 
+/// Services with changes still to send, due now or later; the app keeps retrying while one is signed in.
+Future<List<String>> trackersWaiting() =>
+    RustLib.instance.api.crateApiTrackersTrackersWaiting();
+
 /// Send what's due for the services in `auths` (service, auth). Returns the services that need sign-in again.
 Future<List<String>> trackersFlush({
   required List<(String, TrackerAuth)> auths,
