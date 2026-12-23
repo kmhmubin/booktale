@@ -38,7 +38,7 @@ void main() {
         await linkAsOurs(t.id, auths[t.id]!, book, picks[t.id]!);
         added.add(t.id);
       }
-      log('linked ${added.length} services');
+      log('linked ${added.length} services: ${[for (final s in added) '$s "${picks[s]!.title}"'].join(', ')}');
 
       // ── Offline ──
       await network(false);
@@ -52,11 +52,13 @@ void main() {
         expect((l.chapter, l.pending), (1.0, true), reason: '${t.id}: kept in the queue while offline');
         expect(Trackers.login(t.id)?.expired, isFalse, reason: '${t.id}: being offline must not sign anyone out');
       }
-      final err = await trackerPull(bookId: books['anilist']!, service: 'anilist', auth: auths['anilist']!)
-          .then((_) => '', onError: (Object e) => '$e');
-      expect(err, isNotEmpty, reason: 'a lookup offline should fail');
-      expect(err, isNot(contains('signin')), reason: 'offline is not "sign in again": $err');
-      log('offline: everything queued, nobody signed out ($err)');
+      // What a reader sees: plain words, not the HTTP library's or the browser's (NovelUpdates) error codes.
+      for (final svc in ['anilist', 'novelupdates']) {
+        final err = await trackerPull(bookId: books[svc]!, service: svc, auth: auths[svc]!)
+            .then((_) => '', onError: (Object e) => '$e');
+        expect(err, contains('No internet connection. Check it and try again.'), reason: '$svc offline said: $err');
+      }
+      log('offline: everything queued, nobody signed out, lookups say "No internet connection"');
 
       // ── Back online: the app's own retry sends it ──
       await network(true);

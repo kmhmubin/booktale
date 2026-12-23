@@ -90,7 +90,13 @@ pub fn set_web_fetch(f: WebFetch) {
 pub(crate) fn web_fetch(req: WebRequest) -> Option<TrackResult<(u16, String)>> {
     let guard = WEB.read().unwrap_or_else(|e| e.into_inner());
     let f = guard.as_ref()?;
-    Some(f(req).map_err(|e| if e == "challenge" { TrackError::SignIn } else { TrackError::Net(e) }))
+    Some(f(req).map_err(|e| match e.as_str() {
+        "challenge" => TrackError::SignIn,
+        // The browser's own words: net::ERR_INTERNET_DISCONNECTED, ERR_NAME_NOT_RESOLVED, …, and the page
+        // script's "TypeError: Failed to fetch".
+        e if e.contains("ERR_") || e.contains("Failed to fetch") => TrackError::Net(OFFLINE.into()),
+        _ => TrackError::Net(e),
+    }))
 }
 
 /// Booktale's statuses (2.24c). Each service maps them to its own; ones it lacks fall back to the nearest.
@@ -214,8 +220,17 @@ impl std::fmt::Display for TrackError {
 
 pub type TrackResult<T> = std::result::Result<T, TrackError>;
 
+/// What a reader sees when the phone can't reach a service (instead of the HTTP library's own words).
+pub const OFFLINE: &str = "No internet connection. Check it and try again.";
+
 pub(crate) fn net(e: reqwest::Error) -> TrackError {
-    TrackError::Net(if e.is_timeout() { "It took too long.".into() } else { e.to_string() })
+    TrackError::Net(if e.is_timeout() {
+        "It took too long.".into()
+    } else if e.is_connect() || e.is_request() {
+        OFFLINE.into() // no network, DNS failed, or the connection dropped mid-request
+    } else {
+        e.to_string()
+    })
 }
 
 /// Send, mapping 401/403 to sign-in and 429 to busy. 404 passes through for "not on the list".
@@ -753,6 +768,12 @@ mod tests {
         let mut r = Track { status: Status::Rereading, total: 3, chapter: 1.0, ..Track::default() };
         advance(&mut r, 2.0, "x");
         assert_eq!(r.status, Status::Rereading);
+    }
+
+    #[test]
+    fn unreachable_reads_as_offline() {
+        let e = reqwest::blocking::get("http://127.0.0.1:9/").unwrap_err();
+        assert_eq!(net(e).to_string(), OFFLINE);
     }
 
     #[test]
