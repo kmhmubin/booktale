@@ -8,12 +8,24 @@ The core pages (More, Settings, Search, About) are built first; each item below 
 - Remaining ported sources from Kothagolp.
 
 ## Read-aloud (Phase 3 leftovers)
-- Cloud voices: Azure Speech (own key) and Microsoft Edge (opt-in), with failover per sentence. Spec §9.3; not in Figma.
+- Online voices (spec §9.3 differs, not in Figma): built as Gemini and ElevenLabs on the reader's own key, with
+  failover per sentence to the phone voice and an audio cache (300 MB, least recently played out). Changed on purpose:
+  - Azure Speech and Google Cloud were built, then removed (2026-12-22, user): account, card and resource setup was
+    too much for readers. In git history before c7d7541 if wanted back.
+  - Microsoft Edge voices not built: since Oct 2026 they sit behind an obfuscated anti-bot token; using them means
+    defeating it.
+  - Gemini's free tier is 10 requests a day (one per sentence), so it's labelled paid. Its 3-at-once fetching kept
+    ahead of playback on the free tier; not checked with a paid key or against paid per-minute limits.
+  - Gemini audio is cached as WAV, about 6x the size of Opus, so the cache holds fewer chapters. Convert to Opus on
+    the phone if that matters.
+- Kokoro (offline, sherpa-onnx 1.13.8, fp32 model 320 MB): 2.8x slower than real time on the Unisoc T612 test phone,
+  so it pauses there (the page warns). Not checked on a faster phone. The resumable download was only tested on the
+  computer, and the in-app speed check (kokoroSpeed) hasn't run on the phone. Piper voices (20-60 MB, lighter) would
+  suit slow phones; not built.
 - Friendly voice names: Google's English voices (US, UK, AU, IN) have names from a code table in listen.dart;
   other engines and languages still show "Voice 1, Voice 2". The names' genders aren't checked against each voice.
 - A book's language: Novel Settings › Language, else its source's; books from files count as English (files have
   no Novel Settings page, so no override for them yet).
-- Compressed audio cache (opus) so re-listening costs nothing.
 - Read-aloud stress suite re-run 2026-12-21: 10 of 12 pass; bengali_text (synth code -4 on every segment, likely no
   Bengali voice data on the test phone) and mixed_bengali_english (stalls at segment 2 of 4) fail. Read-aloud is
   English-only for now (user, 2026-12-22), so these are left.
