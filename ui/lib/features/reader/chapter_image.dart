@@ -34,7 +34,8 @@ class ChapterImage extends StatelessWidget {
           onTap: () => Navigator.of(context).push(
             PageRouteBuilder<void>(
               opaque: false,
-              transitionDuration: const Duration(milliseconds: 250),
+              transitionDuration: motion(250),
+              reverseTransitionDuration: motion(250),
               pageBuilder: (_, _, _) => ImageViewer(path: path),
               transitionsBuilder: (_, a, _, child) => FadeTransition(opacity: a, child: child),
             ),
@@ -84,7 +85,7 @@ class ImageViewer extends StatefulWidget {
 class _ImageViewerState extends State<ImageViewer> with SingleTickerProviderStateMixin {
   static const _bg = Color(0xFF0B0B0D);
   final _zoom = TransformationController();
-  late final _anim = AnimationController(vsync: this, duration: const Duration(milliseconds: 220));
+  late final _anim = AnimationController(vsync: this, duration: motion(220));
   Animation<Matrix4>? _to;
   double _scale = 1;
   double _drag = 0; // swipe-down offset while not zoomed

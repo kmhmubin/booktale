@@ -75,16 +75,16 @@ class ChapterOverview extends StatefulWidget {
     return Navigator.of(context).push<int>(
       PageRouteBuilder<int>(
         opaque: false,
-        transitionDuration: const Duration(milliseconds: 320),
-        reverseTransitionDuration: const Duration(milliseconds: 220),
+        transitionDuration: motion(320),
+        reverseTransitionDuration: motion(220),
         // 3.89: the page shrinks into its card as the overview comes in.
-        transitionsBuilder: (_, a, _, child) {
+        transitionsBuilder: (context, a, _, child) => calm(context, a, child, () {
           final c = CurvedAnimation(parent: a, curve: Curves.easeOutCubic);
           return FadeTransition(
             opacity: c,
             child: ScaleTransition(scale: Tween(begin: 1.25, end: 1.0).animate(c), child: child),
           );
-        },
+        }),
         pageBuilder: (_, _, _) => PaletteScope(
           palette: palette,
           child: ChapterOverview(
@@ -198,7 +198,7 @@ class _ChapterOverviewState extends State<ChapterOverview> {
               ),
               Expanded(
                 child: AnimatedSwitcher(
-                  duration: const Duration(milliseconds: 220),
+                  duration: motion(220),
                   child: block == null ? _blocks(p) : _cards(p, block),
                 ),
               ),

@@ -18,15 +18,20 @@ class NowPlayingPage extends StatefulWidget {
 
   static Future<void> open(BuildContext context) => Navigator.of(context).push(
     PageRouteBuilder<void>(
-      transitionDuration: const Duration(milliseconds: 320),
-      reverseTransitionDuration: const Duration(milliseconds: 260),
+      transitionDuration: motion(320),
+      reverseTransitionDuration: motion(260),
       pageBuilder: (_, _, _) => const NowPlayingPage(),
-      transitionsBuilder: (_, a, _, child) => SlideTransition(
-        position: Tween(
-          begin: const Offset(0, 1),
-          end: Offset.zero,
-        ).animate(CurvedAnimation(parent: a, curve: Curves.easeOutCubic, reverseCurve: Curves.easeInCubic)),
-        child: child,
+      transitionsBuilder: (context, a, _, child) => calm(
+        context,
+        a,
+        child,
+        () => SlideTransition(
+          position: Tween(
+            begin: const Offset(0, 1),
+            end: Offset.zero,
+          ).animate(CurvedAnimation(parent: a, curve: Curves.easeOutCubic, reverseCurve: Curves.easeInCubic)),
+          child: child,
+        ),
       ),
     ),
   );

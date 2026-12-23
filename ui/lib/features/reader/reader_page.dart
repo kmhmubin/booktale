@@ -201,6 +201,8 @@ class _ReaderPageState extends State<ReaderPage> with SingleTickerProviderStateM
       if (!mounted) return;
       Navigator.of(context).push(
         PageRouteBuilder<void>(
+          transitionDuration: motion(300),
+          reverseTransitionDuration: motion(300),
           // Streak — Milestone (7.14) on day 7, 30 and 100.
           pageBuilder: (_, _, _) =>
               milestones.contains(streak) ? MilestonePage(days: streak) : DayCompletePage(streak: streak, week: v.week),
@@ -340,7 +342,9 @@ class _ReaderPageState extends State<ReaderPage> with SingleTickerProviderStateM
     if (!_scroll.hasClients) return;
     final pos = _scroll.position;
     final to = (pos.pixels + dir * pos.viewportDimension * 0.85).clamp(pos.minScrollExtent, pos.maxScrollExtent);
-    _scroll.animateTo(to, duration: const Duration(milliseconds: 250), curve: Curves.easeOutCubic);
+    Paper.eink
+        ? _scroll.jumpTo(to)
+        : _scroll.animateTo(to, duration: const Duration(milliseconds: 250), curve: Curves.easeOutCubic);
   }
 
   List<_Item> _items(int c, List<Block> blocks) => [
@@ -994,13 +998,11 @@ class _ReaderPageState extends State<ReaderPage> with SingleTickerProviderStateM
     final h = MediaQuery.sizeOf(context).height;
     final reserve = _chrome ? 220.0 : 120.0; // mini player (+ pill) at the bottom
     if (top >= _anchorY && top + min(box.size.height, 200) <= h - reserve) return;
+    final to = _scroll.offset + top - _anchorY - 24;
+    if (Paper.eink) return _scroll.jumpTo(to);
     _following = true;
     _scroll
-        .animateTo(
-          _scroll.offset + top - _anchorY - 24,
-          duration: const Duration(milliseconds: 450),
-          curve: Curves.easeInOutCubic,
-        )
+        .animateTo(to, duration: const Duration(milliseconds: 450), curve: Curves.easeInOutCubic)
         .whenComplete(() => _following = false);
   }
 
@@ -1741,7 +1743,7 @@ class _ReaderPageState extends State<ReaderPage> with SingleTickerProviderStateM
                               !(_settings?.value.showProgress ?? true)
                           ? 0
                           : 1,
-                      duration: const Duration(milliseconds: 200),
+                      duration: motion(200),
                       child: Text(
                         settings.paged ? _pageNo : '$_minutesLeft min left in chapter',
                         key: const Key('reader-time-left'),
@@ -1756,7 +1758,7 @@ class _ReaderPageState extends State<ReaderPage> with SingleTickerProviderStateM
                   child: IgnorePointer(
                     child: AnimatedOpacity(
                       opacity: _scrubbing ? 1 : 0,
-                      duration: const Duration(milliseconds: 150),
+                      duration: motion(150),
                       child: ColoredBox(color: look.bg.withValues(alpha: 0.6)),
                     ),
                   ),
@@ -1771,7 +1773,7 @@ class _ReaderPageState extends State<ReaderPage> with SingleTickerProviderStateM
                   child: IgnorePointer(
                     child: TweenAnimationBuilder<double>(
                       tween: Tween(end: _scrubbing ? 1 : (_rail ? 0.35 : 0)),
-                      duration: const Duration(milliseconds: 220),
+                      duration: motion(220),
                       curve: Curves.easeOut,
                       builder: (context, on, _) =>
                           on < 0.01 ? const SizedBox.shrink() : EdgeBlur(on: on, tint: look.bg),
@@ -1799,7 +1801,7 @@ class _ReaderPageState extends State<ReaderPage> with SingleTickerProviderStateM
                         ignoring: !_rail,
                         child: AnimatedOpacity(
                           opacity: _rail ? 1 : 0,
-                          duration: const Duration(milliseconds: 200),
+                          duration: motion(200),
                           child: ChapterRail(
                             chapter: current,
                             blocks: here.length,
@@ -1977,7 +1979,7 @@ class _ReaderPageState extends State<ReaderPage> with SingleTickerProviderStateM
                     child: IgnorePointer(
                       child: AnimatedOpacity(
                         opacity: _autoPaused ? 1 : 0,
-                        duration: const Duration(milliseconds: 200),
+                        duration: motion(200),
                         child: Text(
                           l10n.pausedTapToKeepScrolling,
                           textAlign: TextAlign.center,
@@ -2057,7 +2059,7 @@ class _ReaderPageState extends State<ReaderPage> with SingleTickerProviderStateM
                 // Now playing (Figma 3.36; above the pill when the controls show, 3.37).
                 if (_listening)
                   AnimatedPositioned(
-                    duration: const Duration(milliseconds: 200),
+                    duration: motion(200),
                     curve: Curves.easeOutCubic,
                     left: 0,
                     right: 0,
@@ -2243,7 +2245,7 @@ class _Chrome extends StatelessWidget {
         ignoring: !visible,
         child: AnimatedOpacity(
           opacity: visible ? 1 : 0,
-          duration: const Duration(milliseconds: 200),
+          duration: motion(200),
           child: top ? child : Center(child: child),
         ),
       ),
@@ -2268,7 +2270,7 @@ class _Edge extends StatelessWidget {
       child: IgnorePointer(
         child: AnimatedOpacity(
           opacity: visible ? 1 : 0,
-          duration: const Duration(milliseconds: 200),
+          duration: motion(200),
           child: DecoratedBox(
             decoration: BoxDecoration(
               gradient: LinearGradient(

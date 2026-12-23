@@ -1555,7 +1555,7 @@ class _GenreChip extends StatelessWidget {
       child: GestureDetector(
         onTap: onTap,
         child: AnimatedContainer(
-          duration: const Duration(milliseconds: 150),
+          duration: motion(150),
           curve: const Cubic(0.23, 1, 0.32, 1),
           height: 40,
           padding: const EdgeInsets.symmetric(horizontal: 18),

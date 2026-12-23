@@ -527,11 +527,10 @@ class _NovelPageState extends State<NovelPage> {
     final list = _listTop.currentContext?.findRenderObject() as RenderSliver?;
     if (row < 0 || list == null || !_scroll.hasClients) return;
     final top = list.constraints.precedingScrollExtent;
-    _scroll.animateTo(
-      (top + row * 60.0 - 160).clamp(0, _scroll.position.maxScrollExtent),
-      duration: const Duration(milliseconds: 350),
-      curve: Curves.easeOutCubic,
-    );
+    final to = (top + row * 60.0 - 160).clamp(0.0, _scroll.position.maxScrollExtent);
+    Paper.eink
+        ? _scroll.jumpTo(to)
+        : _scroll.animateTo(to, duration: const Duration(milliseconds: 350), curve: Curves.easeOutCubic);
   }
 
   final _listTop = GlobalKey();
@@ -1390,7 +1389,8 @@ class _NovelPageState extends State<NovelPage> {
                             onCover: () => Navigator.of(context).push(
                               PageRouteBuilder<void>(
                                 opaque: false,
-                                transitionDuration: const Duration(milliseconds: 250),
+                                transitionDuration: motion(250),
+                                reverseTransitionDuration: motion(250),
                                 pageBuilder: (_, _, _) => CoverViewer(
                                   title: info?.title ?? widget.title,
                                   path: info?.coverPath ?? _book?.coverPath,

@@ -15,6 +15,7 @@ import '../../src/rust/api/tts.dart';
 import '../../theme/components.dart';
 import '../../theme/golpo.dart';
 import '../../theme/paper.dart';
+import '../../theme/look.dart' show appLook;
 import '../browse/browse.dart' show openInBrowser;
 import '../reader/appearance.dart' show ReaderSettingsCopy;
 import '../trackers/tracking_sheet.dart' show connectTracker;
@@ -1620,6 +1621,7 @@ Future<bool> showEinkSheet(BuildContext context) async {
             : s.copy(theme: 'focus', nightInDarkMode: false, paged: true, pageTurn: 'none', tapEdges: true),
       );
       await setAppPref(key: 'eink', value: 'on');
+      appLook.setEink(true);
     case 'restore':
       final j = jsonDecode(appPref(key: 'eink.saved') ?? '{}') as Map;
       await setReaderSettings(
@@ -1632,8 +1634,10 @@ Future<bool> showEinkSheet(BuildContext context) async {
         ),
       );
       await setAppPref(key: 'eink', value: 'off');
+      appLook.setEink(false);
     case 'keep':
       await setAppPref(key: 'eink', value: 'off');
+      appLook.setEink(false);
   }
   return true;
 }

@@ -703,7 +703,7 @@ class _Arrive extends StatelessWidget {
       ? child
       : TweenAnimationBuilder<double>(
           tween: Tween(begin: 0, end: 1),
-          duration: const Duration(milliseconds: 420),
+          duration: motion(420),
           curve: Curves.easeOutCubic,
           builder: (context, t, child) => Opacity(
             opacity: t,

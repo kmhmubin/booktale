@@ -243,6 +243,9 @@ class Tokens {
 abstract final class Paper {
   static Tokens t = Tokens.paper;
 
+  /// E-ink screen (Figma 7.47), set by appLook: no motion anywhere, since every in-between frame flashes.
+  static var eink = false;
+
   static Color get bg => t.bg;
   static Color get raised => t.raised.withValues(alpha: 0.9); // bg-raised over content
   static Color get panel => t.raised; // bg-raised, opaque (alerts)
@@ -293,9 +296,24 @@ abstract final class Paper {
   );
 }
 
+/// A transition's length: none on an E-ink screen.
+Duration motion(int ms) => Paper.eink ? Duration.zero : Duration(milliseconds: ms);
+
+/// A route's own transition under the motion settings: Reduce Motion (phone or app) cross-fades instead of
+/// [full]; on E-ink the route has no length (see [motion]), so nothing moves at all.
+Widget calm(BuildContext context, Animation<double> a, Widget child, Widget Function() full) =>
+    MediaQuery.disableAnimationsOf(context) ? FadeTransition(opacity: a, child: child) : full();
+
 /// Reduce Motion (phone or app setting): pages cross-fade in instead of sliding; otherwise the platform's own.
+/// E-ink: no transition at all.
 class _Calm extends PageTransitionsBuilder {
   const _Calm();
+
+  @override
+  Duration get transitionDuration => motion(300);
+
+  @override
+  Duration get reverseTransitionDuration => motion(300);
 
   @override
   Widget buildTransitions<T>(

@@ -222,7 +222,7 @@ class _AppearanceSheetState extends State<_AppearanceSheet> {
             child: Padding(
               padding: const EdgeInsets.fromLTRB(20, 18, 20, 22),
               child: AnimatedSize(
-                duration: const Duration(milliseconds: 220),
+                duration: motion(220),
                 curve: Curves.easeOutCubic,
                 alignment: Alignment.bottomCenter,
                 // Narrow phones with the keyboard up: the page scrolls inside the sheet.
@@ -1135,7 +1135,7 @@ class _Segmented extends StatelessWidget {
                   behavior: HitTestBehavior.opaque,
                   onTap: () => onChanged(i),
                   child: AnimatedContainer(
-                    duration: const Duration(milliseconds: 160),
+                    duration: motion(160),
                     decoration: i == index
                         ? BoxDecoration(
                             color: p.segmentOn,

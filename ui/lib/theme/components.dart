@@ -372,7 +372,14 @@ class LoadingDot extends StatefulWidget {
 }
 
 class _LoadingDotState extends State<LoadingDot> with SingleTickerProviderStateMixin {
-  late final _c = AnimationController(vsync: this, duration: const Duration(milliseconds: 700))..repeat(reverse: true);
+  late final _c = AnimationController(vsync: this, duration: const Duration(milliseconds: 700));
+
+  @override
+  void didChangeDependencies() {
+    super.didChangeDependencies();
+    // Reduce Motion or E-ink: the dot holds still.
+    MediaQuery.disableAnimationsOf(context) ? (_c..stop()).value = 1 : _c.repeat(reverse: true);
+  }
 
   @override
   void dispose() {
@@ -435,7 +442,7 @@ class Segments extends StatelessWidget {
                   behavior: HitTestBehavior.opaque,
                   onTap: () => onChanged(i),
                   child: AnimatedContainer(
-                    duration: const Duration(milliseconds: 160),
+                    duration: motion(160),
                     alignment: Alignment.center,
                     decoration: i == index
                         ? BoxDecoration(
@@ -627,7 +634,7 @@ class BtSwitch extends StatelessWidget {
     return Semantics(
       toggled: on,
       child: AnimatedContainer(
-        duration: const Duration(milliseconds: 180),
+        duration: motion(180),
         width: 51,
         height: 31,
         padding: const EdgeInsets.all(2),
@@ -638,7 +645,7 @@ class BtSwitch extends StatelessWidget {
           borderRadius: BorderRadius.circular(16),
         ),
         child: AnimatedAlign(
-          duration: const Duration(milliseconds: 180),
+          duration: motion(180),
           curve: Curves.easeOutCubic,
           alignment: on ? Alignment.centerRight : Alignment.centerLeft,
           child: Container(
@@ -689,8 +696,8 @@ Future<T?> showPopover<T>(
       opaque: false,
       barrierDismissible: true,
       barrierColor: dim ? palette.dim : const Color(0x00000000),
-      transitionDuration: const Duration(milliseconds: 220),
-      reverseTransitionDuration: const Duration(milliseconds: 150),
+      transitionDuration: motion(220),
+      reverseTransitionDuration: motion(150),
       pageBuilder: (context, _, _) => PaletteScope(
         palette: palette,
         child: Material(
@@ -746,13 +753,13 @@ Future<T?> showPopover<T>(
           ),
         ),
       ),
-      transitionsBuilder: (context, a, _, child) {
+      transitionsBuilder: (context, a, _, child) => calm(context, a, child, () {
         final curve = CurvedAnimation(parent: a, curve: Curves.easeOutCubic, reverseCurve: Curves.easeIn);
         return FadeTransition(
           opacity: curve,
           child: ScaleTransition(scale: Tween(begin: 0.94, end: 1.0).animate(curve), child: child),
         );
-      },
+      }),
     ),
   );
 }
@@ -829,7 +836,7 @@ class NavFade extends StatelessWidget {
                 final bg = navFadeColor.value ?? Paper.bg;
                 return AnimatedOpacity(
                   opacity: NavFadeObserver.overlays.value > 0 ? 0 : 1,
-                  duration: const Duration(milliseconds: 200),
+                  duration: motion(200),
                   child: DecoratedBox(
                     decoration: BoxDecoration(
                       gradient: LinearGradient(
@@ -879,6 +886,7 @@ Future<T?> showBtSheet<T>(
   final side = onReset != null ? 88.0 : 48.0;
   return showModalBottomSheet<T>(
     context: context,
+    sheetAnimationStyle: Paper.eink ? AnimationStyle.noAnimation : null,
     isScrollControlled: true,
     useSafeArea: true,
     backgroundColor: const Color(0x00000000),

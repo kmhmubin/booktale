@@ -270,6 +270,8 @@ class _HomeShellState extends State<HomeShell> with WidgetsBindingObserver {
                         size: barHeight,
                         onTap: () => Navigator.of(context).push(
                           PageRouteBuilder<void>(
+                            transitionDuration: motion(300),
+                            reverseTransitionDuration: motion(300),
                             pageBuilder: (_, _, _) => const SearchPage(),
                             transitionsBuilder: (_, a, _, child) => FadeTransition(opacity: a, child: child),
                           ),

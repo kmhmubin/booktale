@@ -23,6 +23,9 @@ class AppLook with WidgetsBindingObserver {
   /// `MediaQuery.disableAnimationsOf` calms down.
   bool reduceMotion = false;
 
+  /// E-ink screen (7.47): every app motion off, not only the reader's. Saved by the E-ink sheet.
+  bool get eink => Paper.eink;
+
   /// Pure black when dark: the dark themes' page becomes black (OLED).
   bool pureBlack = false;
 
@@ -31,6 +34,7 @@ class AppLook with WidgetsBindingObserver {
     theme = appPref(key: 'theme') ?? theme;
     mode = appPref(key: 'mode') ?? mode;
     reduceMotion = appPref(key: 'reduceMotion') == 'on';
+    Paper.eink = appPref(key: 'eink') == 'on';
     pureBlack = appPref(key: 'pureBlack') == 'on';
     WidgetsBinding.instance.addObserver(this);
     _apply(force: true);
@@ -42,6 +46,11 @@ class AppLook with WidgetsBindingObserver {
     await setAppPref(key: 'reduceMotion', value: on ? 'on' : '');
   }
 
+  void setEink(bool on) {
+    Paper.eink = on;
+    _apply(force: true);
+  }
+
   Future<void> setPureBlack(bool on) async {
     pureBlack = on;
     _apply(force: true);
@@ -49,7 +58,7 @@ class AppLook with WidgetsBindingObserver {
   }
 
   /// The motion setting applied over the phone's (MaterialApp builder).
-  MediaQueryData media(MediaQueryData m) => m.copyWith(disableAnimations: m.disableAnimations || reduceMotion);
+  MediaQueryData media(MediaQueryData m) => m.copyWith(disableAnimations: m.disableAnimations || reduceMotion || eink);
 
   Future<void> set({String? theme, String? mode}) async {
     this.theme = theme ?? this.theme;

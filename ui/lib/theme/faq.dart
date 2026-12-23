@@ -72,7 +72,7 @@ class _FaqListState extends State<FaqList> {
                     ],
                   ),
                   AnimatedSize(
-                    duration: const Duration(milliseconds: 220),
+                    duration: motion(220),
                     curve: Curves.easeOutCubic,
                     alignment: Alignment.topCenter,
                     child: _open != i

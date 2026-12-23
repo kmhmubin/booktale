@@ -405,16 +405,21 @@ class WaveProgress extends StatefulWidget {
 class _WaveProgressState extends State<WaveProgress> with SingleTickerProviderStateMixin {
   late final _t = AnimationController(vsync: this, duration: const Duration(seconds: 2));
 
+  // Reduce Motion or E-ink: the wave holds still.
+  void _sync() => widget.moving && !MediaQuery.disableAnimationsOf(context)
+      ? (_t.isAnimating ? null : _t.repeat())
+      : _t.stop();
+
   @override
-  void initState() {
-    super.initState();
-    if (widget.moving) _t.repeat();
+  void didChangeDependencies() {
+    super.didChangeDependencies();
+    _sync();
   }
 
   @override
   void didUpdateWidget(WaveProgress old) {
     super.didUpdateWidget(old);
-    widget.moving ? (_t.isAnimating ? null : _t.repeat()) : _t.stop();
+    _sync();
   }
 
   @override
