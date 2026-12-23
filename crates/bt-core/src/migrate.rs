@@ -114,9 +114,13 @@ impl Store {
             )?;
         }
         tx.execute("DELETE FROM book_shelves WHERE book_id = ?1", [from])?;
+        // The old copy's link wins over one the new copy already had for the same service (Komikku: ON CONFLICT
+        // REPLACE), so the place on the list isn't lost; either way `from` keeps none, so nothing syncs twice.
         if opt.tracking {
             tx.execute(
-                "INSERT OR IGNORE INTO book_tracks SELECT ?2, service, remote_id, entry_id, title, url, status, chapter,
+                "INSERT OR REPLACE INTO book_tracks(book_id, service, remote_id, entry_id, title, url, status, chapter,
+                     total, score, started, finished, private, dirty, not_before, synced_at, problem, undo)
+                 SELECT ?2, service, remote_id, entry_id, title, url, status, chapter,
                      total, score, started, finished, private, dirty, not_before, synced_at, problem, undo
                  FROM book_tracks WHERE book_id = ?1",
                 params![from, to],
@@ -327,6 +331,30 @@ mod tests {
         assert_eq!(lib, [b]);
         assert!(!store.chapters(a).unwrap()[1].downloaded, "old text deleted");
         assert_eq!(store.download_queue().unwrap()[0].book_id, b);
+    }
+
+    #[test]
+    fn move_carries_tracker_links() {
+        use crate::trackers::{Status, Track};
+        let dir = tempfile::tempdir().unwrap();
+        let store = Store::open(dir.path()).unwrap();
+        let (a, b) = (novel(&store, "a", 3), novel(&store, "b", 3));
+        store.restore_books(&[a]).unwrap();
+        let t = |service: &str, remote: &str, chapter: f64| Track {
+            service: service.into(),
+            remote_id: remote.into(),
+            status: Status::Reading,
+            chapter,
+            ..Default::default()
+        };
+        store.put_book_track(a, &t("anilist", "1", 2.0), false, 0).unwrap();
+        store.put_book_track(a, &t("myanimelist", "7", 2.0), true, 0).unwrap();
+        // The new copy was already linked (say, opened and tracked before): the old link replaces it.
+        store.put_book_track(b, &t("anilist", "99", 0.0), false, 0).unwrap();
+        store.move_book(a, b).unwrap();
+        let got: Vec<_> = store.book_tracks(b).unwrap().into_iter().map(|x| (x.track.service, x.track.remote_id, x.track.chapter, x.dirty)).collect();
+        assert_eq!(got, [("anilist".into(), "1".into(), 2.0, false), ("myanimelist".into(), "7".into(), 2.0, true)]);
+        assert!(store.book_tracks(a).unwrap().is_empty(), "no orphan left on the old copy");
     }
 
     #[test]
