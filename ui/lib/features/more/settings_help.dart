@@ -142,7 +142,7 @@ const trackingFaq = [
   ),
   (
     q: 'Which service should I use?',
-    a: 'The one you already have a list on. NovelUpdates suits web novels; AniList, MyAnimeList and MangaBaka light novels; Hardcover books. You can connect more than one.',
+    a: 'The one you already have a list on. NovelUpdates suits web novels; AniList, MyAnimeList, MangaBaka and Hoshika light novels; Hardcover books. You can connect more than one.',
     link: null,
     url: null,
   ),

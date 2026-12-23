@@ -114,15 +114,15 @@ fn chapters(book_id: i64, t: &mut Track) -> Result<(), String> {
 }
 
 /// Finish sign-in: the code and PKCE verifier from the redirect → tokens.
-pub fn tracker_exchange(service: String, client_id: String, code: String, verifier: String, redirect: String) -> Result<TrackerTokens, String> {
-    trackers::exchange(&service, &client_id, &code, &verifier, &redirect)
+pub fn tracker_exchange(service: String, client_id: String, client_secret: String, code: String, verifier: String, redirect: String) -> Result<TrackerTokens, String> {
+    trackers::exchange(&service, &client_id, &client_secret, &code, &verifier, &redirect)
         .map(|t| TrackerTokens { access: t.access, refresh: t.refresh, expires_at: t.expires_at })
         .map_err(|e| err(&service, e))
 }
 
 /// A fresh access token. The refresh token may change: keep the returned one.
-pub fn tracker_refresh(service: String, client_id: String, refresh: String) -> Result<TrackerTokens, String> {
-    trackers::refresh(&service, &client_id, &refresh)
+pub fn tracker_refresh(service: String, client_id: String, client_secret: String, refresh: String) -> Result<TrackerTokens, String> {
+    trackers::refresh(&service, &client_id, &client_secret, &refresh)
         .map(|t| TrackerTokens { access: t.access, refresh: t.refresh, expires_at: t.expires_at })
         .map_err(|e| err(&service, e))
 }

@@ -15,3 +15,4 @@ key.properties
 
 # Fetched by app/build.gradle.kts (sherpa-onnx, checksum pinned)
 /app/libs/
+/build/

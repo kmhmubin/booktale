@@ -14,12 +14,14 @@ import 'package:flutter_rust_bridge/flutter_rust_bridge_for_generated.dart';
 Future<TrackerTokens> trackerExchange({
   required String service,
   required String clientId,
+  required String clientSecret,
   required String code,
   required String verifier,
   required String redirect,
 }) => RustLib.instance.api.crateApiTrackersTrackerExchange(
   service: service,
   clientId: clientId,
+  clientSecret: clientSecret,
   code: code,
   verifier: verifier,
   redirect: redirect,
@@ -29,10 +31,12 @@ Future<TrackerTokens> trackerExchange({
 Future<TrackerTokens> trackerRefresh({
   required String service,
   required String clientId,
+  required String clientSecret,
   required String refresh,
 }) => RustLib.instance.api.crateApiTrackersTrackerRefresh(
   service: service,
   clientId: clientId,
+  clientSecret: clientSecret,
   refresh: refresh,
 );
 

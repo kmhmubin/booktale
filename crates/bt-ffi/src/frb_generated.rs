@@ -5485,6 +5485,7 @@ fn wire__crate__api__trackers__tracker_exchange_impl(
                 flutter_rust_bridge::for_generated::SseDeserializer::new(message);
             let api_service = <String>::sse_decode(&mut deserializer);
             let api_client_id = <String>::sse_decode(&mut deserializer);
+            let api_client_secret = <String>::sse_decode(&mut deserializer);
             let api_code = <String>::sse_decode(&mut deserializer);
             let api_verifier = <String>::sse_decode(&mut deserializer);
             let api_redirect = <String>::sse_decode(&mut deserializer);
@@ -5494,6 +5495,7 @@ fn wire__crate__api__trackers__tracker_exchange_impl(
                     let output_ok = crate::api::trackers::tracker_exchange(
                         api_service,
                         api_client_id,
+                        api_client_secret,
                         api_code,
                         api_verifier,
                         api_redirect,
@@ -5678,6 +5680,7 @@ fn wire__crate__api__trackers__tracker_refresh_impl(
                 flutter_rust_bridge::for_generated::SseDeserializer::new(message);
             let api_service = <String>::sse_decode(&mut deserializer);
             let api_client_id = <String>::sse_decode(&mut deserializer);
+            let api_client_secret = <String>::sse_decode(&mut deserializer);
             let api_refresh = <String>::sse_decode(&mut deserializer);
             deserializer.end();
             move |context| {
@@ -5685,6 +5688,7 @@ fn wire__crate__api__trackers__tracker_refresh_impl(
                     let output_ok = crate::api::trackers::tracker_refresh(
                         api_service,
                         api_client_id,
+                        api_client_secret,
                         api_refresh,
                     )?;
                     std::result::Result::Ok(output_ok)

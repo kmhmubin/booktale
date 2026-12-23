@@ -10,6 +10,7 @@
 
 pub mod anilist;
 pub mod hardcover;
+pub mod hoshika;
 pub mod mal;
 pub mod mangabaka;
 pub mod novelupdates;
@@ -24,7 +25,7 @@ use serde_json::Value;
 use crate::storage::{Result, Store, now};
 
 /// Every service, in the order the app lists them.
-pub const SERVICES: &[&str] = &["anilist", "myanimelist", "mangabaka", "novilist", "novelupdates", "hardcover"];
+pub const SERVICES: &[&str] = &["anilist", "myanimelist", "mangabaka", "novilist", "novelupdates", "hardcover", "hoshika"];
 
 /// Seconds a mark waits before it is sent, so Undo (3.57) can take it back.
 pub const UNDO_SECS: i64 = 6;
@@ -364,15 +365,20 @@ fn unknown(service: &str) -> TrackError {
 }
 
 /// Finish sign-in: the code from the redirect → tokens. (AniList's token comes in the redirect itself.)
-pub fn exchange(service: &str, client_id: &str, code: &str, verifier: &str, redirect: &str) -> TrackResult<Tokens> {
-    let form = [
+/// `secret` goes along only when the service registered Booktale as a confidential client (Hoshika).
+pub fn exchange(service: &str, client_id: &str, secret: &str, code: &str, verifier: &str, redirect: &str) -> TrackResult<Tokens> {
+    let mut form = vec![
         ("grant_type", "authorization_code"),
         ("client_id", client_id),
         ("code", code),
         ("code_verifier", verifier),
         ("redirect_uri", redirect),
     ];
+    if !secret.is_empty() {
+        form.push(("client_secret", secret));
+    }
     match service {
+        "hoshika" => token(hoshika::TOKEN, "Hoshika", &form),
         "myanimelist" => token(mal::TOKEN, "MyAnimeList", &form),
         "mangabaka" => token(mangabaka::TOKEN, "MangaBaka", &form),
         "novilist" => token(novilist::TOKEN, "NoviList", &form),
@@ -382,9 +388,13 @@ pub fn exchange(service: &str, client_id: &str, code: &str, verifier: &str, redi
 }
 
 /// A new access token from a refresh token. Refresh tokens rotate: keep the new one, never reuse the old.
-pub fn refresh(service: &str, client_id: &str, refresh: &str) -> TrackResult<Tokens> {
-    let form = [("grant_type", "refresh_token"), ("client_id", client_id), ("refresh_token", refresh)];
+pub fn refresh(service: &str, client_id: &str, secret: &str, refresh: &str) -> TrackResult<Tokens> {
+    let mut form = vec![("grant_type", "refresh_token"), ("client_id", client_id), ("refresh_token", refresh)];
+    if !secret.is_empty() {
+        form.push(("client_secret", secret));
+    }
     let mut t = match service {
+        "hoshika" => token(hoshika::TOKEN, "Hoshika", &form),
         "myanimelist" => token(mal::TOKEN, "MyAnimeList", &form),
         "mangabaka" => token(mangabaka::TOKEN, "MangaBaka", &form),
         "hardcover" => token(hardcover::TOKEN, "Hardcover", &form),
@@ -401,6 +411,7 @@ pub fn me(service: &str, auth: &Auth) -> TrackResult<Me> {
         "anilist" => anilist::me(auth),
         "myanimelist" => mal::me(auth),
         "mangabaka" => mangabaka::me(auth),
+        "hoshika" => hoshika::me(auth),
         "novilist" => novilist::me(auth),
         "hardcover" => hardcover::me(auth),
         "novelupdates" => novelupdates::me(auth),
@@ -414,6 +425,7 @@ pub fn search(service: &str, auth: &Auth, query: &str) -> TrackResult<Vec<Hit>> 
         "anilist" => anilist::search(auth, query),
         "myanimelist" => mal::search(auth, query),
         "mangabaka" => mangabaka::search(auth, query),
+        "hoshika" => hoshika::search(auth, query),
         "novilist" => novilist::search(auth, query),
         "hardcover" => hardcover::search(auth, query),
         "novelupdates" => novelupdates::search(auth, query),
@@ -428,6 +440,7 @@ pub fn fetch(service: &str, auth: &Auth, remote_id: &str) -> TrackResult<Option<
         "anilist" => anilist::fetch(auth, remote_id),
         "myanimelist" => mal::fetch(auth, remote_id),
         "mangabaka" => mangabaka::fetch(auth, remote_id),
+        "hoshika" => hoshika::fetch(auth, remote_id),
         "novilist" => novilist::fetch(auth, remote_id),
         "hardcover" => hardcover::fetch(auth, remote_id),
         "novelupdates" => novelupdates::fetch(auth, remote_id),
@@ -441,6 +454,7 @@ pub fn save(auth: &Auth, t: &Track) -> TrackResult<Track> {
         "anilist" => anilist::save(auth, t),
         "myanimelist" => mal::save(auth, t),
         "mangabaka" => mangabaka::save(auth, t),
+        "hoshika" => hoshika::save(auth, t),
         "novilist" => novilist::save(auth, t),
         "hardcover" => hardcover::save(auth, t),
         "novelupdates" => novelupdates::save(auth, t),
@@ -454,6 +468,7 @@ pub fn remove(auth: &Auth, t: &Track) -> TrackResult<()> {
         "anilist" => anilist::remove(auth, t),
         "myanimelist" => mal::remove(auth, t),
         "mangabaka" => mangabaka::remove(auth, t),
+        "hoshika" => hoshika::remove(auth, t),
         "hardcover" => hardcover::remove(auth, t),
         "novelupdates" => novelupdates::remove(auth, t),
         "novilist" => Ok(()),

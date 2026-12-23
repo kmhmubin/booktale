@@ -33,7 +33,7 @@ object TrackerAuth {
         .let { Base64.encodeToString(it, Base64.URL_SAFE or Base64.NO_PADDING or Base64.NO_WRAP) }
 
     /** Args: service, authorize (URL), pkce ("S256", "plain" or "none"), implicit (token in the fragment),
-     *  scope (optional), issuer (optional, checked against `iss`). Answers a map, or null when the person came
+     *  scope (optional), issuer (optional, checked against `iss`), redirect (optional https hand-off page). Answers a map, or null when the person came
      *  back without allowing. */
     fun signIn(activity: Activity, call: MethodCall, result: MethodChannel.Result) {
         service = call.argument<String>("service")!!
@@ -42,7 +42,9 @@ object TrackerAuth {
         val pkce = call.argument<String>("pkce") ?: "S256"
         val implicit = call.argument<Boolean>("implicit") ?: false
         issuer = call.argument<String>("issuer")
-        redirect = "app.booktale://oauth/$service"
+        // An https redirect (Hoshika) is a page that hands the code on to app.booktale://oauth/<service>; the
+        // token request must still name the https one.
+        redirect = call.argument<String>("redirect") ?: "app.booktale://oauth/$service"
         verifier = random(48) // 64 characters, inside PKCE's 43–128
         state = random(16)
         val url = Uri.parse(call.argument<String>("authorize")!!).buildUpon()

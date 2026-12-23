@@ -24,6 +24,7 @@ class Tracker {
     this.pkce = 'S256',
     this.scope,
     this.issuer,
+    this.redirect,
     this.paused = false,
   });
 
@@ -36,6 +37,10 @@ class Tracker {
   /// "S256", "plain" (MyAnimeList) or "none" (AniList: implicit grant).
   final String pkce;
   final String? scope, issuer;
+
+  /// An https hand-off page for services that refuse app redirects (Hoshika); it passes the code on to
+  /// `app.booktale://oauth/<id>`. Null: the app redirect itself.
+  final String? redirect;
 
   /// Kept but not offered: hidden from Settings and Add Tracking until the service works again. Its client,
   /// sign-in and links stay in place, so turning it back on is this one flag.
@@ -106,6 +111,18 @@ const allTrackers = [
     authorize: 'https://hardcover.app/oauth2/authorize',
     scope: 'read:catalog read:library write:library read:me:content offline_access',
     issuer: 'https://api.hardcover.app',
+  ),
+  Tracker(
+    'hoshika',
+    'Hoshika',
+    'K',
+    Color(0xFFC9A86A),
+    'Light novels and novels',
+    'https://hoshika.app',
+    authorize: 'https://hoshika.app/api/auth/oauth2/authorize',
+    scope: 'openid profile offline_access',
+    // Hoshika only redirects to https; this GitHub Pages page (gh-pages branch) hands the code to the app.
+    redirect: 'https://kmhmubin.github.io/booktale/oauth/hoshika/',
   ),
 ];
 
@@ -257,6 +274,7 @@ abstract final class Trackers {
       'implicit': t.pkce == 'none',
       if (t.scope != null) 'scope': t.scope,
       if (t.issuer != null) 'issuer': t.issuer,
+      if (t.redirect != null) 'redirect': t.redirect,
     });
     if (r == null) return null;
     final Map<String, Object?> token;
@@ -272,6 +290,7 @@ abstract final class Trackers {
       final tk = await trackerExchange(
         service: t.id,
         clientId: client,
+        clientSecret: await _secret(t.id),
         code: r['code'] as String,
         verifier: r['verifier'] as String,
         redirect: r['redirect'] as String,
@@ -323,7 +342,12 @@ abstract final class Trackers {
       }
       try {
         final client = await _drive.invokeMethod<String>('trackerClient', {'service': service}) ?? '';
-        final tk = await trackerRefresh(service: service, clientId: client, refresh: refresh);
+        final tk = await trackerRefresh(
+          service: service,
+          clientId: client,
+          clientSecret: await _secret(service),
+          refresh: refresh,
+        );
         token
           ..['access'] = tk.access
           ..['refresh'] = tk.refresh
@@ -348,6 +372,10 @@ abstract final class Trackers {
   static bool _flushing = false;
 
   /// Send what's waiting (after the Undo window, at start, back in the app). Quiet: problems show on the novel.
+  /// The client secret for services that only register confidential clients (Hoshika); '' for the rest.
+  static Future<String> _secret(String service) async =>
+      await _drive.invokeMethod<String>('trackerSecret', {'service': service}).catchError((_) => '') ?? '';
+
   static bool _web = false;
 
   /// Give the core a real browser for NovelUpdates (Cloudflare challenges plain HTTP there): requests run as

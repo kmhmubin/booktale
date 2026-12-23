@@ -653,6 +653,7 @@ abstract class RustLibApi extends BaseApi {
   Future<TrackerTokens> crateApiTrackersTrackerExchange({
     required String service,
     required String clientId,
+    required String clientSecret,
     required String code,
     required String verifier,
     required String redirect,
@@ -686,6 +687,7 @@ abstract class RustLibApi extends BaseApi {
   Future<TrackerTokens> crateApiTrackersTrackerRefresh({
     required String service,
     required String clientId,
+    required String clientSecret,
     required String refresh,
   });
 
@@ -5769,6 +5771,7 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
   Future<TrackerTokens> crateApiTrackersTrackerExchange({
     required String service,
     required String clientId,
+    required String clientSecret,
     required String code,
     required String verifier,
     required String redirect,
@@ -5779,6 +5782,7 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
           final serializer = SseSerializer(generalizedFrbRustBinding);
           sse_encode_String(service, serializer);
           sse_encode_String(clientId, serializer);
+          sse_encode_String(clientSecret, serializer);
           sse_encode_String(code, serializer);
           sse_encode_String(verifier, serializer);
           sse_encode_String(redirect, serializer);
@@ -5794,7 +5798,7 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
           decodeErrorData: sse_decode_String,
         ),
         constMeta: kCrateApiTrackersTrackerExchangeConstMeta,
-        argValues: [service, clientId, code, verifier, redirect],
+        argValues: [service, clientId, clientSecret, code, verifier, redirect],
         apiImpl: this,
       ),
     );
@@ -5803,7 +5807,14 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
   TaskConstMeta get kCrateApiTrackersTrackerExchangeConstMeta =>
       const TaskConstMeta(
         debugName: "tracker_exchange",
-        argNames: ["service", "clientId", "code", "verifier", "redirect"],
+        argNames: [
+          "service",
+          "clientId",
+          "clientSecret",
+          "code",
+          "verifier",
+          "redirect",
+        ],
       );
 
   @override
@@ -5967,6 +5978,7 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
   Future<TrackerTokens> crateApiTrackersTrackerRefresh({
     required String service,
     required String clientId,
+    required String clientSecret,
     required String refresh,
   }) {
     return handler.executeNormal(
@@ -5975,6 +5987,7 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
           final serializer = SseSerializer(generalizedFrbRustBinding);
           sse_encode_String(service, serializer);
           sse_encode_String(clientId, serializer);
+          sse_encode_String(clientSecret, serializer);
           sse_encode_String(refresh, serializer);
           pdeCallFfi(
             generalizedFrbRustBinding,
@@ -5988,7 +6001,7 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
           decodeErrorData: sse_decode_String,
         ),
         constMeta: kCrateApiTrackersTrackerRefreshConstMeta,
-        argValues: [service, clientId, refresh],
+        argValues: [service, clientId, clientSecret, refresh],
         apiImpl: this,
       ),
     );
@@ -5997,7 +6010,7 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
   TaskConstMeta get kCrateApiTrackersTrackerRefreshConstMeta =>
       const TaskConstMeta(
         debugName: "tracker_refresh",
-        argNames: ["service", "clientId", "refresh"],
+        argNames: ["service", "clientId", "clientSecret", "refresh"],
       );
 
   @override
