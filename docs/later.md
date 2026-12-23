@@ -35,10 +35,9 @@ Each opens a "Coming in a later update" page today.
   English until translations exist. Update Available (7.72) opens the GitHub release; no in-app download.
 - Downloads: no Undo after Delete (Figma 7.21 shows none; the files are gone, the confirm alert is the guard).
 - Backup & Sync leftovers (Phase 5; 7.30–7.41 are built, Drive sync in docs/sync.md): signing in needs the Google
-  Cloud registration in docs/sync.md. Sync Settings has no Figma frame (modelled on Update
-  Settings 4.10). Not synced: settings, reading statistics, covers you set, voice-note audio. 0.12's "Not the right
-  account? Change" isn't built. Dropbox has no Figma
-  frames: "Use Dropbox Instead" under the Sync sheet's button and a From Dropbox row in Restore (0.10). Backups survive an
+  Cloud registration in docs/sync.md. Not synced: settings, covers you set, voice-note audio. 0.12's "Not the right
+  account? Change" isn't built. Sync Settings (7.35b/c), Use Dropbox Instead (7.34b), slow-down banner (7.33b) and
+  From Dropbox (0.10) are mobile frames only, no tablet/desktop yet. Backups survive an
   uninstall only with a Booktale folder picked; automatic backup when update checks are off (it runs after each
   background check today).
 - E-ink mode (7.47) changes the reader only (theme, pages, edge taps, no page-turn animation), not app-wide motion.

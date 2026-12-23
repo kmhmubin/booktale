@@ -8,7 +8,7 @@ import '../../theme/paper.dart';
 import '../library/library_page.dart' show libraryChanged;
 import 'backup_page.dart' show backupWhen;
 
-/// Sync across devices through the person's own Google Drive or Dropbox (Figma 7.32–7.35). The merge lives in
+/// Sync across devices through the person's own Google Drive or Dropbox (Figma 7.32–7.35b). The merge lives in
 /// Rust (bt-core sync.rs); this signs in, picks when to sync and keeps the status the page shows.
 class Sync {
   static const _drive = MethodChannel('booktale/drive');
@@ -251,7 +251,7 @@ String syncIntervalLabel(int minutes) => switch (minutes) {
   _ => '${minutes ~/ 60} Hours',
 };
 
-/// Sync Settings: how often in the background, Wi-Fi only, and the moments in the app that also sync.
+/// Sync Settings (Figma 7.35b, 7.35c): how often in the background, Wi-Fi only, and the moments in the app that also sync.
 /// ✓ saves and reschedules the background job.
 Future<void> showSyncSettings(BuildContext context) async {
   var s = await syncSchedule();

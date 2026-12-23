@@ -170,8 +170,9 @@ impl Store {
 
         // Statistics stay with the novel.
         tx.execute(
-            "INSERT INTO reading_time(day, hour, book_id, seconds) SELECT day, hour, ?2, seconds FROM reading_time WHERE book_id = ?1
-             ON CONFLICT(day, hour, book_id) DO UPDATE SET seconds = seconds + excluded.seconds",
+            "INSERT INTO reading_time(src, day, hour, book_id, seconds)
+             SELECT src, day, hour, ?2, seconds FROM reading_time WHERE book_id = ?1
+             ON CONFLICT(src, day, hour, book_id) DO UPDATE SET seconds = seconds + excluded.seconds",
             params![from, to],
         )?;
         tx.execute("DELETE FROM reading_time WHERE book_id = ?1", [from])?;

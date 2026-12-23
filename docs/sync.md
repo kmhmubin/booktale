@@ -14,8 +14,13 @@
   bookmarked chapters have a stamp **per chapter**, so reading on two devices offline keeps both. Deletes are
   tombstones. The merge is order-independent and repeatable: every device ends up the same.
 - Each device's file also serves as its Drive backup: Choose a Backup (0.12) lists them by device.
-- Synced: library, hidden, shelves, reading position, read/bookmarked chapters, highlights and notes, bookmarks.
-  Not synced: settings, reading statistics, downloaded text, covers you set, voice-note audio.
+- Synced: library, hidden, shelves, reading position, read/bookmarked chapters, highlights and notes, bookmarks,
+  reading statistics. Not synced: settings (reader settings optional), downloaded text, covers you set, voice-note
+  audio.
+- Reading statistics: minutes add up across devices, so each device publishes only its own minutes under its own id
+  (`time␟book␟device␟day` → {hour: seconds}; stored with `reading_time.src`) and Statistics sums every device's
+  rows: an hour read on two phones counts both. Chapters read to the end (`cday␟book` → {index: day}) only grow,
+  keeping the earlier day. Novels not in the library (history only) aren't synced, so neither is their time.
 - Reading place: saved (and synced) only once the reader moves off where a chapter opened or stays 10 s, so a
   mistaken open changes nothing. "Furthest chapter" and unread counts come from read marks (reaching a chapter's
   end), which merge chapter by chapter, so every device agrees.

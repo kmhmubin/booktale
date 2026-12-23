@@ -298,7 +298,7 @@ impl Store {
             state.remove(READER); // off: not sent, and turning it on later starts from this device's own
         }
         let applied_before = apply_pending(&tx, &mut state)?;
-        let scan = scan(&tx, &state, reader)?;
+        let scan = scan(&tx, &state, reader, me)?;
         // ponytail: clones the maps only while reader sync is off; fine at a few MB.
         let owned: Vec<Map> = if reader {
             Vec::new()
@@ -369,7 +369,7 @@ fn scope(tx: &Transaction, state: &BTreeMap<String, Row>) -> Result<HashMap<Stri
     Ok(out)
 }
 
-fn scan(tx: &Transaction, state: &BTreeMap<String, Row>, reader: bool) -> Result<Scan> {
+fn scan(tx: &Transaction, state: &BTreeMap<String, Row>, reader: bool, me: &str) -> Result<Scan> {
     let books = scope(tx, state)?;
     let mut out = Scan::new();
     if reader
@@ -478,6 +478,35 @@ fn scan(tx: &Transaction, state: &BTreeMap<String, Row>, reader: bool) -> Result
         }
     }
     {
+        // Statistics (7.3). Reading time adds up across devices, so each device sends only what it recorded, under
+        // its own id (`time␟book␟device␟day` → {hour: seconds}), and stats sum every device's rows.
+        let mut st = tx.prepare(
+            "SELECT b.book_key, t.day, t.hour, t.seconds FROM reading_time t JOIN books b ON b.id = t.book_id WHERE t.src = ''",
+        )?;
+        let mut rows = st.query([])?;
+        while let Some(r) = rows.next()? {
+            let (k, day): (String, String) = (r.get(0)?, r.get(1)?);
+            if books.contains_key(&k) {
+                out.entry(key(&["time", &k, me, &day])).or_insert((json!({}), None)).0[r.get::<_, i64>(2)?.to_string()] =
+                    json!(r.get::<_, i64>(3)?);
+            }
+        }
+        // Chapters read to the end, with the day: a grow-only set (apply only adds, keeping the earlier day), so
+        // devices that each read different chapters end up with all of them after a round or two.
+        let mut st = tx.prepare(
+            "SELECT b.book_key, c.chapter_index, r.day FROM chapter_reads r JOIN chapters c ON c.id = r.chapter_id
+             JOIN books b ON b.id = r.book_id",
+        )?;
+        let mut rows = st.query([])?;
+        while let Some(r) = rows.next()? {
+            let k: String = r.get(0)?;
+            if books.contains_key(&k) {
+                out.entry(key(&["cday", &k])).or_insert((json!({}), None)).0[r.get::<_, i64>(1)?.to_string()] =
+                    json!(r.get::<_, String>(2)?);
+            }
+        }
+    }
+    {
         // Live shelves last, so a live shelf wins over a deleted one with the same name.
         let mut st = tx.prepare(
             "SELECT name, sort_order, deleted_at IS NOT NULL, updated_at FROM shelves ORDER BY deleted_at IS NULL, id",
@@ -513,7 +542,7 @@ fn scan(tx: &Transaction, state: &BTreeMap<String, Row>, reader: bool) -> Result
 
 /// Write pending rows into the library, shelves before memberships. A row whose novel isn't here stays pending.
 fn apply_pending(tx: &Transaction, state: &mut BTreeMap<String, Row>) -> Result<u32> {
-    const ORDER: [&str; 9] = ["book", "shelf", "on", "read", "cbm", "prog", "mark", "bmk", READER];
+    const ORDER: [&str; 11] = ["book", "shelf", "on", "read", "cbm", "prog", "mark", "bmk", "time", "cday", READER];
     let mut n = 0;
     for kind_ in ORDER {
         let keys: Vec<String> = state.iter().filter(|(k, r)| r.pending && kind(k) == kind_).map(|(k, _)| k.clone()).collect();
@@ -721,6 +750,26 @@ fn apply(tx: &Transaction, k: &str, e: &Entry) -> Result<bool> {
                 )?;
             }
         }
+        "time" => {
+            for (hour, s) in v.as_object().into_iter().flatten() {
+                tx.execute(
+                    "INSERT INTO reading_time(src, day, hour, book_id, seconds) VALUES (?1, ?2, ?3, ?4, ?5)
+                     ON CONFLICT(src, day, hour, book_id) DO UPDATE SET seconds = excluded.seconds",
+                    params![parts.get(2), parts.get(3), hour.parse::<i64>().unwrap_or(0), id, s.as_i64()],
+                )?;
+            }
+        }
+        "cday" => {
+            for (i, day) in v.as_object().into_iter().flatten() {
+                if let Some(ch) = chapter_id(tx, book, i.parse().unwrap_or(-1))? {
+                    tx.execute(
+                        "INSERT INTO chapter_reads(chapter_id, book_id, day) VALUES (?1, ?2, ?3)
+                         ON CONFLICT(chapter_id) DO UPDATE SET day = min(day, excluded.day)",
+                        params![ch, id, day.as_str()],
+                    )?;
+                }
+            }
+        }
         _ => {}
     }
     Ok(true)
@@ -907,5 +956,35 @@ mod tests {
         assert!(!b.sync_round("b", "B", &[]).unwrap().changed, "empty library (its first upload is for having no file)");
         assert!(b.sync_round("b", "B", &[read_file(&fa).unwrap()]).unwrap().changed);
         assert!(!b.sync_round("b", "B", &[read_file(&fa).unwrap()]).unwrap().changed, "the same file again is nothing new");
+    }
+
+    #[test]
+    fn reading_time_adds_up_and_chapters_read_union() {
+        let ((_d1, a), (_d2, b)) = (device(), device());
+        let mut files = HashMap::new();
+        let ia = a.save_remote(&novel("u1", 5)).unwrap();
+        a.restore_books(&[ia]).unwrap();
+        sync(&[("a", &a), ("b", &b)], &mut files);
+        let ib = b.save_remote(&novel("u1", 5)).unwrap(); // b opens it: its chapter list arrives
+        let t = 20_000 * 86_400 + 3600 * 9; // the same hour on both
+        a.record_reading_at(t, ia, 600, 0).unwrap();
+        b.record_reading_at(t, ib, 300, 0).unwrap();
+        a.record_chapter_read_at(t, a.chapters(ia).unwrap()[0].id, 0).unwrap();
+        b.record_chapter_read_at(t - 86_400, b.chapters(ib).unwrap()[0].id, 0).unwrap(); // b read it a day earlier
+        b.record_chapter_read_at(t, b.chapters(ib).unwrap()[2].id, 0).unwrap();
+        sync(&[("a", &a), ("b", &b), ("a", &a), ("b", &b), ("a", &a)], &mut files);
+        let day = crate::stats::local(t, 0).0;
+        for s in [&a, &b] {
+            assert_eq!(s.seconds_by_day(day, day).unwrap(), vec![900], "minutes from both devices");
+            let reads: Vec<(i64, String)> = s.conn.prepare(
+                "SELECT c.chapter_index, r.day FROM chapter_reads r JOIN chapters c ON c.id = r.chapter_id ORDER BY 1",
+            ).unwrap().query_map([], |r| Ok((r.get(0)?, r.get(1)?))).unwrap().collect::<rusqlite::Result<_>>().unwrap();
+            let day_name = crate::stats::day_name;
+            assert_eq!(reads, vec![(0, day_name(day - 1)), (2, day_name(day))]);
+        }
+        // More reading later replaces that device's figure, not adds to it twice.
+        a.record_reading_at(t, ia, 60, 0).unwrap();
+        sync(&[("a", &a), ("b", &b), ("b", &b)], &mut files);
+        assert_eq!(b.seconds_by_day(day, day).unwrap(), vec![960]);
     }
 }

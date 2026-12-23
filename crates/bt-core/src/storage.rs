@@ -263,6 +263,21 @@ CREATE TABLE book_tracks(
     undo TEXT NOT NULL DEFAULT '',
     PRIMARY KEY(book_id, service)
 );
+", r"
+-- Reading-time sync (sync.rs): `src` = the device that recorded the row ('' = this one), so minutes read on two
+-- devices in the same hour add up instead of one replacing the other.
+CREATE TABLE reading_time2(
+    src TEXT NOT NULL DEFAULT '',
+    day TEXT NOT NULL,
+    hour INTEGER NOT NULL,
+    book_id INTEGER NOT NULL REFERENCES books(id) ON DELETE CASCADE,
+    seconds INTEGER NOT NULL,
+    PRIMARY KEY(src, day, hour, book_id)
+);
+INSERT INTO reading_time2(day, hour, book_id, seconds) SELECT day, hour, book_id, seconds FROM reading_time;
+DROP TABLE reading_time;
+ALTER TABLE reading_time2 RENAME TO reading_time;
+CREATE INDEX reading_time_day ON reading_time(day);
 "];
 
 pub struct Store {

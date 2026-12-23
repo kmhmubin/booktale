@@ -118,7 +118,7 @@ impl Store {
         let before = self.seconds_by_day(day, day)?[0];
         self.conn.execute(
             "INSERT INTO reading_time(day, hour, book_id, seconds) VALUES (?1, ?2, ?3, ?4)
-             ON CONFLICT(day, hour, book_id) DO UPDATE SET seconds = seconds + excluded.seconds",
+             ON CONFLICT(src, day, hour, book_id) DO UPDATE SET seconds = seconds + excluded.seconds",
             params![day_name(day), hour, book_id, seconds],
         )?;
         Ok(before < goal && before + seconds >= goal)
@@ -162,7 +162,7 @@ impl Store {
         let (day, hour) = local(t, offset_minutes);
         self.conn.execute(
             "INSERT INTO reading_time(day, hour, book_id, seconds) VALUES (?1, ?2, ?3, ?4)
-             ON CONFLICT(day, hour, book_id) DO UPDATE SET seconds = max(seconds, excluded.seconds)",
+             ON CONFLICT(src, day, hour, book_id) DO UPDATE SET seconds = max(seconds, excluded.seconds)",
             params![day_name(day), hour, book_id, seconds],
         )?;
         Ok(())
