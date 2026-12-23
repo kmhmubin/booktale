@@ -307,6 +307,22 @@ Duration motion(int ms) => Paper.eink ? Duration.zero : Duration(milliseconds: m
 /// Flutter's own dialogs, sheets and snack bars: no animation on E-ink, otherwise their default.
 AnimationStyle? get einkStyle => Paper.eink ? AnimationStyle.noAnimation : null;
 
+/// The app's scrolling on E-ink: no overscroll stretch, and lists stop where the finger lifts. Null otherwise.
+ScrollBehavior? get einkScroll =>
+    Paper.eink ? const MaterialScrollBehavior().copyWith(overscroll: false, physics: const NoFlingPhysics()) : null;
+
+/// E-ink: no glide after a swipe, since every frame of it flashes.
+class NoFlingPhysics extends ClampingScrollPhysics {
+  const NoFlingPhysics({super.parent});
+
+  @override
+  NoFlingPhysics applyTo(ScrollPhysics? ancestor) => NoFlingPhysics(parent: buildParent(ancestor));
+
+  @override
+  Simulation? createBallisticSimulation(ScrollMetrics position, double velocity) =>
+      super.createBallisticSimulation(position, 0);
+}
+
 /// A route's own transition under the motion settings: Reduce Motion (phone or app) cross-fades instead of
 /// [full]; on E-ink the route has no length (see [motion]), so nothing moves at all.
 Widget calm(BuildContext context, Animation<double> a, Widget child, Widget Function() full) =>

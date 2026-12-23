@@ -108,15 +108,39 @@ void main() {
     return ticking;
   }
 
+  /// How far a list glides on after a fling's finger lifts, through the app's scroll behaviour.
+  Future<double> glide(WidgetTester tester) async {
+    final scroll = ScrollController();
+    await tester.pumpWidget(
+      MaterialApp(
+        key: UniqueKey(),
+        theme: Paper.theme(),
+        scrollBehavior: einkScroll,
+        home: Scaffold(
+          body: ListView.builder(controller: scroll, itemCount: 500, itemBuilder: (_, i) => SizedBox(height: 60, child: Text('$i'))),
+        ),
+      ),
+    );
+    await tester.fling(find.byType(ListView), const Offset(0, -300), 3000);
+    final lifted = scroll.offset;
+    await tester.pumpAndSettle();
+    final glided = scroll.offset - lifted;
+    await tester.pumpWidget(const SizedBox());
+    scroll.dispose();
+    return glided;
+  }
+
   testWidgets('E-ink turns motion off across the app', (tester) async {
     appLook.setEink(false);
     expect(await arrivals(tester), [false, false, false, false, false, false], reason: 'normally pages, menus and sheets animate in');
     expect(await looping(tester), isTrue);
+    expect(await glide(tester), greaterThan(100), reason: 'normally a fling glides on');
 
     appLook.setEink(true);
     expect(await arrivals(tester), [true, true, true, true, true, true], reason: 'E-ink: no in-between frames');
     expect(await looping(tester), isFalse, reason: 'E-ink: nothing keeps ticking');
     expect(motion(220), Duration.zero);
+    expect(await glide(tester), 0, reason: 'E-ink: the list stops where the finger lifts');
 
     // Reduce Motion alone: loops hold still too, while pages still take their (cross-fade) time.
     appLook.setEink(false);

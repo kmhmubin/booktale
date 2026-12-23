@@ -560,11 +560,15 @@ class _TrackingState extends State<_Tracking> {
   Future<void> _datesSheet(TrackerEntry e) async {
     var started = e.started, finished = e.finished;
     Future<String?> pick(BuildContext c, String now) async {
-      final d = await showDatePicker(
+      // showDatePicker's own dialog, opened here so E-ink can drop its transition.
+      final d = await showDialog<DateTime>(
         context: c,
-        initialDate: DateTime.tryParse(now) ?? DateTime.now(),
-        firstDate: DateTime(1990),
-        lastDate: DateTime.now(),
+        animationStyle: einkStyle,
+        builder: (_) => DatePickerDialog(
+          initialDate: DateTime.tryParse(now) ?? DateTime.now(),
+          firstDate: DateTime(1990),
+          lastDate: DateTime.now(),
+        ),
       );
       return d == null ? null : _ymd(d);
     }
