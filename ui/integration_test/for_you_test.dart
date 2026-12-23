@@ -1,3 +1,4 @@
+import 'dart:convert';
 import 'dart:io';
 
 import 'package:booktale/features/browse/browse.dart';
@@ -113,15 +114,50 @@ void main() {
     Navigator.of(tester.element(find.byKey(const Key('your-taste')))).pop();
     await pump(tester, 400);
 
-    // 5.14–5.16 AI Picks: on, choosing, then "isn't set up" until providers exist.
+    // 5.14–5.16 AI Picks against a fake OpenAI-compatible server on the phone (as an "Ollama" address).
+    var requests = 0, busy = true;
+    String? asked;
+    final server = await HttpServer.bind('127.0.0.1', 0);
+    server.listen((req) async {
+      requests++;
+      asked = await utf8.decoder.bind(req).join();
+      final picks = [for (var i = 0; i < 8; i++) {'id': '$i', 'reason': 'Because you read Shadow Slave'}];
+      req.response
+        ..statusCode = busy ? 429 : 200
+        ..headers.contentType = ContentType.json
+        ..write(jsonEncode({'choices': [{'message': {'content': jsonEncode({'picks': picks})}}]}));
+      await req.response.close();
+    });
+    // No provider: says so.
     await scrollTo(tester, find.byKey(const Key('ai-picks-card')));
     await tester.tap(find.descendant(of: find.byKey(const Key('ai-picks-card')), matching: find.text('Turn On')));
     await pump(tester);
     expect(find.byKey(const Key('ai-picks-sheet')), findsOneWidget);
     await tester.tap(find.byKey(const Key('ai-picks-turn-on')));
-    await pump(tester, 2000);
-    expect(find.byKey(const Key('ai-picks-problem')), findsOneWidget);
+    await until(tester, find.byKey(const Key('ai-picks-problem')));
+    expect(find.text('AI isn’t set up yet'), findsOneWidget);
+    // A provider that's busy: the plain sentence and Try Again.
+    await setAppPref(key: 'ai.providers', value: jsonEncode({'ollama': '127.0.0.1:${server.port}'}));
+    await setAppPref(key: 'ai.provider', value: 'ollama');
+    await setAppPref(key: 'ai.model.ollama', value: 'tiny');
+    expect(requests, 0, reason: 'nothing is sent before a provider is set');
+    await tester.tap(find.descendant(of: find.byKey(const Key('ai-picks-problem')), matching: find.text('Add Key')));
+    await pump(tester);
+    expect(find.byKey(const Key('ai-providers')), findsOneWidget);
+    await tester.binding.handlePopRoute();
+    await until(tester, find.byKey(const Key('ai-picks-error')));
+    expect(find.text('The AI is busy right now. Try again in a minute.'), findsOneWidget);
+    // Answers: the row of picks, chosen only from what For You found.
+    busy = false;
+    await tester.tap(find.descendant(of: find.byKey(const Key('ai-picks-error')), matching: find.text('Try Again')));
+    await until(tester, find.byKey(const Key('row-ai')));
+    expect(asked, contains('Reader profile'));
+    expect(asked, contains('Shadow Slave'));
+    expect(appPref(key: 'foryou.cache'), contains('Because you read Shadow Slave'));
     await setAppPref(key: 'ai.picks', value: 'off');
+    await setAppPref(key: 'ai.providers', value: '{}');
+    await server.close(force: true);
+    await pump(tester);
 
     // 5.13 a genre from every source, with Filters (5.13b).
     final row = find.byKey(const Key('row-top-genre'));

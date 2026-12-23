@@ -105,40 +105,6 @@ Future<void> showReaderRecap(
   );
 }
 
-/// Figma 3.57: after a chapter is marked read, the linked trackers move with it. [services] are the first
-/// letters' tracker names (AniList, NovelUpdates…).
-// ponytail: no trackers can be linked yet (they need client IDs), so the reader passes none and this never
-// shows; the call site is ready for when they can.
-void showTrackerToast(BuildContext context, {required List<String> services, required int chapter, required VoidCallback undo}) {
-  if (services.isEmpty) return;
-  Toast.show(
-    context,
-    'Trackers set to chapter $chapter',
-    bottom: 28,
-    undo: undo,
-    leading: Row(
-      mainAxisSize: MainAxisSize.min,
-      children: [
-        for (final (i, s) in services.indexed)
-          Transform.translate(
-            offset: Offset(-6.0 * i, 0),
-            child: Container(
-              width: 22,
-              height: 22,
-              decoration: BoxDecoration(
-                color: const [Color(0xFF3DB4F2), Color(0xFF2E6E8E), Color(0xFF2E51A2)][i % 3],
-                shape: BoxShape.circle,
-                border: Border.all(color: Paper.inverse, width: 1.5),
-              ),
-              alignment: Alignment.center,
-              child: Text(s.characters.first, style: Txt.caption.copyWith(color: const Color(0xFFFFFFFF))),
-            ),
-          ),
-      ],
-    ),
-  );
-}
-
 /// A word's dictionary entry (Figma 3.75).
 class Definition {
   const Definition(this.word, this.kind, this.phonetic, this.meaning);

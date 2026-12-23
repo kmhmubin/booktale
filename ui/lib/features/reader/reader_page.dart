@@ -34,6 +34,7 @@ import 'share_quote.dart';
 import 'overview.dart';
 import 'page_curl.dart';
 import 'session.dart';
+import '../trackers/trackers.dart' show Trackers;
 import 'reader_ai.dart';
 import '../ai/ai.dart' show AiBook, AiEntry, aiOn, showCharacter, WhosWhoPage;
 
@@ -214,8 +215,8 @@ class _ReaderPageState extends State<ReaderPage> with SingleTickerProviderStateM
   void _chapterRead(int chapter) {
     if (chapter < 0 || chapter >= _chapters.length) return;
     statsChapterRead(chapterId: _chapters[chapter].id, offsetMinutes: _offset).ignore();
-    // Figma 3.57: linked trackers follow. None can be linked yet (Tracking needs client IDs).
-    showTrackerToast(_inner, services: const [], chapter: chapter + 1, undo: () {});
+    // Figma 3.57: linked trackers follow, after an Undo window.
+    Trackers.chapterRead(_inner, widget.book.id, chapter + 1, bottom: 28).catchError((_) {});
   }
 
   @override

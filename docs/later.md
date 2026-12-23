@@ -44,7 +44,6 @@ Each opens a "Coming in a later update" page today.
 - E-ink mode (7.47) changes the reader only (theme, pages, edge taps, no page-turn animation), not app-wide motion.
   Reduce Motion: pages cross-fade (routes and the reader's Slide/Curl turns); custom PageRouteBuilder routes keep
   their own transitions.
-- Tracking sign-in (7.56–7.59): the page and Connect sheet are built; connecting needs tracker client IDs.
 - AI Helpers: image provider and Privacy sections (7.60); Other (OpenAI-compatible) provider (7.61). Keys are sealed
   by the Android Keystore (Secrets.kt); a backup restored on another phone can't open them (enter the key again).
 - Report a Problem (7.69) sends device details, not app logs: the issue is a prefilled link, too small and too public
@@ -58,15 +57,17 @@ Each opens a "Coming in a later update" page today.
 - Home-screen widgets (section 8).
 
 ## Library
-- Move Options (1.45b): Tracking row waits for trackers. Search Manually results show no author.
+- Move Options (1.45b): Search Manually results show no author.
 
 ## Novel page
-- Tracker chips (Tracking 7.55–7.59, 2.24–2.24k, 2.44, 2.45): blocked on tracker client IDs.
 - Review cards in Ratings & Reviews (2.15): no source hands out written reviews yet; the sheet shows the score.
 - Copy Original Title (2.6): sources give no original-language title.
-- AI system behind the screens (2.27–2.41 built as screens in features/ai/ai.dart): providers and keys
-  (7.61–7.64), recap / Who's Who / image jobs, storing entries and pictures, Set as Cover / For Character /
-  Create Again / Delete in the image viewer (2.38). Today every action ends at "isn't set up yet".
+- AI system (spec docs/superpowers/specs/2026-12-22-ai-system-design.md). Done (phase 1): Rust client bt-core ai.rs
+  (Gemini, OpenRouter, OpenAI, Claude, Ollama), More › AI Providers holds every key (voice keys moved there),
+  More › AI picks provider/model, AI Picks on For You. Still screens only: recap / Who's Who / image jobs, storing
+  entries and pictures, Set as Cover / For Character / Create Again / Delete (2.38). Next: On This Phone (local
+  model spike, Task 6 of plans/2026-12-22-ai-phase1-providers-picks.md). Figma 5.14, 7.60, 7.61, Voice page need
+  updating to match (AI Providers screen, missing-key sheet, "Free with a free key").
 - Volumes (sources give no volume data yet).
 - Export as EPUB before Android 10 asks for the storage permission (untested: the test phone is newer).
 
@@ -79,13 +80,12 @@ Each opens a "Coming in a later update" page today.
 - Chapter images: saved as JPEG/PNG at most 1600 px wide, not webp (the image crate writes lossless webp only);
   Save before Android 10 asks for the storage permission (untested); image alt text / captions from the book; TXT pictures at
   local paths (the picker hands over the file alone, so only web links are fetched).
-- Tracker toast (3.57) is wired to chapter-read but dormant until trackers exist.
 
 ## Recent
 - Per-chapter download percentage (4.18 shows "40%"); a chapter downloads in one request today.
 
 ## Browse & sources
-- For You: AI Picks (5.14–5.16) ends at "isn't set up" until AI providers exist; Minimum Rating (5.13b) only
+- For You: Minimum Rating (5.13b) only
   knows novels opened before (source lists carry no ratings).
 - Source sign-in banner (5.62–5.64): built; shows on the phone once `booktale-cli plugins-index` re-signs the index.
 - Site check ladder step 4 (the WebView request proxy, spec §9.1) for hosts that stay checked after a solve;

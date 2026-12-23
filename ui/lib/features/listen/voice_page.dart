@@ -125,7 +125,7 @@ class _VoicePageState extends State<VoicePage> {
             ),
           ],
         ),
-        pageLabel('With Your Own Key'),
+        pageLabel('Online Voices'),
         Panel(
           indent: 56,
           radius: 20,

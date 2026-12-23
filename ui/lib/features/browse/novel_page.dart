@@ -26,11 +26,13 @@ import '../onboarding/onboarding.dart' show askAfterFirstAdd;
 import 'novel_extras.dart';
 import '../ai/ai.dart';
 import '../search/search_page.dart' show SearchPage;
+import '../../src/rust/api/trackers.dart' show trackedServices;
+import '../trackers/trackers.dart';
+import '../trackers/tracking_sheet.dart';
 import 'browse.dart' show FailureView, NovelCell, failureText, openInBrowser;
 
 /// Novel page for an online novel (Figma 2.1, 2.2 Not in Library, 2.3 Loading). Pops with whether the novel
 /// is in the library, so the source grid can update its badge.
-// ponytail: Notes / Similar tabs (2.16, 2.17), chapter tools (2.18–2.23), tracking and AI come later.
 class NovelPage extends StatefulWidget {
   const NovelPage({super.key, required this.source, required this.url, required this.title, this.cover, this.book});
 
@@ -176,6 +178,16 @@ class _NovelPageState extends State<NovelPage> {
     }
   }
 
+  /// Linked trackers, for the chips beside the source (2.24).
+  var _tracked = const <String>[];
+
+  /// Tracking (2.24).
+  Future<void> _tracking() async {
+    if (_bookId == null) return;
+    await showTrackingSheet(context, bookId: _bookId!, title: _info?.title ?? widget.title, onChanged: _refreshBook);
+    if (mounted) await _refreshBook();
+  }
+
   Future<void> _refreshBook() async {
     final id = _bookId!;
     final book = await bookItem(bookId: id);
@@ -183,6 +195,7 @@ class _NovelPageState extends State<NovelPage> {
     final shelves = await libraryShelves();
     final on = await bookShelfIds(bookId: id);
     final missing = await missingChapters(bookId: id).catchError((_) => 0);
+    final tracked = await trackedServices(bookId: id).catchError((_) => <String>[]);
     final pattern = await chapterPattern(
       bookId: id,
       tzOffset: DateTime.now().timeZoneOffset.inSeconds,
@@ -191,11 +204,21 @@ class _NovelPageState extends State<NovelPage> {
     setState(() {
       _pattern = pattern;
       _missing = missing;
+      _tracked = tracked;
       _book = book;
       _chapters = chapters;
       _shelves = shelves;
       _onShelves = on.map((id) => id.toInt()).toSet();
     });
+    if (tracked.isNotEmpty) unawaited(_syncTrackers(id));
+  }
+
+  /// Two-way tracker sync on opening (rests 10 minutes per novel): a list further ahead marks chapters read here.
+  Future<void> _syncTrackers(int id) async {
+    final to = await Trackers.sync(id);
+    if (to == 0 || !mounted || _bookId != id) return;
+    await _refreshBook();
+    if (mounted) Toast.show(context, 'Marked read through chapter $to from your tracking', icon: 'tick');
   }
 
   Future<void> _read([int? chapter]) async {
@@ -394,6 +417,13 @@ class _NovelPageState extends State<NovelPage> {
           ),
         if (_bookId != null)
           MenuRow(
+            key: const Key('novel-menu-tracking'),
+            label: 'Tracking',
+            icon: 'sparkle',
+            onTap: () => Navigator.of(context).pop('tracking'),
+          ),
+        if (_bookId != null)
+          MenuRow(
             key: const Key('novel-menu-settings'),
             label: 'Novel Settings…',
             icon: 'settings',
@@ -420,6 +450,8 @@ class _NovelPageState extends State<NovelPage> {
         await _export();
       case 'download':
         await _downloadSheet();
+      case 'tracking':
+        await _tracking();
       case 'read':
         await _mark(_chapters, true);
       case 'share':
@@ -517,6 +549,14 @@ class _NovelPageState extends State<NovelPage> {
       icon: read ? 'tick' : 'check-circle',
       undo: () => set(!read),
     );
+    // Figma 2.44, 2.45: linked trackers follow the furthest chapter marked read (after the Marked toast).
+    if (read && _bookId != null && _tracked.isNotEmpty) {
+      final last = chapters.where((c) => c.isRead != read).map((c) => c.index).fold(-1, math.max);
+      if (last >= 0) {
+        await Future<void>.delayed(const Duration(milliseconds: 1500));
+        if (mounted) await Trackers.chapterRead(context, _bookId!, last + 1, marked: true);
+      }
+    }
   }
 
   /// Chapters before the latest of [chapters] (Mark Previous as Read).
@@ -1022,6 +1062,11 @@ class _NovelPageState extends State<NovelPage> {
       icon: on ? 'tick' : 'delete',
       undo: () => _setInLibrary(!on),
     );
+    // Settings › Tracking › Show tracking when I add a novel.
+    if (on && (appPref(key: 'track.onadd') ?? 'off') == 'on' && trackers.any((t) => Trackers.login(t.id) != null)) {
+      await _tracking();
+      return;
+    }
     // Figma 0.20, 0.21: once, after the first novel is added; the Added toast shows first.
     if (on) Future<void>.delayed(const Duration(milliseconds: 1200), () => mounted ? askAfterFirstAdd(context) : null);
   }
@@ -1126,6 +1171,8 @@ class _NovelPageState extends State<NovelPage> {
                           rating: info?.rating,
                           source: widget.source.name,
                           onSource: _sourceMenu,
+                          tracked: _tracked,
+                          onTracking: _tracking,
                           onCover: () => Navigator.of(context).push(
                             PageRouteBuilder<void>(
                               opaque: false,
@@ -1606,8 +1653,12 @@ class _Header extends StatelessWidget {
     this.onRating,
     required this.onTitleHold,
     required this.onAuthorHold,
+    this.tracked = const [],
+    this.onTracking,
   });
 
+  final List<String> tracked;
+  final VoidCallback? onTracking;
   final String title;
   final String? cover, coverPath, author, status;
   final double? rating;
@@ -1685,29 +1736,51 @@ class _Header extends StatelessWidget {
               ),
             ],
             const SizedBox(height: 10),
-            Builder(
-              builder: (b) => GestureDetector(
-                key: const Key('novel-source'),
-                onTap: () => onSource(rectOf(b)),
-                child: Container(
-                  height: 28,
-                  padding: const EdgeInsets.only(left: 10, right: 8),
-                  decoration: BoxDecoration(color: Paper.selected, borderRadius: BorderRadius.circular(16)),
-                  child: Row(
-                    mainAxisSize: MainAxisSize.min,
-                    children: [
-                      const BtIcon('extension', size: 15),
-                      const SizedBox(width: 5),
-                      Text(
-                        source,
-                        style: Txt.caption.copyWith(color: Paper.fg, fontWeight: FontWeight.w600),
+            Row(
+              children: [
+                Flexible(
+                  child: Builder(
+                    builder: (b) => GestureDetector(
+                      key: const Key('novel-source'),
+                      onTap: () => onSource(rectOf(b)),
+                      child: Container(
+                        height: 28,
+                        padding: const EdgeInsets.only(left: 10, right: 8),
+                        decoration: BoxDecoration(color: Paper.selected, borderRadius: BorderRadius.circular(16)),
+                        child: Row(
+                          mainAxisSize: MainAxisSize.min,
+                          children: [
+                            const BtIcon('extension', size: 15),
+                            const SizedBox(width: 5),
+                            Flexible(
+                              child: Text(
+                                source,
+                                maxLines: 1,
+                                overflow: TextOverflow.ellipsis,
+                                style: Txt.caption.copyWith(color: Paper.fg, fontWeight: FontWeight.w600),
+                              ),
+                            ),
+                            const SizedBox(width: 5),
+                            const BtIcon('chev-down', size: 14),
+                          ],
+                        ),
                       ),
-                      const SizedBox(width: 5),
-                      const BtIcon('chev-down', size: 14),
-                    ],
+                    ),
                   ),
                 ),
-              ),
+                if (tracked.isNotEmpty) ...[
+                  const SizedBox(width: 8),
+                  GestureDetector(
+                    key: const Key('novel-trackers'),
+                    behavior: HitTestBehavior.opaque,
+                    onTap: onTracking,
+                    child: Padding(
+                      padding: const EdgeInsets.symmetric(vertical: 3),
+                      child: trackerChips(tracked, size: 22, ring: Paper.bg),
+                    ),
+                  ),
+                ],
+              ],
             ),
           ],
         ),

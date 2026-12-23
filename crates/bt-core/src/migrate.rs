@@ -24,13 +24,15 @@ pub struct MoveOptions {
     pub notes: bool,
     /// A cover the user picked (Choose a Photo, 2.42).
     pub cover: bool,
+    /// Tracker links (2.24): the new copy keeps updating the same lists.
+    pub tracking: bool,
     /// Drop the downloads instead of downloading them again from the new source.
     pub delete_old: bool,
 }
 
 impl Default for MoveOptions {
     fn default() -> Self {
-        Self { progress: true, shelves: true, notes: true, cover: true, delete_old: false }
+        Self { progress: true, shelves: true, notes: true, cover: true, tracking: true, delete_old: false }
     }
 }
 
@@ -112,6 +114,15 @@ impl Store {
             )?;
         }
         tx.execute("DELETE FROM book_shelves WHERE book_id = ?1", [from])?;
+        if opt.tracking {
+            tx.execute(
+                "INSERT OR IGNORE INTO book_tracks SELECT ?2, service, remote_id, entry_id, title, url, status, chapter,
+                     total, score, started, finished, private, dirty, not_before, synced_at, problem, undo
+                 FROM book_tracks WHERE book_id = ?1",
+                params![from, to],
+            )?;
+        }
+        tx.execute("DELETE FROM book_tracks WHERE book_id = ?1", [from])?;
 
         for (i, c) in old.iter().enumerate() {
             let Some(n) = pairs[i].map(|j| &new[j]) else { continue };
@@ -330,7 +341,7 @@ mod tests {
         store.save_chapter_text(ac[1].id, vec![(false, "x".into())]).unwrap();
         store.save_progress(a, ac[1].id, 3, 0, 0.5).unwrap();
         store.set_user_cover(a, b"img", "png").unwrap();
-        let opt = super::MoveOptions { progress: false, shelves: false, notes: false, cover: true, delete_old: true };
+        let opt = super::MoveOptions { progress: false, shelves: false, notes: false, cover: true, tracking: false, delete_old: true };
         let moved = store.move_book_with(a, b, opt).unwrap();
         assert_eq!((moved.queued, moved.continue_at), (0, None));
         assert!(!store.chapters(b).unwrap()[0].is_read);

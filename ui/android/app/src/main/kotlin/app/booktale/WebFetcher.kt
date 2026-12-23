@@ -30,7 +30,28 @@ object WebFetcher {
     private val idle = Runnable { destroy() }
 
     /** GET [url]; [done] gets {status, body, ms} or {error}. Main thread only. */
-    fun get(context: Context, url: String, done: (Map<String, Any?>) -> Unit) {
+    fun get(context: Context, url: String, done: (Map<String, Any?>) -> Unit) =
+        request(context, url, "GET", null, null, done)
+
+    /**
+     * [method] [url] from the site's own page, so Cloudflare sees the real browser (NovelUpdates challenges every
+     * plain HTTP client). [form] goes as a urlencoded body; [cookie] ("a=1; b=2", from a sign-in in
+     * ChallengeActivity's separate process) is put in this WebView's jar first.
+     */
+    fun request(
+        context: Context,
+        url: String,
+        method: String,
+        form: Map<String, String>?,
+        cookie: String?,
+        done: (Map<String, Any?>) -> Unit,
+    ) {
+        if (!cookie.isNullOrBlank()) {
+            val jar = CookieManager.getInstance()
+            val site = Uri.parse(url).let { "${it.scheme}://${it.host}/" }
+            cookie.split(';').map { it.trim() }.filter { '=' in it }.forEach { jar.setCookie(site, "$it; path=/") }
+            jar.flush()
+        }
         main.removeCallbacks(idle)
         val started = SystemClock.elapsedRealtime()
         val finish = { r: Map<String, Any?> ->
@@ -39,7 +60,7 @@ object WebFetcher {
         }
         val target = Uri.parse(url).let { "${it.scheme}://${it.host}/" }
         val w = web ?: create(context.applicationContext).also { web = it }
-        if (origin == target) return inPageFetch(w, url, finish)
+        if (origin == target) return inPageFetch(w, url, method, form, finish)
 
         // Load the origin first; Cloudflare's check runs here and usually passes by itself.
         origin = null
@@ -49,7 +70,7 @@ object WebFetcher {
                 if (settled || view.title.orEmpty().contains("Just a moment", ignoreCase = true)) return
                 settled = true
                 origin = target
-                inPageFetch(view, url, finish)
+                inPageFetch(view, url, method, form, finish)
             }
         }
         main.postDelayed({
@@ -69,13 +90,24 @@ object WebFetcher {
         pending.clear()
     }
 
-    private fun inPageFetch(w: WebView, url: String, finish: (Map<String, Any?>) -> Unit) {
+    private fun inPageFetch(
+        w: WebView,
+        url: String,
+        method: String,
+        form: Map<String, String>?,
+        finish: (Map<String, Any?>) -> Unit,
+    ) {
         val id = UUID.randomUUID().toString() // only replies carrying a live id are accepted
         pending[id] = finish
         val js = """
             (async () => {
               try {
-                const r = await fetch(${JSONObject.quote(url)}, { credentials: 'include' });
+                const form = ${if (form == null) "null" else JSONObject(form as Map<*, *>).toString()};
+                const r = await fetch(${JSONObject.quote(url)}, {
+                  method: ${JSONObject.quote(method)},
+                  credentials: 'include',
+                  body: form ? new URLSearchParams(form) : undefined,
+                });
                 BooktaleFetch.done('$id', r.status, await r.text());
               } catch (e) { BooktaleFetch.fail('$id', String(e)); }
             })();

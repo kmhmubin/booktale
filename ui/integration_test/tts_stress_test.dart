@@ -118,7 +118,7 @@ void main() {
     testWidgets('cloud_fallback', (t) async {
       await t.runAsync(() async {
         await libraryOpen(dataDir: (await Directory.systemTemp.createTemp('bt-cloud')).path);
-        await setAppPref(key: 'voice.keys', value: jsonEncode({'gemini': 'not-a-real-key'}));
+        await setAppPref(key: 'ai.providers', value: jsonEncode({'gemini': 'not-a-real-key'}));
       });
       ttsLoad(text: alice);
       await channel.invokeMethod('start');

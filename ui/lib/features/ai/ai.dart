@@ -6,15 +6,17 @@ import '../../src/rust/api/library.dart' show appPref, setAppPref;
 import '../../theme/components.dart';
 import '../../theme/golpo.dart';
 import '../../theme/paper.dart';
-import '../more/settings_extras.dart' show AddProviderPage, aiProviders, aiServiceName;
+import '../../src/rust/api/ai.dart' show aiModels;
+import '../more/settings_extras.dart'
+    show AiProvidersPage, aiActive, aiModel, aiProvider, aiProviders, aiServiceName, aiTextServices, setAiModel, setAiProvider;
 import '../more/settings_pages.dart' show SwitchRow;
 import '../reader/chapter_image.dart' show ImageViewer;
 
-/// AI helpers (Figma 2.27–2.41, 7.60). Screens only: the AI system (providers, recaps, Who's Who, images) comes
-/// later (docs/later.md). Every screen takes its data, so the engine plugs in without touching the layout.
+/// AI helpers (Figma 2.27–2.41, 7.60). Keys live in AI Providers (settings_extras.dart); calls go through Rust
+/// bt-core ai.rs. Recap, Who's Who and images are still screens that take their data (phase 2–4 of the AI spec).
 // ponytail: nothing is stored yet; [AiBook.of] is empty and actions end at "isn't set up yet" (2.35, 2.37).
 
-/// Settings › AI Helpers switches (7.60). All off by default (2.1b: no ✦ on the novel page).
+/// More › AI Features switches (7.60). All off by default (2.1b: no ✦ on the novel page).
 const aiHelpers = ['recap', 'characters', 'images'];
 bool aiHelperOn(String helper) => appPref(key: 'ai.$helper') == 'on';
 bool get aiOn => aiHelpers.any(aiHelperOn);
@@ -86,10 +88,7 @@ class AiProblem {
 
   final String title, body;
 
-  static const notSetUp = AiProblem(
-    'AI helpers aren’t set up yet',
-    'Providers arrive in a later update. Your saved recaps still open as normal.',
-  );
+  static const notSetUp = AiProblem('AI isn’t set up yet', 'Add a key in AI Providers to use it.');
   static const noImageProvider = AiProblem(
     'No image provider yet',
     'Image providers arrive in a later update. Try again then, or change the provider.',
@@ -1132,7 +1131,7 @@ class _WhosWhoPageState extends State<WhosWhoPage> {
   }
 }
 
-/// Settings › AI Helpers (Figma 7.60): the three helper switches. Providers (7.61–7.64) come with the AI system.
+/// More › AI Features (Figma 7.60): helper and AI Picks switches, and which provider and model they use.
 class AiHelpersPage extends StatefulWidget {
   const AiHelpersPage({super.key});
 
@@ -1140,63 +1139,143 @@ class AiHelpersPage extends StatefulWidget {
   State<AiHelpersPage> createState() => _AiHelpersPageState();
 }
 
+/// More › AI (7.60): which helpers are on and what they use. Keys live in AI Providers.
 class _AiHelpersPageState extends State<AiHelpersPage> {
-  Future<void> _flip(String h) async {
-    await setAppPref(key: 'ai.$h', value: aiHelperOn(h) ? 'off' : 'on');
+  Future<void> _flip(String key) async {
+    await setAppPref(key: key, value: appPref(key: key) == 'on' ? 'off' : 'on');
+    if (mounted) setState(() {});
+  }
+
+  Future<void> _providers() async {
+    await Navigator.of(context).push(MaterialPageRoute<void>(builder: (_) => const AiProvidersPage()));
+    if (mounted) setState(() {});
+  }
+
+  Future<void> _chooseProvider() async {
+    final saved = aiTextServices.where(aiProviders().containsKey).toList();
+    final v = await showBtSheet<String>(
+      context,
+      title: 'Provider',
+      builder: (context, _) => Panel(
+        indent: 16,
+        children: [
+          for (final id in saved)
+            OptionRow(
+              key: Key('ai-use-$id'),
+              label: aiServiceName(id),
+              trailing: id == aiProvider ? BtIcon('tick', color: Paper.accent) : const SizedBox(),
+              onTap: () => Navigator.of(context).pop(id),
+            ),
+          OptionRow(
+            key: const Key('ai-use-add'),
+            label: 'Add Key in AI Providers',
+            color: Paper.accent,
+            onTap: () => Navigator.of(context).pop(''),
+          ),
+        ],
+      ),
+    );
+    if (v == null || !mounted) return;
+    v.isEmpty ? await _providers() : await setAiProvider(v);
+    if (mounted) setState(() {});
+  }
+
+  Future<void> _chooseModel() async {
+    final a = await aiActive();
+    if (!mounted) return;
+    if (a == null) return _providers();
+    List<String> ids;
+    try {
+      ids = await aiModels(service: a.service, key: a.key);
+    } catch (e) {
+      if (mounted) Toast.show(context, '$e', icon: 'alert');
+      return;
+    }
+    if (!mounted) return;
+    final v = await showBtSheet<String>(
+      context,
+      title: 'Model',
+      maxHeight: 0.8,
+      builder: (context, _) => SingleChildScrollView(
+        child: Panel(
+          indent: 16,
+          children: [
+            for (final m in ids)
+              OptionRow(
+                key: Key('ai-model-$m'),
+                label: m,
+                trailing: m == a.model ? BtIcon('tick', color: Paper.accent) : const SizedBox(),
+                onTap: () => Navigator.of(context).pop(m),
+              ),
+          ],
+        ),
+      ),
+    );
+    if (v == null) return;
+    await setAiModel(a.service, v);
     if (mounted) setState(() {});
   }
 
   @override
-  Widget build(BuildContext context) => TitlePage(
-    key: const Key('ai-helpers'),
-    children: [
-      pageTitle(
-        'AI Helpers',
-        'Optional help for long stories. Off until you turn it on, and never shows anything past where you are.',
-      ),
-      pageLabel('Helpers'),
-      Panel(
-        indent: 16,
-        radius: 20,
-        children: [
-          for (final (h, label, detail) in [
-            ('recap', 'Recap', 'The story so far and chapter recaps'),
-            ('characters', 'Characters', 'People, places and terms as you meet them'),
-            ('images', 'Images', 'Pictures of characters, places and moments'),
-          ])
-            SwitchRow(key: Key('ai-helper-$h'), label: label, detail: detail, on: aiHelperOn(h), onTap: () => _flip(h)),
-        ],
-      ),
-      pageLabel('Provider'),
-      Panel(
-        indent: 16,
-        radius: 20,
-        children: [
-          for (final id in aiProviders().keys)
+  Widget build(BuildContext context) {
+    final provider = aiProvider;
+    return TitlePage(
+      key: const Key('ai-helpers'),
+      children: [
+        pageTitle('AI Features', 'Optional help, chosen by you. Off until you turn it on, and never shows anything past where you are.'),
+        pageLabel('Features'),
+        Panel(
+          indent: 16,
+          radius: 20,
+          children: [
+            for (final (key, label, detail) in [
+              ('ai.recap', 'Recap', 'The story so far and chapter recaps'),
+              ('ai.characters', 'Characters', 'People, places and terms as you meet them'),
+              ('ai.images', 'Images', 'Pictures of characters, places and moments'),
+              ('ai.picks', 'AI Picks', 'Extra picks on For You'),
+            ])
+              SwitchRow(
+                key: Key('ai-helper-${key.substring(3)}'),
+                label: label,
+                detail: detail,
+                on: appPref(key: key) == 'on',
+                onTap: () => _flip(key),
+              ),
+          ],
+        ),
+        pageLabel('Uses'),
+        Panel(
+          indent: 16,
+          radius: 20,
+          children: [
             OptionRow(
-              key: Key('ai-provider-$id'),
-              label: aiServiceName(id),
-              trailing: Text('Key saved', style: Txt.body.copyWith(color: Paper.fg2)),
+              key: const Key('ai-uses-provider'),
+              label: 'Provider',
+              trailing: Text(provider == null ? 'None' : aiServiceName(provider), style: Txt.body.copyWith(color: Paper.fg2)),
+              onTap: provider == null ? _providers : _chooseProvider,
             ),
-          OptionRow(
-            key: const Key('ai-add-provider'),
-            label: 'Add a provider',
-            color: Paper.accent,
-            onTap: () async {
-              final done = await Navigator.of(context)
-                  .push(MaterialPageRoute<String>(builder: (_) => const AddProviderPage()));
-              if (!context.mounted) return;
-              setState(() {});
-              if (done != null) Toast.show(context, done, icon: 'check-circle');
-            },
-          ),
-        ],
-      ),
-      // ponytail: keys are checked and saved; helpers start using them when the AI system lands (docs/later.md).
-      pageNote(
-        'Works with Gemini, OpenAI, Claude, or Ollama on your own computer. Keys stay on this device. Image '
-        'providers come later.',
-      ),
-    ],
-  );
+            if (provider != null)
+              OptionRow(
+                key: const Key('ai-uses-model'),
+                label: 'Model',
+                trailing: ConstrainedBox(
+                  constraints: const BoxConstraints(maxWidth: 200),
+                  child: Text(aiModel(provider), overflow: TextOverflow.ellipsis, style: Txt.body.copyWith(color: Paper.fg2)),
+                ),
+                onTap: _chooseModel,
+              ),
+            OptionRow(
+              key: const Key('ai-uses-images'),
+              label: 'Images',
+              trailing: Text('AI Horde', style: Txt.body.copyWith(color: Paper.fg2)),
+            ),
+          ],
+        ),
+        pageNote(
+          'AI Picks sends the titles and genres of novels in your library. Recap and Characters send the text of chapters '
+          'you’ve read. Images send only the picture’s description to AI Horde. Keys stay on this device.',
+        ),
+      ],
+    );
+  }
 }

@@ -432,7 +432,7 @@ pub fn novel_use_source_cover(book_id: i64) -> Result<(), String> {
 /// Move to New Source (Figma 2.14): `to` is the same novel saved from the other source with its whole chapter
 /// list. Returns the downloads queued again and the chapter to continue at.
 pub fn move_novel(from: i64, to: i64) -> Result<MoveResult, String> {
-    move_novel_with(from, to, MoveChoices { progress: true, shelves: true, notes: true, cover: true, delete_old: false })
+    move_novel_with(from, to, MoveChoices { progress: true, shelves: true, notes: true, cover: true, tracking: true, delete_old: false })
 }
 
 /// Move Options (Figma 1.45b) › Bring along and After moving.
@@ -441,13 +441,15 @@ pub struct MoveChoices {
     pub shelves: bool,
     pub notes: bool,
     pub cover: bool,
+    /// Tracker links follow the novel.
+    pub tracking: bool,
     pub delete_old: bool,
 }
 
 /// [move_novel] bringing along only what Move Options says (library-wide Move, 1.47).
 pub fn move_novel_with(from: i64, to: i64, choices: MoveChoices) -> Result<MoveResult, String> {
-    let MoveChoices { progress, shelves, notes, cover, delete_old } = choices;
-    let opt = bt_core::migrate::MoveOptions { progress, shelves, notes, cover, delete_old };
+    let MoveChoices { progress, shelves, notes, cover, tracking, delete_old } = choices;
+    let opt = bt_core::migrate::MoveOptions { progress, shelves, notes, cover, tracking, delete_old };
     let m = with(|s| s.move_book_with(from, to, opt))?;
     if with(|s| s.book(to))?.is_some_and(|b| b.cover_rel_path.is_none()) {
         std::thread::spawn(move || source_keep_cover(to));

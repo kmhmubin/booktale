@@ -8,6 +8,7 @@ import 'package:booktale/features/more/backup_page.dart';
 import 'package:booktale/features/more/import_backup.dart';
 import 'package:booktale/features/more/more_page.dart';
 import 'package:booktale/features/more/notes_page.dart';
+import 'package:booktale/features/ai/ai.dart' show AiHelpersPage;
 import 'package:booktale/features/more/settings_extras.dart';
 import 'package:booktale/features/more/settings_pages.dart';
 import 'package:booktale/features/more/stats_extras.dart';
@@ -240,6 +241,21 @@ void main() {
     await saveAiKey('ollama', '10.0.0.5:11434');
     expect(aiProviders()['ollama'], startsWith('ks1:'));
     expect(await aiKey('ollama'), '10.0.0.5:11434');
+    await setAppPref(key: 'ai.providers', value: '{}');
+
+    // AI Providers: every key in one place, with what each turns on.
+    await tester.pumpWidget(app(const AiProvidersPage()));
+    await pump(tester);
+    expect(find.text('Text · Voices'), findsOneWidget);
+    expect(find.text('OpenRouter'), findsOneWidget);
+    expect(find.byKey(const Key('ai-provider-horde')), findsOneWidget);
+    expect(find.byKey(const Key('ai-provider-kokoro')), findsOneWidget, reason: 'Kokoro downloads from AI Providers');
+    await tester.pumpWidget(app(const AiHelpersPage()));
+    await pump(tester);
+    expect(find.text('AI Features'), findsOneWidget);
+    // A key sealed on another phone reads as not set up, not a crash.
+    await setAppPref(key: 'ai.providers', value: jsonEncode({'gemini': 'ks1:garbage'}));
+    expect(await aiActive(), isNull);
     await setAppPref(key: 'ai.providers', value: '{}');
 
     await tester.pumpWidget(app(const AppIconPage()));

@@ -30,12 +30,12 @@ object RustTts {
 
     fun isCloud(voice: String) = voice.substringBefore(':', "") in setOf("gemini", "eleven")
 
-    /** The key saved for a cloud voice's service (Voice page), unsealed; null when none or sealed on another phone. */
-    /** Gemini falls back to the AI features' Gemini key (More › AI): one Google AI Studio key does both. */
+    /** The key saved for a cloud voice's service (More › AI Providers), unsealed; null when none or sealed elsewhere. */
     fun cloudKey(voice: String): String? {
         val service = voice.substringBefore(':')
         fun from(pref: String) = runCatching { org.json.JSONObject(pref(pref)) }.getOrNull()?.optString(service).orEmpty()
-        val v = from("voice.keys").ifEmpty { if (service == "gemini") from("ai.providers") else "" }.ifEmpty { return null }
+        // voice.keys: before the app's first start after the upgrade moves them (cloud_voices.dart migrateVoiceKeys).
+        val v = from("ai.providers").ifEmpty { from("voice.keys") }.ifEmpty { return null }
         return if (v.startsWith("ks1:")) Secrets.open(v.removePrefix("ks1:")) else v
     }
 }

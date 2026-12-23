@@ -13,7 +13,7 @@ const aiFaq = [
   ),
   (
     q: 'Which one should I pick?',
-    a: 'Gemini if you want free: a key from Google AI Studio costs nothing for light use. OpenAI and Claude are paid per use and usually cost cents a month for recaps. Ollama is free and private but needs your own computer to be on.',
+    a: 'Gemini or OpenRouter if you want free: both give keys that cost nothing for light use. OpenAI and Claude are paid per use and usually cost cents a month for recaps. Ollama is free and private but needs your own computer to be on.',
     link: null,
     url: null,
   ),
@@ -47,6 +47,16 @@ final aiSteps = <String, List<SetupStep>>{
     ),
     step('Tap Create API key', 'Pick a project, or let it make one. No card is needed.'),
     step('Copy the key', 'It starts with “AIza”. Come back and paste it here.'),
+  ],
+  'openrouter': [
+    step(
+      'Open OpenRouter',
+      'Sign in with Google, GitHub or email. Your Kothagolp key works too.',
+      link: 'Open OpenRouter',
+      url: 'https://openrouter.ai/settings/keys',
+    ),
+    step('Tap Create API Key', 'Name it Booktale. No credit is needed for free models.'),
+    step('Copy the key', 'It starts with “sk-or-”. Come back and paste it here.'),
   ],
   'openai': [
     step(
@@ -132,13 +142,19 @@ const trackingFaq = [
   ),
   (
     q: 'Which service should I use?',
-    a: 'The one you already have a list on. NovelUpdates is best for web novels; AniList and MyAnimeList for light novels. You can connect more than one.',
+    a: 'The one you already have a list on. NovelUpdates suits web novels; AniList, MyAnimeList and MangaBaka light novels; Hardcover books. You can connect more than one.',
     link: null,
     url: null,
   ),
   (
     q: 'What gets sent?',
     a: 'Only each novel’s status, chapter, score and dates, and only to services you connect. Your password stays with the service: you sign in on its own website.',
+    link: null,
+    url: null,
+  ),
+  (
+    q: 'What if I’m offline?',
+    a: 'Changes wait on this phone and are sent the next time you open Booktale online. Booktale never moves a list backwards on its own.',
     link: null,
     url: null,
   ),

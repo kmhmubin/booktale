@@ -332,7 +332,9 @@ class _SettingsPageState extends State<SettingsPage> {
               key: const Key('settings-voice'),
               icon: 'headphones',
               label: l10n.voice,
-              value: l == null ? null : '${l.voice.isEmpty ? l10n.system : voiceName(l.voice)} · ${speedLabel(l.speed)}',
+              value: l == null
+                  ? null
+                  : '${l.voice.isEmpty ? l10n.system : voiceName(l.voice)} · ${speedLabel(l.speed)}',
               onTap: () => _open(const VoicePage()),
             ),
           ],
@@ -354,6 +356,13 @@ class _SettingsPageState extends State<SettingsPage> {
               label: l10n.aiHelpers,
               value: aiOn ? l10n.on : l10n.off,
               onTap: () => _open(const AiHelpersPage()),
+            ),
+            IconRow(
+              key: const Key('settings-ai-providers'),
+              icon: 'key',
+              label: l10n.aiProviders,
+              value: aiProviders().isEmpty ? null : '${aiProviders().length}',
+              onTap: () => _open(const AiProvidersPage()),
             ),
           ],
         ),

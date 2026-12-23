@@ -239,6 +239,30 @@ CREATE TABLE sync_state(
     dev TEXT NOT NULL,
     pending INTEGER NOT NULL DEFAULT 0
 );
+", r"
+-- Trackers (trackers/mod.rs, Figma 2.24): one row per novel per service, with its outbox state. `dirty` = a
+-- change not sent yet, held until `not_before` (Undo window); `undo` = the values before the last mark.
+CREATE TABLE book_tracks(
+    book_id INTEGER NOT NULL REFERENCES books(id) ON DELETE CASCADE,
+    service TEXT NOT NULL,
+    remote_id TEXT NOT NULL,
+    entry_id TEXT NOT NULL DEFAULT '',
+    title TEXT NOT NULL DEFAULT '',
+    url TEXT NOT NULL DEFAULT '',
+    status TEXT NOT NULL,
+    chapter REAL NOT NULL DEFAULT 0,
+    total INTEGER NOT NULL DEFAULT 0,
+    score REAL NOT NULL DEFAULT 0,
+    started TEXT NOT NULL DEFAULT '',
+    finished TEXT NOT NULL DEFAULT '',
+    private INTEGER NOT NULL DEFAULT 0,
+    dirty INTEGER NOT NULL DEFAULT 0,
+    not_before INTEGER NOT NULL DEFAULT 0,
+    synced_at INTEGER NOT NULL DEFAULT 0,
+    problem TEXT NOT NULL DEFAULT '',
+    undo TEXT NOT NULL DEFAULT '',
+    PRIMARY KEY(book_id, service)
+);
 "];
 
 pub struct Store {

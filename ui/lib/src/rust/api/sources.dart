@@ -315,6 +315,9 @@ class MoveChoices {
   final bool shelves;
   final bool notes;
   final bool cover;
+
+  /// Tracker links follow the novel.
+  final bool tracking;
   final bool deleteOld;
 
   const MoveChoices({
@@ -322,6 +325,7 @@ class MoveChoices {
     required this.shelves,
     required this.notes,
     required this.cover,
+    required this.tracking,
     required this.deleteOld,
   });
 
@@ -331,6 +335,7 @@ class MoveChoices {
       shelves.hashCode ^
       notes.hashCode ^
       cover.hashCode ^
+      tracking.hashCode ^
       deleteOld.hashCode;
 
   @override
@@ -342,6 +347,7 @@ class MoveChoices {
           shelves == other.shelves &&
           notes == other.notes &&
           cover == other.cover &&
+          tracking == other.tracking &&
           deleteOld == other.deleteOld;
 }
 

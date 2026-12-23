@@ -426,6 +426,13 @@ class MainActivity : FlutterFragmentActivity() {
             .setMethodCallHandler { call, result ->
                 when (call.method) {
                     "get" -> WebFetcher.get(this, call.argument<String>("url")!!) { result.success(it) }
+                    "request" -> WebFetcher.request(
+                        this,
+                        call.argument<String>("url")!!,
+                        call.argument<String>("method") ?: "GET",
+                        call.argument<Map<String, String>>("form"),
+                        call.argument<String>("cookie"),
+                    ) { result.success(it) }
                     "destroy" -> {
                         WebFetcher.destroy()
                         result.success(null)
@@ -440,6 +447,8 @@ class MainActivity : FlutterFragmentActivity() {
                     "clear" -> Drive.clear(this, call.argument<String>("token")!!, result)
                     "dropbox" -> DropboxAuth.signIn(this, result)
                     "dropboxReady" -> result.success(DropboxAuth.key(this).isNotEmpty())
+                    "tracker" -> TrackerAuth.signIn(this, call, result)
+                    "trackerClient" -> result.success(TrackerAuth.clientId(this, call.argument<String>("service")!!))
                     "device" -> result.success(SyncWorker.device(this))
                     "schedule" -> {
                         SyncWorker.setSchedule(this, call.argument<Int>("minutes") ?: 0, call.argument<Boolean>("wifi") ?: false)
@@ -538,6 +547,7 @@ class MainActivity : FlutterFragmentActivity() {
         super.onNewIntent(intent)
         SyncWorker.debugRun(this, intent)
         if (DropboxAuth.onIntent(this, intent)) return
+        if (TrackerAuth.onIntent(intent)) return
         linkOf(intent)?.let { link -> screen?.invokeMethod("openLink", link) ?: run { pendingLink = link } }
         intent.getStringExtra(EXTRA_TAB)?.let {
             cancelNews()
@@ -554,6 +564,7 @@ class MainActivity : FlutterFragmentActivity() {
     override fun onResume() {
         super.onResume()
         DropboxAuth.onResume()
+        TrackerAuth.onResume()
     }
 
     @Deprecated("Deprecated in Java")

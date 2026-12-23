@@ -6,6 +6,7 @@
 // Static analysis wrongly picks the IO variant, thus ignore this
 // ignore_for_file: argument_type_not_assignable
 
+import 'api/ai.dart';
 import 'api/backup.dart';
 import 'api/downloads.dart';
 import 'api/extensions.dart';
@@ -17,6 +18,7 @@ import 'api/reader.dart';
 import 'api/sources.dart';
 import 'api/stats.dart';
 import 'api/sync.dart';
+import 'api/trackers.dart';
 import 'api/tts.dart';
 import 'api/updates.dart';
 
@@ -36,7 +38,23 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
   });
 
   @protected
+  AnyhowException dco_decode_AnyhowException(dynamic raw);
+
+  @protected
+  FutureOr<String> Function(String)
+  dco_decode_DartFn_Inputs_String_Output_String_AnyhowException(dynamic raw);
+
+  @protected
+  Object dco_decode_DartOpaque(dynamic raw);
+
+  @protected
   String dco_decode_String(dynamic raw);
+
+  @protected
+  AiCandidate dco_decode_ai_candidate(dynamic raw);
+
+  @protected
+  AiChoice dco_decode_ai_choice(dynamic raw);
 
   @protected
   AwardItem dco_decode_award_item(dynamic raw);
@@ -117,6 +135,12 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
   SyncSchedule dco_decode_box_autoadd_sync_schedule(dynamic raw);
 
   @protected
+  TrackerAuth dco_decode_box_autoadd_tracker_auth(dynamic raw);
+
+  @protected
+  TrackerEntry dco_decode_box_autoadd_tracker_entry(dynamic raw);
+
+  @protected
   int dco_decode_box_autoadd_u_32(dynamic raw);
 
   @protected
@@ -189,6 +213,9 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
   PlatformInt64 dco_decode_i_64(dynamic raw);
 
   @protected
+  PlatformInt64 dco_decode_isize(dynamic raw);
+
+  @protected
   KokoroProgress dco_decode_kokoro_progress(dynamic raw);
 
   @protected
@@ -202,6 +229,12 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
 
   @protected
   List<String> dco_decode_list_String(dynamic raw);
+
+  @protected
+  List<AiCandidate> dco_decode_list_ai_candidate(dynamic raw);
+
+  @protected
+  List<AiChoice> dco_decode_list_ai_choice(dynamic raw);
 
   @protected
   List<AwardItem> dco_decode_list_award_item(dynamic raw);
@@ -291,6 +324,11 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
   List<QueueRow> dco_decode_list_queue_row(dynamic raw);
 
   @protected
+  List<(String, TrackerAuth)> dco_decode_list_record_string_tracker_auth(
+    dynamic raw,
+  );
+
+  @protected
   List<RepoRow> dco_decode_list_repo_row(dynamic raw);
 
   @protected
@@ -310,6 +348,12 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
 
   @protected
   List<TasteBook> dco_decode_list_taste_book(dynamic raw);
+
+  @protected
+  List<TrackerEntry> dco_decode_list_tracker_entry(dynamic raw);
+
+  @protected
+  List<TrackerHit> dco_decode_list_tracker_hit(dynamic raw);
 
   @protected
   List<UpdateProblemItem> dco_decode_list_update_problem_item(dynamic raw);
@@ -399,6 +443,12 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
   RestNotice? dco_decode_opt_box_autoadd_rest_notice(dynamic raw);
 
   @protected
+  TrackerAuth? dco_decode_opt_box_autoadd_tracker_auth(dynamic raw);
+
+  @protected
+  TrackerEntry? dco_decode_opt_box_autoadd_tracker_entry(dynamic raw);
+
+  @protected
   int? dco_decode_opt_box_autoadd_u_32(dynamic raw);
 
   @protected
@@ -412,6 +462,9 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
 
   @protected
   RecapView dco_decode_recap_view(dynamic raw);
+
+  @protected
+  (String, TrackerAuth) dco_decode_record_string_tracker_auth(dynamic raw);
 
   @protected
   (String, int) dco_decode_record_string_u_32(dynamic raw);
@@ -468,6 +521,24 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
   TasteBook dco_decode_taste_book(dynamic raw);
 
   @protected
+  TrackerAccount dco_decode_tracker_account(dynamic raw);
+
+  @protected
+  TrackerAuth dco_decode_tracker_auth(dynamic raw);
+
+  @protected
+  TrackerEntry dco_decode_tracker_entry(dynamic raw);
+
+  @protected
+  TrackerHit dco_decode_tracker_hit(dynamic raw);
+
+  @protected
+  TrackerSync dco_decode_tracker_sync(dynamic raw);
+
+  @protected
+  TrackerTokens dco_decode_tracker_tokens(dynamic raw);
+
+  @protected
   TtsProgress dco_decode_tts_progress(dynamic raw);
 
   @protected
@@ -495,7 +566,22 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
   UpdateTarget dco_decode_update_target(dynamic raw);
 
   @protected
+  BigInt dco_decode_usize(dynamic raw);
+
+  @protected
+  AnyhowException sse_decode_AnyhowException(SseDeserializer deserializer);
+
+  @protected
+  Object sse_decode_DartOpaque(SseDeserializer deserializer);
+
+  @protected
   String sse_decode_String(SseDeserializer deserializer);
+
+  @protected
+  AiCandidate sse_decode_ai_candidate(SseDeserializer deserializer);
+
+  @protected
+  AiChoice sse_decode_ai_choice(SseDeserializer deserializer);
 
   @protected
   AwardItem sse_decode_award_item(SseDeserializer deserializer);
@@ -594,6 +680,14 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
   );
 
   @protected
+  TrackerAuth sse_decode_box_autoadd_tracker_auth(SseDeserializer deserializer);
+
+  @protected
+  TrackerEntry sse_decode_box_autoadd_tracker_entry(
+    SseDeserializer deserializer,
+  );
+
+  @protected
   int sse_decode_box_autoadd_u_32(SseDeserializer deserializer);
 
   @protected
@@ -670,6 +764,9 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
   PlatformInt64 sse_decode_i_64(SseDeserializer deserializer);
 
   @protected
+  PlatformInt64 sse_decode_isize(SseDeserializer deserializer);
+
+  @protected
   KokoroProgress sse_decode_kokoro_progress(SseDeserializer deserializer);
 
   @protected
@@ -683,6 +780,12 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
 
   @protected
   List<String> sse_decode_list_String(SseDeserializer deserializer);
+
+  @protected
+  List<AiCandidate> sse_decode_list_ai_candidate(SseDeserializer deserializer);
+
+  @protected
+  List<AiChoice> sse_decode_list_ai_choice(SseDeserializer deserializer);
 
   @protected
   List<AwardItem> sse_decode_list_award_item(SseDeserializer deserializer);
@@ -782,6 +885,11 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
   List<QueueRow> sse_decode_list_queue_row(SseDeserializer deserializer);
 
   @protected
+  List<(String, TrackerAuth)> sse_decode_list_record_string_tracker_auth(
+    SseDeserializer deserializer,
+  );
+
+  @protected
   List<RepoRow> sse_decode_list_repo_row(SseDeserializer deserializer);
 
   @protected
@@ -801,6 +909,14 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
 
   @protected
   List<TasteBook> sse_decode_list_taste_book(SseDeserializer deserializer);
+
+  @protected
+  List<TrackerEntry> sse_decode_list_tracker_entry(
+    SseDeserializer deserializer,
+  );
+
+  @protected
+  List<TrackerHit> sse_decode_list_tracker_hit(SseDeserializer deserializer);
 
   @protected
   List<UpdateProblemItem> sse_decode_list_update_problem_item(
@@ -906,6 +1022,16 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
   );
 
   @protected
+  TrackerAuth? sse_decode_opt_box_autoadd_tracker_auth(
+    SseDeserializer deserializer,
+  );
+
+  @protected
+  TrackerEntry? sse_decode_opt_box_autoadd_tracker_entry(
+    SseDeserializer deserializer,
+  );
+
+  @protected
   int? sse_decode_opt_box_autoadd_u_32(SseDeserializer deserializer);
 
   @protected
@@ -919,6 +1045,11 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
 
   @protected
   RecapView sse_decode_recap_view(SseDeserializer deserializer);
+
+  @protected
+  (String, TrackerAuth) sse_decode_record_string_tracker_auth(
+    SseDeserializer deserializer,
+  );
 
   @protected
   (String, int) sse_decode_record_string_u_32(SseDeserializer deserializer);
@@ -975,6 +1106,24 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
   TasteBook sse_decode_taste_book(SseDeserializer deserializer);
 
   @protected
+  TrackerAccount sse_decode_tracker_account(SseDeserializer deserializer);
+
+  @protected
+  TrackerAuth sse_decode_tracker_auth(SseDeserializer deserializer);
+
+  @protected
+  TrackerEntry sse_decode_tracker_entry(SseDeserializer deserializer);
+
+  @protected
+  TrackerHit sse_decode_tracker_hit(SseDeserializer deserializer);
+
+  @protected
+  TrackerSync sse_decode_tracker_sync(SseDeserializer deserializer);
+
+  @protected
+  TrackerTokens sse_decode_tracker_tokens(SseDeserializer deserializer);
+
+  @protected
   TtsProgress sse_decode_tts_progress(SseDeserializer deserializer);
 
   @protected
@@ -1004,7 +1153,31 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
   UpdateTarget sse_decode_update_target(SseDeserializer deserializer);
 
   @protected
+  BigInt sse_decode_usize(SseDeserializer deserializer);
+
+  @protected
+  void sse_encode_AnyhowException(
+    AnyhowException self,
+    SseSerializer serializer,
+  );
+
+  @protected
+  void sse_encode_DartFn_Inputs_String_Output_String_AnyhowException(
+    FutureOr<String> Function(String) self,
+    SseSerializer serializer,
+  );
+
+  @protected
+  void sse_encode_DartOpaque(Object self, SseSerializer serializer);
+
+  @protected
   void sse_encode_String(String self, SseSerializer serializer);
+
+  @protected
+  void sse_encode_ai_candidate(AiCandidate self, SseSerializer serializer);
+
+  @protected
+  void sse_encode_ai_choice(AiChoice self, SseSerializer serializer);
 
   @protected
   void sse_encode_award_item(AwardItem self, SseSerializer serializer);
@@ -1139,6 +1312,18 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
   );
 
   @protected
+  void sse_encode_box_autoadd_tracker_auth(
+    TrackerAuth self,
+    SseSerializer serializer,
+  );
+
+  @protected
+  void sse_encode_box_autoadd_tracker_entry(
+    TrackerEntry self,
+    SseSerializer serializer,
+  );
+
+  @protected
   void sse_encode_box_autoadd_u_32(int self, SseSerializer serializer);
 
   @protected
@@ -1229,6 +1414,9 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
   void sse_encode_i_64(PlatformInt64 self, SseSerializer serializer);
 
   @protected
+  void sse_encode_isize(PlatformInt64 self, SseSerializer serializer);
+
+  @protected
   void sse_encode_kokoro_progress(
     KokoroProgress self,
     SseSerializer serializer,
@@ -1248,6 +1436,15 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
 
   @protected
   void sse_encode_list_String(List<String> self, SseSerializer serializer);
+
+  @protected
+  void sse_encode_list_ai_candidate(
+    List<AiCandidate> self,
+    SseSerializer serializer,
+  );
+
+  @protected
+  void sse_encode_list_ai_choice(List<AiChoice> self, SseSerializer serializer);
 
   @protected
   void sse_encode_list_award_item(
@@ -1403,6 +1600,12 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
   void sse_encode_list_queue_row(List<QueueRow> self, SseSerializer serializer);
 
   @protected
+  void sse_encode_list_record_string_tracker_auth(
+    List<(String, TrackerAuth)> self,
+    SseSerializer serializer,
+  );
+
+  @protected
   void sse_encode_list_repo_row(List<RepoRow> self, SseSerializer serializer);
 
   @protected
@@ -1435,6 +1638,18 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
   @protected
   void sse_encode_list_taste_book(
     List<TasteBook> self,
+    SseSerializer serializer,
+  );
+
+  @protected
+  void sse_encode_list_tracker_entry(
+    List<TrackerEntry> self,
+    SseSerializer serializer,
+  );
+
+  @protected
+  void sse_encode_list_tracker_hit(
+    List<TrackerHit> self,
     SseSerializer serializer,
   );
 
@@ -1568,6 +1783,18 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
   );
 
   @protected
+  void sse_encode_opt_box_autoadd_tracker_auth(
+    TrackerAuth? self,
+    SseSerializer serializer,
+  );
+
+  @protected
+  void sse_encode_opt_box_autoadd_tracker_entry(
+    TrackerEntry? self,
+    SseSerializer serializer,
+  );
+
+  @protected
   void sse_encode_opt_box_autoadd_u_32(int? self, SseSerializer serializer);
 
   @protected
@@ -1587,6 +1814,12 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
 
   @protected
   void sse_encode_recap_view(RecapView self, SseSerializer serializer);
+
+  @protected
+  void sse_encode_record_string_tracker_auth(
+    (String, TrackerAuth) self,
+    SseSerializer serializer,
+  );
 
   @protected
   void sse_encode_record_string_u_32(
@@ -1646,6 +1879,27 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
   void sse_encode_taste_book(TasteBook self, SseSerializer serializer);
 
   @protected
+  void sse_encode_tracker_account(
+    TrackerAccount self,
+    SseSerializer serializer,
+  );
+
+  @protected
+  void sse_encode_tracker_auth(TrackerAuth self, SseSerializer serializer);
+
+  @protected
+  void sse_encode_tracker_entry(TrackerEntry self, SseSerializer serializer);
+
+  @protected
+  void sse_encode_tracker_hit(TrackerHit self, SseSerializer serializer);
+
+  @protected
+  void sse_encode_tracker_sync(TrackerSync self, SseSerializer serializer);
+
+  @protected
+  void sse_encode_tracker_tokens(TrackerTokens self, SseSerializer serializer);
+
+  @protected
   void sse_encode_tts_progress(TtsProgress self, SseSerializer serializer);
 
   @protected
@@ -1677,6 +1931,9 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
 
   @protected
   void sse_encode_update_target(UpdateTarget self, SseSerializer serializer);
+
+  @protected
+  void sse_encode_usize(BigInt self, SseSerializer serializer);
 }
 
 // Section: wire_class

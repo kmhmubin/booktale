@@ -1,6 +1,8 @@
+import 'dart:convert';
 import 'dart:io';
 
 import 'package:booktale/features/browse/extensions.dart';
+import 'package:booktale/features/listen/cloud_voices.dart' show migrateVoiceKeys;
 import 'package:booktale/features/more/backup_page.dart';
 import 'package:booktale/features/more/settings_extras.dart';
 import 'package:booktale/main.dart';
@@ -83,46 +85,51 @@ void main() {
     await t.binding.handlePopRoute();
     await t.pumpAndSettle();
 
-    // Each service: the key field comes first, with "Don't have a key?" under it opening the steps + questions.
-    for (final (id, steps, firstStep) in [
-      ('gemini', 4, 'Open Google AI Studio'),
-      ('eleven', 5, 'Sign up at ElevenLabs'),
+    // Old voice keys move to AI Providers once (values stay sealed).
+    await setAppPref(key: 'voice.keys', value: jsonEncode({'eleven': 'ks1:x', 'azure': 'ks1:y'}));
+    await migrateVoiceKeys();
+    expect(aiProviders()['eleven'], 'ks1:x');
+    expect(aiProviders().containsKey('azure'), isFalse);
+    expect(appPref(key: 'voice.keys'), '');
+    await setAppPref(key: 'ai.providers', value: '{}');
+
+    // Each service without a key: a sheet sends the reader to its key form in AI Providers, with the steps behind
+    // "Don't have a key?".
+    for (final (id, name, steps, firstStep) in [
+      ('gemini', 'Gemini', 3, 'Open Google AI Studio'),
+      ('eleven', 'ElevenLabs', 5, 'Sign up at ElevenLabs'),
     ]) {
       await t.scrollUntilVisible(find.byKey(Key('voice-cloud-$id')), 300, scrollable: find.byType(Scrollable).first);
       await t.tap(find.byKey(Key('voice-cloud-$id')));
       await t.pumpAndSettle();
-      expect(find.byKey(const Key('cloud-key')).hitTestable(), findsOneWidget);
-      expect(find.text(firstStep), findsNothing); // steps aren't on the page
-      expect(find.byKey(const Key('cloud-faq')), findsNothing);
-      await t.tap(find.byKey(const Key('cloud-how')));
+      expect(find.text('$name voices need your $name key'), findsOneWidget);
+      await t.tap(find.byKey(const Key('need-key-add')));
       await t.pumpAndSettle();
-      expect(find.byKey(const Key('help-steps')), findsOneWidget);
+      expect(find.byKey(const Key('add-provider')), findsOneWidget);
+      expect(find.byKey(const Key('provider-gemini')), findsNothing, reason: 'opened at one service');
+      await t.tap(find.byKey(const Key('provider-how')));
+      await t.pumpAndSettle();
       expect(find.text(firstStep), findsOneWidget);
       expect(find.descendant(of: find.byKey(const Key('help-steps')), matching: find.text('$steps')), findsOneWidget);
-      expect(find.byKey(const Key('help-faq')), findsOneWidget);
       await t.binding.handlePopRoute();
       await t.pumpAndSettle();
       if (id == 'gemini') {
-        // A wrong key shows the service's answer and isn't saved.
-        await t.enterText(find.byKey(const Key('cloud-key')), 'not-a-real-key');
-        await t.tap(find.byKey(const Key('cloud-save')));
-        for (var i = 0; i < 40 && find.byKey(const Key('cloud-error')).evaluate().isEmpty; i++) {
+        // A wrong key shows a plain sentence and isn't saved.
+        await t.enterText(find.byKey(const Key('provider-key')), 'not-a-real-key');
+        await t.tap(find.byKey(const Key('provider-save')));
+        for (var i = 0; i < 40 && find.byKey(const Key('provider-error')).evaluate().isEmpty; i++) {
           await t.runAsync(() => Future.delayed(const Duration(milliseconds: 250)));
           await t.pump();
         }
-        expect(t.widget<Text>(find.byKey(const Key('cloud-error'))).data, contains('the key was refused'));
-        expect(appPref(key: 'voice.keys'), anyOf(isNull, '{}'));
+        expect(t.widget<Text>(find.byKey(const Key('provider-error'))).data, contains('That key didn’t work'));
+        expect(aiProviders(), isEmpty);
         FocusManager.instance.primaryFocus?.unfocus();
         await t.pumpAndSettle();
       }
-      // ? opens the same sheet.
-      await t.tap(find.byKey(const Key('help')));
-      await t.pumpAndSettle();
-      expect(find.byKey(const Key('help-steps')), findsOneWidget);
+      // Back without a key: the voices page closes too.
       await t.binding.handlePopRoute();
       await t.pumpAndSettle();
-      await t.binding.handlePopRoute();
-      await t.pumpAndSettle();
+      expect(find.byKey(Key('cloud-$id')), findsNothing);
     }
   });
 

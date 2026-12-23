@@ -117,7 +117,7 @@ class ChallengeActivity : Activity() {
             contentDescription = "Close"
             setOnClickListener { cancel() }
         }, LinearLayout.LayoutParams(dp(40), dp(40)).apply { marginEnd = dp(48) })
-        header.addView(text(host, 17f, 600, FG).apply {
+        if (!signIn) header.addView(text(host, 17f, 600, FG).apply { // Sign In's header has it already
             gravity = Gravity.CENTER
             maxLines = 1
             ellipsize = android.text.TextUtils.TruncateAt.END

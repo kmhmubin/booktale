@@ -16,7 +16,7 @@ class MoveOptions {
   List<String> order = []; // searched sources, first tried first
   Set<String> off = {}; // sources not searched
   bool choose = false; // Let me choose each one
-  bool progress = true, shelves = true, notes = true, cover = true;
+  bool progress = true, shelves = true, notes = true, cover = true, tracking = true;
   bool deleteOld = false;
   String words = ''; // Extra search words
   bool newer = false; // Only matches with newer chapters
@@ -36,6 +36,7 @@ class MoveOptions {
         ..shelves = j['shelves'] != false
         ..notes = j['notes'] != false
         ..cover = j['cover'] != false
+        ..tracking = j['tracking'] != false
         ..deleteOld = j['deleteOld'] == true
         ..words = j['words'] as String? ?? ''
         ..newer = j['newer'] == true
@@ -54,6 +55,7 @@ class MoveOptions {
       'shelves': shelves,
       'notes': notes,
       'cover': cover,
+      'tracking': tracking,
       'deleteOld': deleteOld,
       'words': words,
       'newer': newer,
@@ -73,7 +75,14 @@ class MoveOptions {
   }
 
   MoveChoices get choices =>
-      MoveChoices(progress: progress, shelves: shelves, notes: notes, cover: cover, deleteOld: deleteOld);
+      MoveChoices(
+    progress: progress,
+    shelves: shelves,
+    notes: notes,
+    cover: cover,
+    tracking: tracking,
+    deleteOld: deleteOld,
+  );
 }
 
 /// Move Options (Figma 1.45b). [sources]: every source but the one moving away from.
@@ -260,7 +269,6 @@ class _MoveOptionsPageState extends State<MoveOptionsPage> {
           ],
         ),
         pageLabel(l10n.bringAlong),
-        // ponytail: Tracking (Figma) waits for trackers (7.55); a switch here would do nothing yet.
         Panel(
           indent: 16,
           children: [
@@ -268,6 +276,7 @@ class _MoveOptionsPageState extends State<MoveOptionsPage> {
             SwitchRow(label: l10n.shelves, on: o.shelves, onTap: () => _set(() => o.shelves = !o.shelves)),
             SwitchRow(label: l10n.notesAndHighlights, on: o.notes, onTap: () => _set(() => o.notes = !o.notes)),
             SwitchRow(label: l10n.customCover, on: o.cover, onTap: () => _set(() => o.cover = !o.cover)),
+            SwitchRow(label: l10n.tracking, on: o.tracking, onTap: () => _set(() => o.tracking = !o.tracking)),
           ],
         ),
         pageLabel(l10n.afterMoving),

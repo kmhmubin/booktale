@@ -102,7 +102,10 @@ class AppLocalizationsEn extends AppLocalizations {
   String get tracking => 'Tracking';
 
   @override
-  String get aiHelpers => 'AI Helpers';
+  String get aiHelpers => 'AI Features';
+
+  @override
+  String get aiProviders => 'AI Providers';
 
   @override
   String get privacy => 'Privacy';

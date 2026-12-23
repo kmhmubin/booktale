@@ -15,6 +15,7 @@ import '../../src/rust/api/sources.dart' show SourceFailure, SourceProblem;
 import '../library/library_page.dart' show BookCover, libraryChanged, openBook;
 import '../reader/reader_page.dart';
 import 'problems_page.dart';
+import '../trackers/trackers.dart' show Trackers;
 import 'update_settings.dart';
 
 /// Unread new chapters, for the Recent tab badge (Figma 1.1).
@@ -183,6 +184,8 @@ class RecentPageState extends State<RecentPage> {
       } catch (_) {}
     }
     await updatesFinished();
+    // Trackers both ways, after the chapters are in (Komikku's library-update tracker refresh).
+    unawaited(Trackers.syncLibrary(targets.map((t) => t.bookId.toInt())));
     if (!mounted) return;
     setState(() => _progress = null);
     await _reload();

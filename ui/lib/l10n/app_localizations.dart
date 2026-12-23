@@ -277,8 +277,14 @@ abstract class AppLocalizations {
   /// No description provided for @aiHelpers.
   ///
   /// In en, this message translates to:
-  /// **'AI Helpers'**
+  /// **'AI Features'**
   String get aiHelpers;
+
+  /// No description provided for @aiProviders.
+  ///
+  /// In en, this message translates to:
+  /// **'AI Providers'**
+  String get aiProviders;
 
   /// No description provided for @privacy.
   ///

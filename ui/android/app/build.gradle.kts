@@ -14,6 +14,15 @@ val dropboxKey: String = Properties().apply {
     rootProject.file("local.properties").takeIf { it.exists() }?.inputStream()?.use { load(it) }
 }.getProperty("dropbox.appKey") ?: System.getenv("DROPBOX_APP_KEY") ?: ""
 
+// Trackers (Settings › Tracking): each service's public OAuth client id (PKCE, no secrets), from
+// local.properties `tracker.<service>.clientId=…` or TRACKER_<SERVICE>_CLIENT_ID. A missing one hides that sign-in.
+val localProps = Properties().apply {
+    rootProject.file("local.properties").takeIf { it.exists() }?.inputStream()?.use { load(it) }
+}
+val trackerIds: Map<String, String> = listOf("anilist", "myanimelist", "mangabaka", "novilist", "hardcover").associateWith {
+    localProps.getProperty("tracker.$it.clientId") ?: System.getenv("TRACKER_${it.uppercase()}_CLIENT_ID") ?: ""
+}
+
 android {
     namespace = "app.booktale"
     compileSdk = flutter.compileSdkVersion
@@ -40,6 +49,7 @@ android {
         versionName = flutter.versionName
         manifestPlaceholders["dropboxScheme"] = "db-" + dropboxKey.ifEmpty { "none" }
         resValue("string", "dropbox_key", dropboxKey)
+        trackerIds.forEach { (service, id) -> resValue("string", "tracker_$service", id) }
     }
 
     // Pack only the ABIs flutter asked for (flutter run / --target-platform pass target-platform), so

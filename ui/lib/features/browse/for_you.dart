@@ -9,7 +9,9 @@ import '../../src/rust/api/sources.dart';
 import '../../theme/components.dart';
 import '../../theme/golpo.dart';
 import '../../theme/paper.dart';
+import '../../src/rust/api/ai.dart' show AiCandidate, aiPicks;
 import '../ai/ai.dart' show AiProblem, AiHelpersPage;
+import '../more/settings_extras.dart' show AiProvidersPage, aiActive, aiModel, aiProvider, aiServiceName;
 import '../more/settings_pages.dart' show SwitchRow;
 import '../library/library_page.dart' show BookCover, libraryChanged;
 import 'browse.dart';
@@ -86,9 +88,13 @@ class ForYouData {
     this.different = const [],
     this.justAdded = const [],
     this.genres = const [],
+    this.ai = const [],
   });
 
   final DateTime at;
+
+  /// Picked by AI (5.16), chosen from the picks above.
+  List<Pick> ai;
 
   /// Library novels with a chapter read ("From 86 novels you've read").
   final int read;
@@ -117,6 +123,7 @@ class ForYouData {
       'diff': l(different),
       'new': l(justAdded),
       'genres': genres,
+      'ai': l(ai),
     };
   }
 
@@ -140,6 +147,7 @@ class ForYouData {
         different: l(j['diff']),
         justAdded: l(j['new']),
         genres: [...(j['genres'] as List? ?? const []).cast<String>()],
+        ai: l(j['ai']),
       );
     } catch (_) {
       return null; // an older cache shape: build again
@@ -240,6 +248,59 @@ Future<void> hideAuthor(String author, bool hide) {
 bool get allSources => appPref(key: 'foryou.allSources') != 'off';
 
 bool get aiPicksOn => appPref(key: 'ai.picks') == 'on';
+
+/// AI Picks (5.14–5.16): the model chooses among picks For You already found, so every card opens on a source.
+/// Null when there are too few picks to choose from. Throws the provider's problem as a sentence.
+Future<List<Pick>?> aiPicksFor(ForYouData d, ({String service, String key, String model}) a) async {
+  final seen = <String>{};
+  final cands = [
+    for (final p in visible([...d.top, ...d.genrePicks, ...d.different, for (final r in d.like) ...r.picks, ...d.justAdded]))
+      if (!p.card.inLibrary && seen.add(p.card.url)) p,
+  ].take(40).toList();
+  if (cands.length < 8) return null;
+  // Library novels, most read first ("12 read" says how far in).
+  final lib = [
+    for (final b in await forYouSeed())
+      if (b.inLibrary) b,
+  ]..sort((a, b) => b.read.compareTo(a.read));
+  final read = [
+    for (final b in lib.take(30))
+      '${b.title} (${b.genres.take(4).join(', ')}${b.read > 0 ? '; ${b.read} chapters read' : ''})',
+  ];
+  final t = tastePicks();
+  String genres(bool liked) => [
+    for (final e in t.entries)
+      if (liked ? e.value > 0 : e.value < 0) e.key,
+  ].join(', ');
+  final profile = [
+    'Reader profile:',
+    'In their library: ${read.isEmpty ? 'nothing yet' : read.join('; ')}',
+    if (genres(true).isNotEmpty) 'Likes: ${genres(true)}',
+    if (genres(false).isNotEmpty) 'Not interested in: ${genres(false)}',
+  ].join('\n');
+  final got = await aiPicks(
+    service: a.service,
+    key: a.key,
+    model: a.model,
+    profile: profile,
+    candidates: [
+      for (final (i, p) in cands.indexed)
+        AiCandidate(id: '$i', title: p.card.title, genres: p.card.genre ?? '', source: p.source.name),
+    ],
+  );
+  return [
+    for (final c in got)
+      if (int.tryParse(c.id) case final i? when i < cands.length)
+        Pick(
+          source: cands[i].source,
+          card: cands[i].card,
+          reason: c.reason.isEmpty ? cands[i].reason : c.reason,
+          score: cands[i].score,
+          anchor: cands[i].anchor,
+          author: cands[i].author,
+        ),
+  ];
+}
 
 /// Bumped when taste or hidden lists change, so For You filters again.
 final forYouChanged = ValueNotifier(0);
@@ -551,7 +612,11 @@ class ForYouViewState extends State<ForYouView> {
         })
         .catchError((_) {});
     final stale = _data == null || DateTime.now().difference(_data!.at) > const Duration(hours: 6);
-    if (!_builtThisRun || stale) refresh();
+    if (!_builtThisRun || stale) {
+      refresh();
+    } else if (_data!.ai.isEmpty) {
+      _runAiPicks();
+    }
   }
 
   @override
@@ -608,6 +673,7 @@ class ForYouViewState extends State<ForYouView> {
         _libraryEmpty = !seed.any((b) => b.inLibrary);
         _likeIndex = 0;
       });
+      unawaited(_runAiPicks());
     } catch (_) {
       if (mounted) setState(() => _offline = true); // 5.20: the saved picks stay, with a note
     } finally {
@@ -855,7 +921,7 @@ class ForYouViewState extends State<ForYouView> {
           Padding(
             padding: const EdgeInsets.symmetric(horizontal: 4),
             child: Text(
-              'Get extra picks chosen by an AI model. It’s free and you can turn it off any time.',
+              'Get extra picks chosen by an AI model, using a key from AI Providers. Gemini and OpenRouter keys are free.',
               style: Txt.subhead.copyWith(color: Paper.fg2),
             ),
           ),
@@ -863,22 +929,25 @@ class ForYouViewState extends State<ForYouView> {
           Group(
             children: [
               OptionRow(
-                label: 'Model',
-                trailing: _chevValue('Free'),
+                key: const Key('ai-picks-provider'),
+                label: 'Provider',
+                trailing: _chevValue(aiProvider == null ? 'None' : aiServiceName(aiProvider!)),
                 onTap: () => Navigator.of(context).push(MaterialPageRoute<void>(builder: (_) => const AiHelpersPage())),
               ),
-              OptionRow(
-                label: 'Your Own Key',
-                trailing: _chevValue('Optional'),
-                onTap: () => Navigator.of(context).push(MaterialPageRoute<void>(builder: (_) => const AiHelpersPage())),
-              ),
+              if (aiProvider case final p?)
+                OptionRow(
+                  key: const Key('ai-picks-model'),
+                  label: 'Model',
+                  trailing: _chevValue(aiModel(p)),
+                  onTap: () => Navigator.of(context).push(MaterialPageRoute<void>(builder: (_) => const AiHelpersPage())),
+                ),
             ],
           ),
           const SizedBox(height: 14),
           Padding(
             padding: const EdgeInsets.symmetric(horizontal: 4),
             child: Text(
-              'To choose novels, AI Picks sends the titles and genres of novels you’ve read to the model. Nothing '
+              'To choose novels, AI Picks sends the titles and genres of novels in your library to the model. Nothing '
               'else leaves your device.',
               style: Txt.caption.copyWith(fontWeight: FontWeight.w400),
             ),
@@ -895,15 +964,63 @@ class ForYouViewState extends State<ForYouView> {
     if (on == null || !mounted) return;
     await setAppPref(key: 'ai.picks', value: on ? 'on' : 'off');
     setState(() {});
-    if (on) {
-      // 5.15 AI Choosing, then (no provider yet) why it couldn't.
-      setState(() => _aiChoosing = true);
-      await Future<void>.delayed(const Duration(milliseconds: 1400));
+    if (on) await _runAiPicks(force: true); // 5.15 AI Choosing
+  }
+
+  var _aiChoosing = false, _aiNoSetup = false, _aiFew = false;
+  String? _aiError;
+  DateTime? _aiFailedAt;
+
+  /// Ask the AI to choose from the current picks. Nothing is sent while AI Picks is off; after a failure it waits
+  /// a minute before asking again on its own.
+  Future<void> _runAiPicks({bool force = false}) async {
+    final d = _data;
+    if (!aiPicksOn || d == null) return;
+    if (_aiChoosing) {
+      _aiAgain = true; // new picks arrived mid-run: choose again from them after
+      return;
+    }
+    if (!force && _aiFailedAt != null && DateTime.now().difference(_aiFailedAt!) < const Duration(seconds: 60)) return;
+    setState(() {
+      _aiChoosing = true;
+      _aiNoSetup = false;
+      _aiError = null;
+      _aiFew = false;
+    });
+    try {
+      final a = await aiActive();
+      if (a == null) {
+        _aiNoSetup = true;
+        return;
+      }
+      final got = await aiPicksFor(d, a);
+      _aiFailedAt = null;
+      if (!identical(d, _data)) return; // a newer build replaced these picks; _aiAgain runs on it
+      if (got == null) {
+        _aiFew = true;
+      } else {
+        d.ai = got;
+        await setAppPref(key: 'foryou.cache', value: jsonEncode(d.toJson()));
+      }
+    } catch (e) {
+      // Rust sends the reader-facing sentence as a String; anything else is ours, not the reader's.
+      _aiError = e is String ? e : 'Try again in a moment.';
+      _aiFailedAt = DateTime.now();
+    } finally {
       if (mounted) setState(() => _aiChoosing = false);
+      if (_aiAgain && mounted) {
+        _aiAgain = false;
+        unawaited(_runAiPicks(force: true));
+      }
     }
   }
 
-  var _aiChoosing = false;
+  var _aiAgain = false;
+
+  Future<void> _openProviders() async {
+    await Navigator.of(context).push(MaterialPageRoute<void>(builder: (_) => const AiProvidersPage()));
+    await _runAiPicks(force: true);
+  }
 
   Future<void> _seeAll(String title, String? sub, List<Pick> picks) => Navigator.of(context).push(
     MaterialPageRoute<void>(
@@ -1082,29 +1199,56 @@ class ForYouViewState extends State<ForYouView> {
             onHold: hold,
           ),
         // Picked by AI (5.3, 5.14–5.16).
-        Padding(
-          padding: const EdgeInsets.only(left: 4, top: 28, bottom: 12),
-          child: Text('Picked by AI', style: Txt.section),
-        ),
-        if (!aiPicksOn)
-          _Banner(
-            key: const Key('ai-picks-card'),
-            icon: 'star',
-            title: 'Get picks chosen by AI. It’s free and optional.',
-            action: 'Turn On',
-            onAction: aiPicksSheet,
+        if (aiPicksOn && !_aiChoosing && visible(d.ai).isNotEmpty)
+          _Row(
+            key: const Key('row-ai'),
+            title: 'Picked by AI',
+            onSeeAll: () => _seeAll('Picked by AI', null, visible(d.ai)),
+            picks: visible(d.ai),
+            onOpen: _open,
+            onHold: hold,
           )
-        else if (_aiChoosing)
-          const _Banner(key: Key('ai-picks-choosing'), dot: true, title: 'The AI is choosing novels for you…')
-        else
-          _Banner(
-            key: const Key('ai-picks-problem'),
-            icon: 'alert',
-            title: AiProblem.notSetUp.title,
-            text: AiProblem.notSetUp.body,
-            action: 'Settings',
-            onAction: aiPicksSheet,
+        else ...[
+          Padding(
+            padding: const EdgeInsets.only(left: 4, top: 28, bottom: 12),
+            child: Text('Picked by AI', style: Txt.section),
           ),
+          if (!aiPicksOn)
+            _Banner(
+              key: const Key('ai-picks-card'),
+              icon: 'star',
+              title: 'Get picks chosen by AI. Free with a free key.',
+              action: 'Turn On',
+              onAction: aiPicksSheet,
+            )
+          else if (_aiChoosing)
+            const _Banner(key: Key('ai-picks-choosing'), dot: true, title: 'The AI is choosing novels for you…')
+          else if (_aiNoSetup)
+            _Banner(
+              key: const Key('ai-picks-problem'),
+              icon: 'alert',
+              title: AiProblem.notSetUp.title,
+              text: AiProblem.notSetUp.body,
+              action: 'Add Key',
+              onAction: _openProviders,
+            )
+          else if (_aiFew)
+            const _Banner(
+              key: Key('ai-picks-few'),
+              icon: 'star',
+              title: 'AI Picks needs a few more picks first',
+              text: 'Open some novels from your sources, then refresh.',
+            )
+          else
+            _Banner(
+              key: const Key('ai-picks-error'),
+              icon: 'alert',
+              title: 'AI Picks couldn’t load',
+              text: _aiError ?? 'Try again in a moment.',
+              action: 'Try Again',
+              onAction: () => _runAiPicks(force: true),
+            ),
+        ],
         if (visible(d.justAdded).isNotEmpty)
           _Row(
             key: const Key('row-just-added'),

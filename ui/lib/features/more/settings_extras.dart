@@ -9,15 +9,22 @@ import 'package:path_provider/path_provider.dart';
 
 import '../../main.dart' show restartApp;
 import '../../src/rust/api/backup.dart';
+import '../../src/rust/api/ai.dart';
 import '../../src/rust/api/library.dart';
+import '../../src/rust/api/tts.dart';
 import '../../theme/components.dart';
 import '../../theme/golpo.dart';
 import '../../theme/paper.dart';
 import '../browse/browse.dart' show openInBrowser;
 import '../reader/appearance.dart' show ReaderSettingsCopy;
+import '../trackers/tracking_sheet.dart' show connectTracker;
+import '../trackers/trackers.dart';
 import 'downloads_page.dart' show sizeOf;
 import 'settings_pages.dart' show SwitchRow;
 import 'settings_help.dart';
+import '../listen/kokoro_page.dart' show KokoroPage;
+import '../listen/listen.dart' show listening;
+import '../listen/voice_help.dart' show serviceHelp;
 import '../../theme/faq.dart';
 
 const _screen = MethodChannel('booktale/screen');
@@ -438,27 +445,19 @@ class SvgPictureAppIcon extends StatelessWidget {
 
 // ── Tracking (7.55–7.59) ──────────────────────────────────────────────
 
-const _trackers = [
-  ('anilist', 'AniList', 'A', Color(0xFF02A9FF), 'Light novels and manga'),
-  ('novelupdates', 'NovelUpdates', 'N', Color(0xFF2B7A78), 'Web and light novels'),
-  ('myanimelist', 'MyAnimeList', 'M', Color(0xFF2E51A2), 'Light novels and manga'),
-  ('kitsu', 'Kitsu', 'K', Color(0xFFF75239), 'Light novels'),
-  ('mangaupdates', 'MangaUpdates', 'M', Color(0xFFE07A1F), 'Novels and manga'),
-];
-
 const _trackPrefs = [
   ('track.each', 'Update after each chapter', null, true),
   ('track.complete', 'Mark Completed at the last chapter', null, true),
   ('track.ask', 'Ask before updating', null, false),
   ('track.marked', 'Update when I mark chapters read', 'Not only when I finish reading them', true),
-  ('track.pull', 'Get progress from trackers', 'When you read somewhere else', false),
+  ('track.pull', 'Sync progress both ways', 'Mark chapters read here when a list is further ahead', true),
+  ('track.library', 'Sync trackers on library update', null, true),
   ('track.onadd', 'Show tracking when I add a novel', null, false),
 ];
 
 bool _pref(String key, bool def) => (appPref(key: key) ?? (def ? 'on' : 'off')) == 'on';
 
-/// Tracking (Figma 7.55). Connecting (7.56) needs each service's app sign-in, which isn't in this build.
-// ponytail: 7.57–7.59 (connected, sign-in expired, disconnect) arrive with the tracker client IDs.
+/// Tracking (Figma 7.55): connect (7.56), connected (7.57), sign-in expired (7.58), disconnect (7.59).
 class TrackingPage extends StatefulWidget {
   const TrackingPage({super.key});
 
@@ -467,56 +466,40 @@ class TrackingPage extends StatefulWidget {
 }
 
 class _TrackingPageState extends State<TrackingPage> {
-  Future<void> _connect(String name, String letter, Color colour) async {
-    final go = await showPlainSheet<bool>(
-      context,
-      (context, _) => Padding(
-        padding: const EdgeInsets.fromLTRB(4, 14, 4, 0),
-        child: Column(
-          key: const Key('tracker-connect'),
-          mainAxisSize: MainAxisSize.min,
-          children: [
-            Container(
-              width: 64,
-              height: 64,
-              decoration: BoxDecoration(color: colour, borderRadius: BorderRadius.circular(16)),
-              child: Center(
-                child: Text(letter, style: Txt.section.copyWith(color: Paper.onInverse)),
-              ),
-            ),
-            const SizedBox(height: 14),
-            Text('Connect $name', style: Txt.section),
-            const SizedBox(height: 14),
-            Text(
-              'You’ll sign in on $name’s website. Booktale can then update your reading list, nothing else.',
-              textAlign: TextAlign.center,
-              style: Txt.body.copyWith(color: Paper.fg2),
-            ),
-            const SizedBox(height: 20),
-            SizedBox(
-              width: double.infinity,
-              child: PillButton(
-                key: const Key('tracker-continue'),
-                label: 'Continue to $name',
-                height: 52,
-                onTap: () => Navigator.of(context).pop(true),
-              ),
-            ),
-            const SizedBox(height: 14),
-            GestureDetector(
-              onTap: () => Navigator.of(context).pop(false),
-              child: Text(
-                'Cancel',
-                style: Txt.button.copyWith(color: Paper.fg2, fontWeight: FontWeight.w500),
-              ),
-            ),
-          ],
-        ),
+  @override
+  void initState() {
+    super.initState();
+    Trackers.changed.addListener(_redraw);
+  }
+
+  @override
+  void dispose() {
+    Trackers.changed.removeListener(_redraw);
+    super.dispose();
+  }
+
+  void _redraw() => mounted ? setState(() {}) : null;
+
+  Future<void> _tap(Tracker t) async {
+    final l = Trackers.login(t.id);
+    if (l == null || l.expired) {
+      await connectTracker(context, t);
+      return;
+    }
+    final go = await showDialog<bool>(
+      context: context,
+      builder: (c) => BtAlert(
+        title: 'Disconnect ${t.name}?',
+        message: 'Signed in as ${l.name}. Your list there stays as it is; Booktale stops updating it.',
+        action: 'Disconnect',
+        actionKey: const Key('tracker-disconnect'),
+        destructive: true,
+        onAction: () => Navigator.of(c).pop(true),
       ),
     );
-    if (go == true && mounted) {
-      Toast.show(context, '$name sign-in isn’t set up in this build yet', icon: 'alert');
-    }
+    if (go != true) return;
+    await Trackers.signOut(t.id);
+    if (mounted) Toast.show(context, 'Disconnected ${t.name}', icon: 'tick');
   }
 
   @override
@@ -528,45 +511,85 @@ class _TrackingPageState extends State<TrackingPage> {
         'Tracking',
         'Keep your reading lists on other sites up to date. Booktale updates them when you finish a chapter.',
       ),
+      for (final tr in trackers)
+        if (Trackers.login(tr.id)?.expired ?? false)
+          Padding(
+            padding: const EdgeInsets.only(top: 8),
+            child: Panel(
+              indent: 16,
+              radius: 20,
+              children: [
+                Padding(
+                  key: Key('tracker-expired-${tr.id}'),
+                  padding: const EdgeInsets.fromLTRB(16, 12, 12, 12),
+                  child: Row(
+                    children: [
+                      BtIcon('alert', size: 20, color: Paper.danger),
+                      const SizedBox(width: 12),
+                      Expanded(
+                        child: Column(
+                          crossAxisAlignment: CrossAxisAlignment.start,
+                          children: [
+                            Text('${tr.name} stopped updating', style: Txt.body),
+                            Text('Its sign-in expired. Reconnect to send your progress.', style: Txt.footnote),
+                          ],
+                        ),
+                      ),
+                      const SizedBox(width: 8),
+                      TintButton(label: 'Reconnect', onTap: () => connectTracker(context, tr)),
+                    ],
+                  ),
+                ),
+              ],
+            ),
+          ),
       pageLabel('Services'),
       Panel(
         indent: 16,
         radius: 20,
         children: [
-          for (final (id, name, letter, colour, detail) in _trackers)
-            GestureDetector(
-              key: Key('tracker-$id'),
-              behavior: HitTestBehavior.opaque,
-              onTap: () => _connect(name, letter, colour),
-              child: Padding(
-                padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 14),
-                child: Row(
-                  children: [
-                    Container(
-                      width: 32,
-                      height: 32,
-                      decoration: BoxDecoration(color: colour, borderRadius: BorderRadius.circular(9)),
-                      child: Center(
-                        child: Text(letter, style: Txt.headline.copyWith(color: Paper.onInverse)),
-                      ),
+          for (final tr in trackers)
+            Builder(
+              builder: (context) {
+                final l = Trackers.login(tr.id);
+                return GestureDetector(
+                  key: Key('tracker-${tr.id}'),
+                  behavior: HitTestBehavior.opaque,
+                  onTap: () => _tap(tr),
+                  child: Padding(
+                    padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 14),
+                    child: Row(
+                      children: [
+                        TrackerLogo(tr, size: 32, radius: 9),
+                        const SizedBox(width: 14),
+                        Expanded(
+                          child: Column(
+                            crossAxisAlignment: CrossAxisAlignment.start,
+                            children: [
+                              Text(tr.name, style: Txt.body),
+                              Text(
+                                l == null
+                                    ? tr.detail
+                                    : l.expired
+                                    ? 'Sign-in expired · tap to reconnect'
+                                    : 'Connected · ${l.name}',
+                                style: Txt.footnote.copyWith(color: l != null && l.expired ? Paper.danger : null),
+                              ),
+                            ],
+                          ),
+                        ),
+                        if (l == null)
+                          Text(
+                            'Connect',
+                            style: Txt.button.copyWith(color: Paper.accent, fontWeight: FontWeight.w500),
+                          )
+                        else
+                          BtIcon('chev-right', size: 16, color: Paper.fg2),
+                      ],
                     ),
-                    const SizedBox(width: 14),
-                    Expanded(
-                      child: Column(
-                        crossAxisAlignment: CrossAxisAlignment.start,
-                        children: [
-                          Text(name, style: Txt.body),
-                          Text(detail, style: Txt.footnote),
-                        ],
-                      ),
-                    ),
-                    Text(
-                      'Connect',
-                      style: Txt.button.copyWith(color: Paper.accent, fontWeight: FontWeight.w500),
-                    ),
-                  ],
-                ),
-              ),
+                  ),
+                );
+              },
             ),
         ],
       ),
@@ -596,16 +619,21 @@ class _TrackingPageState extends State<TrackingPage> {
   );
 }
 
-// ── AI providers (7.60–7.64) ──────────────────────────────────────────
+// ── AI providers (7.60–7.64): every AI and online-voice key, in one place ──────
 
-/// Text providers saved on this device: `{service: key or address}`, sealed by the Android Keystore ("ks1:…").
+/// Keys saved on this device: `{service: key or address}`, sealed by the Android Keystore ("ks1:…"). Text AI
+/// (gemini, openrouter, openai, claude, ollama) and voices (gemini, eleven) share this one store.
 Map<String, String> aiProviders() => (jsonDecode(appPref(key: 'ai.providers') ?? '{}') as Map).cast<String, String>();
 
 /// The key (or Ollama address) saved for [service]; null when none, or when it was sealed on another phone.
 Future<String?> aiKey(String service) async {
   final v = aiProviders()[service];
   if (v == null || !v.startsWith('ks1:')) return v; // saved before keys were sealed
-  return _screen.invokeMethod<String>('unseal', v.substring(4));
+  try {
+    return await _screen.invokeMethod<String>('unseal', v.substring(4));
+  } on PlatformException {
+    return null;
+  }
 }
 
 /// Seal and save [key] for [service]; also seals keys saved before sealing existed.
@@ -617,67 +645,208 @@ Future<void> saveAiKey(String service, String key) async {
   await setAppPref(key: 'ai.providers', value: jsonEncode(all));
 }
 
+Future<void> removeAiKey(String service) async {
+  await setAppPref(key: 'ai.providers', value: jsonEncode(aiProviders()..remove(service)));
+  if (appPref(key: 'ai.provider') == service) await setAppPref(key: 'ai.provider', value: '');
+}
+
 const aiServices = [
   ('gemini', 'Gemini', 'Free key from Google AI Studio'),
+  ('openrouter', 'OpenRouter', 'Free models with a free key'),
   ('openai', 'OpenAI', 'Your own key'),
   ('claude', 'Claude', 'Your own key'),
   ('ollama', 'Ollama', 'Runs on your own computer, no key'),
+  ('eleven', 'ElevenLabs', 'Natural voices · your own key'),
 ];
+
+/// What each key turns on.
+const aiUnlocks = {
+  'gemini': 'Text · Voices',
+  'openrouter': 'Text',
+  'openai': 'Text',
+  'claude': 'Text',
+  'ollama': 'Text',
+  'eleven': 'Voices',
+};
+
+/// Services that answer text (the AI helpers and AI Picks).
+const aiTextServices = ['gemini', 'openrouter', 'openai', 'claude', 'ollama'];
 
 String aiServiceName(String id) => aiServices.firstWhere((s) => s.$1 == id, orElse: () => (id, id, '')).$2;
 
-/// Ask the service for its models with this key. Returns how many it lists; throws the service's message.
-Future<int> checkAiKey(String service, String key) async {
-  final client = HttpClient()..connectionTimeout = const Duration(seconds: 15);
-  try {
-    final Uri url;
-    final headers = <String, String>{};
-    switch (service) {
-      case 'gemini':
-        url = Uri.https('generativelanguage.googleapis.com', '/v1beta/models', {'key': key});
-      case 'openai':
-        url = Uri.https('api.openai.com', '/v1/models');
-        headers['authorization'] = 'Bearer $key';
-      case 'claude':
-        url = Uri.https('api.anthropic.com', '/v1/models');
-        headers['x-api-key'] = key;
-        headers['anthropic-version'] = '2023-06-01';
-      default: // ollama: the address of the computer running it
-        final base = key.contains('://') ? key : 'http://$key';
-        url = Uri.parse('${base.replaceAll(RegExp(r'/+$'), '')}/api/tags');
-    }
-    final req = await client.getUrl(url);
-    headers.forEach(req.headers.set);
-    final res = await req.close().timeout(const Duration(seconds: 20));
-    final body = await res.transform(utf8.decoder).join();
-    final json = jsonDecode(body);
-    if (res.statusCode != 200) {
-      final msg = json is Map ? (json['error'] is Map ? json['error']['message'] : json['error']) : null;
-      throw '${msg ?? 'HTTP ${res.statusCode}'}';
-    }
-    final list = json['models'] ?? json['data'];
-    return list is List ? list.length : 0;
-  } on SocketException {
-    throw 'Couldn’t reach it. Check your connection${service == 'ollama' ? ' and the address' : ''}.';
-  } on TimeoutException {
-    throw 'It didn’t answer in time.';
-  } on FormatException {
-    throw 'It answered with something that isn’t a model list.';
-  } finally {
-    client.close();
+/// The text provider the helpers use: the chosen one, else the first saved.
+String? get aiProvider {
+  final saved = aiProviders();
+  final chosen = appPref(key: 'ai.provider');
+  if (chosen != null && saved.containsKey(chosen)) return chosen;
+  return aiTextServices.where(saved.containsKey).firstOrNull;
+}
+
+Future<void> setAiProvider(String service) => setAppPref(key: 'ai.provider', value: service);
+
+const _defaultModels = {
+  'gemini': 'gemini-flash-lite-latest',
+  'claude': 'claude-haiku-5-5',
+  'openrouter': 'openrouter/free',
+};
+
+/// The model [service] answers with.
+String aiModel(String service) => appPref(key: 'ai.model.$service') ?? _defaultModels[service] ?? '';
+
+Future<void> setAiModel(String service, String model) => setAppPref(key: 'ai.model.$service', value: model);
+
+/// A sensible model from [ids] for a newly saved provider.
+String _pickModel(String service, List<String> ids) {
+  final d = _defaultModels[service];
+  if (d != null && (ids.isEmpty || ids.contains(d))) return d;
+  return ids.firstWhere((m) => service == 'openai' && m.contains('mini'), orElse: () => ids.firstOrNull ?? d ?? '');
+}
+
+/// Provider, key and model for an AI call; null when nothing is set up or the key can't be opened here.
+Future<({String service, String key, String model})?> aiActive() async {
+  final s = aiProvider;
+  if (s == null) return null;
+  final key = await aiKey(s);
+  if (key == null) return null;
+  return (service: s, key: key, model: aiModel(s));
+}
+
+/// What the key can use: model ids, or voice names for ElevenLabs. Throws a sentence to show.
+Future<List<String>> _listFor(String service, String key) async => service == 'eleven'
+    ? [for (final v in await ttsCloudVoices(service: service, key: key)) v.id]
+    : aiModels(service: service, key: key);
+
+/// Ask the service what this key can use. Returns how many it lists; throws a sentence to show.
+Future<int> checkAiKey(String service, String key) async => (await _listFor(service, key)).length;
+
+/// When [service] has no key: says so, and offers its key form in AI Providers (7.61). True when a key exists
+/// afterwards. [feature] reads in the title: "ElevenLabs voices need your ElevenLabs key".
+Future<bool> needKey(BuildContext context, String service, String feature) async {
+  if (aiProviders().containsKey(service)) return true;
+  final name = aiServiceName(service);
+  final go = await showBtSheet<bool>(
+    context,
+    title: '',
+    builder: (context, _) => Column(
+      key: const Key('need-key'),
+      crossAxisAlignment: CrossAxisAlignment.stretch,
+      mainAxisSize: MainAxisSize.min,
+      children: [
+        Text('$name $feature need your $name key', style: Txt.section, textAlign: TextAlign.center),
+        const SizedBox(height: 8),
+        Text(
+          'Keys live in AI Providers, so you add each one once.',
+          style: Txt.subhead.copyWith(color: Paper.fg2),
+          textAlign: TextAlign.center,
+        ),
+        const SizedBox(height: 20),
+        PillButton(
+          key: const Key('need-key-add'),
+          label: 'Add Key in AI Providers',
+          onTap: () => Navigator.of(context).pop(true),
+        ),
+      ],
+    ),
+  );
+  if (go != true || !context.mounted) return false;
+  final done = await Navigator.of(context)
+      .push(MaterialPageRoute<String>(builder: (_) => AddProviderPage(service: service)));
+  if (done != null && context.mounted) Toast.show(context, done, icon: 'check-circle');
+  return aiProviders().containsKey(service);
+}
+
+/// AI Providers: every key the app can use, and what each turns on. Features only choose among these.
+class AiProvidersPage extends StatefulWidget {
+  const AiProvidersPage({super.key});
+
+  @override
+  State<AiProvidersPage> createState() => _AiProvidersPageState();
+}
+
+class _AiProvidersPageState extends State<AiProvidersPage> {
+  Future<void> _open(String service) async {
+    final done = await Navigator.of(context)
+        .push(MaterialPageRoute<String>(builder: (_) => AddProviderPage(service: service)));
+    if (!mounted) return;
+    setState(() {});
+    if (done != null) Toast.show(context, done, icon: 'check-circle');
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final saved = aiProviders();
+    return TitlePage(
+      key: const Key('ai-providers'),
+      action: helpButton(context, 'AI Providers', steps: aiSteps['gemini']!, faq: aiFaq),
+      children: [
+        pageTitle('AI Providers', 'Add a key or download once. AI Features and voices each choose from these.'),
+        pageLabel('With Your Own Key'),
+        Panel(
+          indent: 56,
+          radius: 20,
+          children: [
+            for (final (id, label, _) in aiServices)
+              IconRow(
+                key: Key('ai-provider-$id'),
+                icon: 'key',
+                label: label,
+                detail: aiUnlocks[id],
+                value: saved.containsKey(id) ? 'Key saved' : 'Add key',
+                onTap: () => _open(id),
+              ),
+          ],
+        ),
+        pageLabel('On This Phone'),
+        Panel(
+          indent: 56,
+          radius: 20,
+          children: [
+            IconRow(
+              key: const Key('ai-provider-kokoro'),
+              icon: 'sparkles',
+              label: 'Kokoro',
+              detail: 'Voices · free, works offline',
+              value: ttsKokoroSize() > BigInt.zero ? 'Downloaded' : 'Download',
+              onTap: () async {
+                await Navigator.of(context).push(MaterialPageRoute<void>(builder: (_) => const KokoroPage()));
+                if (mounted) setState(() {});
+              },
+            ),
+          ],
+        ),
+        pageLabel('Free'),
+        Panel(
+          indent: 56,
+          radius: 20,
+          children: [
+            IconRow(
+              key: const Key('ai-provider-horde'),
+              icon: 'image',
+              label: 'AI Horde',
+              detail: 'Images · free, no key',
+              trailing: const SizedBox(),
+            ),
+          ],
+        ),
+        pageNote('Keys stay on this device, sealed by Android, and are only sent to their own service.'),
+      ],
+    );
   }
 }
 
-/// Add a Provider (Figma 7.61, 7.62 checking, 7.64 key not working). Returns the service added.
+/// One provider's key (Figma 7.61, 7.62 checking, 7.64 key not working). Returns a toast line when saved.
+/// Without [service] the reader picks the service first.
 class AddProviderPage extends StatefulWidget {
-  const AddProviderPage({super.key});
+  const AddProviderPage({super.key, this.service});
+
+  final String? service;
 
   @override
   State<AddProviderPage> createState() => _AddProviderPageState();
 }
 
 class _AddProviderPageState extends State<AddProviderPage> {
-  var _service = 'gemini';
+  late var _service = widget.service ?? 'gemini';
   final _key = TextEditingController();
   var _checking = false;
   String? _error;
@@ -689,6 +858,7 @@ class _AddProviderPageState extends State<AddProviderPage> {
   }
 
   bool get _ollama => _service == 'ollama';
+  List<SetupStep> get _steps => aiSteps[_service] ?? serviceHelp['eleven']!.steps;
 
   Future<void> _save() async {
     final key = _key.text.trim();
@@ -698,74 +868,90 @@ class _AddProviderPageState extends State<AddProviderPage> {
       _error = null;
     });
     try {
-      final n = await checkAiKey(_service, key);
+      final ids = await _listFor(_service, key);
       await saveAiKey(_service, key);
-      if (!mounted) return;
-      Navigator.of(context).pop('${aiServiceName(_service)} is working · $n model${n == 1 ? '' : 's'} found');
-    } catch (e) {
-      if (mounted) {
-        setState(
-          () => _error = _ollama
-              ? 'Couldn’t reach Ollama there. $e'
-              : 'That key didn’t work. ${aiServiceName(_service)} said: “$e” Check for a missing character and try again.',
-        );
+      if (aiTextServices.contains(_service)) {
+        if (appPref(key: 'ai.model.$_service') == null) await setAiModel(_service, _pickModel(_service, ids));
+        if (aiProvider == _service || appPref(key: 'ai.provider')?.isNotEmpty != true) await setAiProvider(_service);
       }
+      if (!mounted) return;
+      final n = ids.length;
+      final what = _service == 'eleven' ? 'voice' : 'model';
+      Navigator.of(context).pop('${aiServiceName(_service)} is working · $n $what${n == 1 ? '' : 's'} found');
+    } catch (e) {
+      if (mounted) setState(() => _error = '$e');
     }
     if (mounted) setState(() => _checking = false);
+  }
+
+  Future<void> _remove() async {
+    await removeAiKey(_service);
+    if (_service == 'gemini' || _service == 'eleven') {
+      if (listening.voice.startsWith('$_service:')) await listening.setVoice('');
+    }
+    if (mounted) Navigator.of(context).pop('${aiServiceName(_service)} key removed');
   }
 
   @override
   Widget build(BuildContext context) {
     final name = aiServiceName(_service);
+    final saved = aiProviders().containsKey(_service);
     return TitlePage(
       key: const Key('add-provider'),
-      action: helpButton(context, name, steps: aiSteps[_service]!, faq: aiFaq),
+      action: helpButton(context, name, steps: _steps, faq: aiFaq),
       children: [
-        pageTitle('Add a Provider'),
-        pageLabel('Service'),
-        Panel(
-          indent: 16,
-          radius: 20,
-          children: [
-            for (final (id, label, detail) in aiServices)
-              GestureDetector(
-                key: Key('provider-$id'),
-                behavior: HitTestBehavior.opaque,
-                onTap: () => setState(() {
-                  _service = id;
-                  _error = null;
-                }),
-                child: Padding(
-                  padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 11),
-                  child: Row(
-                    children: [
-                      Container(
-                        width: 20,
-                        height: 20,
-                        decoration: BoxDecoration(
-                          shape: BoxShape.circle,
-                          color: _service == id ? Paper.accent : null,
-                          border: _service == id ? null : Border.all(color: Paper.sep, width: 1.5),
+        pageTitle(
+          widget.service == null ? 'Add a Provider' : name,
+          widget.service == null ? null : aiUnlocks[_service],
+        ),
+        if (widget.service == null) ...[
+          pageLabel('Service'),
+          Panel(
+            indent: 16,
+            radius: 20,
+            children: [
+              for (final (id, label, detail) in aiServices)
+                GestureDetector(
+                  key: Key('provider-$id'),
+                  behavior: HitTestBehavior.opaque,
+                  onTap: () => setState(() {
+                    _service = id;
+                    _error = null;
+                  }),
+                  child: Padding(
+                    padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 11),
+                    child: Row(
+                      children: [
+                        Container(
+                          width: 20,
+                          height: 20,
+                          decoration: BoxDecoration(
+                            shape: BoxShape.circle,
+                            color: _service == id ? Paper.accent : null,
+                            border: _service == id ? null : Border.all(color: Paper.sep, width: 1.5),
+                          ),
+                          child: _service == id
+                              ? Center(child: BtIcon('tick', size: 12, color: Paper.onInverse))
+                              : null,
                         ),
-                        child: _service == id ? Center(child: BtIcon('tick', size: 12, color: Paper.onInverse)) : null,
-                      ),
-                      const SizedBox(width: 12),
-                      Expanded(
-                        child: Column(
-                          crossAxisAlignment: CrossAxisAlignment.start,
-                          children: [
-                            Text(label, style: Txt.body),
-                            Text(detail, style: Txt.footnote),
-                          ],
+                        const SizedBox(width: 12),
+                        Expanded(
+                          child: Column(
+                            crossAxisAlignment: CrossAxisAlignment.start,
+                            children: [
+                              Text(label, style: Txt.body),
+                              Text(detail, style: Txt.footnote),
+                            ],
+                          ),
                         ),
-                      ),
-                    ],
+                      ],
+                    ),
                   ),
                 ),
-              ),
-          ],
-        ),
-        pageLabel(_ollama ? 'Address' : 'API key'),
+            ],
+          ),
+        ],
+        pageLabel(_ollama ? 'Address' : (saved ? 'Replace key' : 'API key')),
         Container(
           height: 52,
           padding: const EdgeInsets.symmetric(horizontal: 16),
@@ -785,7 +971,9 @@ class _AddProviderPageState extends State<AddProviderPage> {
                   enableSuggestions: false,
                   style: Txt.body,
                   decoration: InputDecoration.collapsed(
-                    hintText: _ollama ? '192.168.1.20:11434' : 'Paste your key',
+                    hintText: _ollama
+                        ? '192.168.1.20:11434'
+                        : (saved ? 'Key saved · paste a new one' : 'Paste your key'),
                     hintStyle: Txt.body.copyWith(color: Paper.fg2),
                   ),
                 ),
@@ -816,10 +1004,10 @@ class _AddProviderPageState extends State<AddProviderPage> {
         ],
         helpLink(
           context,
-          _ollama ? 'How do I set up Ollama?' : 'Don’t have a key? Get one in ${aiSteps[_service]!.length} steps',
+          _ollama ? 'How do I set up Ollama?' : 'Don’t have a key? Get one in ${_steps.length} steps',
           name,
           key: const Key('provider-how'),
-          steps: aiSteps[_service]!,
+          steps: _steps,
           faq: aiFaq,
         ),
         const SizedBox(height: 20),
@@ -844,6 +1032,15 @@ class _AddProviderPageState extends State<AddProviderPage> {
             ),
           ),
         ),
+        if (saved) ...[
+          const SizedBox(height: 20),
+          Panel(
+            indent: 16,
+            children: [
+              OptionRow(key: const Key('provider-remove'), label: 'Remove Key', color: Paper.danger, onTap: _remove),
+            ],
+          ),
+        ],
         const SizedBox(height: 20),
         Text(
           _ollama

@@ -128,7 +128,7 @@ final serviceHelp = <String, ServiceHelp>{
       step('Copy the key', 'It starts with “AIza”.'),
       step(
         'Paste it below',
-        'Paste the key and tap Check and Save. The same key also works for AI features in More › AI.',
+        'Paste the key and tap Check and Save. The same key also works for AI Features. Keys live in More › AI Providers.',
       ),
     ],
     faq: [

@@ -53,7 +53,7 @@ Future<ListenSettings> listenSettings() =>
 Future<void> setListenSettings({required ListenSettings settings}) =>
     RustLib.instance.api.crateApiTtsSetListenSettings(settings: settings);
 
-/// Voices `service` (azure | google | eleven) offers this key; an error means the key (or region) is wrong.
+/// Voices `service` (gemini | eleven) offers this key; an error means the key is wrong.
 Future<List<CloudVoice>> ttsCloudVoices({
   required String service,
   required String key,

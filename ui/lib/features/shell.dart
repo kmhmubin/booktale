@@ -1,4 +1,5 @@
 import 'more/sync.dart';
+import 'trackers/trackers.dart' show Trackers;
 import 'more/downloads_page.dart';
 import 'more/more_page.dart';
 import 'more/streak_page.dart' show showRestDayNotice;
@@ -58,6 +59,7 @@ class _HomeShellState extends State<HomeShell> with WidgetsBindingObserver {
     // ponytail: checked at start only; a check on resume would catch phones left open overnight.
     WidgetsBinding.instance.addObserver(this);
     Sync.auto('start');
+    Trackers.flush(); // tracker updates left waiting (offline, or closed within the Undo window)
     WidgetsBinding.instance.addPostFrameCallback((_) {
       if (mounted) showRestDayNotice(context);
     });
@@ -68,6 +70,7 @@ class _HomeShellState extends State<HomeShell> with WidgetsBindingObserver {
   void didChangeAppLifecycleState(AppLifecycleState state) {
     // Sync (7.32): back in the app, and on leaving it so the other device has this one's last page.
     if (state == AppLifecycleState.resumed) Sync.auto('resume');
+    if (state == AppLifecycleState.resumed) Trackers.flush();
     if (state == AppLifecycleState.paused) Sync.auto('leave');
     if (state != AppLifecycleState.resumed || !mounted) return;
     showRestDayNotice(context);
