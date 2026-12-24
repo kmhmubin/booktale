@@ -527,7 +527,7 @@ class _NovelPageState extends State<NovelPage> {
     final to = (top + row * 60.0 - 160).clamp(0.0, _scroll.position.maxScrollExtent);
     Paper.eink
         ? _scroll.jumpTo(to)
-        : _scroll.animateTo(to, duration: const Duration(milliseconds: 350), curve: Curves.easeOutCubic);
+        : _scroll.animateTo(to, duration: Motion.page, curve: Motion.curve);
   }
 
   final _listTop = GlobalKey();
@@ -1386,14 +1386,14 @@ class _NovelPageState extends State<NovelPage> {
                             onCover: () => Navigator.of(context).push(
                               PageRouteBuilder<void>(
                                 opaque: false,
-                                transitionDuration: motion(250),
-                                reverseTransitionDuration: motion(250),
+                                transitionDuration: Motion.page,
+                                reverseTransitionDuration: Motion.page,
                                 pageBuilder: (_, _, _) => CoverViewer(
                                   title: info?.title ?? widget.title,
                                   path: info?.coverPath ?? _book?.coverPath,
                                   url: cover,
                                 ),
-                                transitionsBuilder: (_, a, _, child) => FadeTransition(opacity: a, child: child),
+                                transitionsBuilder: (_, a, _, child) => fadeIn(a, child),
                               ),
                             ),
                             onRating: info?.rating == null
@@ -1899,10 +1899,7 @@ class _Header extends StatelessWidget {
         child: SizedBox(
           width: 120,
           height: 180,
-          child: Hero(
-            tag: 'novel-cover',
-            child: BookCover(title: title, path: coverPath, url: cover),
-          ),
+          child: BookCover(title: title, path: coverPath, url: cover),
         ),
       ),
       const SizedBox(width: 16),

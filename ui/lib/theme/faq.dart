@@ -72,7 +72,7 @@ class _FaqListState extends State<FaqList> {
                     ],
                   ),
                   animatedSize(
-                    duration: motion(220),
+                    duration: Motion.quick,
                     alignment: Alignment.topCenter,
                     child: _open != i
                         ? const SizedBox(width: double.infinity)

@@ -181,7 +181,7 @@ class _PagesState extends State<_Pages> with SingleTickerProviderStateMixin {
   final _cache = <int, List<_Page>>{};
   _PageSpec? _laidFor;
   late (int, int) _at; // (chapter, page in chapter)
-  late final _a = AnimationController(vsync: this, duration: const Duration(milliseconds: 320));
+  late final _a = AnimationController(vsync: this, duration: Motion.page);
   int _dir = 0; // turn in progress: 1 next, -1 back
   double _dragged = 0;
 
@@ -326,7 +326,7 @@ class _PagesState extends State<_Pages> with SingleTickerProviderStateMixin {
     final can = _dir != 0 && _step(_at, _dir) != null;
     final go = can && (_a.value > 0.3 || (v.abs() > 400 && v.sign == -_dir));
     if (!can && _dir != 0 && _a.value > 0.05) {
-      await _a.animateBack(0, duration: const Duration(milliseconds: 150));
+      await _a.animateBack(0, duration: Motion.quick);
       widget.onEdge(_dir);
       return;
     }
@@ -334,14 +334,14 @@ class _PagesState extends State<_Pages> with SingleTickerProviderStateMixin {
       await _a.forward();
       _finish();
     } else {
-      await _a.animateBack(0, duration: const Duration(milliseconds: 200));
+      await _a.animateBack(0, duration: Motion.quick);
       setState(() => _dir = 0);
     }
   }
 
   @override
   Widget build(BuildContext context) {
-    _a.duration = Duration(milliseconds: _style == 'curl' ? 560 : 320);
+    _a.duration = _style == 'curl' ? motion(560) : Motion.page; // ponytail: curl keeps its own length, paper needs it
     final page = _page;
     if (page == null) return const SizedBox.expand();
     final other = _dir == 0 ? null : _step(_at, _dir);

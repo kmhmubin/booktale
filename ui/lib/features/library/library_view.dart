@@ -204,7 +204,7 @@ class _LibraryMenuState extends State<LibraryMenu> {
       ];
     }
     return animatedSize(
-      duration: motion(180),
+      duration: Motion.quick,
       alignment: Alignment.topCenter,
       child: Column(key: ValueKey(page), mainAxisSize: MainAxisSize.min, children: rows),
     );

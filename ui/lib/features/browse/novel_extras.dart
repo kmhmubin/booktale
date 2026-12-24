@@ -95,10 +95,7 @@ class CoverViewer extends StatelessWidget {
                     aspectRatio: 2 / 3,
                     child: ClipRRect(
                       borderRadius: BorderRadius.circular(14),
-                      child: Hero(
-                        tag: 'novel-cover',
-                        child: BookCover(title: title, path: path, url: url),
-                      ),
+                      child: BookCover(title: title, path: path, url: url),
                     ),
                   ),
                 ),

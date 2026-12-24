@@ -32,6 +32,7 @@ Future<SearchState?> showSearchSheet(
   return showModalBottomSheet<SearchState>(
     context: context,
     sheetAnimationStyle: einkStyle,
+    routeSettings: const RouteSettings(name: Recede.live), // matches light up in the text behind: it holds still
     isScrollControlled: true,
     useSafeArea: true,
     backgroundColor: const Color(0x00000000),

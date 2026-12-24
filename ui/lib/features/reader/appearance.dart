@@ -113,6 +113,7 @@ Future<void> showAppearanceSheet(BuildContext context, ValueNotifier<ReaderSetti
   return showModalBottomSheet<void>(
     context: context,
     sheetAnimationStyle: einkStyle,
+    routeSettings: const RouteSettings(name: Recede.live), // the text behind previews each change: it holds still
     isScrollControlled: true,
     useSafeArea: true,
     backgroundColor: const Color(0x00000000),
@@ -223,7 +224,7 @@ class _AppearanceSheetState extends State<_AppearanceSheet> {
             child: Padding(
               padding: const EdgeInsets.fromLTRB(20, 18, 20, 22),
               child: animatedSize(
-                duration: motion(220),
+                duration: Motion.quick,
                 alignment: Alignment.bottomCenter,
                 // Narrow phones with the keyboard up: the page scrolls inside the sheet.
                 child: _page == _Page.fonts
@@ -1135,7 +1136,7 @@ class _Segmented extends StatelessWidget {
                   behavior: HitTestBehavior.opaque,
                   onTap: () => onChanged(i),
                   child: AnimatedContainer(
-                    duration: motion(160),
+                    duration: Motion.quick,
                     decoration: i == index
                         ? BoxDecoration(
                             color: p.segmentOn,

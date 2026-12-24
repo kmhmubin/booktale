@@ -1115,6 +1115,9 @@ Future<void> showAiImage(BuildContext context, {required AiImage image, required
   return nav.push(
     PageRouteBuilder<void>(
       opaque: false,
+      transitionDuration: Motion.page,
+      reverseTransitionDuration: Motion.page,
+      transitionsBuilder: (_, a, _, child) => fadeIn(a, child),
       pageBuilder: (viewer, _, _) => ImageViewer(
         path: image.path,
         title: image.title,

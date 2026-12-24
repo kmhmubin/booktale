@@ -34,22 +34,19 @@ class ChapterImage extends StatelessWidget {
           onTap: () => Navigator.of(context).push(
             PageRouteBuilder<void>(
               opaque: false,
-              transitionDuration: motion(250),
-              reverseTransitionDuration: motion(250),
+              transitionDuration: Motion.page,
+              reverseTransitionDuration: Motion.page,
               pageBuilder: (_, _, _) => ImageViewer(path: path),
-              transitionsBuilder: (_, a, _, child) => FadeTransition(opacity: a, child: child),
+              transitionsBuilder: (_, a, _, child) => fadeIn(a, child),
             ),
           ),
-          child: Hero(
-            tag: path,
-            child: ClipRRect(
-              borderRadius: BorderRadius.circular(12),
-              child: Image.file(
-                File(path),
-                cacheWidth: px,
-                fit: BoxFit.fitWidth,
-                errorBuilder: (_, _, _) => const SizedBox(height: 0),
-              ),
+          child: ClipRRect(
+            borderRadius: BorderRadius.circular(12),
+            child: Image.file(
+              File(path),
+              cacheWidth: px,
+              fit: BoxFit.fitWidth,
+              errorBuilder: (_, _, _) => const SizedBox(height: 0),
             ),
           ),
         ),
@@ -85,7 +82,7 @@ class ImageViewer extends StatefulWidget {
 class _ImageViewerState extends State<ImageViewer> with SingleTickerProviderStateMixin {
   static const _bg = Color(0xFF0B0B0D);
   final _zoom = TransformationController();
-  late final _anim = AnimationController(vsync: this, duration: motion(220));
+  late final _anim = AnimationController(vsync: this, duration: Motion.quick);
   Animation<Matrix4>? _to;
   double _scale = 1;
   double _drag = 0; // swipe-down offset while not zoomed
@@ -124,7 +121,7 @@ class _ImageViewerState extends State<ImageViewer> with SingleTickerProviderStat
         : (Matrix4.identity()
             ..translateByDouble(-d.localPosition.dx, -d.localPosition.dy, 0, 1)
             ..scaleByDouble(2, 2, 1, 1));
-    _to = Matrix4Tween(begin: _zoom.value, end: target).animate(CurvedAnimation(parent: _anim, curve: Curves.easeOut));
+    _to = Matrix4Tween(begin: _zoom.value, end: target).animate(CurvedAnimation(parent: _anim, curve: Motion.curve));
     _anim.forward(from: 0);
   }
 
@@ -202,10 +199,7 @@ class _ImageViewerState extends State<ImageViewer> with SingleTickerProviderStat
                       maxScale: 4,
                       panEnabled: _scale > 1.05,
                       child: Center(
-                        child: Hero(
-                          tag: widget.path,
-                          child: Image.file(File(widget.path), fit: BoxFit.contain, width: double.infinity),
-                        ),
+                        child: Image.file(File(widget.path), fit: BoxFit.contain, width: double.infinity),
                       ),
                     ),
                   ),

@@ -87,8 +87,8 @@ class WordCounter extends StatelessWidget {
                   listenable: session,
                   builder: (context, _) => TweenAnimationBuilder<double>(
                     tween: Tween(end: session.words.toDouble()),
-                    duration: motion(700),
-                    curve: Curves.easeOutCubic,
+                    duration: Motion.page,
+                    curve: Motion.curve,
                     builder: (context, v, _) => Text(
                       groupedCount(v.round()),
                       key: const Key('reader-words'),

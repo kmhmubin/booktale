@@ -656,9 +656,9 @@ class ImportShelf extends StatelessWidget {
         Row(
           children: [
             AnimatedSwitcher(
-              duration: still ? Duration.zero : const Duration(milliseconds: 300),
+              duration: still ? Duration.zero : Motion.page,
               transitionBuilder: (child, a) => ScaleTransition(
-                scale: CurvedAnimation(parent: a, curve: Curves.easeOutBack),
+                scale: CurvedAnimation(parent: a, curve: Motion.curve),
                 child: FadeTransition(opacity: a, child: child),
               ),
               child: run.finished
@@ -704,8 +704,8 @@ class _Arrive extends StatelessWidget {
       ? child
       : TweenAnimationBuilder<double>(
           tween: Tween(begin: 0, end: 1),
-          duration: motion(420),
-          curve: Curves.easeOutCubic,
+          duration: Motion.page,
+          curve: Motion.curve,
           builder: (context, t, child) => Opacity(
             opacity: t,
             child: Transform.scale(scale: 1.12 - 0.12 * t, child: child),

@@ -12,29 +12,103 @@ import '../library/library_page.dart' show BookCover;
 import 'listen.dart';
 import 'voice_page.dart';
 
+/// Slides up over the reader and closes by swiping down (HIG: a view closes the way it opened). The finger drives
+/// the route's own animation, so the page tracks it and the reader behind grows back with it ([Recede]). It doesn't
+/// also push the reader sideways (a page route below would slide left).
+class _UpRoute extends PageRoute<void> {
+  _UpRoute() : super(settings: const RouteSettings(name: Recede.name)); // the reader shrinks back under it
+
+  /// Tracking a finger: the slide follows it 1:1 (linear), then settles the same way.
+  var _dragging = false;
+
+  @override
+  Color? get barrierColor => null;
+
+  @override
+  String? get barrierLabel => null;
+
+  @override
+  bool get maintainState => true;
+
+  @override
+  Duration get transitionDuration => Motion.page;
+
+  @override
+  Duration get reverseTransitionDuration => Motion.page;
+
+  @override
+  bool canTransitionFrom(TransitionRoute<dynamic> previousRoute) => false;
+
+  @override
+  Widget buildPage(BuildContext context, Animation<double> animation, Animation<double> secondaryAnimation) =>
+      GestureDetector(
+        // Lists inside (Read Along, Chapters) win their own vertical drags; anywhere else pulls the page down.
+        onVerticalDragStart: (_) => _start(),
+        onVerticalDragUpdate: (d) => controller!.value -= d.primaryDelta! / MediaQuery.sizeOf(context).height,
+        onVerticalDragEnd: (d) => _end(d.primaryVelocity! / MediaQuery.sizeOf(context).height),
+        onVerticalDragCancel: () => _end(0),
+        child: const NowPlayingPage(),
+      );
+
+  @override
+  Widget buildTransitions(
+    BuildContext context,
+    Animation<double> animation,
+    Animation<double> secondaryAnimation,
+    Widget child,
+  ) => calm(
+    context,
+    animation,
+    child,
+    () => SlideTransition(
+      position: (_dragging
+              ? animation
+              : CurvedAnimation(parent: animation, curve: Motion.curve, reverseCurve: Motion.exitCurve))
+          .drive(Tween(begin: const Offset(0, 1), end: Offset.zero)),
+      child: child,
+    ),
+  );
+
+  void _start() {
+    if (_dragging || !isCurrent) return;
+    _dragging = true;
+    changedInternalState();
+    navigator?.didStartUserGesture();
+  }
+
+  /// [velocity] in screen heights per second, down positive. A flick down or a drag past 30% closes; anything else
+  /// goes back up.
+  void _end(double velocity) {
+    if (!_dragging) return;
+    final c = controller!;
+    final close = velocity > 1 || (velocity > -1 && c.value < 0.7);
+    if (close) {
+      navigator?.pop();
+    } else {
+      c.forward();
+    }
+    void done() {
+      navigator?.didStopUserGesture();
+      _dragging = false;
+      if (!close && isActive) changedInternalState();
+    }
+
+    if (!c.isAnimating) return done();
+    late final AnimationStatusListener wait;
+    wait = (status) {
+      if (status.isAnimating) return;
+      c.removeStatusListener(wait);
+      done();
+    };
+    c.addStatusListener(wait);
+  }
+}
+
 /// Now Playing (Figma 3.38): cover, chapter, progress, controls, Speed / Voice / Sleep Timer / Chapters.
 class NowPlayingPage extends StatefulWidget {
   const NowPlayingPage({super.key});
 
-  static Future<void> open(BuildContext context) => Navigator.of(context).push(
-    PageRouteBuilder<void>(
-      transitionDuration: motion(320),
-      reverseTransitionDuration: motion(260),
-      pageBuilder: (_, _, _) => const NowPlayingPage(),
-      transitionsBuilder: (context, a, _, child) => calm(
-        context,
-        a,
-        child,
-        () => SlideTransition(
-          position: Tween(
-            begin: const Offset(0, 1),
-            end: Offset.zero,
-          ).animate(CurvedAnimation(parent: a, curve: Curves.easeOutCubic, reverseCurve: Curves.easeInCubic)),
-          child: child,
-        ),
-      ),
-    ),
-  );
+  static Future<void> open(BuildContext context) => Navigator.of(context).push(_UpRoute());
 
   @override
   State<NowPlayingPage> createState() => _NowPlayingPageState();

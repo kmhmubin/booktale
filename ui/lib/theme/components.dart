@@ -55,7 +55,7 @@ class _PressableState extends State<Pressable> {
     final live = widget.onTap != null || widget.onLongPress != null;
     // Press is quick (120), release a touch slower (180); motion off snaps.
     final still = MediaQuery.disableAnimationsOf(context);
-    final d = still ? Duration.zero : motion(_down ? 120 : 180);
+    final d = still ? Duration.zero : (_down ? Motion.tap : Motion.quick);
     final fill = widget.highlight;
     final hold = widget.onLongPress;
     return GestureDetector(
@@ -74,7 +74,7 @@ class _PressableState extends State<Pressable> {
           ? AnimatedScale(
               scale: _down && !still ? 0.97 : 1,
               duration: d,
-              curve: Curves.easeOutCubic,
+              curve: Motion.curve,
               child: AnimatedOpacity(opacity: _down ? 0.7 : 1, duration: d, child: widget.child),
             )
           : AnimatedContainer(duration: d, color: _down ? fill : fill.withValues(alpha: 0), child: widget.child),
@@ -98,7 +98,7 @@ void holdTap() {
 Widget animatedSize({required Duration duration, required Widget child, AlignmentGeometry alignment = Alignment.center}) =>
     duration == Duration.zero
     ? child
-    : AnimatedSize(duration: duration, curve: Curves.easeOutCubic, alignment: alignment, child: child);
+    : AnimatedSize(duration: duration, curve: Motion.curve, alignment: alignment, child: child);
 
 /// Golpo illustration (assets/golpo): its Paper ink and rust are swapped for the current palette's (the reader's
 /// inside reader sheets, else the app theme's).
@@ -524,7 +524,7 @@ class Segments extends StatelessWidget {
                   behavior: HitTestBehavior.opaque,
                   onTap: () => onChanged(i),
                   child: AnimatedContainer(
-                    duration: motion(160),
+                    duration: Motion.quick,
                     alignment: Alignment.center,
                     decoration: i == index
                         ? BoxDecoration(
@@ -729,7 +729,7 @@ class _BtSwitchState extends State<BtSwitch> {
     return Semantics(
       toggled: on,
       child: AnimatedContainer(
-        duration: motion(180),
+        duration: Motion.quick,
         width: 51,
         height: 31,
         padding: const EdgeInsets.all(2),
@@ -740,8 +740,8 @@ class _BtSwitchState extends State<BtSwitch> {
           borderRadius: BorderRadius.circular(16),
         ),
         child: AnimatedAlign(
-          duration: motion(180),
-          curve: Curves.easeOutCubic,
+          duration: Motion.quick,
+          curve: Motion.curve,
           alignment: on ? Alignment.centerRight : Alignment.centerLeft,
           child: Container(
             width: 27,
@@ -792,8 +792,8 @@ Future<T?> showPopover<T>(
       opaque: false,
       barrierDismissible: true,
       barrierColor: dim ? palette.dim : const Color(0x00000000),
-      transitionDuration: motion(220),
-      reverseTransitionDuration: motion(150),
+      transitionDuration: Motion.quick,
+      reverseTransitionDuration: Motion.quick,
       pageBuilder: (context, _, _) => PaletteScope(
         palette: palette,
         child: Material(
@@ -850,7 +850,6 @@ Future<T?> showPopover<T>(
         ),
       ),
       transitionsBuilder: (context, a, _, child) => calm(context, a, child, () {
-        final curve = CurvedAnimation(parent: a, curve: Curves.easeOutCubic, reverseCurve: Curves.easeIn);
         // Grows out of the corner by its button: the anchor's right edge, under it or above it. A cover menu (with
         // a preview) is centred on screen, so it grows from the centre.
         final size = MediaQuery.sizeOf(context);
@@ -861,14 +860,7 @@ Future<T?> showPopover<T>(
                 (anchor.right.clamp(0.0, size.width) / size.width) * 2 - 1,
                 ((up ? anchor.top : anchor.bottom).clamp(0.0, size.height) / size.height) * 2 - 1,
               );
-        return FadeTransition(
-          opacity: curve,
-          child: ScaleTransition(
-            alignment: origin,
-            scale: Tween(begin: 0.94, end: 1.0).animate(curve),
-            child: child,
-          ),
-        );
+        return fadeScale(a, child, alignment: origin);
       }),
     ),
   );
@@ -907,6 +899,7 @@ class NavFadeObserver extends NavigatorObserver {
   @override
   void didPush(Route<dynamic> route, Route<dynamic>? previousRoute) {
     if (_counts(route)) overlays.value++;
+    Recede.follow(route, previousRoute); // a sheet or Now Playing: the page under it shrinks back
   }
 
   @override
@@ -917,6 +910,7 @@ class NavFadeObserver extends NavigatorObserver {
   @override
   void didRemove(Route<dynamic> route, Route<dynamic>? previousRoute) {
     if (_counts(route)) overlays.value--;
+    Recede.drop(route);
   }
 }
 
@@ -946,7 +940,7 @@ class NavFade extends StatelessWidget {
                 final bg = navFadeColor.value ?? Paper.bg;
                 return AnimatedOpacity(
                   opacity: NavFadeObserver.overlays.value > 0 ? 0 : 1,
-                  duration: motion(200),
+                  duration: Motion.quick,
                   child: DecoratedBox(
                     decoration: BoxDecoration(
                       gradient: LinearGradient(
@@ -1330,7 +1324,7 @@ class _ToastView extends StatefulWidget {
 }
 
 class _ToastViewState extends State<_ToastView> with SingleTickerProviderStateMixin {
-  late final _a = AnimationController(vsync: this, duration: motion(250), reverseDuration: motion(180))..forward();
+  late final _a = AnimationController(vsync: this, duration: Motion.quick, reverseDuration: Motion.quick)..forward();
   var _drag = 0.0;
 
   Future<void> leave() => _a.reverse().orCancel.catchError((_) {});
@@ -1359,7 +1353,7 @@ class _ToastViewState extends State<_ToastView> with SingleTickerProviderStateMi
       child: AnimatedBuilder(
         animation: _a,
         builder: (context, child) {
-          final t = Curves.easeOutCubic.transform(_a.value);
+          final t = Motion.curve.transform(_a.value);
           return Transform.translate(
             offset: Offset(0, (still ? 0 : (1 - t) * 8) + _drag),
             child: Opacity(opacity: t, child: child),
@@ -1668,7 +1662,7 @@ class _ScrollEdgeState extends State<ScrollEdge> {
             child: AnimatedOpacity(
             key: const Key('scroll-edge'),
             opacity: on ? 1 : 0,
-            duration: motion(180),
+            duration: Motion.quick,
             onEnd: () => setState(() => _gone = !widget.shown.value),
             child: Stack(
               children: [

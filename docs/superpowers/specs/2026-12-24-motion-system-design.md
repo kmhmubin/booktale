@@ -1,0 +1,72 @@
+# Booktale motion system
+
+24 Dec 2026. Built from Apple HIG *Motion* (rev. 9 Sep 2025) and Hui Wang, *iOS 26 Motion Design Guide* (Medium,
+Jun 2025). Code: `ui/lib/theme/paper.dart` (`Motion`, `fadeIn`, `fadeScale`, `_Calm`).
+
+**Principle: less motion.** Too much transition makes the app tiring and slow to use. Motion only answers "where
+did this come from / where did it go". Everything picks from **3 transitions, 1 curve, 2 lengths**. Nothing
+bounces, nothing flies, nothing loops except loading.
+
+## The 3 transitions (from the Medium guide)
+
+| # | Transition | Medium § | Used for | Code |
+|---|---|---|---|---|
+| 1 | **Fade** (opacity 0→1) | §1 Opacity | Things that appear over the screen with no place they came from: Search, Cover Viewer, image viewers, Day Complete / Milestone, toasts, reader chrome, content swaps, alerts (Flutter's fade). | `fadeIn(a, child)` |
+| 2 | **Fade + scale** (95%→100%) | §2 Scale | Things that come from a spot or take focus: menus and popovers grow from their button, the note editor, the chapter overview (zooms out from 110%). | `fadeScale(a, child, alignment:, from:)` |
+| 3 | **Directional slide** | §3 Direction | Pages slide in from the right — **same on Android and iOS** — with the edge swipe back. Sheets and Now Playing slide up from the bottom and close downward. | `_Calm` → `CupertinoPageTransitionsBuilder`; Flutter's sheet |
+
+Direction rule: right = deeper, bottom = modal (closes down), in place = fade. Nothing enters from the left or top.
+
+### Slide up + scaling large elements (Medium §2, "Scaling Large Elements")
+
+Every bottom sheet and Now Playing slide up, and the page under them **shrinks to 94%, rounds its corners (28)
+and shows a dark edge**, so the overlay reads as a layer above the page and the page is clearly still there. The
+page follows the overlay's own animation, so dragging a sheet down grows the page back with the finger. Status and
+navigation bar icons turn light over the dark edge.
+
+- Code: `Recede` + `_Receding` in `paper.dart`; started by `NavFadeObserver.didPush` (`components.dart`), so every
+  `showModalBottomSheet` / `showBtSheet` gets it with no call-site change. Now Playing opts in with
+  `RouteSettings(name: Recede.name)` and doesn't push the reader sideways (`_UpRoute.canTransitionFrom` false).
+- Now Playing closes by swiping down anywhere (HIG: closes the way it opened). The finger drives the route's own
+  animation 1:1 (`_UpRoute` in `now_playing.dart`), so the reader grows back with it; a flick down or a drag past 30%
+  closes, anything less springs back up.
+- Not for: popovers, menus, alerts (they scale themselves, transition 2); a sheet over a sheet (the first page stays
+  as it is); reader Appearance and Search (`Recede.live`: the text behind previews each change, so it holds still);
+  onboarding (its own Navigator).
+- Reduce Motion and E-ink: the page stays full size.
+
+## Style
+
+| Token | Value | Use |
+|---|---|---|
+| `Motion.tap` | 120 ms | press-down on a control (`Pressable` only) |
+| `Motion.quick` | 180 ms | in-place changes, menus, toasts, switches, segments, small fades, page-turn snap-back |
+| `Motion.page` | 300 ms | pages, sheets, full-screen views, viewers, scroll jumps, page turn (slide/fade) |
+| `Motion.curve` | `easeOutCubic` | every entrance and every move |
+| `Motion.exitCurve` | `easeInCubic` | leaving (reverse of fades and slides) |
+
+Exceptions, on purpose: page **curl** 560 ms (paper physics, `pages.dart`); Golpo's own timing (`golpo.dart`);
+page-turn shaping curves that follow the finger (`pages.dart`). E-ink: every token is 0. Reduce Motion
+(phone or app): pages, menus and sheets cross-fade; loops hold still.
+
+## Removed
+
+- **Hero flights** (novel cover, cover viewer, chapter images). The fixed `'novel-cover'` tag also flew the wrong
+  cover when a novel was opened from another novel's Similar tab.
+- **Material page motion on Android** (Flutter 3.50 default `PredictiveBackPageTransitionsBuilder`): Android now
+  slides like iOS.
+- The note editor's drop from the top (now fade + scale), the restore checkmark's overshoot (`easeOutBack`),
+  Golpo's expressive curve on onboarding chips, the 1.25× overview zoom (now 1.1×).
+- 13 different durations (120…700) and 9 hard-coded animation lengths → the tokens above.
+
+## Rules for new screens
+
+1. Ask whether it needs to move at all. Default: no.
+2. If it does, pick transition 1, 2 or 3 from the table. No new transition types.
+3. Use `Motion.quick` or `Motion.page` with `Motion.curve`; never a literal duration.
+4. Wrap custom route transitions in `calm()` so Reduce Motion gets a fade.
+5. A view closes the way it opened (HIG).
+
+## Not done (later, only if wanted)
+
+- Haptics stay as they are (switches, segments, long press).

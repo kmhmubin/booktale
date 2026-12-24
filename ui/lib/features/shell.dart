@@ -248,7 +248,7 @@ class _HomeShellState extends State<HomeShell> with WidgetsBindingObserver {
 
   /// Figma 1.1 tab bar; scrolled down it shrinks to the open tab's icon and a smaller Search (1.2).
   Widget _bar(bool mini) {
-    final d = motion(240), h = mini ? 52.0 : barHeight;
+    final d = Motion.quick, h = mini ? 52.0 : barHeight;
     return LayoutBuilder(
       builder: (context, c) {
         final full = c.maxWidth - 10 - barHeight;
@@ -278,7 +278,7 @@ class _HomeShellState extends State<HomeShell> with WidgetsBindingObserver {
         );
         return AnimatedPadding(
           duration: d,
-          curve: Curves.easeOutCubic,
+          curve: Motion.curve,
           padding: EdgeInsets.symmetric(horizontal: mini ? 10 : 0),
           child: SizedBox(
             height: barHeight,
@@ -287,13 +287,13 @@ class _HomeShellState extends State<HomeShell> with WidgetsBindingObserver {
               children: [
                 AnimatedContainer(
                   duration: d,
-                  curve: Curves.easeOutCubic,
+                  curve: Motion.curve,
                   width: mini ? 72 : full,
                   height: h,
                   child: Glass(
                     radius: 32,
                     child: AnimatedSwitcher(
-                      duration: motion(160),
+                      duration: Motion.quick,
                       child: mini
                           ? Semantics(
                               key: const Key('tab-mini'),
@@ -319,7 +319,7 @@ class _HomeShellState extends State<HomeShell> with WidgetsBindingObserver {
                 TweenAnimationBuilder<double>(
                   tween: Tween(end: h),
                   duration: d,
-                  curve: Curves.easeOutCubic,
+                  curve: Motion.curve,
                   builder: (context, size, _) => GlassButton(
                     key: const Key('tab-search'),
                     icon: 'search',
@@ -327,10 +327,10 @@ class _HomeShellState extends State<HomeShell> with WidgetsBindingObserver {
                     size: size,
                     onTap: () => Navigator.of(context).push(
                       PageRouteBuilder<void>(
-                        transitionDuration: motion(300),
-                        reverseTransitionDuration: motion(300),
+                        transitionDuration: Motion.page,
+                        reverseTransitionDuration: Motion.page,
                         pageBuilder: (_, _, _) => const SearchPage(),
-                        transitionsBuilder: (_, a, _, child) => FadeTransition(opacity: a, child: child),
+                        transitionsBuilder: (_, a, _, child) => fadeIn(a, child),
                       ),
                     ),
                   ),

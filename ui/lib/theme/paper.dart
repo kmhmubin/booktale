@@ -1,4 +1,9 @@
+import 'package:cupertino_ui/cupertino_ui.dart' show CupertinoPageTransitionsBuilder;
+import 'package:flutter/foundation.dart' show ValueListenable;
+import 'package:flutter/services.dart' show SystemUiOverlayStyle;
 import 'package:material_ui/material_ui.dart';
+
+import 'look.dart' show barStyle;
 
 /// One mode of the Figma "Booktale Color" collection.
 @immutable
@@ -304,6 +309,128 @@ abstract final class Paper {
 /// A transition's length: none on an E-ink screen.
 Duration motion(int ms) => Paper.eink ? Duration.zero : Duration(milliseconds: ms);
 
+/// The app's whole motion style (docs/superpowers/specs/2026-12-24-motion-system-design.md): three transitions —
+/// [fadeIn], [fadeScale] and the directional slide (pages from the right, sheets from below) — one curve, two
+/// lengths. Anything new picks from these; nothing bounces, nothing flies.
+abstract final class Motion {
+  /// Press down on a control (only Pressable).
+  static Duration get tap => motion(120);
+
+  /// In-place changes, menus, toasts, small fades.
+  static Duration get quick => motion(180);
+
+  /// Pages, sheets, full-screen views, scroll jumps.
+  static Duration get page => motion(300);
+
+  static const curve = Curves.easeOutCubic;
+  static const exitCurve = Curves.easeInCubic;
+}
+
+/// Transition 1, fade: for what appears over the screen with no place it came from (Search, viewers, Day
+/// Complete).
+Widget fadeIn(Animation<double> a, Widget child) => FadeTransition(
+  opacity: CurvedAnimation(parent: a, curve: Motion.curve, reverseCurve: Motion.exitCurve),
+  child: child,
+);
+
+/// Transition 2, fade + scale: for what comes from a spot or takes focus (menus grow from their button, the note
+/// editor, the chapter overview). [from] above 1 zooms out into place.
+Widget fadeScale(Animation<double> a, Widget child, {Alignment alignment = Alignment.center, double from = 0.95}) {
+  final c = CurvedAnimation(parent: a, curve: Motion.curve, reverseCurve: Motion.exitCurve);
+  return FadeTransition(
+    opacity: c,
+    child: ScaleTransition(
+      alignment: alignment,
+      scale: Tween(begin: from, end: 1.0).animate(c),
+      child: child,
+    ),
+  );
+}
+
+/// Scaling large elements (Medium §2): while a bottom sheet or Now Playing is up, the page under it shrinks to 94%,
+/// rounds its corners and shows a dark edge, so the overlay reads as a layer above it. It follows the overlay's own
+/// animation, so dragging a sheet down grows the page back with the finger. Started by `NavFadeObserver`, drawn
+/// by [_Calm]; Reduce Motion and E-ink leave the page still.
+abstract final class Recede {
+  static final _now = ValueNotifier<(Route<dynamic>, Animation<double>)?>(null);
+
+  /// Route name for a full-screen view that recedes the page under it like a sheet does (Now Playing).
+  static const name = 'recede';
+
+  /// Route name for a sheet that previews its changes on the page (reader Appearance, Search): the page holds still.
+  static const live = 'live';
+
+  /// [overlay] was pushed over [page].
+  static void follow(Route<dynamic> overlay, Route<dynamic>? page) {
+    final a = overlay is ModalRoute ? overlay.animation : null;
+    final wants = overlay is ModalBottomSheetRoute ? overlay.settings.name != live : overlay.settings.name == name;
+    // ponytail: one receded page at a time; a sheet over a sheet leaves the first page as it is.
+    if (!wants || a == null || page is! PageRoute || _now.value != null) return;
+    _now.value = (page, a);
+    void done(AnimationStatus s) {
+      if (!s.isDismissed) return;
+      a.removeStatusListener(done);
+      drop(overlay);
+    }
+
+    a.addStatusListener(done);
+  }
+
+  /// Changes when a page starts or stops receding.
+  static ValueListenable<Object?> get changes => _now;
+
+  /// Whether [page] is shrunk back under a sheet now.
+  static bool under(Route<dynamic>? page) => page != null && _now.value?.$1 == page;
+
+  /// [style] with light icons: a receded page has a black edge behind the system bars.
+  static SystemUiOverlayStyle bars(SystemUiOverlayStyle style) =>
+      style.copyWith(statusBarIconBrightness: Brightness.light, systemNavigationBarIconBrightness: Brightness.light);
+
+  /// [overlay] is gone (closed, or removed without closing).
+  static void drop(Route<dynamic> overlay) {
+    if (overlay is ModalRoute && _now.value?.$2 == overlay.animation) _now.value = null;
+  }
+}
+
+/// The page side of [Recede]. Same widgets whether receding or not, so the page never loses its state.
+class _Receding extends StatelessWidget {
+  const _Receding({required this.route, required this.child});
+
+  final Route<dynamic> route;
+  final Widget child;
+
+  @override
+  Widget build(BuildContext context) => ValueListenableBuilder(
+    valueListenable: Recede._now,
+    child: child,
+    builder: (context, now, child) {
+      final a = now != null && now.$1 == route && !MediaQuery.disableAnimationsOf(context) ? now.$2 : null;
+      return AnimatedBuilder(
+        animation: a ?? kAlwaysDismissedAnimation,
+        child: child,
+        builder: (context, child) {
+          final t = Motion.curve.transform((a?.value ?? 0).clamp(0.0, 1.0));
+          // A page that sets its own bar style (the reader) switches it itself, see [Recede.bars].
+          return AnnotatedRegion<SystemUiOverlayStyle>(
+            value: t > 0 ? Recede.bars(barStyle) : barStyle,
+            child: ColoredBox(
+              color: t > 0 ? const Color(0xFF000000) : const Color(0x00000000),
+              child: Transform.scale(
+                scale: 1 - 0.06 * t,
+                child: ClipRRect(
+                  borderRadius: BorderRadius.circular(28 * t),
+                  clipBehavior: t > 0 ? Clip.antiAlias : Clip.none,
+                  child: child,
+                ),
+              ),
+            ),
+          );
+        },
+      );
+    },
+  );
+}
+
 /// Flutter's own dialogs, sheets and snack bars: no animation on E-ink, otherwise their default.
 AnimationStyle? get einkStyle => Paper.eink ? AnimationStyle.noAnimation : null;
 
@@ -328,16 +455,16 @@ class NoFlingPhysics extends ClampingScrollPhysics {
 Widget calm(BuildContext context, Animation<double> a, Widget child, Widget Function() full) =>
     MediaQuery.disableAnimationsOf(context) ? FadeTransition(opacity: a, child: child) : full();
 
-/// Reduce Motion (phone or app setting): pages cross-fade in instead of sliding; otherwise the platform's own.
-/// E-ink: no transition at all.
+/// Transition 3, slide: pages come in from the right, on Android as on iOS (one design, not Material's zoom), with
+/// the edge swipe back. Reduce Motion (phone or app setting) cross-fades instead. E-ink: no transition at all.
 class _Calm extends PageTransitionsBuilder {
   const _Calm();
 
   @override
-  Duration get transitionDuration => motion(300);
+  Duration get transitionDuration => Motion.page;
 
   @override
-  Duration get reverseTransitionDuration => motion(300);
+  Duration get reverseTransitionDuration => Motion.page;
 
   @override
   Widget buildTransitions<T>(
@@ -348,7 +475,16 @@ class _Calm extends PageTransitionsBuilder {
     Widget child,
   ) => MediaQuery.disableAnimationsOf(context)
       ? FadeTransition(opacity: animation, child: child)
-      : const PageTransitionsTheme().buildTransitions(route, context, animation, secondaryAnimation, child);
+      : _Receding(
+          route: route,
+          child: const CupertinoPageTransitionsBuilder().buildTransitions(
+            route,
+            context,
+            animation,
+            secondaryAnimation,
+            child,
+          ),
+        );
 }
 
 /// Text styles from the Figma type styles (Display/*, UI/*, Novel/*).

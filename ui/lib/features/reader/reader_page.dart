@@ -201,12 +201,12 @@ class _ReaderPageState extends State<ReaderPage> with SingleTickerProviderStateM
       if (!mounted) return;
       Navigator.of(context).push(
         PageRouteBuilder<void>(
-          transitionDuration: motion(300),
-          reverseTransitionDuration: motion(300),
+          transitionDuration: Motion.page,
+          reverseTransitionDuration: Motion.page,
           // Streak — Milestone (7.14) on day 7, 30 and 100.
           pageBuilder: (_, _, _) =>
               milestones.contains(streak) ? MilestonePage(days: streak) : DayCompletePage(streak: streak, week: v.week),
-          transitionsBuilder: (_, a, _, child) => FadeTransition(opacity: a, child: child),
+          transitionsBuilder: (_, a, _, child) => fadeIn(a, child),
         ),
       );
     }, onError: (_) {});
@@ -229,6 +229,7 @@ class _ReaderPageState extends State<ReaderPage> with SingleTickerProviderStateM
     // The book's language, for Translate.
     bookLang(widget.book.id, widget.book.sourceId).then((l) => _bookLang = l).catchError((_) => _bookLang);
     listening.addListener(_pollListen);
+    Recede.changes.addListener(_recede);
     _clock = Timer.periodic(const Duration(seconds: 1), (_) => _clockTick());
     _keys.setMethodCallHandler((c) async {
       if (c.method == 'turn' && ModalRoute.of(context)?.isCurrent == true) _turn(c.arguments as int);
@@ -236,8 +237,14 @@ class _ReaderPageState extends State<ReaderPage> with SingleTickerProviderStateM
     _init();
   }
 
+  /// A sheet or Now Playing shrinks the reader back: the bar icons turn light over the black edge.
+  void _recede() {
+    if (mounted) setState(() {});
+  }
+
   @override
   void dispose() {
+    Recede.changes.removeListener(_recede);
     // Sync Settings › Closing a Novel: after the last position is saved.
     Future<void>.delayed(const Duration(seconds: 1), () => Sync.auto('close'));
     // After this frame: the tree is locked during dispose and NavFade listens. Only if it's still ours, so a reader
@@ -344,7 +351,7 @@ class _ReaderPageState extends State<ReaderPage> with SingleTickerProviderStateM
     final to = (pos.pixels + dir * pos.viewportDimension * 0.85).clamp(pos.minScrollExtent, pos.maxScrollExtent);
     Paper.eink
         ? _scroll.jumpTo(to)
-        : _scroll.animateTo(to, duration: const Duration(milliseconds: 250), curve: Curves.easeOutCubic);
+        : _scroll.animateTo(to, duration: Motion.page, curve: Motion.curve);
   }
 
   List<_Item> _items(int c, List<Block> blocks) => [
@@ -1004,7 +1011,7 @@ class _ReaderPageState extends State<ReaderPage> with SingleTickerProviderStateM
     if (Paper.eink) return _scroll.jumpTo(to);
     _following = true;
     _scroll
-        .animateTo(to, duration: const Duration(milliseconds: 450), curve: Curves.easeInOutCubic)
+        .animateTo(to, duration: Motion.page, curve: Motion.curve)
         .whenComplete(() => _following = false);
   }
 
@@ -1619,12 +1626,14 @@ class _ReaderPageState extends State<ReaderPage> with SingleTickerProviderStateM
       },
       child: AnnotatedRegion<SystemUiOverlayStyle>(
         // Not the .light/.dark presets: they paint the navigation bar black.
-        value: SystemUiOverlayStyle(
-          statusBarColor: const Color(0x00000000),
-          statusBarIconBrightness: look.dark ? Brightness.light : Brightness.dark,
-          systemNavigationBarColor: const Color(0x00000000),
-          systemNavigationBarIconBrightness: look.dark ? Brightness.light : Brightness.dark,
-          systemNavigationBarContrastEnforced: false,
+        value: (Recede.under(ModalRoute.of(context)) ? Recede.bars : (SystemUiOverlayStyle s) => s)(
+          SystemUiOverlayStyle(
+            statusBarColor: const Color(0x00000000),
+            statusBarIconBrightness: look.dark ? Brightness.light : Brightness.dark,
+            systemNavigationBarColor: const Color(0x00000000),
+            systemNavigationBarIconBrightness: look.dark ? Brightness.light : Brightness.dark,
+            systemNavigationBarContrastEnforced: false,
+          ),
         ),
         child: PaletteScope(
           palette: p,
@@ -1745,7 +1754,7 @@ class _ReaderPageState extends State<ReaderPage> with SingleTickerProviderStateM
                               !(_settings?.value.showProgress ?? true)
                           ? 0
                           : 1,
-                      duration: motion(200),
+                      duration: Motion.quick,
                       child: Text(
                         settings.paged ? _pageNo : '$_minutesLeft min left in chapter',
                         key: const Key('reader-time-left'),
@@ -1760,7 +1769,7 @@ class _ReaderPageState extends State<ReaderPage> with SingleTickerProviderStateM
                   child: IgnorePointer(
                     child: AnimatedOpacity(
                       opacity: _scrubbing ? 1 : 0,
-                      duration: motion(150),
+                      duration: Motion.quick,
                       child: ColoredBox(color: look.bg.withValues(alpha: 0.6)),
                     ),
                   ),
@@ -1775,8 +1784,8 @@ class _ReaderPageState extends State<ReaderPage> with SingleTickerProviderStateM
                   child: IgnorePointer(
                     child: TweenAnimationBuilder<double>(
                       tween: Tween(end: _scrubbing ? 1 : (_rail ? 0.35 : 0)),
-                      duration: motion(220),
-                      curve: Curves.easeOut,
+                      duration: Motion.quick,
+                      curve: Motion.curve,
                       builder: (context, on, _) =>
                           on < 0.01 ? const SizedBox.shrink() : EdgeBlur(on: on, tint: look.bg),
                     ),
@@ -1803,7 +1812,7 @@ class _ReaderPageState extends State<ReaderPage> with SingleTickerProviderStateM
                         ignoring: !_rail,
                         child: AnimatedOpacity(
                           opacity: _rail ? 1 : 0,
-                          duration: motion(200),
+                          duration: Motion.quick,
                           child: ChapterRail(
                             chapter: current,
                             blocks: here.length,
@@ -1986,7 +1995,7 @@ class _ReaderPageState extends State<ReaderPage> with SingleTickerProviderStateM
                     child: IgnorePointer(
                       child: AnimatedOpacity(
                         opacity: _autoPaused ? 1 : 0,
-                        duration: motion(200),
+                        duration: Motion.quick,
                         child: Text(
                           l10n.pausedTapToKeepScrolling,
                           textAlign: TextAlign.center,
@@ -2066,8 +2075,8 @@ class _ReaderPageState extends State<ReaderPage> with SingleTickerProviderStateM
                 // Now playing (Figma 3.36; above the pill when the controls show, 3.37).
                 if (_listening)
                   AnimatedPositioned(
-                    duration: motion(200),
-                    curve: Curves.easeOutCubic,
+                    duration: Motion.quick,
+                    curve: Motion.curve,
                     left: 0,
                     right: 0,
                     bottom: _chrome ? barBottom(context) + 52 + 10 : 28,
@@ -2252,7 +2261,7 @@ class _Chrome extends StatelessWidget {
         ignoring: !visible,
         child: AnimatedOpacity(
           opacity: visible ? 1 : 0,
-          duration: motion(200),
+          duration: Motion.quick,
           child: top ? child : Center(child: child),
         ),
       ),
@@ -2277,7 +2286,7 @@ class _Edge extends StatelessWidget {
       child: IgnorePointer(
         child: AnimatedOpacity(
           opacity: visible ? 1 : 0,
-          duration: motion(200),
+          duration: Motion.quick,
           child: DecoratedBox(
             decoration: BoxDecoration(
               gradient: LinearGradient(

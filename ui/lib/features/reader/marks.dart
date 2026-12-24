@@ -657,8 +657,8 @@ class _ModeBarState extends State<ModeBar> {
         child: Stack(
           children: [
             AnimatedPositioned(
-              duration: motion(240),
-              curve: Curves.easeOutCubic,
+              duration: Motion.quick,
+              curve: Motion.curve,
               left: widget.mode * w,
               top: 0,
               bottom: 0,
@@ -686,7 +686,7 @@ class _ModeBarState extends State<ModeBar> {
                         onTap: () => _pick(i),
                         child: TweenAnimationBuilder<double>(
                           tween: Tween(end: i == widget.mode ? 1 : 0),
-                          duration: motion(200),
+                          duration: Motion.quick,
                           builder: (context, on, _) => Column(
                             mainAxisAlignment: MainAxisAlignment.center,
                             children: [
@@ -1428,21 +1428,12 @@ Future<String?> showNoteSheet(
     barrierDismissible: true,
     barrierLabel: 'Close',
     barrierColor: const Color(0x33000000),
-    transitionDuration: motion(220),
+    transitionDuration: Motion.quick,
     transitionBuilder: (context, a, _, child) => calm(
       context,
       a,
       child,
-      () => FadeTransition(
-        opacity: a,
-        child: SlideTransition(
-          position: Tween(
-            begin: const Offset(0, -0.06),
-            end: Offset.zero,
-          ).animate(CurvedAnimation(parent: a, curve: Curves.easeOutCubic)),
-          child: child,
-        ),
-      ),
+      () => fadeScale(a, child),
     ),
     pageBuilder: (context, _, _) {
       final p = palette;

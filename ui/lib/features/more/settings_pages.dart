@@ -1052,7 +1052,7 @@ class _Pick extends StatelessWidget {
       child: Column(
         children: [
           AnimatedContainer(
-            duration: motion(180),
+            duration: Motion.quick,
             padding: const EdgeInsets.all(4),
             decoration: BoxDecoration(
               borderRadius: BorderRadius.circular(radius + 4),
