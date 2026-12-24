@@ -14,6 +14,11 @@ import 'package:flutter_rust_bridge/flutter_rust_bridge_for_generated.dart';
 void setTestSources({required bool on_}) =>
     RustLib.instance.api.crateApiExtensionsSetTestSources(on_: on_);
 
+/// A source's logo (PNG bytes): bundled for official plugins, else fetched from its repository. None when the
+/// repository lists none; the app shows the name's first letter then.
+Future<Uint8List?> sourceIcon({required String id}) =>
+    RustLib.instance.api.crateApiExtensionsSourceIcon(id: id);
+
 /// Extensions (Figma 5.27): Updates, Installed, Available, from the saved indexes (no network).
 Future<ExtensionsView> extensionsView() =>
     RustLib.instance.api.crateApiExtensionsExtensionsView();

@@ -37,6 +37,9 @@ class _HomeShellState extends State<HomeShell> with WidgetsBindingObserver {
   /// Library select mode (Figma 1.26): its toolbar takes the tab bar's place.
   final _selecting = ValueNotifier(false);
 
+  /// Tab bar shrunk by scrolling down (Figma 1.2).
+  final _mini = ValueNotifier(false);
+
   static const _tabs = [('Library', 'library'), ('Recent', 'clock'), ('Browse', 'browse'), ('More', 'more-tab')];
   static const _screen = MethodChannel('booktale/screen');
 
@@ -104,6 +107,7 @@ class _HomeShellState extends State<HomeShell> with WidgetsBindingObserver {
   /// Hidden novels hide again when you leave Library (Figma 1.42).
   void _goTab(int i) {
     if (i != 0) _hiddenShelf.value = false;
+    _mini.value = false;
     setState(() => _tab = i);
   }
 
@@ -112,6 +116,7 @@ class _HomeShellState extends State<HomeShell> with WidgetsBindingObserver {
     WidgetsBinding.instance.removeObserver(this);
     _hiddenShelf.dispose();
     _selecting.dispose();
+    _mini.dispose();
     super.dispose();
   }
 
@@ -178,7 +183,9 @@ class _HomeShellState extends State<HomeShell> with WidgetsBindingObserver {
         children: [
           Padding(
             padding: EdgeInsets.only(bottom: mini == null ? 0 : _miniSpace),
-            child: IndexedStack(
+            child: NotificationListener<ScrollUpdateNotification>(
+              onNotification: _watchBar,
+              child: IndexedStack(
               index: _tab,
               children: [
                 LibraryPage(hiddenShelf: _hiddenShelf, selecting: _selecting),
@@ -186,6 +193,7 @@ class _HomeShellState extends State<HomeShell> with WidgetsBindingObserver {
                 const BrowsePage(),
                 MorePage(visible: _tab == 3),
               ],
+            ),
             ),
           ),
           // Content fades out under the tab bar. Select mode draws its own under its toolbar.
@@ -228,57 +236,7 @@ class _HomeShellState extends State<HomeShell> with WidgetsBindingObserver {
                 child: ValueListenableBuilder(
                   valueListenable: _selecting,
                   builder: (context, selecting, bar) => selecting ? const SizedBox.shrink() : bar!,
-                  child: Row(
-                    children: [
-                      Expanded(
-                        child: Glass(
-                          radius: 32,
-                          child: SizedBox(
-                            height: barHeight,
-                            child: Padding(
-                              padding: const EdgeInsets.symmetric(horizontal: 4),
-                              child: Row(
-                                children: [
-                                  for (var i = 0; i < _tabs.length; i++)
-                                    Expanded(
-                                      child: Builder(
-                                        builder: (tabContext) => ValueListenableBuilder(
-                                          valueListenable: recentBadge,
-                                          builder: (_, badge, _) => _TabCell(
-                                            key: Key('tab-${_tabs[i].$1.toLowerCase()}'),
-                                            label: _tabs[i].$1,
-                                            icon: _tabs[i].$2,
-                                            selected: _tab == i,
-                                            badge: i == 1 ? badge : 0,
-                                            onTap: () => _goTab(i),
-                                            onLongPress: i == 0 ? () => _libraryHold(tabContext) : null,
-                                          ),
-                                        ),
-                                      ),
-                                    ),
-                                ],
-                              ),
-                            ),
-                          ),
-                        ),
-                      ),
-                      const SizedBox(width: 10),
-                      GlassButton(
-                        key: const Key('tab-search'),
-                        icon: 'search',
-                        label: 'Search',
-                        size: barHeight,
-                        onTap: () => Navigator.of(context).push(
-                          PageRouteBuilder<void>(
-                            transitionDuration: motion(300),
-                            reverseTransitionDuration: motion(300),
-                            pageBuilder: (_, _, _) => const SearchPage(),
-                            transitionsBuilder: (_, a, _, child) => FadeTransition(opacity: a, child: child),
-                          ),
-                        ),
-                      ),
-                    ],
-                  ),
+                  child: ValueListenableBuilder(valueListenable: _mini, builder: (context, mini, _) => _bar(mini)),
                 ),
               ),
             ),
@@ -286,6 +244,115 @@ class _HomeShellState extends State<HomeShell> with WidgetsBindingObserver {
         ],
       ),
     );
+  }
+
+  /// Figma 1.1 tab bar; scrolled down it shrinks to the open tab's icon and a smaller Search (1.2).
+  Widget _bar(bool mini) {
+    final d = motion(240), h = mini ? 52.0 : barHeight;
+    return LayoutBuilder(
+      builder: (context, c) {
+        final full = c.maxWidth - 10 - barHeight;
+        final tabs = Padding(
+          padding: const EdgeInsets.symmetric(horizontal: 4),
+          child: Row(
+            children: [
+              for (var i = 0; i < _tabs.length; i++)
+                Expanded(
+                  child: Builder(
+                    builder: (tabContext) => ValueListenableBuilder(
+                      valueListenable: recentBadge,
+                      builder: (_, badge, _) => _TabCell(
+                        key: Key('tab-${_tabs[i].$1.toLowerCase()}'),
+                        label: _tabs[i].$1,
+                        icon: _tabs[i].$2,
+                        selected: _tab == i,
+                        badge: i == 1 ? badge : 0,
+                        onTap: () => _goTab(i),
+                        onLongPress: i == 0 ? () => _libraryHold(tabContext) : null,
+                      ),
+                    ),
+                  ),
+                ),
+            ],
+          ),
+        );
+        return AnimatedPadding(
+          duration: d,
+          curve: Curves.easeOutCubic,
+          padding: EdgeInsets.symmetric(horizontal: mini ? 10 : 0),
+          child: SizedBox(
+            height: barHeight,
+            child: Row(
+              crossAxisAlignment: CrossAxisAlignment.end,
+              children: [
+                AnimatedContainer(
+                  duration: d,
+                  curve: Curves.easeOutCubic,
+                  width: mini ? 72 : full,
+                  height: h,
+                  child: Glass(
+                    radius: 32,
+                    child: AnimatedSwitcher(
+                      duration: motion(160),
+                      child: mini
+                          ? Semantics(
+                              key: const Key('tab-mini'),
+                              button: true,
+                              label: 'Show Tabs, ${_tabs[_tab].$1}',
+                              child: Pressable(
+                                onTap: () => _mini.value = false,
+                                child: Center(child: BtIcon(_tabs[_tab].$2, size: 22, color: Paper.accent)),
+                              ),
+                            )
+                          // Laid out at full width while the pill shrinks, so the cells never squeeze.
+                          : OverflowBox(
+                              minWidth: full,
+                              maxWidth: full,
+                              minHeight: barHeight,
+                              maxHeight: barHeight,
+                              child: tabs,
+                            ),
+                    ),
+                  ),
+                ),
+                const Spacer(),
+                TweenAnimationBuilder<double>(
+                  tween: Tween(end: h),
+                  duration: d,
+                  curve: Curves.easeOutCubic,
+                  builder: (context, size, _) => GlassButton(
+                    key: const Key('tab-search'),
+                    icon: 'search',
+                    label: 'Search',
+                    size: size,
+                    onTap: () => Navigator.of(context).push(
+                      PageRouteBuilder<void>(
+                        transitionDuration: motion(300),
+                        reverseTransitionDuration: motion(300),
+                        pageBuilder: (_, _, _) => const SearchPage(),
+                        transitionsBuilder: (_, a, _, child) => FadeTransition(opacity: a, child: child),
+                      ),
+                    ),
+                  ),
+                ),
+              ],
+            ),
+          ),
+        );
+      },
+    );
+  }
+
+  /// Scrolling a tab's page down shrinks the tab bar; scrolling back up or reaching the top restores it.
+  bool _watchBar(ScrollUpdateNotification n) {
+    if (n.depth != 0 || n.metrics.axis != Axis.vertical) return false;
+    final delta = n.scrollDelta ?? 0;
+    if (n.metrics.pixels <= 0 || (delta < -4 && n.dragDetails != null)) {
+      _mini.value = false;
+    } else if (delta > 4 && n.dragDetails != null && n.metrics.pixels > 80) {
+      _mini.value = true;
+    }
+    return false;
   }
 }
 

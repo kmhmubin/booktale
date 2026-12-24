@@ -47,6 +47,9 @@ class LibraryPage extends StatefulWidget {
 class _LibraryPageState extends State<LibraryPage> {
   List<BookItem>? _books;
   final _edge = ValueNotifier(false); // scrolled past the title (1.2)
+  // The shelf chips in the list and their pinned copy in the scroll edge keep one horizontal offset between them.
+  final _chipScroll = ScrollController();
+  var _bandChips = ScrollController();
 
   /// Library novels of the source that fails most (Figma 1.44); empty when nothing is broken.
   List<UpdateProblemItem> _broken = const [];
@@ -197,6 +200,18 @@ class _LibraryPageState extends State<LibraryPage> {
     widget.hiddenShelf.addListener(_hiddenChanged);
     libraryChanged.addListener(_refresh);
     _refresh();
+    _edge.addListener(_handOverChips);
+  }
+
+  void _handOverChips() {
+    final (from, to) = _edge.value ? (_chipScroll, null) : (_bandChips, _chipScroll);
+    final at = from.hasClients ? from.offset : 0.0;
+    if (to == null) {
+      _bandChips.dispose();
+      _bandChips = ScrollController(initialScrollOffset: at);
+    } else if (to.hasClients) {
+      to.jumpTo(at.clamp(0, to.position.maxScrollExtent));
+    }
   }
 
   @override
@@ -204,6 +219,8 @@ class _LibraryPageState extends State<LibraryPage> {
     widget.hiddenShelf.removeListener(_hiddenChanged);
     libraryChanged.removeListener(_refresh);
     _edge.dispose();
+    _chipScroll.dispose();
+    _bandChips.dispose();
     super.dispose();
   }
 
@@ -507,12 +524,13 @@ class _LibraryPageState extends State<LibraryPage> {
     );
   }
 
-  Widget _chips() {
+  Widget _chips([ScrollController? controller]) {
     return SizedBox(
       height: 36,
       child: Stack(
         children: [
           ListView(
+            controller: controller ?? _chipScroll,
             scrollDirection: Axis.horizontal,
             padding: const EdgeInsets.symmetric(horizontal: 16),
             children: [
@@ -713,6 +731,7 @@ class _LibraryPageState extends State<LibraryPage> {
             title: _sel == null ? 'Library' : '${_sel!.length} Selected',
             top: 16,
             start: true,
+            bottom: showChips ? _chips(_bandChips) : null,
           ),
           // Pinned so it stays when the grid scrolls under the scroll edge (1.2).
           Positioned(

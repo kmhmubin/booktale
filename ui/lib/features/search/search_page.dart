@@ -133,7 +133,10 @@ class _SearchPageState extends State<SearchPage> {
     setState(() => _results.remove(s.id));
     _Result r;
     try {
-      r = (novels: (await sourceNovels(sourceId: s.id, query: q, picked: const [], page: 1)).novels, error: null);
+      r = (
+        novels: (await solving(() => sourceNovels(sourceId: s.id, query: q, picked: const [], page: 1), source: s.name)).novels,
+        error: null,
+      );
     } catch (e) {
       r = (novels: null, error: e);
     }

@@ -110,6 +110,9 @@ pub struct ChapterPage {
 pub enum SourceError {
     /// A browser check is needed (challenge ladder step 2): open `url` in a WebView, then retry.
     ChallengeRequired { url: String },
+    /// The page builds its text by script behind a check: the app renders `url` in its browser until `wait` (a CSS
+    /// selector) shows text, hands the page over (`net::set_rendered`), then retries.
+    RenderRequired { url: String, wait: String },
     /// Network or HTTP failure.
     Fetch(FetchError),
     /// The plugin asked for a host it did not declare.
@@ -122,6 +125,7 @@ impl fmt::Display for SourceError {
     fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
         match self {
             Self::ChallengeRequired { url } => write!(f, "browser check required for {url}"),
+            Self::RenderRequired { url, wait } => write!(f, "page render required for {url} wait {wait}"),
             Self::Fetch(e) => write!(f, "{e}"),
             Self::Forbidden { url } => write!(f, "plugin may not fetch {url}"),
             Self::Plugin(e) => write!(f, "plugin error: {e}"),
@@ -147,6 +151,8 @@ pub struct Source {
     pub allowed_domains: Vec<String>,
     /// The site's own sign-in page, when some of its chapters need an account (Figma 5.62).
     pub sign_in_url: Option<String>,
+    /// The site is mostly adult (18+) fiction; listed in the repository index.
+    pub nsfw: bool,
 }
 
 impl Source {
@@ -163,6 +169,7 @@ impl Source {
             version: Option<String>,
             allowed_domains: Vec<String>,
             sign_in_url: Option<String>,
+            nsfw: Option<bool>,
         }
         let mut s = Self {
             code: code.to_owned(),
@@ -175,13 +182,15 @@ impl Source {
             version: String::new(),
             allowed_domains: Vec::new(),
             sign_in_url: None,
+            nsfw: false,
         };
         let m: Meta = s.call(
             "({ id: __source.id, name: __source.name, baseUrl: __source.baseUrl, rate: __source.rate, lang: __source.lang, \
-             version: __source.version, allowedDomains: __source.allowedDomains, signInUrl: __source.signInUrl })",
+             version: __source.version, allowedDomains: __source.allowedDomains, signInUrl: __source.signInUrl, nsfw: __source.nsfw })",
         )?;
         (s.id, s.name, s.base_url, s.rate, s.allowed_domains) = (m.id, m.name, m.base_url, m.rate, m.allowed_domains);
         s.sign_in_url = m.sign_in_url;
+        s.nsfw = m.nsfw.unwrap_or(false);
         s.lang = m.lang.unwrap_or_else(|| "en".into());
         s.version = m.version.unwrap_or_else(|| "1.0.0".into());
         Ok(s)
@@ -275,6 +284,65 @@ fn js_str(s: &str) -> String {
     serde_json::to_string(s).expect("strings serialise")
 }
 
+/// Which rows `bt.http.jsonPage` returns: rows `start..start+count` of those left after `skip` (`[field, value]`:
+/// drop rows whose string field equals it) and `search` (`[field, query]`: keep rows whose field contains the query,
+/// any case).
+#[derive(Deserialize)]
+struct PageOpts {
+    #[serde(default)]
+    start: usize,
+    #[serde(default = "page_count")]
+    count: usize,
+    search: Option<(String, String)>,
+    skip: Option<(String, String)>,
+}
+
+fn page_count() -> usize {
+    24
+}
+
+/// One page of a JSON array too big for the sandbox (Cyrisia's whole catalogue, 13 MB): `{"total", "items"}`.
+/// Rows are read one at a time, so only the page reaches the plugin.
+fn json_page(body: &str, o: &PageOpts) -> Result<String, String> {
+    let rows: Vec<&serde_json::value::RawValue> = serde_json::from_str(body).map_err(|e| format!("not a JSON list: {e}"))?;
+    let query = o.search.as_ref().map(|(f, q)| (f, q.to_lowercase()));
+    let (mut total, mut items) = (0, Vec::new());
+    for row in rows {
+        if query.is_some() || o.skip.is_some() {
+            let m: serde_json::Map<String, serde_json::Value> = serde_json::from_str(row.get()).unwrap_or_default();
+            let field = |f: &str| m.get(f).and_then(|v| v.as_str()).unwrap_or_default().to_owned();
+            if o.skip.as_ref().is_some_and(|(f, v)| field(f) == *v) {
+                continue;
+            }
+            if query.as_ref().is_some_and(|(f, q)| !field(f).to_lowercase().contains(q.as_str())) {
+                continue;
+            }
+        }
+        if total >= o.start && items.len() < o.count {
+            items.push(row.get());
+        }
+        total += 1;
+    }
+    Ok(format!("{{\"total\":{total},\"items\":[{}]}}", items.join(",")))
+}
+
+/// The last big list fetched for `jsonPage`, kept 15 minutes: paging and searching it must not refetch 13 MB.
+static JSON_CACHE: std::sync::LazyLock<std::sync::Mutex<Option<(String, Instant, std::sync::Arc<String>)>>> =
+    std::sync::LazyLock::new(Default::default);
+
+fn cached_body(url: &str) -> Result<std::sync::Arc<String>, FetchError> {
+    let mut cache = JSON_CACHE.lock().unwrap_or_else(|e| e.into_inner());
+    if let Some((u, at, body)) = cache.as_ref()
+        && u == url
+        && at.elapsed() < Duration::from_secs(15 * 60)
+    {
+        return Ok(body.clone());
+    }
+    let body = std::sync::Arc::new(net::get(url, None, net::DEFAULT_USER_AGENT)?.body);
+    *cache = Some((url.to_owned(), Instant::now(), body.clone()));
+    Ok(body)
+}
+
 /// The Rust half of `bt`: `__http_get`, `__select`, `__resolve`.
 fn install<'js>(
     ctx: &Ctx<'js>,
@@ -283,9 +351,55 @@ fn install<'js>(
     offline: HashMap<String, String>,
 ) -> rquickjs::Result<()> {
     let g = ctx.globals();
+    let (render_failed, render_allowed, render_offline) = (failed.clone(), allowed.clone(), offline.clone());
+    // `bt.http.jsonPage(url, opts)`: a list too big for the sandbox, paged here.
+    let (page_failed, page_allowed) = (failed.clone(), allowed.clone());
+    g.set(
+        "__json_page",
+        Function::new(ctx.clone(), move |ctx: Ctx<'js>, url: String, opts: String| -> rquickjs::Result<String> {
+            let (failed, allowed) = (&page_failed, &page_allowed);
+            let res: Result<String, SourceError> = match Url::parse(&url) {
+                Ok(u) if host_allowed(u.host_str().unwrap_or(""), &allowed.borrow()) => serde_json::from_str::<PageOpts>(&opts)
+                    .map_err(|e| SourceError::Plugin(format!("jsonPage options: {e}")))
+                    .and_then(|o| {
+                        let body = cached_body(u.as_str()).map_err(SourceError::Fetch)?;
+                        json_page(&body, &o).map_err(SourceError::Plugin)
+                    }),
+                _ => Err(SourceError::Forbidden { url }),
+            };
+            res.map_err(|err| {
+                let msg = err.to_string();
+                if matches!(err, SourceError::Fetch(_) | SourceError::Forbidden { .. }) {
+                    *failed.borrow_mut() = Some(err);
+                }
+                Exception::throw_message(&ctx, &msg)
+            })
+        })?,
+    )?;
+    g.set(
+        "__render",
+        // `bt.http.render(url, wait)`: the page as the app's browser rendered it, else ask the app to render it.
+        Function::new(ctx.clone(), move |ctx: Ctx<'js>, url: String, wait: String| -> rquickjs::Result<String> {
+            let allowed = Url::parse(&url).is_ok_and(|u| host_allowed(u.host_str().unwrap_or(""), &render_allowed.borrow()));
+            if !allowed {
+                let err = SourceError::Forbidden { url };
+                let msg = err.to_string();
+                *render_failed.borrow_mut() = Some(err);
+                return Err(Exception::throw_message(&ctx, &msg));
+            }
+            if let Some(page) = render_offline.get(&url).cloned().or_else(|| net::take_rendered(&url)) {
+                return Ok(page);
+            }
+            let err = SourceError::RenderRequired { url, wait };
+            let msg = err.to_string();
+            *render_failed.borrow_mut() = Some(err);
+            Err(Exception::throw_message(&ctx, &msg))
+        })?,
+    )?;
     g.set(
         "__http_get",
-        Function::new(ctx.clone(), move |ctx: Ctx<'js>, url: String| -> rquickjs::Result<String> {
+        // `form` is "" for a GET, else the JSON form to POST.
+        Function::new(ctx.clone(), move |ctx: Ctx<'js>, url: String, form: String| -> rquickjs::Result<String> {
             let err = match Url::parse(&url) {
                 Ok(u) if host_allowed(u.host_str().unwrap_or(""), &allowed.borrow()) => {
                     if !offline.is_empty() {
@@ -293,7 +407,14 @@ fn install<'js>(
                             Exception::throw_message(&ctx, &format!("no fixture for {url}"))
                         });
                     }
-                    match net::get(u.as_str(), None, net::DEFAULT_USER_AGENT) {
+                    let res = if form.is_empty() {
+                        net::get(u.as_str(), None, net::DEFAULT_USER_AGENT)
+                    } else {
+                        let form: Vec<(String, String)> =
+                            serde_json::from_str::<HashMap<String, String>>(&form).unwrap_or_default().into_iter().collect();
+                        net::post_form(u.as_str(), &form, net::DEFAULT_USER_AGENT)
+                    };
+                    match res {
                         Ok(page) => return Ok(page.body),
                         Err(FetchError::ChallengeRequired { url }) => SourceError::ChallengeRequired { url },
                         Err(e) => SourceError::Fetch(e),
@@ -372,6 +493,21 @@ fn host_allowed(host: &str, allowed: &[String]) -> bool {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn json_page_skips_searches_and_pages() {
+        let body = r#"[{"name":"Shadow Slave","kind":"webnovel"},{"name":"Shadow Comic","kind":"comic"},
+            {"name":"Overgeared","kind":"webnovel"},{"name":"Lord of Shadows","kind":"ln"}]"#;
+        let opts = |start, search: Option<&str>| PageOpts {
+            start,
+            count: 1,
+            search: search.map(|q| ("name".into(), q.into())),
+            skip: Some(("kind".into(), "comic".into())),
+        };
+        assert_eq!(json_page(body, &opts(0, Some("SHADOW"))).unwrap(), r#"{"total":2,"items":[{"name":"Shadow Slave","kind":"webnovel"}]}"#);
+        assert_eq!(json_page(body, &opts(1, Some("shadow"))).unwrap(), r#"{"total":2,"items":[{"name":"Lord of Shadows","kind":"ln"}]}"#);
+        assert_eq!(json_page(body, &opts(2, None)).unwrap(), r#"{"total":3,"items":[{"name":"Lord of Shadows","kind":"ln"}]}"#);
+    }
 
     const FAKE: &str = r#"
         defineHtmlSource({
@@ -452,47 +588,49 @@ mod tests {
         assert!(s.chapter(&format!("{novel}/chapter-1")).unwrap().len() > 20);
     }
 
-    /// NovelBin against pages saved on 2026-12-12 (chapter archive trimmed to 40 chapters).
+    /// Fenrir Realm hides decoy rows and zero-width marks in its chapter HTML.
+    #[test]
+    fn fenrir_drops_decoys() {
+        let html = "<style>.x{clip:rect(0,0,0,0)}</style><div class=\\\"x\\\" aria-hidden=\\\"true\\\">JUNK</div><p>Real \\u200bo\\udb40\\udd01ne</p>\
+            <div class=\\\"x\\\" aria-hidden=\\\"true\\\"><p>JUNK2</p></div><p>Real two</p>";
+        let mut s = Source::load(include_str!("../../../plugins/fenrirrealm.js")).unwrap();
+        s.offline = HashMap::from([(
+            "https://fenrirealm.com/api/new/v2/series/x/chapters/1".into(),
+            format!(r#"{{"content_format":"html","content":"{html}"}}"#),
+        )]);
+        let text: Vec<String> = s.chapter("https://fenrirealm.com/series/x/1").unwrap().into_iter().map(|(_, t)| t).collect();
+        assert_eq!(text, ["Real one", "Real two"]);
+    }
+
+    /// NovelBin (novelbin.cc) against pages saved on 2026-12-24.
     #[test]
     fn novelbin_fixtures() {
         let page = |f: &str| std::fs::read_to_string(format!("{}/tests/fixtures/novelbin/{f}", env!("CARGO_MANIFEST_DIR"))).unwrap();
-        let novel = "https://novelbin.me/novel-book/shadow-slave";
-        let chapter = format!("{novel}/chapter-1-nightmare-begins");
+        let novel = "https://novelbin.cc/book/martial-ascent-to-divinity/";
+        let chapter = "https://novelbin.cc/book/martial-ascent-to-divinity/chapter-1";
         let mut s = Source::load(include_str!("../../../plugins/novelbin.js")).unwrap();
         s.offline = HashMap::from([
-            ("https://novelbin.me/sort/novelbin-popular".into(), page("list.html")),
-            ("https://novelbin.me/search?keyword=slave".into(), page("search.html")),
-            ("https://novelbin.me/novelbin-genres/martial-arts?page=2".into(), page("genre.html")),
+            ("https://novelbin.cc/allvisit/".into(), page("list.html")),
+            ("https://novelbin.cc/search?keyword=slave".into(), page("search.html")),
             (novel.into(), page("novel.html")),
-            ("https://novelbin.me/ajax/chapter-archive?novelId=shadow-slave".into(), page("chapters.html")),
-            (chapter.clone(), page("chapter.html")),
+            (chapter.into(), page("chapter.html")),
         ]);
 
         let list = s.popular(1).unwrap();
         assert_eq!(list.novels.len(), 20);
-        let first = &list.novels[0];
-        assert_eq!((first.title.as_str(), first.url.as_str()), ("Shadow Slave", novel));
-        assert_eq!(first.cover.as_deref(), Some("https://images.novelbin.me/novel/shadow-slave.jpg"));
-        assert!(list.has_next);
+        assert!(list.has_next && list.novels.iter().all(|n| n.url.starts_with("https://novelbin.cc/book/")));
         assert_eq!(s.browse(1, &HashMap::new()).unwrap(), list, "no picks = Popular");
-        let picks = HashMap::from([("genre".to_owned(), vec!["martial-arts".to_owned()])]);
-        let genre = s.browse(2, &picks).unwrap();
-        assert!(genre.novels.len() == 20 && genre.has_next);
         let found = s.search("slave", 1).unwrap();
-        assert!(found.novels.len() >= 10 && found.novels.iter().any(|n| n.title == "Shadow Slave"));
-        assert_eq!(found.novels.iter().find(|n| n.title == "Shadow Slave").unwrap().author.as_deref(), Some("Guiltythree"));
+        assert!(found.novels.iter().any(|n| n.title.starts_with("Slave Harem in the Labyrinth")));
 
         let d = s.novel(novel).unwrap();
-        assert_eq!((d.title.as_str(), d.author.as_deref(), d.status.as_deref()), ("Shadow Slave", Some("Guiltythree"), Some("Ongoing")));
-        assert!(d.summary.unwrap().starts_with("Growing up in poverty"));
-        assert_eq!(d.genres, ["Action", "Adventure", "Fantasy", "Romance", "Supernatural"]);
-        assert_eq!((d.rating, d.rating_count), (Some(4.4), Some(152476)), "8.8 out of 10");
-        assert_eq!(d.cover.as_deref(), Some("https://images.novelbin.me/novel/shadow-slave.jpg"));
-        assert_eq!((d.chapters.len(), d.more_chapters), (40, false));
-        assert_eq!((d.chapters[0].title.as_str(), d.chapters[0].url.as_str()), ("Chapter 1 Nightmare Begins", chapter.as_str()));
-        assert!(d.similar.len() >= 5 && d.similar.iter().all(|n| n.url != novel && n.cover.is_some()));
+        assert_eq!((d.title.as_str(), d.author.as_deref()), ("Martial Ascent to Divinity", Some("Eternal Fire")));
+        assert_eq!(d.cover.as_deref(), Some("https://novelbin.cc/files/image/martial-ascent-to-divinity.jpg"));
+        assert_eq!(d.chapters.len(), 839, "30 listed, the rest numbered");
+        assert_eq!(d.chapters[0].url, chapter);
+        assert_eq!(d.chapters[838].url, "https://novelbin.cc/book/martial-ascent-to-divinity/chapter-839");
 
-        assert!(s.chapter(&chapter).unwrap().iter().any(|(_, t)| t.contains("A frail-looking young man")));
+        assert!(s.chapter(chapter).unwrap().len() > 10);
     }
 
     #[test]

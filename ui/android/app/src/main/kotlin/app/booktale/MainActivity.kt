@@ -474,7 +474,7 @@ class MainActivity : FlutterFragmentActivity() {
             }
         MethodChannel(flutterEngine.dartExecutor.binaryMessenger, "booktale/challenge")
             .setMethodCallHandler { call, result ->
-                if (call.method != "solve" && call.method != "signIn") return@setMethodCallHandler result.notImplemented()
+                if (call.method !in setOf("solve", "signIn", "render")) return@setMethodCallHandler result.notImplemented()
                 pendingChallenge?.success(null) // a newer request replaces an unanswered one
                 pendingChallenge = result
                 startActivityForResult(
@@ -482,6 +482,8 @@ class MainActivity : FlutterFragmentActivity() {
                         .putExtra(ChallengeActivity.EXTRA_URL, call.argument<String>("url"))
                         .putExtra(ChallengeActivity.EXTRA_NAME, call.argument<String>("name"))
                         .putExtra(ChallengeActivity.EXTRA_FRESH, call.argument<Boolean>("fresh") ?: false)
+                        .putExtra(ChallengeActivity.EXTRA_HIDDEN, call.method == "render" || call.argument<Boolean>("hidden") == true)
+                        .putExtra(ChallengeActivity.EXTRA_WAIT, call.argument<String>("wait"))
                         .putExtra(ChallengeActivity.EXTRA_SIGN_IN, call.method == "signIn"),
                     REQUEST_CHALLENGE,
                 )
@@ -588,6 +590,7 @@ class MainActivity : FlutterFragmentActivity() {
                 "cookie" to data!!.getStringExtra("cookie"),
                 "userAgent" to data.getStringExtra("userAgent"),
                 "ms" to data.getLongExtra("ms", 0),
+                "html" to data.getStringExtra("html"),
             )
         )
         pendingChallenge = null

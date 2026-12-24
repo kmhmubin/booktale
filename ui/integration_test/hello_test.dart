@@ -643,6 +643,11 @@ void main() {
       }
     }
     expect(find.byType(NovelPage), findsNothing);
+    // Browse scrolled down shrinks the tab bar (Figma 1.2); a tap opens it again.
+    if (find.byKey(const Key('tab-mini')).evaluate().isNotEmpty) {
+      await tester.tap(find.byKey(const Key('tab-mini')));
+      await tester.pump(const Duration(milliseconds: 300));
+    }
     await tester.tap(find.text('Library').last);
     await tester.pump(const Duration(milliseconds: 300));
     await until(find.descendant(of: find.byType(LibraryPage), matching: find.text(title)));

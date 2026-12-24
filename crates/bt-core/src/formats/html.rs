@@ -25,7 +25,7 @@ struct Walk {
 
 impl Walk {
     fn flush(&mut self, heading: bool) {
-        let text = self.buf.replace(IMAGE, "").split_whitespace().collect::<Vec<_>>().join(" ");
+        let text = clean(&self.buf.replace(IMAGE, "")).split_whitespace().collect::<Vec<_>>().join(" ");
         self.buf.clear();
         if !text.is_empty() {
             self.out.push((heading, text));
@@ -71,6 +71,20 @@ impl Walk {
     }
 }
 
+/// Undo site text damage every reader would otherwise show: UTF-8 that was read as Windows-1252 and saved again
+/// (`â€œ` for `“`, `Ã©` for `é`, `ï»¿` for a byte-order mark), then invisible marks (BOM, zero-width space, word
+/// joiner). Zero-width (non-)joiners stay: Bengali conjuncts and emoji need them.
+// ponytail: whole-paragraph repair only; a paragraph that mixes damaged and good text keeps its damage
+// (bar the `ï»¿` BOM, removed anyway).
+fn clean(s: &str) -> String {
+    let repaired = ["Ã", "Â", "â€", "ï»¿"].iter().any(|m| s.contains(m)).then(|| {
+        let (bytes, _, unmappable) = encoding_rs::WINDOWS_1252.encode(s);
+        if unmappable { None } else { String::from_utf8(bytes.into_owned()).ok() }
+    });
+    let s = repaired.flatten().unwrap_or_else(|| s.to_owned());
+    s.replace("ï»¿", "").replace(['\u{FEFF}', '\u{200B}', '\u{2060}'], "")
+}
+
 /// Visible text of an HTML document as `(is_heading, text)` paragraphs, whitespace collapsed. An `<img>` is a
 /// paragraph of [IMAGE] followed by its address as written (the caller resolves and stores it).
 // ponytail: emphasis and links are dropped; spans come with highlights (1e).
@@ -113,6 +127,20 @@ mod tests {
                 p("Line one"),
                 p("Line two"),
                 p("আমি বাংলায় গান গাই।")
+            ]
+        );
+    }
+
+    #[test]
+    fn damaged_text_is_repaired() {
+        // FuckNovelPia: a double-encoded BOM before the text (24 Dec 2026).
+        assert!(html_paragraphs("<div>\u{EF}\u{BB}\u{BF}\n<p>\u{FEFF}Hi\u{200B}!</p></div>") == [(false, "Hi!".to_string())]);
+        assert_eq!(
+            html_paragraphs("<p>â€œCafÃ© time,â€\u{9D} she said.</p><p>“Fine” — Ã is a letter</p><p>ক্‍ষ 👩‍💻</p>"),
+            [
+                (false, "“Café time,” she said.".to_string()),
+                (false, "“Fine” — Ã is a letter".to_string()),
+                (false, "ক্‍ষ 👩‍💻".to_string())
             ]
         );
     }

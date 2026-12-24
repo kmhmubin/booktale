@@ -1,4 +1,5 @@
 import 'dart:async';
+import 'dart:typed_data' show Uint8List;
 import 'dart:ui' show ImageFilter;
 import '../../l10n/l10n.dart';
 
@@ -16,7 +17,7 @@ import 'package:flutter_rust_bridge/flutter_rust_bridge_for_generated.dart' show
 
 import '../../src/rust/api/library.dart' show appPref, removeBooks, restoreBooks, setAppPref;
 import '../library/library_page.dart' show BookCover, libraryChanged;
-import '../../src/rust/api/extensions.dart' show ExtensionsView, extensionsView, extensionsRefresh, extensionsUpdateAll;
+import '../../src/rust/api/extensions.dart' show ExtensionsView, extensionsView, extensionsRefresh, extensionsUpdateAll, sourceIcon;
 import 'extensions.dart';
 import 'for_you.dart';
 import 'links.dart';
@@ -323,6 +324,31 @@ String lastUsed(int secs) {
   };
 }
 
+/// A source's own logo (Mihon-style: the site's icon makes it easy to find), the name's first letter until it
+/// loads or when its repository has none.
+class SourceLogo extends StatelessWidget {
+  const SourceLogo(this.id, this.name, {super.key, this.size = 40});
+
+  final String id;
+  final String name;
+  final double size;
+
+  // ponytail: kept for the app's life; a few KB per source.
+  static final _cache = <String, Future<Uint8List?>>{};
+
+  @override
+  Widget build(BuildContext context) => FutureBuilder(
+    future: _cache[id] ??= sourceIcon(id: id).catchError((_) => null),
+    builder: (context, snap) => switch (snap.data) {
+      final png? => ClipRRect(
+        borderRadius: BorderRadius.circular(size / 4),
+        child: Image.memory(png, width: size, height: size, fit: BoxFit.cover, gaplessPlayback: true),
+      ),
+      null => LetterTile(name, size: size),
+    },
+  );
+}
+
 class _SourceRow extends StatelessWidget {
   const _SourceRow({super.key, required this.source, required this.onTap, required this.onHold, this.onUpdate});
 
@@ -343,7 +369,7 @@ class _SourceRow extends StatelessWidget {
       child: Row(
         children: [
           const SizedBox(width: 14),
-          LetterTile(source.name),
+          SourceLogo(source.id, source.name),
           const SizedBox(width: 12),
           Expanded(
             child: Column(
@@ -464,12 +490,15 @@ class _SourcePageState extends State<SourcePage> {
       _error = null;
     });
     try {
-      final page = await sourceNovels(
-        sourceId: widget.source.id,
-        query: _query,
-        // Search takes no filters (FreeWebNovel's doesn't); only set groups go, so none = Popular.
-        picked: _query != null ? const [] : [for (final g in _active) FilterPick(id: g.id, values: _value(g))],
-        page: _page + 1,
+      final page = await solving(
+        () => sourceNovels(
+          sourceId: widget.source.id,
+          query: _query,
+          // Search takes no filters (FreeWebNovel's doesn't); only set groups go, so none = Popular.
+          picked: _query != null ? const [] : [for (final g in _active) FilterPick(id: g.id, values: _value(g))],
+          page: _page + 1,
+        ),
+        source: widget.source.name,
       );
       if (!mounted || gen != _gen) return;
       setState(() {
@@ -1013,6 +1042,57 @@ Future<bool> verifySite(BuildContext context, String url, String source) async {
   if (cookie == null) return false;
   await saveClearance(url: url, cookie: cookie, userAgent: solved!['userAgent'] as String);
   if (context.mounted) Toast.show(context, '$source is ready', icon: 'check-circle');
+  return true;
+}
+
+/// The site check URL in a failed source call, or null when something else went wrong. Chapter fetches fail
+/// with plain text ("browser check required for …"); listings with a [SourceFailure].
+String? checkUrl(Object e) => e is SourceFailure
+    ? (e.problem == SourceProblem.check ? e.url : null)
+    : RegExp(r'browser check required for (\S+)').firstMatch('$e')?.group(1);
+
+final _solving = <String, Future<bool>>{};
+
+/// Runs a source call. When a site check is in the way, solves it unseen first (a hidden WebView, as Kothagolp and
+/// Komikku do; the Verify Site sheet appears only when the check wants a person), then runs the call once more.
+/// Calls that hit the same host at once share one solve.
+Future<T> solving<T>(Future<T> Function() call, {String? source}) async {
+  try {
+    return await call();
+  } catch (e) {
+    // A page the plugin needs rendered by the browser (bt.http.render): render it unseen, hand it over, retry.
+    final render = RegExp(r'page render required for (\S+) wait (.+)$').firstMatch(e is SourceFailure ? e.message : '$e');
+    if (render != null) {
+      final url = render.group(1)!;
+      final r = await const MethodChannel('booktale/challenge')
+          .invokeMapMethod<String, Object?>('render', {'url': url, 'name': source ?? Uri.parse(url).host, 'wait': render.group(2)})
+          .catchError((_) => null);
+      final html = r?['html'] as String?;
+      if (html == null) rethrow;
+      final cookie = r!['cookie'] as String?;
+      if (cookie != null) await saveClearance(url: url, cookie: cookie, userAgent: r['userAgent'] as String);
+      await provideRendered(url: url, html: html);
+      return call();
+    }
+    final url = checkUrl(e);
+    if (url == null) rethrow;
+    final host = Uri.tryParse(url)?.host ?? url;
+    // Block body: `=> _solving.remove(host)` would return this very future, and whenComplete would wait on itself.
+    final solved = await (_solving[host] ??= _solveHidden(url, source ?? host).whenComplete(() {
+      _solving.remove(host);
+    }));
+    if (!solved) rethrow;
+    return call();
+  }
+}
+
+Future<bool> _solveHidden(String url, String source) async {
+  final r = await const MethodChannel('booktale/challenge')
+      .invokeMapMethod<String, Object?>('solve', {'url': url, 'name': source, 'hidden': true})
+      .catchError((_) => null);
+  final cookie = r?['cookie'] as String?;
+  if (cookie == null) return false;
+  await saveClearance(url: url, cookie: cookie, userAgent: r!['userAgent'] as String);
   return true;
 }
 

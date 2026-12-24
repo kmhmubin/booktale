@@ -19,6 +19,10 @@ String? sourceWebsite({required String id}) =>
 Future<void> setSourceWebsite({required String id, required String url}) =>
     RustLib.instance.api.crateApiSourcesSetSourceWebsite(id: id, url: url);
 
+/// A page the app's browser rendered for a plugin that asked (`bt.http.render`); its retry reads it once.
+Future<void> provideRendered({required String url, required String html}) =>
+    RustLib.instance.api.crateApiSourcesProvideRendered(url: url, html: html);
+
 /// Keep the cookie and User-Agent from a passed browser check (Verify Site, Figma 5.24) for `url`'s host;
 /// every later request to that host replays them.
 Future<void> saveClearance({

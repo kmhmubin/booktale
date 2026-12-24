@@ -91,9 +91,9 @@ impl From<SourceError> for SourceFailure {
     fn from(e: SourceError) -> Self {
         let message = e.to_string();
         let (problem, url) = match e {
-            SourceError::ChallengeRequired { url } | SourceError::Fetch(FetchError::ChallengeRequired { url }) => {
-                (SourceProblem::Check, Some(url))
-            }
+            SourceError::ChallengeRequired { url }
+            | SourceError::RenderRequired { url, .. }
+            | SourceError::Fetch(FetchError::ChallengeRequired { url }) => (SourceProblem::Check, Some(url)),
             SourceError::Fetch(FetchError::Network(_)) => (SourceProblem::Offline, None),
             SourceError::Fetch(FetchError::Http { url, status: 404 | 410 }) => (SourceProblem::Gone, Some(url)),
             SourceError::Fetch(FetchError::Http { url, .. } | FetchError::Timeout { url }) => {
@@ -110,6 +110,11 @@ impl From<String> for SourceFailure {
     fn from(message: String) -> Self {
         Self { problem: SourceProblem::Broken, url: None, message }
     }
+}
+
+/// A page the app's browser rendered for a plugin that asked (`bt.http.render`); its retry reads it once.
+pub fn provide_rendered(url: String, html: String) {
+    bt_core::net::set_rendered(&url, &html);
 }
 
 /// Keep the cookie and User-Agent from a passed browser check (Verify Site, Figma 5.24) for `url`'s host;

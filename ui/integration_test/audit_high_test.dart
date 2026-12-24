@@ -1,3 +1,4 @@
+import 'dart:convert';
 import 'dart:io';
 import 'dart:math' show max, min;
 
@@ -5,6 +6,7 @@ import 'package:booktale/features/browse/browse.dart' show InLibraryBadge;
 import 'package:booktale/features/reader/appearance.dart' show showAppearanceSheet;
 import 'package:booktale/features/reader/reader_page.dart' show chapterHead;
 import 'package:booktale/features/recent/recent_page.dart' show emptySubtitle;
+import 'package:booktale/features/shell.dart';
 import 'package:booktale/src/rust/api/library.dart';
 import 'package:booktale/src/rust/frb_generated.dart';
 import 'package:booktale/theme/components.dart';
@@ -57,6 +59,11 @@ void main() {
     final held = await tester.startGesture(tester.getCenter(find.byKey(const Key('pill'))));
     await tester.pump(const Duration(milliseconds: 150));
     expect(dim(), lessThan(1), reason: 'held: dimmed');
+    expect(
+      tester.widget<AnimatedScale>(find.descendant(of: find.byKey(const Key('pill')), matching: find.byType(AnimatedScale))).scale,
+      0.97,
+      reason: 'held: shrinks',
+    );
     await held.up();
     await tester.pumpAndSettle();
     expect(dim(), 1);
@@ -80,7 +87,7 @@ void main() {
     await tester.pumpWidget(
       app(TitlePage(children: [pageTitle('Settings'), for (var i = 0; i < 40; i++) SizedBox(height: 60, child: Text('Row $i'))])),
     );
-    double edge() => tester.widget<AnimatedOpacity>(find.byKey(const Key('scroll-edge'))).opacity;
+    double edge() => tester.widget<AnimatedOpacity>(find.byKey(const Key('scroll-edge'), skipOffstage: false)).opacity;
     expect(edge(), 0, reason: 'at the top the large title shows');
     await tester.drag(find.byType(ListView), const Offset(0, -300));
     await tester.pumpAndSettle();
@@ -170,5 +177,66 @@ void main() {
     expect(chapterHead(0, 'Prologue'), ('Chapter 1', 'Prologue'));
     expect(chapterHead(3, 'Chapters of Fire'), ('Chapter 4', 'Chapters of Fire'));
     debugPrint('AUDIT H8 OK');
+  });
+
+  testWidgets('Figma 1.2 scrolled Library: chips pinned, tab bar shrinks', (tester) async {
+    for (var i = 0; i < 14; i++) {
+      await importBook(fileName: 'Shelf Book $i.txt', bytes: utf8.encode('Chapter 1\n\nA short line $i.'));
+    }
+    await tester.pumpWidget(app(const HomeShell()));
+    await tester.pumpAndSettle();
+    final edge = find.byKey(const Key('scroll-edge'));
+    expect(find.descendant(of: edge, matching: find.text('All')), findsNothing, reason: 'top: chips only in the list');
+    await tester.drag(find.text('Shelf Book 0').first, const Offset(0, -500));
+    await tester.pumpAndSettle();
+    expect(find.descendant(of: edge, matching: find.text('All')), findsOneWidget, reason: 'scrolled: chips pinned');
+    expect(find.byKey(const Key('tab-mini')), findsOneWidget);
+    expect(find.byKey(const Key('tab-recent')), findsNothing);
+    await tester.tap(find.byKey(const Key('tab-mini')));
+    await tester.pumpAndSettle();
+    expect(find.byKey(const Key('tab-recent')), findsOneWidget, reason: 'tapping the shrunk bar opens it');
+    await tester.dragFrom(tester.getCenter(find.byType(HomeShell)), const Offset(0, 800));
+    await tester.pumpAndSettle();
+    expect(find.descendant(of: edge, matching: find.text('All')), findsNothing);
+    debugPrint('AUDIT 1.2 OK');
+  });
+
+  testWidgets('Motion: toast rises in and sinks out, popover grows from its button', (tester) async {
+    late BuildContext ctx;
+    await tester.pumpWidget(
+      app(
+        Scaffold(
+          body: Builder(
+            builder: (context) {
+              ctx = context;
+              return const SizedBox.expand();
+            },
+          ),
+        ),
+      ),
+    );
+    Toast.show(ctx, 'Saved');
+    await tester.pump();
+    await tester.pump(const Duration(milliseconds: 60));
+    final mid = tester.widget<Opacity>(find.ancestor(of: find.text('Saved'), matching: find.byType(Opacity)).first).opacity;
+    expect(mid, inExclusiveRange(0, 1), reason: 'toast fades in');
+    await tester.pumpAndSettle();
+    Toast.hide();
+    await tester.pump(const Duration(milliseconds: 60));
+    expect(find.text('Saved'), findsOneWidget, reason: 'toast is still leaving');
+    await tester.pumpAndSettle();
+    expect(find.text('Saved'), findsNothing);
+
+    // A ⋯ in the top-right corner: the menu opens down and grows from the button's bottom-right.
+    final size = MediaQuery.sizeOf(ctx);
+    showPopover<void>(ctx, anchor: Rect.fromLTWH(size.width - 60, 60, 44, 44), items: (_) => [const Text('Item')]);
+    await tester.pump();
+    await tester.pump(const Duration(milliseconds: 60));
+    final grow = tester.widget<ScaleTransition>(find.ancestor(of: find.text('Item'), matching: find.byType(ScaleTransition)).first);
+    final at = grow.alignment;
+    expect(at.x, greaterThan(0.5), reason: 'grows from the right');
+    expect(at.y, lessThan(-0.5), reason: 'grows from the top');
+    await tester.pumpAndSettle();
+    debugPrint('AUDIT MOTION OK');
   });
 }

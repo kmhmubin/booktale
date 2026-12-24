@@ -3,6 +3,7 @@ import 'dart:math' show max;
 import 'dart:ui' show ImageFilter;
 
 import 'package:flutter/foundation.dart' show TargetPlatform, ValueListenable, defaultTargetPlatform;
+import 'package:flutter/services.dart' show HapticFeedback;
 
 import 'package:flutter_svg/flutter_svg.dart';
 import 'package:material_ui/material_ui.dart';
@@ -26,8 +27,8 @@ class BtIcon extends StatelessWidget {
   );
 }
 
-/// Press feedback (HIG Buttons: a control answers the finger): while held, a button's content dims, or a row fills
-/// with [highlight]. Letting go fades back; under Reduce Motion and E-ink it snaps back. Every shared button and row
+/// Press feedback (HIG Buttons: a control answers the finger): while held, a button shrinks to 0.97 and dims a little,
+/// or a row fills with [highlight]. A long press taps the phone ([holdTap]). Letting go fades back; under Reduce Motion and E-ink it snaps back. Every shared button and row
 /// taps through this, so screens get it for free.
 class Pressable extends StatefulWidget {
   const Pressable({super.key, required this.child, this.onTap, this.onLongPress, this.highlight});
@@ -52,21 +53,44 @@ class _PressableState extends State<Pressable> {
   @override
   Widget build(BuildContext context) {
     final live = widget.onTap != null || widget.onLongPress != null;
-    // Down shows at once; the release fades unless motion is off.
-    final d = _down || MediaQuery.disableAnimationsOf(context) ? Duration.zero : motion(180);
+    // Press is quick (120), release a touch slower (180); motion off snaps.
+    final still = MediaQuery.disableAnimationsOf(context);
+    final d = still ? Duration.zero : motion(_down ? 120 : 180);
     final fill = widget.highlight;
+    final hold = widget.onLongPress;
     return GestureDetector(
       behavior: HitTestBehavior.opaque,
       onTap: widget.onTap,
-      onLongPress: widget.onLongPress,
+      onLongPress: hold == null
+          ? null
+          : () {
+              holdTap();
+              hold();
+            },
       onTapDown: live ? (_) => _hold(true) : null,
       onTapUp: live ? (_) => _hold(false) : null,
       onTapCancel: live ? () => _hold(false) : null,
       child: fill == null
-          ? AnimatedOpacity(opacity: _down ? 0.55 : 1, duration: d, child: widget.child)
+          ? AnimatedScale(
+              scale: _down && !still ? 0.97 : 1,
+              duration: d,
+              curve: Curves.easeOutCubic,
+              child: AnimatedOpacity(opacity: _down ? 0.7 : 1, duration: d, child: widget.child),
+            )
           : AnimatedContainer(duration: d, color: _down ? fill : fill.withValues(alpha: 0), child: widget.child),
     );
   }
+}
+
+DateTime _lastHold = DateTime(0);
+
+/// Light tap for a long press or a held menu opening. Once per 300 ms, so a held row that opens a held menu
+/// taps once.
+void holdTap() {
+  final now = DateTime.now();
+  if (now.difference(_lastHold) < const Duration(milliseconds: 300)) return;
+  _lastHold = now;
+  HapticFeedback.lightImpact();
 }
 
 /// [AnimatedSize] that steps straight to the new size when motion is off (E-ink): a zero-length AnimatedSize
@@ -197,7 +221,12 @@ class OptionChip extends StatelessWidget {
     button: true,
     enabled: enabled,
     child: Pressable(
-      onTap: enabled ? onTap : null,
+      onTap: enabled
+          ? () {
+              HapticFeedback.selectionClick();
+              onTap();
+            }
+          : null,
       child: Opacity(
         opacity: enabled ? 1 : 0.4,
         child: Container(
@@ -233,7 +262,10 @@ class ShelfChip extends StatelessWidget {
       selected: selected,
       button: true,
       child: Pressable(
-        onTap: onTap,
+        onTap: () {
+          if (!selected) HapticFeedback.selectionClick();
+          onTap();
+        },
         child: Container(
           height: 36,
           padding: const EdgeInsets.symmetric(horizontal: 14),
@@ -674,13 +706,25 @@ class OptionRow extends StatelessWidget {
 }
 
 /// Figma "Switch": 51×31, accent when on. The row it sits in handles the tap.
-class BtSwitch extends StatelessWidget {
+class BtSwitch extends StatefulWidget {
   const BtSwitch({super.key, required this.on});
 
   final bool on;
 
   @override
+  State<BtSwitch> createState() => _BtSwitchState();
+}
+
+class _BtSwitchState extends State<BtSwitch> {
+  @override
+  void didUpdateWidget(BtSwitch old) {
+    super.didUpdateWidget(old);
+    if (old.on != widget.on) HapticFeedback.selectionClick(); // the thumb lands
+  }
+
+  @override
   Widget build(BuildContext context) {
+    final on = widget.on;
     final p = Palette.of(context);
     return Semantics(
       toggled: on,
@@ -741,6 +785,7 @@ Future<T?> showPopover<T>(
   Widget? lifted,
 }) {
   Toast.hide(); // a toast would float over the menu
+  if (preview != null || lifted != null) holdTap(); // a held menu
   final palette = Palette.of(context);
   return Navigator.of(context).push<T>(
     PageRouteBuilder<T>(
@@ -806,9 +851,23 @@ Future<T?> showPopover<T>(
       ),
       transitionsBuilder: (context, a, _, child) => calm(context, a, child, () {
         final curve = CurvedAnimation(parent: a, curve: Curves.easeOutCubic, reverseCurve: Curves.easeIn);
+        // Grows out of the corner by its button: the anchor's right edge, under it or above it. A cover menu (with
+        // a preview) is centred on screen, so it grows from the centre.
+        final size = MediaQuery.sizeOf(context);
+        final up = above || anchor.center.dy > size.height / 2;
+        final origin = preview != null
+            ? Alignment.center
+            : Alignment(
+                (anchor.right.clamp(0.0, size.width) / size.width) * 2 - 1,
+                ((up ? anchor.top : anchor.bottom).clamp(0.0, size.height) / size.height) * 2 - 1,
+              );
         return FadeTransition(
           opacity: curve,
-          child: ScaleTransition(scale: Tween(begin: 0.94, end: 1.0).animate(curve), child: child),
+          child: ScaleTransition(
+            alignment: origin,
+            scale: Tween(begin: 0.94, end: 1.0).animate(curve),
+            child: child,
+          ),
         );
       }),
     ),
@@ -1165,6 +1224,7 @@ class AlertField extends StatelessWidget {
 /// Floating toast (Figma "Toast"): inverse pill above the tab bar, optional Undo, times out.
 abstract final class Toast {
   static OverlayEntry? _entry;
+  static GlobalKey<_ToastViewState>? _view;
   static Timer? _timer;
 
   /// [undo] adds a dimmed action after the text, labelled [action]. [bottom] overrides the distance
@@ -1179,52 +1239,56 @@ abstract final class Toast {
     Widget? leading,
     Key? key,
   }) {
-    hide();
+    _drop(); // a new toast replaces the old at once: two never overlap
     final overlay = Overlay.of(context, rootOverlay: true);
+    final view = _view = GlobalKey<_ToastViewState>();
     _entry = OverlayEntry(
       builder: (context) => Positioned(
         left: 16,
         right: 16,
         bottom: bottom == null ? aboveBar(context) : MediaQuery.paddingOf(context).bottom + bottom,
-        child: Center(
-          child: Material(
-            type: MaterialType.transparency,
-            child: Container(
-              key: key,
-              height: 44,
-              padding: const EdgeInsets.symmetric(horizontal: 16),
-              decoration: BoxDecoration(
-                color: Paper.inverse.withValues(alpha: 0.84),
-                borderRadius: BorderRadius.circular(22),
-                boxShadow: Paper.glassShadow,
-              ),
-              child: Row(
-                mainAxisSize: MainAxisSize.min,
-                children: [
-                  if (leading != null) ...[leading, const SizedBox(width: 10)],
-                  if (icon != null) ...[BtIcon(icon, size: 18, color: Paper.onInverse), const SizedBox(width: 10)],
-                  Flexible(
-                    child: Text(
-                      text,
-                      style: Txt.subhead.copyWith(color: Paper.onInverse),
-                      maxLines: 1,
-                      overflow: TextOverflow.ellipsis,
-                    ),
-                  ),
-                  if (undo != null) ...[
-                    const SizedBox(width: 10),
-                    Pressable(
-                      onTap: () {
-                        hide();
-                        undo();
-                      },
-                      child: Padding(
-                        padding: const EdgeInsets.symmetric(vertical: 12),
-                        child: Text(action, style: Txt.subhead.copyWith(color: Paper.onInverse.withValues(alpha: 0.7))),
+        child: _ToastView(
+          key: view,
+          child: Center(
+            child: Material(
+              type: MaterialType.transparency,
+              child: Container(
+                key: key,
+                height: 44,
+                padding: const EdgeInsets.symmetric(horizontal: 16),
+                decoration: BoxDecoration(
+                  color: Paper.inverse.withValues(alpha: 0.84),
+                  borderRadius: BorderRadius.circular(22),
+                  boxShadow: Paper.glassShadow,
+                ),
+                child: Row(
+                  mainAxisSize: MainAxisSize.min,
+                  children: [
+                    if (leading != null) ...[leading, const SizedBox(width: 10)],
+                    if (icon != null) ...[BtIcon(icon, size: 18, color: Paper.onInverse), const SizedBox(width: 10)],
+                    Flexible(
+                      child: Text(
+                        text,
+                        style: Txt.subhead.copyWith(color: Paper.onInverse),
+                        maxLines: 1,
+                        overflow: TextOverflow.ellipsis,
                       ),
                     ),
+                    if (undo != null) ...[
+                      const SizedBox(width: 10),
+                      Pressable(
+                        onTap: () {
+                          hide();
+                          undo();
+                        },
+                        child: Padding(
+                          padding: const EdgeInsets.symmetric(vertical: 12),
+                          child: Text(action, style: Txt.subhead.copyWith(color: Paper.onInverse.withValues(alpha: 0.7))),
+                        ),
+                      ),
+                    ],
                   ],
-                ],
+                ),
               ),
             ),
           ),
@@ -1235,10 +1299,75 @@ abstract final class Toast {
     _timer = Timer(const Duration(seconds: 8), hide);
   }
 
+  /// Slides the toast away (180 ms, quicker than it came), then removes it.
   static void hide() {
+    final entry = _entry, view = _view?.currentState;
+    if (entry == null || view == null) return _drop();
+    _timer?.cancel();
+    _entry = null;
+    _view = null;
+    view.leave().whenComplete(entry.remove);
+  }
+
+  static void _drop() {
     _timer?.cancel();
     _entry?.remove();
     _entry = null;
+    _view = null;
+  }
+}
+
+/// Toast motion (Emil: toasts enter and leave the same way, so a swipe down to dismiss feels natural): rises 8 and
+/// fades in over 250 ms, sinks out over 180 ms; dragged down past 24 (or flicked) it goes. Reduce Motion keeps
+/// only the fade; E-ink neither.
+class _ToastView extends StatefulWidget {
+  const _ToastView({super.key, required this.child});
+
+  final Widget child;
+
+  @override
+  State<_ToastView> createState() => _ToastViewState();
+}
+
+class _ToastViewState extends State<_ToastView> with SingleTickerProviderStateMixin {
+  late final _a = AnimationController(vsync: this, duration: motion(250), reverseDuration: motion(180))..forward();
+  var _drag = 0.0;
+
+  Future<void> leave() => _a.reverse().orCancel.catchError((_) {});
+
+  @override
+  void dispose() {
+    _a.dispose();
+    super.dispose();
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final still = MediaQuery.disableAnimationsOf(context);
+    return GestureDetector(
+      onVerticalDragUpdate: (d) => setState(() {
+        // Down follows the finger; up resists (no hard wall).
+        _drag = (_drag + (d.delta.dy > 0 || _drag > 0 ? d.delta.dy : d.delta.dy / 4)).clamp(-8.0, 200.0);
+      }),
+      onVerticalDragEnd: (d) {
+        if (_drag > 24 || d.velocity.pixelsPerSecond.dy > 300) {
+          Toast.hide();
+        } else {
+          setState(() => _drag = 0);
+        }
+      },
+      child: AnimatedBuilder(
+        animation: _a,
+        builder: (context, child) {
+          final t = Curves.easeOutCubic.transform(_a.value);
+          return Transform.translate(
+            offset: Offset(0, (still ? 0 : (1 - t) * 8) + _drag),
+            child: Opacity(opacity: t, child: child),
+          );
+        },
+        child: widget.child,
+      ),
+    );
   }
 }
 
@@ -1497,7 +1626,7 @@ class LetterTile extends StatelessWidget {
 /// Top scroll edge (Figma 1.2, 5.5, 7.6 "Top scroll edge"): once the large title has scrolled away, a frosted band
 /// fades in under the status bar with the title inline, centred between the screen's pinned buttons. It sits in the
 /// screen's Stack above the list and below those buttons; [watchScroll] on the list drives [shown].
-class ScrollEdge extends StatelessWidget {
+class ScrollEdge extends StatefulWidget {
   const ScrollEdge({super.key, required this.shown, this.title, this.top = 6, this.start = false, this.bottom});
 
   final ValueListenable<bool> shown;
@@ -1513,7 +1642,16 @@ class ScrollEdge extends StatelessWidget {
   final Widget? bottom;
 
   @override
+  State<ScrollEdge> createState() => _ScrollEdgeState();
+}
+
+class _ScrollEdgeState extends State<ScrollEdge> {
+  // Faded out: offstage, so its title and row aren't a second copy for finders and screen readers.
+  late var _gone = !widget.shown.value;
+
+  @override
   Widget build(BuildContext context) {
+    final ScrollEdge(:top, :title, :start, :bottom, :shown) = widget;
     final pad = MediaQuery.paddingOf(context);
     final h = pad.top + top + 54 + (bottom == null ? 0 : 46);
     return Positioned(
@@ -1523,12 +1661,15 @@ class ScrollEdge extends StatelessWidget {
       height: h + 16,
       child: ValueListenableBuilder(
           valueListenable: shown,
-          builder: (context, on, _) => IgnorePointer(
+          builder: (context, on, _) => Offstage(
+            offstage: _gone && !on,
+            child: IgnorePointer(
             ignoring: !on || bottom == null,
             child: AnimatedOpacity(
             key: const Key('scroll-edge'),
             opacity: on ? 1 : 0,
             duration: motion(180),
+            onEnd: () => setState(() => _gone = !widget.shown.value),
             child: Stack(
               children: [
                 Positioned(
@@ -1568,7 +1709,7 @@ class ScrollEdge extends StatelessWidget {
                     child: Align(
                       alignment: start ? Alignment.centerLeft : Alignment.center,
                       child: Text(
-                        title!,
+                        title,
                         key: const Key('scroll-edge-title'),
                         maxLines: 1,
                         overflow: TextOverflow.ellipsis,
@@ -1576,10 +1717,10 @@ class ScrollEdge extends StatelessWidget {
                       ),
                     ),
                   ),
-                // Only while shown, so the list's own row stays the one finders and screen readers meet.
-                if (bottom != null && on) Positioned(top: pad.top + top + 54, left: 0, right: 0, height: 36, child: bottom!),
+                if (bottom != null) Positioned(top: pad.top + top + 54, left: 0, right: 0, height: 36, child: bottom),
               ],
             ),
+          ),
           ),
         ),
       ),

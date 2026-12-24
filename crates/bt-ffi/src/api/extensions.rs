@@ -18,11 +18,17 @@ pub(crate) const OFFICIAL: &str = "https://raw.githubusercontent.com/kmhmubin/bo
 const OFFICIAL_KEY: &str = "a94e1f03f992d18b24b1e895377da93f9e9062c25d08c4f737766ade7940e1f5";
 
 const SNAPSHOT_INDEX: &str = include_str!("../../../../plugins/index.json");
-const SNAPSHOT: &[(&str, &str)] = &[
-    ("freewebnovel.js", include_str!("../../../../plugins/freewebnovel.js")),
-    ("novelbin.js", include_str!("../../../../plugins/novelbin.js")),
-    ("royalroad.js", include_str!("../../../../plugins/royalroad.js")),
-];
+/// Bundled official plugins: `(file, code)` and `(id, logo PNG)`. Each needs `plugins/<id>.js` and
+/// `plugins/icons/<id>.png`.
+macro_rules! bundled {
+    ($($id:literal),* $(,)?) => {
+        const SNAPSHOT: &[(&str, &str)] =
+            &[$((concat!($id, ".js"), include_str!(concat!("../../../../plugins/", $id, ".js")))),*];
+        const SNAPSHOT_ICONS: &[(&str, &[u8])] =
+            &[$(($id, include_bytes!(concat!("../../../../plugins/icons/", $id, ".png")))),*];
+    };
+}
+bundled!["chikari", "cyrisia", "fenrirrealm", "freewebnovel", "fucknovelpia", "libread", "lightnovelstranslations", "lnori", "novelarchive", "novelbin", "novelbuddy", "novelcool", "noveldex", "novelfull", "novelnice", "novelping", "pawread", "royalroad", "webnovel"];
 
 static TEST_SOURCES: std::sync::atomic::AtomicBool = std::sync::atomic::AtomicBool::new(true);
 
@@ -65,6 +71,27 @@ pub(crate) fn state() -> Result<State, String> {
         .collect();
     let repos = vec![Repo { url: OFFICIAL.into(), trusted: true, official: true, index: Some(index) }];
     Ok(State { started: true, installed, repos })
+}
+
+/// A source's logo (PNG bytes): bundled for official plugins, else fetched from its repository. None when the
+/// repository lists none; the app shows the name's first letter then.
+pub fn source_icon(id: String) -> Option<Vec<u8>> {
+    let s = state().ok()?;
+    // Installed entries saved before logos existed have none: fall back to any listing.
+    let listings = s.repos.iter().flat_map(|r| r.index.iter().flat_map(|i| i.plugins.iter()).map(move |e| (r.url.as_str(), e)));
+    let (repo, icon) = s
+        .installed
+        .get(&id)
+        .map(|i| (i.repo.as_str(), &i.entry))
+        .into_iter()
+        .chain(listings.filter(|(_, e)| e.id == id))
+        .find_map(|(r, e)| Some((r, e.icon.as_deref()?)))?;
+    if repo == OFFICIAL
+        && let Some((_, png)) = SNAPSHOT_ICONS.iter().find(|(i, _)| *i == id)
+    {
+        return Some(png.to_vec());
+    }
+    fetch(&resolve(repo, icon).ok()?).ok()
 }
 
 fn save(s: &State) -> Result<(), String> {
@@ -411,7 +438,7 @@ pub fn installed_ids() -> Result<Vec<String>, String> {
 mod tests {
     use super::*;
 
-    /// A release build starts with no sources and no repository; a debug build with the bundled test sources.
+    /// A release build starts with no sources and no repository; a debug build with every bundled source.
     #[test]
     fn release_builds_start_without_sources() {
         let dir = std::env::temp_dir().join(format!("bt-ext-{}", std::process::id()));
@@ -421,7 +448,7 @@ mod tests {
         assert!(s.installed.is_empty() && s.repos.is_empty());
         set_test_sources(true);
         let s = state().unwrap();
-        assert_eq!(s.installed.len(), 3);
+        assert_eq!(s.installed.len(), snapshot().plugins.len());
         assert!(s.repos.iter().any(|r| r.official));
         let _ = std::fs::remove_dir_all(dir);
     }

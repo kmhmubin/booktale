@@ -198,8 +198,9 @@ int markColour(String? c) {
 
 String _key(String s) => s.toLowerCase().replaceAll(RegExp('[^a-z0-9]'), '');
 
-/// Other apps' names for a source, as Booktale's. LNReader's FreeWebNovel plugin is "FWN.com".
-const _aliases = {'fwncom': 'freewebnovel'};
+/// Other apps' names for a source, as Booktale's. LNReader's FreeWebNovel plugin is "FWN.com"; Kothagolp's
+/// NovelArrow is the site now called NovelPing.
+const _aliases = {'fwncom': 'freewebnovel', 'novelarrow': 'novelping'};
 
 /// A source name or id from another app, comparable with [_key] of Booktale's source names and ids.
 String sourceKey(String api) => _aliases[_key(api)] ?? _key(api);

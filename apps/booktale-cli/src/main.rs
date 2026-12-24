@@ -127,6 +127,9 @@ fn plugins_index(dir: &str, key_file: &str) -> Result<String, Box<dyn std::error
     for f in files {
         let code = std::fs::read_to_string(&f)?;
         let s = bt_sources::Source::load(&code)?;
+        // The site's logo, when `icons/<id>.png` sits beside the plugins.
+        let icon = format!("icons/{}.png", s.id);
+        let icon = std::path::Path::new(dir).join(&icon).exists().then_some(icon);
         plugins.push(Entry {
             url: f.file_name().unwrap().to_string_lossy().into_owned(),
             sha256: sha256_hex(code.as_bytes()),
@@ -136,6 +139,8 @@ fn plugins_index(dir: &str, key_file: &str) -> Result<String, Box<dyn std::error
             version: s.version,
             base_url: s.base_url,
             allowed_domains: s.allowed_domains,
+            nsfw: s.nsfw,
+            icon,
             changes: None,
         });
     }

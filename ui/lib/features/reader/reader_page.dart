@@ -16,7 +16,7 @@ import 'package:material_ui/material_ui.dart';
 
 import '../../src/rust/api/library.dart';
 import '../../src/rust/api/stats.dart';
-import '../browse/browse.dart' show openInBrowser;
+import '../browse/browse.dart' show openInBrowser, solving;
 import '../listen/listen.dart';
 import '../listen/now_playing.dart';
 import '../library/library_page.dart' show BookCover;
@@ -357,7 +357,7 @@ class _ReaderPageState extends State<ReaderPage> with SingleTickerProviderStateM
     final gen = ++_gen;
     final List<_Item> items;
     try {
-      items = _items(c, await chapterBlocks(chapterId: _chapters[c].id));
+      items = _items(c, await solving(() => chapterBlocks(chapterId: _chapters[c].id)));
     } catch (e) {
       if (gen == _gen && mounted) setState(() => _error = '$e');
       return;
@@ -397,7 +397,7 @@ class _ReaderPageState extends State<ReaderPage> with SingleTickerProviderStateM
       final c = _last + 1;
       final List<_Item> items;
       try {
-        items = _items(c, await chapterBlocks(chapterId: _chapters[c].id));
+        items = _items(c, await solving(() => chapterBlocks(chapterId: _chapters[c].id)));
       } catch (e) {
         if (gen == _gen && mounted) {
           setState(() {
@@ -425,7 +425,7 @@ class _ReaderPageState extends State<ReaderPage> with SingleTickerProviderStateM
       final c = _first - 1;
       final List<_Item> items;
       try {
-        items = _items(c, await chapterBlocks(chapterId: _chapters[c].id));
+        items = _items(c, await solving(() => chapterBlocks(chapterId: _chapters[c].id)));
       } catch (_) {
         // ponytail: an online neighbour that fails to load is retried on the next scroll; no inline error yet.
         if (gen == _gen && mounted) _loadingPrev = false;

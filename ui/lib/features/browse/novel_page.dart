@@ -29,7 +29,7 @@ import '../search/search_page.dart' show SearchPage;
 import '../../src/rust/api/trackers.dart' show trackedServices, trackerUndo;
 import '../trackers/trackers.dart';
 import '../trackers/tracking_sheet.dart';
-import 'browse.dart' show FailureView, NovelCell, failureText, openInBrowser;
+import 'browse.dart' show FailureView, NovelCell, failureText, openInBrowser, solving;
 
 /// Novel page for an online novel (Figma 2.1, 2.2 Not in Library, 2.3 Loading). Pops with whether the novel
 /// is in the library, so the source grid can update its badge.
@@ -143,7 +143,7 @@ class _NovelPageState extends State<NovelPage> {
       }
     }
     try {
-      final info = await sourceNovel(sourceId: widget.source.id, url: widget.url);
+      final info = await solving(() => sourceNovel(sourceId: widget.source.id, url: widget.url), source: widget.source.name);
       if (!mounted) return;
       _info = info;
       _bookId = info.bookId;
@@ -166,12 +166,9 @@ class _NovelPageState extends State<NovelPage> {
     });
     try {
       for (var page = 2; mounted; page++) {
-        final more = await sourceChapterPage(
-          sourceId: widget.source.id,
-          bookId: bookId,
-          url: widget.url,
-          page: page,
-          from: from,
+        final more = await solving(
+          () => sourceChapterPage(sourceId: widget.source.id, bookId: bookId, url: widget.url, page: page, from: from),
+          source: widget.source.name,
         );
         from += more.added;
         _restFrom = from;

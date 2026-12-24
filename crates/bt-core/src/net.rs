@@ -95,6 +95,19 @@ fn clearance(url: &str) -> Option<(String, String)> {
     all.iter().find(|(h, _)| host == **h || host.ends_with(&format!(".{h}"))).map(|(_, v)| v.clone())
 }
 
+/// Pages rendered by the app's browser (hidden WebView) for plugins whose sites build the text by script behind a
+/// check (Fenrir Realm): the app puts the page here, then retries; the plugin's next `bt.http.render` takes it.
+static RENDERED: LazyLock<Mutex<HashMap<String, String>>> = LazyLock::new(Mutex::default);
+
+pub fn set_rendered(url: &str, html: &str) {
+    RENDERED.lock().unwrap_or_else(|e| e.into_inner()).insert(url.to_owned(), html.to_owned());
+}
+
+/// The rendered page for `url`, once: it is dropped after reading.
+pub fn take_rendered(url: &str) -> Option<String> {
+    RENDERED.lock().unwrap_or_else(|e| e.into_inner()).remove(url)
+}
+
 static MOVED: LazyLock<Mutex<HashMap<String, String>>> = LazyLock::new(Mutex::default);
 
 /// A source's site moved (Figma 5.30): requests to host `from` go to origin `to` (`https://new.example`)
@@ -152,16 +165,25 @@ fn pace(url: &str) {
 /// GET `url`. `cookie` is a ready `Cookie:` header value (e.g. saved `cf_clearance=...`).
 /// Paced per host; a 429 is retried once after the site's `Retry-After` (at most 10 s).
 pub fn get(url: &str, cookie: Option<&str>, user_agent: &str) -> Result<Page, FetchError> {
+    send(url, cookie, user_agent, None)
+}
+
+/// POST `form` (urlencoded) to `url`, like `get` otherwise: a site's search form (LibRead).
+pub fn post_form(url: &str, form: &[(String, String)], user_agent: &str) -> Result<Page, FetchError> {
+    send(url, None, user_agent, Some(form))
+}
+
+fn send(url: &str, cookie: Option<&str>, user_agent: &str, form: Option<&[(String, String)]>) -> Result<Page, FetchError> {
     let url = &moved(url);
     let saved = if cookie.is_none() { clearance(url) } else { None };
     let (cookie, user_agent) = match &saved {
         Some((c, ua)) => (Some(c.as_str()), ua.as_str()),
         None => (cookie, user_agent),
     };
-    match get_once(url, cookie, user_agent) {
+    match get_once(url, cookie, user_agent, form) {
         Err(FetchError::Http { status: 429, .. }) => {
             std::thread::sleep(*RETRY_AFTER.lock().unwrap_or_else(|e| e.into_inner()));
-            get_once(url, cookie, user_agent)
+            get_once(url, cookie, user_agent, form)
         }
         r => r,
     }
@@ -186,13 +208,25 @@ pub fn get_bytes(url: &str, user_agent: &str) -> Result<Vec<u8>, FetchError> {
 
 static RETRY_AFTER: LazyLock<Mutex<Duration>> = LazyLock::new(|| Mutex::new(Duration::from_secs(3)));
 
-fn get_once(url: &str, cookie: Option<&str>, user_agent: &str) -> Result<Page, FetchError> {
+fn get_once(url: &str, cookie: Option<&str>, user_agent: &str, form: Option<&[(String, String)]>) -> Result<Page, FetchError> {
     pace(url);
-    let mut req = CLIENT
-        .get(url)
+    // Kothagolp's OkHttp header set, in its order. Cloudflare scores these: Royal Road challenged Booktale's
+    // shorter set on every request (23 Dec 2026) and lets this one through. A full Chrome set fails too (it
+    // claims Chrome over a TLS handshake that isn't), so don't "upgrade" it to look more like a browser.
+    let referer = Url::parse(url).map(|u| format!("{}://{}/", u.scheme(), u.host_str().unwrap_or_default()));
+    let req = match form {
+        Some(f) => CLIENT.post(url).form(f),
+        None => CLIENT.get(url),
+    };
+    let mut req = req
         .header("User-Agent", user_agent)
-        .header("Accept", "text/html,application/xhtml+xml,application/xml;q=0.9,*/*;q=0.8")
+        .header("Accept", "text/html,application/xhtml+xml,application/xml;q=0.9,image/webp,*/*;q=0.8")
+        .header("Upgrade-Insecure-Requests", "1")
+        .header("Cache-Control", "max-age=0")
         .header("Accept-Language", "en-US,en;q=0.9");
+    if let Ok(r) = referer {
+        req = req.header("Referer", r);
+    }
     if let Some(c) = cookie {
         req = req.header("Cookie", c);
     }

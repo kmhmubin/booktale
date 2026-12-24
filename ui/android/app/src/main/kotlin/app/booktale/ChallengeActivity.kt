@@ -24,12 +24,15 @@ import android.view.View
 import android.view.ViewGroup.LayoutParams.MATCH_PARENT
 import android.view.ViewGroup.LayoutParams.WRAP_CONTENT
 import android.view.ViewOutlineProvider
+import android.view.WindowManager
 import android.webkit.CookieManager
 import android.webkit.WebView
 import android.webkit.WebViewClient
 import android.widget.FrameLayout
 import android.widget.LinearLayout
 import android.widget.TextView
+import org.json.JSONArray
+import org.json.JSONObject
 
 /**
  * Verify Site (Figma 5.24), challenge ladder step 2 (spec §9.1). The site opens in the platform WebView, which
@@ -49,12 +52,25 @@ class ChallengeActivity : Activity() {
     /** Sign In on a source's site (Figma 5.63): no automatic finish; Done returns the account's cookies. */
     private var signIn = false
 
+    /**
+     * Hidden solve (as Kothagolp and Komikku do): the page loads unseen and untouchable while Cloudflare's own check
+     * runs in the WebView. Not passed within [HIDDEN_MS] (an interactive check): the Verify Site sheet appears.
+     */
+    private var hidden = false
+
+    /** Render for a plugin (`bt.http.render`): finish when this CSS selector shows text, returning its HTML. */
+    private var wait: String? = null
+    private var probing = false
+    private lateinit var root: View
+
     @SuppressLint("SetJavaScriptEnabled")
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
         url = intent.getStringExtra(EXTRA_URL) ?: return finish()
         val name = intent.getStringExtra(EXTRA_NAME) ?: Uri.parse(url).host.orEmpty()
         signIn = intent.getBooleanExtra(EXTRA_SIGN_IN, false)
+        hidden = !signIn && intent.getBooleanExtra(EXTRA_HIDDEN, false)
+        wait = intent.getStringExtra(EXTRA_WAIT)?.takeIf { it.isNotBlank() && !signIn }
         if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.P && !suffixSet) {
             WebView.setDataDirectorySuffix("web") // required: a second process may not share the main one's
             suffixSet = true
@@ -75,7 +91,14 @@ class ChallengeActivity : Activity() {
         }
         cookies.setAcceptCookie(true)
         cookies.setAcceptThirdPartyCookies(web, true)
-        setContentView(sheet(Uri.parse(url).host.orEmpty().removePrefix("www."), name))
+        root = sheet(Uri.parse(url).host.orEmpty().removePrefix("www."), name)
+        setContentView(root)
+        if (hidden) {
+            window.clearFlags(WindowManager.LayoutParams.FLAG_DIM_BEHIND)
+            window.addFlags(WindowManager.LayoutParams.FLAG_NOT_TOUCHABLE)
+            // ponytail: near-zero, not zero: a fully transparent WebView may skip drawing, and checks watch frames.
+            root.alpha = 0.004f
+        }
         web.loadUrl(url)
         poll()
     }
@@ -158,29 +181,65 @@ class ChallengeActivity : Activity() {
     private fun poll() {
         if (isFinishing) return
         if (!signIn && SystemClock.elapsedRealtime() - started > TIMEOUT_MS) return cancel()
+        if (hidden && SystemClock.elapsedRealtime() - started > HIDDEN_MS) reveal()
         check()
         main.postDelayed(::poll, 500)
     }
 
+    /** The check wants a person: show the Verify Site sheet. */
+    private fun reveal() {
+        hidden = false
+        window.clearFlags(WindowManager.LayoutParams.FLAG_NOT_TOUCHABLE)
+        window.addFlags(WindowManager.LayoutParams.FLAG_DIM_BEHIND)
+        window.setDimAmount(0.25f)
+        root.alpha = 1f
+    }
+
     private fun check() {
         if (isFinishing || signIn) return
+        if (wait != null) return probe()
         val cookie = CookieManager.getInstance().getCookie(url) ?: return
         val stillChallenge = web.title.orEmpty().contains("Just a moment", ignoreCase = true)
         if ("cf_clearance=" in cookie && !stillChallenge) done(manual = false)
     }
 
+    /** Render mode: the [wait] elements' HTML once they hold real text (the site's own script has built it). */
+    private var lastProbe: String? = null
+
+    private fun probe() {
+        if (probing) return
+        probing = true
+        val js = "(function(){var n=document.querySelectorAll(${JSONObject.quote(wait)}),t='',h='';" +
+            "for(var i=0;i<n.length;i++){var e=n[i];" +
+            // Only what a reader sees: sites hide decoy rows (1px, clipped, aria-hidden) among the text.
+            "if(e.offsetWidth<=1||e.offsetHeight<=1||e.closest('[aria-hidden=\"true\"]'))continue;" +
+            "t+=e.innerText;h+=e.outerHTML}return t.trim().length>200?h:''})()"
+        web.evaluateJavascript(js) { v ->
+            probing = false
+            val html = runCatching { JSONArray("[$v]").getString(0) }.getOrNull()
+            // Taken once two reads in a row match: the page has stopped filling in.
+            if (!html.isNullOrEmpty() && html == lastProbe) done(manual = false, html = html)
+            lastProbe = html
+        }
+    }
+
     /** Return the site's cookies. Done also returns them without `cf_clearance`: some checks set other cookies. */
-    private fun done(manual: Boolean) {
+    private fun done(manual: Boolean, html: String? = null) {
         if (isFinishing) return
-        val cookie = CookieManager.getInstance().getCookie(url)
-        if (cookie == null) return if (manual) cancel() else Unit
+        // The start page's cookies and the page it ended on (a sign-in redirects back to the site).
+        val jar = CookieManager.getInstance()
+        val cookie = listOfNotNull(jar.getCookie(url), web.url?.let { jar.getCookie(it) })
+            .flatMap { it.split(';') }.map { it.trim() }.filter { it.isNotEmpty() }.distinct()
+            .joinToString("; ").ifEmpty { null }
+        if (cookie == null && html == null) return if (manual) cancel() else Unit
         CookieManager.getInstance().flush()
         setResult(
             RESULT_OK,
             Intent()
                 .putExtra("cookie", cookie)
                 .putExtra("userAgent", web.settings.userAgentString)
-                .putExtra("ms", SystemClock.elapsedRealtime() - started),
+                .putExtra("ms", SystemClock.elapsedRealtime() - started)
+                .putExtra("html", html),
         )
         finish()
     }
@@ -273,6 +332,9 @@ class ChallengeActivity : Activity() {
         const val EXTRA_NAME = "name"
         const val EXTRA_FRESH = "fresh"
         const val EXTRA_SIGN_IN = "signIn"
+        const val EXTRA_HIDDEN = "hidden"
+        const val EXTRA_WAIT = "wait"
+        private const val HIDDEN_MS = 15_000L
         private const val TIMEOUT_MS = 180_000L
         private var suffixSet = false
 

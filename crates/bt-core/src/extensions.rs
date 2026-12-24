@@ -30,6 +30,12 @@ pub struct Entry {
     pub base_url: String,
     #[serde(default)]
     pub allowed_domains: Vec<String>,
+    /// Mostly adult (18+) fiction.
+    #[serde(default)]
+    pub nsfw: bool,
+    /// The site's logo (PNG), relative to the index like `url`.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub icon: Option<String>,
     /// One line for the Updates row ("Fixes chapter loading").
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub changes: Option<String>,
@@ -202,6 +208,8 @@ mod tests {
             sha256: String::new(),
             base_url: base.into(),
             allowed_domains: extra.iter().map(|s| s.to_string()).collect(),
+            nsfw: false,
+            icon: None,
             changes: None,
         };
         assert!(!widens(&e("https://a.com", &["a.com"]), &e("https://a.com", &["a.com"])));

@@ -5,7 +5,7 @@ import '../../src/rust/api/sources.dart' show setSourceWebsite, sourceWebsite, s
 import '../../theme/components.dart';
 import '../../theme/paper.dart';
 import '../library/shelves.dart' show showShelfNameDialog;
-import 'browse.dart' show SourcePage, openInBrowser;
+import 'browse.dart' show SourceLogo, SourcePage, openInBrowser;
 import '../more/settings_help.dart';
 import '../../theme/faq.dart';
 
@@ -178,7 +178,7 @@ class _ExtensionsPageState extends State<ExtensionsPage> {
         child: Row(
           children: [
             const SizedBox(width: 14),
-            LetterTile(r.name),
+            SourceLogo(r.id, r.name),
             const SizedBox(width: 12),
             Expanded(
               child: Column(
@@ -398,7 +398,7 @@ Future<bool> reviewExtension(BuildContext context, String id) async {
   if (!context.mounted) return false;
   final v = await _cardSheet(
     context,
-    tile: LetterTile(d.name, size: 64),
+    tile: SourceLogo(d.id, d.name, size: 64),
     title: d.name,
     subtitle: 'From $from · v${d.version}',
     facts: [
@@ -449,7 +449,7 @@ class _ExtensionDetailPageState extends State<ExtensionDetailPage> {
     final n = d.inLibrary;
     final v = await _cardSheet(
       context,
-      tile: LetterTile(d.name, size: 64),
+      tile: SourceLogo(d.id, d.name, size: 64),
       title: 'Uninstall ${d.name}?',
       subtitle: n == 0
           ? 'You can install it again from Extensions.'
@@ -477,7 +477,7 @@ class _ExtensionDetailPageState extends State<ExtensionDetailPage> {
             ListView(
               padding: EdgeInsets.fromLTRB(16, pad.top + 50, 16, pad.bottom + 32),
               children: [
-                Center(child: LetterTile(d.name, size: 64)),
+                Center(child: SourceLogo(d.id, d.name, size: 64)),
                 const SizedBox(height: 14),
                 Text(d.name, textAlign: TextAlign.center, style: Txt.section),
                 const SizedBox(height: 6),
