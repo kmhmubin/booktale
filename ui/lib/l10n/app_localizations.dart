@@ -2625,6 +2625,36 @@ abstract class AppLocalizations {
   /// In en, this message translates to:
   /// **'Immersed'**
   String get immersed;
+
+  /// No description provided for @noMetadataResults.
+  ///
+  /// In en, this message translates to:
+  /// **'No matches. Try a shorter title.'**
+  String get noMetadataResults;
+
+  /// No description provided for @providerFailed.
+  ///
+  /// In en, this message translates to:
+  /// **'{name} didn’t answer'**
+  String providerFailed(String name);
+
+  /// No description provided for @metadataUnreachable.
+  ///
+  /// In en, this message translates to:
+  /// **'Couldn’t reach Open Library or Google Books. Check your connection.'**
+  String get metadataUnreachable;
+
+  /// No description provided for @applyMetadata.
+  ///
+  /// In en, this message translates to:
+  /// **'Apply'**
+  String get applyMetadata;
+
+  /// No description provided for @currentValue.
+  ///
+  /// In en, this message translates to:
+  /// **'Current: {value}'**
+  String currentValue(String value);
 }
 
 class _AppLocalizationsDelegate

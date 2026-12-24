@@ -1322,4 +1322,24 @@ class AppLocalizationsEn extends AppLocalizations {
 
   @override
   String get immersed => 'Immersed';
+
+  @override
+  String get noMetadataResults => 'No matches. Try a shorter title.';
+
+  @override
+  String providerFailed(String name) {
+    return '$name didn’t answer';
+  }
+
+  @override
+  String get metadataUnreachable =>
+      'Couldn’t reach Open Library or Google Books. Check your connection.';
+
+  @override
+  String get applyMetadata => 'Apply';
+
+  @override
+  String currentValue(String value) {
+    return 'Current: $value';
+  }
 }

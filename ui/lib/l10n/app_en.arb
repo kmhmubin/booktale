@@ -421,5 +421,13 @@
   "wordsAMinute": "Words a Minute",
   "focus": "Focus",
   "interrupted": "Interrupted",
-  "immersed": "Immersed"
+  "immersed": "Immersed",
+  "noMetadataResults": "No matches. Try a shorter title.",
+  "providerFailed": "{name} didn’t answer",
+  "@providerFailed": {"placeholders": {"name": {"type": "String"}}},
+  "metadataUnreachable": "Couldn’t reach Open Library or Google Books. Check your connection.",
+  "notFound": "Not found",
+  "applyMetadata": "Apply",
+  "currentValue": "Current: {value}",
+  "@currentValue": {"placeholders": {"value": {"type": "String"}}}
 }
