@@ -192,11 +192,13 @@ fn repo_name(s: &State, url: &str) -> String {
     s.repos.iter().find(|r| r.url == url).and_then(|r| r.index.as_ref()).map_or_else(|| url.to_owned(), |i| i.name.clone())
 }
 
-/// The newest listing of `id` in a trusted repository, with that repository's URL.
+/// The newest listing of `id` in a trusted repository, or in the repository it was installed from (so an
+/// extension from an untrusted repository still gets its updates, off until reviewed), with that repository's URL.
 fn latest<'a>(s: &'a State, id: &str) -> Option<(&'a str, &'a Entry)> {
+    let from = s.installed.get(id).map(|i| i.repo.as_str());
     s.repos
         .iter()
-        .filter(|r| r.trusted)
+        .filter(|r| r.trusted || Some(r.url.as_str()) == from)
         .flat_map(|r| r.index.iter().flat_map(|i| i.plugins.iter()).map(move |e| (r.url.as_str(), e)))
         .filter(|(_, e)| e.id == id)
         .max_by(|a, b| if newer(&a.1.version, &b.1.version) { std::cmp::Ordering::Greater } else { std::cmp::Ordering::Less })
@@ -260,7 +262,7 @@ pub fn extensions_refresh() -> Result<u32, String> {
 pub fn extension_install(id: String) -> Result<(), String> {
     let mut s = state()?;
     let (repo, entry, trusted) = match latest(&s, &id) {
-        Some((u, e)) => (u.to_owned(), e.clone(), true),
+        Some((u, e)) => (u.to_owned(), e.clone(), s.repos.iter().any(|r| r.url == u && r.trusted)),
         None => s
             .repos
             .iter()
@@ -284,7 +286,9 @@ pub fn extensions_update_all() -> Result<u32, String> {
         if !newer(&e.version, &old.entry.version) {
             continue;
         }
-        let trusted = old.trusted && !widens(&old.entry, &e);
+        // New code from an untrusted repository, or reaching new domains, waits for a review.
+        let repo_trusted = s.repos.iter().any(|r| r.url == repo && r.trusted);
+        let trusted = old.trusted && repo_trusted && !widens(&old.entry, &e);
         let code = plugin_code(&repo, &e)?;
         s.installed.insert(id, Installed { entry: e, repo, code, trusted });
         n += 1;
@@ -477,6 +481,29 @@ pub fn installed_ids() -> Result<Vec<String>, String> {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    /// Updates come from trusted repositories and from the one an extension was installed from, never from
+    /// another untrusted repository.
+    #[test]
+    fn updates_come_from_trusted_or_own_repository() {
+        let entry = |v: &str| Entry { version: v.into(), ..snapshot().plugins[0].clone() };
+        let repo = |url: &str, trusted: bool, v: &str| Repo {
+            url: url.into(),
+            trusted,
+            official: false,
+            index: Some(Index { name: url.into(), plugins: vec![entry(v)] }),
+        };
+        let id = entry("1").id;
+        let installed = |from: &str| -> std::collections::BTreeMap<String, Installed> {
+            [(id.clone(), Installed { entry: entry("1.0.0"), repo: from.into(), code: String::new(), trusted: true })].into()
+        };
+        let s = State { started: true, installed: installed("own"), repos: vec![repo("own", false, "1.0.1"), repo("other", false, "9.0.0")] };
+        assert_eq!(latest(&s, &id).map(|(u, e)| (u, e.version.as_str())), Some(("own", "1.0.1")));
+        let s = State { started: true, installed: installed("own"), repos: vec![repo("own", false, "1.0.1"), repo("trusted", true, "2.0.0")] };
+        assert_eq!(latest(&s, &id).map(|(u, _)| u), Some("trusted"));
+        let s = State { started: true, installed: Default::default(), repos: vec![repo("other", false, "9.0.0")] };
+        assert!(latest(&s, &id).is_none(), "not installed: an untrusted listing is no update source");
+    }
 
     /// The official repository moved out of the app repo: saved state follows it, and its link in either form
     /// counts as official.

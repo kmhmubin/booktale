@@ -69,6 +69,25 @@ fn main() -> ExitCode {
                 }
             }
         }
+        Some("source-novel") => {
+            let (Some(plugin), Some(url)) = (std::env::args().nth(2), std::env::args().nth(3)) else {
+                eprintln!("usage: booktale-cli source-novel <plugin.js> <novel url>");
+                return ExitCode::from(2);
+            };
+            let t = std::time::Instant::now();
+            let novel = || -> Result<(), Box<dyn std::error::Error>> {
+                let d = bt_sources::Source::load(&std::fs::read_to_string(plugin)?)?.novel(&url)?;
+                println!("{} · {} chapters · {:?} · {:.1}s", d.title, d.chapters.len(), d.status, t.elapsed().as_secs_f32());
+                Ok(())
+            };
+            match novel() {
+                Ok(()) => ExitCode::SUCCESS,
+                Err(e) => {
+                    eprintln!("error after {:.1}s: {e}", t.elapsed().as_secs_f32());
+                    ExitCode::FAILURE
+                }
+            }
+        }
         Some("source-read") => {
             let (Some(plugin), Some(url)) = (std::env::args().nth(2), std::env::args().nth(3)) else {
                 eprintln!("usage: booktale-cli source-read <plugin.js> <chapter url>");
@@ -97,7 +116,7 @@ fn main() -> ExitCode {
         },
         _ => {
             eprintln!(
-                "usage: booktale-cli hello | fetch <url> | test-sources <plugin.js>... | plugins-index <dir> <key> | source-read <plugin.js> <url> | import <book.epub|book.txt> | books | chapters <book_id> | read <chapter_id>\n\
+                "usage: booktale-cli hello | fetch <url> | test-sources <plugin.js>... | plugins-index <dir> <key> | source-novel <plugin.js> <url> | source-read <plugin.js> <url> | import <book.epub|book.txt> | books | chapters <book_id> | read <chapter_id>\n\
                  library commands use $BOOKTALE_DATA (default ./booktale-data)"
             );
             ExitCode::from(2)
