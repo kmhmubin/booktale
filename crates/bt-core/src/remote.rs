@@ -239,6 +239,7 @@ impl Store {
 
     /// Edit Novel (Figma 2.42): the user's details replace the source's until [Store::reset_book_info].
     pub fn edit_book(&self, book_id: i64, title: &str, author: Option<&str>, synopsis: Option<&str>, tags: &[String]) -> Result<()> {
+        self.save_originals(book_id)?;
         let title = title.trim();
         if title.is_empty() {
             return Err(crate::storage::Error::Invalid("title is empty".into()));
@@ -275,6 +276,7 @@ impl Store {
     /// cache never shows the old one.
     // ponytail: earlier picked covers stay in covers/ until the book is deleted; prune if it grows.
     pub fn set_user_cover(&self, book_id: i64, bytes: &[u8], ext: &str) -> Result<()> {
+        self.save_originals(book_id)?;
         let rel = format!("covers/{book_id}-{}.{ext}", now());
         self.write_atomic(&rel, bytes)?;
         self.conn.execute("UPDATE books SET cover_rel_path = ?1, edited = 1 WHERE id = ?2", params![rel, book_id])?;

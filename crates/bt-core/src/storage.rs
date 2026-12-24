@@ -354,6 +354,19 @@ END;
 CREATE TRIGGER chapter_rows_del AFTER DELETE ON chapters BEGIN
     UPDATE books SET chapter_rows = chapter_rows - 1 WHERE id = OLD.book_id;
 END;
+", r"
+-- Local book details (fetched or edited): what the file itself said, so Reset and removal can put it back.
+CREATE TABLE local_meta(
+    book_id INTEGER PRIMARY KEY REFERENCES books(id) ON DELETE CASCADE,
+    title TEXT NOT NULL,
+    author TEXT,
+    synopsis TEXT,
+    tags TEXT NOT NULL DEFAULT '[]',
+    cover_rel_path TEXT,
+    provider TEXT,        -- 'openlibrary' | 'googlebooks' | NULL for manual edits only
+    provider_id TEXT,     -- work key / volume id last applied
+    fetched_at INTEGER
+);
 "];
 
 pub struct Store {

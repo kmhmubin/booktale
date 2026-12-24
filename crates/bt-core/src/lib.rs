@@ -14,6 +14,7 @@ pub mod folder;
 pub mod formats;
 pub mod horde;
 pub mod library;
+pub mod local_meta;
 pub mod lore;
 pub mod marks;
 pub mod model;
