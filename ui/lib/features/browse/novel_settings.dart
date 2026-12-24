@@ -45,7 +45,13 @@ class EditNovelPage extends StatefulWidget {
 
   /// Local mode: loads the saved details, then opens the page. Library refreshes after it pops.
   static Future<void> openLocal(BuildContext context, int bookId) async {
-    final d = await localBookDetails(bookId: bookId);
+    final LocalBookDetails d;
+    try {
+      d = await localBookDetails(bookId: bookId);
+    } catch (_) {
+      if (context.mounted) Toast.show(context, l10n.couldntOpenDetails, icon: 'alert');
+      return;
+    }
     if (!context.mounted) return;
     await Navigator.of(context).push<bool>(
       MaterialPageRoute(
@@ -114,8 +120,9 @@ class _EditNovelPageState extends State<EditNovelPage> {
         builder: (_) => MetadataSearchPage(bookId: widget.bookId, title: _title, author: _author),
       ),
     );
-    if (ok != true) return;
+    // Reload on any return: a failed apply can still have changed the book.
     await _reload();
+    if (ok != true) return;
     libraryChanged.value++;
     _changed = true;
   }
@@ -182,7 +189,7 @@ class _EditNovelPageState extends State<EditNovelPage> {
       child: TitlePage(
         key: const Key('edit-novel'),
         children: [
-          pageTitle(l10n.editNovel),
+          pageTitle(_local ? l10n.editDetails : l10n.editNovel),
           Row(
             children: [
               SizedBox(
@@ -280,7 +287,7 @@ class _EditNovelPageState extends State<EditNovelPage> {
               ),
             ],
           ),
-          pageNote(l10n.changesOnlyShowInYourLibrary),
+          pageNote(_local ? l10n.localChangesNote : l10n.changesOnlyShowInYourLibrary),
           if (_local ? _hasOriginals : _edited) ...[
             const SizedBox(height: 18),
             Padding(

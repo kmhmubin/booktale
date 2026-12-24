@@ -200,6 +200,20 @@ mod tests {
     }
 
     #[test]
+    fn purge_resets_removed_book_without_file() {
+        let (_d, s, id) = setup();
+        s.apply_local_meta(id, &apply(Some("Fetched"))).unwrap();
+        s.remove_books(&[id]).unwrap();
+        s.purge_removed().unwrap();
+        s.restore_books(&[id]).unwrap();
+        s.apply_local_meta(id, &apply(Some("Again"))).unwrap();
+        s.remove_books(&[id]).unwrap();
+        s.purge_removed().unwrap();
+        assert_eq!(s.local_details(id).unwrap().title, "my novel");
+        assert!(!s.has_local_originals(id).unwrap());
+    }
+
+    #[test]
     fn reimport_before_purge_shows_file_details() {
         let (_d, mut s, id) = setup();
         s.apply_local_meta(id, &apply(Some("Fetched"))).unwrap();

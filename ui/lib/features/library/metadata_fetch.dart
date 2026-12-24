@@ -390,7 +390,9 @@ class _MetadataReviewPageState extends State<MetadataReviewPage> {
   Widget build(BuildContext context) {
     final d = _cur;
     final any = _on.keys.any(_picked);
-    return TitlePage(
+    return PopScope(
+      canPop: !_applying,
+      child: TitlePage(
       key: const Key('metadata-review'),
       children: [
         pageTitle(l10n.fetchMetadata, _providerName(_c.provider)),
@@ -445,6 +447,6 @@ class _MetadataReviewPageState extends State<MetadataReviewPage> {
             ),
           ),
       ],
-    );
+    ));
   }
 }

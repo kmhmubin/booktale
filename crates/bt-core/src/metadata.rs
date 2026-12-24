@@ -99,13 +99,19 @@ pub fn detail(c: Candidate) -> Candidate {
     if c.provider != "openlibrary" || c.description.is_some() {
         return c;
     }
-    match fetch(&format!("https://openlibrary.org{}.json", c.provider_id)) {
+    let Some(u) = ol_work_url(&c.provider_id) else { return c };
+    match fetch(&u) {
         Ok(body) => Candidate {
             description: parse_ol_description(&body),
             ..c
         },
         Err(_) => c,
     }
+}
+
+/// Only `/works/...` keys are joined onto the host; anything else (e.g. `@host/x`) could redirect the request.
+fn ol_work_url(key: &str) -> Option<String> {
+    key.starts_with("/works/").then(|| format!("https://openlibrary.org{key}.json"))
 }
 
 /// Cover bytes and file extension (from the URL, `jpg` when unknown), as `source_keep_cover` does.
@@ -214,6 +220,12 @@ fn clean_tags(raw: impl IntoIterator<Item = String>) -> Vec<String> {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn work_url_rejects_non_work_keys() {
+        assert_eq!(ol_work_url("/works/OL1W").as_deref(), Some("https://openlibrary.org/works/OL1W.json"));
+        assert_eq!(ol_work_url("@evil.example/x"), None);
+    }
     use crate::net::FetchError;
     use std::sync::Mutex;
 

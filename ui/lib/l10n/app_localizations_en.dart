@@ -1053,6 +1053,12 @@ class AppLocalizationsEn extends AppLocalizations {
   String get editDetails => 'Edit Details';
 
   @override
+  String get localChangesNote => 'Changes only show on this device.';
+
+  @override
+  String get couldntOpenDetails => 'Couldn\'t open this book\'s details.';
+
+  @override
   String get fetchMetadata => 'Fetch Metadata';
 
   @override

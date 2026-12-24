@@ -336,6 +336,8 @@
   "resetToSourceInfo": "Reset to Source Info",
   "resetToFileInfo": "Reset to File Info",
   "editDetails": "Edit Details",
+  "localChangesNote": "Changes only show on this device.",
+  "couldntOpenDetails": "Couldn't open this book's details.",
   "fetchMetadata": "Fetch Metadata",
   "novelSettings": "Novel Settings",
   "checkForNewChapters": "Check for New Chapters",

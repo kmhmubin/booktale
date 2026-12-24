@@ -147,8 +147,17 @@ impl Store {
             let mut st = self.conn.prepare("SELECT id FROM books WHERE in_library = 0 AND file_rel_path IS NOT NULL")?;
             st.query_map([], |r| r.get(0))?.collect::<rusqlite::Result<_>>()?
         };
+        // Books removed after their file was already purged still hold fetched details.
+        let stale: Vec<i64> = {
+            let mut st = self.conn.prepare(
+                "SELECT lm.book_id FROM local_meta lm JOIN books b ON b.id = lm.book_id WHERE b.in_library = 0",
+            )?;
+            st.query_map([], |r| r.get(0))?.collect::<rusqlite::Result<_>>()?
+        };
+        for id in stale {
+            self.reset_local_meta(id)?;
+        }
         for id in &ids {
-            self.reset_local_meta(*id)?;
             self.conn.execute(
                 "UPDATE chapters SET content_rel_path = NULL, content_sha256 = NULL, byte_size = NULL, fetched_at = NULL WHERE book_id = ?1",
                 [id],

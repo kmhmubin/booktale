@@ -2110,6 +2110,18 @@ abstract class AppLocalizations {
   /// **'Edit Details'**
   String get editDetails;
 
+  /// No description provided for @localChangesNote.
+  ///
+  /// In en, this message translates to:
+  /// **'Changes only show on this device.'**
+  String get localChangesNote;
+
+  /// No description provided for @couldntOpenDetails.
+  ///
+  /// In en, this message translates to:
+  /// **'Couldn\'t open this book\'s details.'**
+  String get couldntOpenDetails;
+
   /// No description provided for @fetchMetadata.
   ///
   /// In en, this message translates to:
