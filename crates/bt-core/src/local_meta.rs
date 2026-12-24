@@ -190,6 +190,35 @@ mod tests {
     }
 
     #[test]
+    fn removal_purge_wipes_fetched_details() {
+        let (_d, s, id) = setup();
+        s.apply_local_meta(id, &apply(Some("Fetched"))).unwrap();
+        s.remove_books(&[id]).unwrap();
+        s.purge_removed().unwrap();
+        assert_eq!(s.local_details(id).unwrap().title, "my novel");
+        assert!(!s.has_local_originals(id).unwrap());
+    }
+
+    #[test]
+    fn reimport_before_purge_shows_file_details() {
+        let (_d, mut s, id) = setup();
+        s.apply_local_meta(id, &apply(Some("Fetched"))).unwrap();
+        s.remove_books(&[id]).unwrap();
+        assert_eq!(s.import_bytes("my_novel.txt", NOVEL.as_bytes()).unwrap(), id);
+        assert_eq!(s.local_details(id).unwrap().title, "my novel");
+        assert!(!s.has_local_originals(id).unwrap());
+    }
+
+    #[test]
+    fn undo_keeps_fetched_details() {
+        let (_d, s, id) = setup();
+        s.apply_local_meta(id, &apply(Some("Fetched"))).unwrap();
+        s.remove_books(&[id]).unwrap();
+        s.restore_books(&[id]).unwrap();
+        assert_eq!(s.local_details(id).unwrap().title, "Fetched");
+    }
+
+    #[test]
     fn second_apply_keeps_first_originals() {
         let (_d, s, id) = setup();
         s.apply_local_meta(id, &apply(Some("First"))).unwrap();

@@ -577,6 +577,9 @@ impl Store {
         let t = now();
 
         // ponytail: files are written inside the transaction; a crash leaves orphan files, never dangling rows.
+        if let Some((id, false)) = existing {
+            self.reset_local_meta(id)?;
+        }
         let tx = self.conn.unchecked_transaction()?;
         let book_id = if let Some((id, _)) = existing {
             tx.execute(

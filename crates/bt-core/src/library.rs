@@ -148,6 +148,7 @@ impl Store {
             st.query_map([], |r| r.get(0))?.collect::<rusqlite::Result<_>>()?
         };
         for id in &ids {
+            self.reset_local_meta(*id)?;
             self.conn.execute(
                 "UPDATE chapters SET content_rel_path = NULL, content_sha256 = NULL, byte_size = NULL, fetched_at = NULL WHERE book_id = ?1",
                 [id],
