@@ -431,5 +431,17 @@
   "notFound": "Not found",
   "applyMetadata": "Apply",
   "currentValue": "Current: {value}",
-  "@currentValue": {"placeholders": {"value": {"type": "String"}}}
+  "@currentValue": {"placeholders": {"value": {"type": "String"}}},
+  "fromSourceName": "From {name}",
+  "@fromSourceName": {"placeholders": {"name": {"type": "String"}}},
+  "tagCount": "{count, plural, =1{1 tag} other{{count} tags}}",
+  "@tagCount": {"placeholders": {"count": {"type": "int"}}},
+  "tagsHint": "Separate tags with commas.",
+  "cantBeEmpty": "Can’t be empty.",
+  "reset": "Reset",
+  "resetFileTitle": "Reset to file info?",
+  "resetFileMessage": "Title, author, description, tags and cover go back to what the book file says.",
+  "resetSourceTitle": "Reset to source info?",
+  "resetSourceMessage": "Your title, author, description, tags and cover are replaced by the source’s.",
+  "couldntReset": "Couldn’t reset this book."
 }

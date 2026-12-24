@@ -1,5 +1,3 @@
-import 'dart:io' show File;
-
 import '../../l10n/l10n.dart';
 
 import 'package:file_picker/file_picker.dart';
@@ -12,9 +10,8 @@ import '../../src/rust/api/sources.dart';
 import '../../src/rust/api/updates.dart';
 import '../../theme/components.dart';
 import '../../theme/paper.dart';
-import '../library/library_page.dart' show libraryChanged;
+import '../library/library_page.dart' show BookCover, libraryChanged;
 import '../library/metadata_fetch.dart' show MetadataSearchPage;
-import '../library/shelves.dart' show showShelfNameDialog;
 import '../more/settings_pages.dart' show SwitchRow;
 
 /// Edit Novel (Figma 2.42): cover, title, author, tags, description. Changes stay in the library; updates from
@@ -133,20 +130,102 @@ class _EditNovelPageState extends State<EditNovelPage> {
     setState(() => _changed = _edited = _hasOriginals = true);
   }
 
-  Future<void> _text(String label, String value, Key key, void Function(String) set, {bool required = false}) =>
-      showShelfNameDialog(
-        context,
-        title: label,
-        message: required ? '' : l10n.leaveEmptyToShowNothing,
-        action: l10n.save,
-        initial: value,
-        hint: label,
-        save: (v) async {
-          if (required && v.trim().isEmpty) throw 'Can’t be empty';
-          set(v.trim());
-          await _save();
-        },
-      );
+  /// Field editor (Figma 2.41 sheet pattern: ✕ · title · ✓, labelled field). Saves on ✓.
+  Future<void> _edit(
+    String label,
+    String value,
+    Key key,
+    void Function(String) set, {
+    bool required = false,
+    int lines = 1,
+    String? hint,
+  }) {
+    final field = TextEditingController(text: value);
+    String? error;
+    Future<void> done(BuildContext context) async {
+      final v = field.text.trim();
+      if (required && v.isEmpty) return;
+      Navigator.of(context).pop();
+      set(v);
+      await _save();
+    }
+
+    return showBtSheet<void>(
+      context,
+      title: label,
+      confirmKey: Key('${(key as ValueKey<String>).value}-done'),
+      onConfirm: done,
+      builder: (context, setState) => Column(
+        mainAxisSize: MainAxisSize.min,
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          Container(
+            padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 12),
+            decoration: BoxDecoration(color: Palette.of(context).fill, borderRadius: BorderRadius.circular(14)),
+            child: TextField(
+              key: Key('${key.value}-field'),
+              controller: field,
+              autofocus: true,
+              minLines: lines,
+              maxLines: lines == 1 ? 1 : lines + 4,
+              textCapitalization: lines == 1 ? TextCapitalization.words : TextCapitalization.sentences,
+              textInputAction: lines == 1 ? TextInputAction.done : TextInputAction.newline,
+              onSubmitted: lines == 1 ? (_) => done(context) : null,
+              style: Txt.body,
+              cursorColor: Paper.accent,
+              onChanged: required ? (v) => setState(() => error = v.trim().isEmpty ? l10n.cantBeEmpty : null) : null,
+              decoration: InputDecoration(
+                border: InputBorder.none,
+                isDense: true,
+                hintText: label,
+                hintStyle: Txt.body.copyWith(color: Paper.fg2),
+              ),
+            ),
+          ),
+          Padding(
+            padding: const EdgeInsets.fromLTRB(4, 8, 4, 0),
+            child: Text(
+              error ?? hint ?? (required ? '' : l10n.leaveEmptyToShowNothing),
+              style: Txt.caption.copyWith(color: error != null ? Paper.danger : null),
+            ),
+          ),
+        ],
+      ),
+    );
+  }
+
+  /// Destructive and not undoable: confirm first (HIG), with the same alert the app uses for deleting a shelf.
+  Future<void> _reset() async {
+    final ok = await showDialog<bool>(
+      context: context,
+      animationStyle: einkStyle,
+      barrierColor: Paper.dim,
+      builder: (context) => BtAlert(
+        title: _local ? l10n.resetFileTitle : l10n.resetSourceTitle,
+        message: _local ? l10n.resetFileMessage : l10n.resetSourceMessage,
+        action: l10n.reset,
+        actionKey: const Key('edit-reset-confirm'),
+        destructive: true,
+        onAction: () => Navigator.of(context).pop(true),
+      ),
+    );
+    if (ok != true) return;
+    if (_local) {
+      try {
+        await localMetaReset(bookId: widget.bookId);
+      } catch (_) {
+        if (mounted) Toast.show(context, l10n.couldntReset, icon: 'alert');
+        return;
+      }
+      libraryChanged.value++;
+      _changed = true;
+      await _reload(); // stay here: the page now shows the file's own details
+      return;
+    }
+    await novelResetInfo(bookId: widget.bookId).catchError((_) {});
+    libraryChanged.value++;
+    if (mounted) Navigator.of(context).pop(true);
+  }
 
   Future<void> _photo() async {
     final pick = await FilePicker.pickFiles(type: FileType.image);
@@ -171,15 +250,10 @@ class _EditNovelPageState extends State<EditNovelPage> {
 
   @override
   Widget build(BuildContext context) {
-    Widget value(String? v) => ConstrainedBox(
-      constraints: const BoxConstraints(maxWidth: 190),
-      child: Text(
-        v == null || v.isEmpty ? l10n.none : v,
-        textAlign: TextAlign.right,
-        maxLines: 2,
-        overflow: TextOverflow.ellipsis,
-        style: Txt.body.copyWith(color: Paper.fg2),
-      ),
+    final cover = SizedBox(
+      width: 96,
+      height: 144,
+      child: BookCover(title: _title, path: _cover, url: widget.coverUrl),
     );
     return PopScope(
       canPop: false,
@@ -188,21 +262,20 @@ class _EditNovelPageState extends State<EditNovelPage> {
       },
       child: TitlePage(
         key: const Key('edit-novel'),
+        bottom: _local
+            ? SizedBox(
+                width: double.infinity,
+                child: PillButton(key: const Key('edit-fetch-metadata'), label: l10n.fetchMetadata, onTap: _fetch),
+              )
+            : null,
         children: [
           pageTitle(_local ? l10n.editDetails : l10n.editNovel),
           Row(
             children: [
-              SizedBox(
-                width: 84,
-                height: 120,
-                child: ClipRRect(
-                  borderRadius: BorderRadius.circular(10),
-                  child: _cover != null
-                      ? Image.file(File(_cover!), fit: BoxFit.cover)
-                      : widget.coverUrl != null
-                      ? Image.network(widget.coverUrl!, fit: BoxFit.cover, errorBuilder: (_, _, _) => const SizedBox())
-                      : ColoredBox(color: Paper.selected),
-                ),
+              Semantics(
+                button: true,
+                label: l10n.chooseAPhoto,
+                child: Pressable(onTap: _photo, child: cover),
               ),
               const SizedBox(width: 16),
               Expanded(
@@ -210,66 +283,53 @@ class _EditNovelPageState extends State<EditNovelPage> {
                   crossAxisAlignment: CrossAxisAlignment.start,
                   children: [
                     Text(l10n.cover, style: Txt.headline),
-                    if (!_local) Text('From ${widget.sourceName}', style: Txt.footnote),
+                    if (!_local) ...[
+                      const SizedBox(height: 2),
+                      Text(l10n.fromSourceName(widget.sourceName!), style: Txt.footnote),
+                    ],
                   ],
                 ),
               ),
             ],
           ),
-          const SizedBox(height: 16),
+          const SizedBox(height: 20),
           Panel(
             indent: 16,
+            radius: 20,
             children: [
-              OptionRow(
-                key: const Key('edit-photo'),
-                label: l10n.chooseAPhoto,
-                trailing: BtIcon('chev-right', size: 16, color: Paper.fg2),
-                onTap: _photo,
-              ),
+              _ActionRow(key: const Key('edit-photo'), icon: 'grid', label: l10n.chooseAPhoto, onTap: _photo),
               if (!_local)
-                OptionRow(
+                _ActionRow(
                   key: const Key('edit-source-cover'),
+                  icon: 'refresh',
                   label: l10n.useSourceCover,
-                  trailing: BtIcon('refresh', size: 16, color: Paper.fg2),
                   onTap: _sourceCover,
                 ),
             ],
           ),
-          if (_local) ...[
-            const SizedBox(height: 16),
-            Panel(
-              indent: 16,
-              children: [
-                OptionRow(
-                  key: const Key('edit-fetch-metadata'),
-                  label: l10n.fetchMetadata,
-                  trailing: BtIcon('chev-right', size: 16, color: Paper.fg2),
-                  onTap: _fetch,
-                ),
-              ],
-            ),
-          ],
           pageLabel(l10n.details),
           Panel(
             indent: 16,
+            radius: 20,
             children: [
-              OptionRow(
+              _DetailRow(
                 key: const Key('edit-title'),
                 label: l10n.title,
-                trailing: value(_title),
-                onTap: () => _text('Title', _title, const Key('edit-title'), (v) => _title = v, required: true),
+                value: _title,
+                lines: 2,
+                onTap: () => _edit(l10n.title, _title, const Key('edit-title'), (v) => _title = v, required: true),
               ),
-              OptionRow(
+              _DetailRow(
                 key: const Key('edit-author'),
                 label: l10n.author,
-                trailing: value(_author),
-                onTap: () => _text('Author', _author ?? '', const Key('edit-author'), (v) => _author = v),
+                value: _author,
+                onTap: () => _edit(l10n.author, _author ?? '', const Key('edit-author'), (v) => _author = v),
               ),
-              OptionRow(
+              _DetailRow(
                 key: const Key('edit-tags'),
                 label: l10n.tags,
-                trailing: value(_tags.isEmpty ? null : '${_tags.length} tag${_tags.length == 1 ? '' : 's'}'),
-                onTap: () => _text(
+                value: _tags.isEmpty ? null : l10n.tagCount(_tags.length),
+                onTap: () => _edit(
                   l10n.tags,
                   _tags.join(', '),
                   const Key('edit-tags'),
@@ -277,40 +337,113 @@ class _EditNovelPageState extends State<EditNovelPage> {
                     for (final t in v.split(','))
                       if (t.trim().isNotEmpty) t.trim(),
                   ],
+                  hint: l10n.tagsHint,
                 ),
               ),
-              OptionRow(
+              _DetailRow(
                 key: const Key('edit-description'),
                 label: l10n.description,
-                trailing: value(!_local && _synopsis == widget.synopsis && !_edited ? l10n.fromSource : _synopsis),
-                onTap: () => _text('Description', _synopsis ?? '', const Key('edit-description'), (v) => _synopsis = v),
+                value: !_local && _synopsis == widget.synopsis && !_edited ? l10n.fromSource : _synopsis,
+                onTap: () => _edit(
+                  l10n.description,
+                  _synopsis ?? '',
+                  const Key('edit-description'),
+                  (v) => _synopsis = v,
+                  lines: 5,
+                ),
               ),
             ],
           ),
           pageNote(_local ? l10n.localChangesNote : l10n.changesOnlyShowInYourLibrary),
           if (_local ? _hasOriginals : _edited) ...[
-            const SizedBox(height: 18),
-            Padding(
-              padding: const EdgeInsets.only(left: 4),
-              child: Align(
-                alignment: Alignment.centerLeft,
-                child: _Danger(
-                  key: const Key('edit-reset'),
-                  label: _local ? l10n.resetToFileInfo : l10n.resetToSourceInfo,
-                  onTap: () async {
-                    if (_local) {
-                      await localMetaReset(bookId: widget.bookId).catchError((_) {});
-                    } else {
-                      await novelResetInfo(bookId: widget.bookId).catchError((_) {});
-                    }
-                    libraryChanged.value++;
-                    if (context.mounted) Navigator.of(context).pop(true);
-                  },
-                ),
+            const SizedBox(height: 12),
+            Align(
+              alignment: Alignment.centerLeft,
+              child: _Danger(
+                key: const Key('edit-reset'),
+                label: _local ? l10n.resetToFileInfo : l10n.resetToSourceInfo,
+                onTap: _reset,
               ),
             ),
           ],
         ],
+      ),
+    );
+  }
+}
+
+/// Cover action row (Figma 2.42): icon, label, chevron.
+class _ActionRow extends StatelessWidget {
+  const _ActionRow({super.key, required this.icon, required this.label, required this.onTap});
+
+  final String icon, label;
+  final VoidCallback onTap;
+
+  @override
+  Widget build(BuildContext context) => Semantics(
+    button: true,
+    child: Pressable(
+      onTap: onTap,
+      highlight: Palette.of(context).fill,
+      child: Container(
+        height: 52,
+        padding: const EdgeInsets.symmetric(horizontal: 16),
+        child: Row(
+          children: [
+            BtIcon(icon, size: 20, color: Paper.fg2),
+            const SizedBox(width: 14),
+            Expanded(
+              child: Text(label, maxLines: 1, overflow: TextOverflow.ellipsis, style: Txt.body),
+            ),
+            const SizedBox(width: 12),
+            BtIcon('chev-right', size: 16, color: Paper.fg2),
+          ],
+        ),
+      ),
+    ),
+  );
+}
+
+/// Details row (Figma 2.42): label, value right-aligned (wraps to [lines]), chevron. Empty shows "None".
+class _DetailRow extends StatelessWidget {
+  const _DetailRow({super.key, required this.label, this.value, this.lines = 1, required this.onTap});
+
+  final String label;
+  final String? value;
+  final int lines;
+  final VoidCallback onTap;
+
+  @override
+  Widget build(BuildContext context) {
+    final empty = value == null || value!.isEmpty;
+    return Semantics(
+      button: true,
+      child: Pressable(
+        onTap: onTap,
+        highlight: Palette.of(context).fill,
+        child: ConstrainedBox(
+          constraints: const BoxConstraints(minHeight: 52),
+          child: Padding(
+            padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 14),
+            child: Row(
+              children: [
+                Text(label, style: Txt.body),
+                const SizedBox(width: 16),
+                Expanded(
+                  child: Text(
+                    empty ? l10n.none : value!,
+                    textAlign: TextAlign.right,
+                    maxLines: lines,
+                    overflow: TextOverflow.ellipsis,
+                    style: Txt.body.copyWith(color: Paper.fg2),
+                  ),
+                ),
+                const SizedBox(width: 8),
+                BtIcon('chev-right', size: 16, color: Paper.fg2),
+              ],
+            ),
+          ),
+        ),
       ),
     );
   }
@@ -702,8 +835,15 @@ class _Danger extends StatelessWidget {
   final VoidCallback onTap;
 
   @override
-  Widget build(BuildContext context) => GestureDetector(
-    onTap: onTap,
-    child: Text(label, style: Txt.button.copyWith(color: Paper.danger)),
+  Widget build(BuildContext context) => Semantics(
+    button: true,
+    child: Pressable(
+      onTap: onTap,
+      // 44 pt tall tap target (HIG); the text keeps the Figma 2.42 position.
+      child: Padding(
+        padding: const EdgeInsets.fromLTRB(4, 12, 12, 12),
+        child: Text(label, style: Txt.button.copyWith(color: Paper.danger)),
+      ),
+    ),
   );
 }

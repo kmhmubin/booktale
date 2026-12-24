@@ -2667,6 +2667,66 @@ abstract class AppLocalizations {
   /// In en, this message translates to:
   /// **'Current: {value}'**
   String currentValue(String value);
+
+  /// No description provided for @fromSourceName.
+  ///
+  /// In en, this message translates to:
+  /// **'From {name}'**
+  String fromSourceName(String name);
+
+  /// No description provided for @tagCount.
+  ///
+  /// In en, this message translates to:
+  /// **'{count, plural, =1{1 tag} other{{count} tags}}'**
+  String tagCount(int count);
+
+  /// No description provided for @tagsHint.
+  ///
+  /// In en, this message translates to:
+  /// **'Separate tags with commas.'**
+  String get tagsHint;
+
+  /// No description provided for @cantBeEmpty.
+  ///
+  /// In en, this message translates to:
+  /// **'Can’t be empty.'**
+  String get cantBeEmpty;
+
+  /// No description provided for @reset.
+  ///
+  /// In en, this message translates to:
+  /// **'Reset'**
+  String get reset;
+
+  /// No description provided for @resetFileTitle.
+  ///
+  /// In en, this message translates to:
+  /// **'Reset to file info?'**
+  String get resetFileTitle;
+
+  /// No description provided for @resetFileMessage.
+  ///
+  /// In en, this message translates to:
+  /// **'Title, author, description, tags and cover go back to what the book file says.'**
+  String get resetFileMessage;
+
+  /// No description provided for @resetSourceTitle.
+  ///
+  /// In en, this message translates to:
+  /// **'Reset to source info?'**
+  String get resetSourceTitle;
+
+  /// No description provided for @resetSourceMessage.
+  ///
+  /// In en, this message translates to:
+  /// **'Your title, author, description, tags and cover are replaced by the source’s.'**
+  String get resetSourceMessage;
+
+  /// No description provided for @couldntReset.
+  ///
+  /// In en, this message translates to:
+  /// **'Couldn’t reset this book.'**
+  String get couldntReset;
 }
 
 class _AppLocalizationsDelegate

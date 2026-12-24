@@ -1348,4 +1348,46 @@ class AppLocalizationsEn extends AppLocalizations {
   String currentValue(String value) {
     return 'Current: $value';
   }
+
+  @override
+  String fromSourceName(String name) {
+    return 'From $name';
+  }
+
+  @override
+  String tagCount(int count) {
+    String _temp0 = intl.Intl.pluralLogic(
+      count,
+      locale: localeName,
+      other: '$count tags',
+      one: '1 tag',
+    );
+    return '$_temp0';
+  }
+
+  @override
+  String get tagsHint => 'Separate tags with commas.';
+
+  @override
+  String get cantBeEmpty => 'Can’t be empty.';
+
+  @override
+  String get reset => 'Reset';
+
+  @override
+  String get resetFileTitle => 'Reset to file info?';
+
+  @override
+  String get resetFileMessage =>
+      'Title, author, description, tags and cover go back to what the book file says.';
+
+  @override
+  String get resetSourceTitle => 'Reset to source info?';
+
+  @override
+  String get resetSourceMessage =>
+      'Your title, author, description, tags and cover are replaced by the source’s.';
+
+  @override
+  String get couldntReset => 'Couldn’t reset this book.';
 }

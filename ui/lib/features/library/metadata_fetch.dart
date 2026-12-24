@@ -6,9 +6,9 @@ import '../../l10n/l10n.dart';
 import '../../src/rust/api/metadata.dart';
 import '../../theme/components.dart';
 import '../../theme/paper.dart';
+import 'library_page.dart' show TextCover;
 
-String _providerName(String id) =>
-    id == 'googlebooks' ? 'Google Books' : 'Open Library';
+String _providerName(String id) => id == 'googlebooks' ? 'Google Books' : 'Open Library';
 
 /// Strips `Vol. N`, `[…]` and `(…)` from a file-derived title so the search matches more.
 String _cleanTitle(String t) => t
@@ -26,26 +26,22 @@ Widget _thumb(Widget? image, {double w = 44, double h = 64}) => SizedBox(
   ),
 );
 
-Widget _netCover(String? url, {double w = 44, double h = 64}) => _thumb(
-  url == null
-      ? null
-      : Image.network(
-          url,
-          fit: BoxFit.cover,
-          errorBuilder: (_, _, _) => ColoredBox(color: Paper.selected),
-        ),
+/// Provider cover over the title's tone (library [TextCover]), so the slot never shows blank while loading.
+Widget _netCover(String title, String? url, {double w = 44, double h = 64}) => _thumb(
+  Stack(
+    fit: StackFit.expand,
+    children: [
+      TextCover(title: title),
+      if (url != null) Image.network(url, fit: BoxFit.cover, errorBuilder: (_, _, _) => const SizedBox()),
+    ],
+  ),
   w: w,
   h: h,
 );
 
 /// Search a free provider for the book's details. Pops true when details were applied.
 class MetadataSearchPage extends StatefulWidget {
-  const MetadataSearchPage({
-    super.key,
-    required this.bookId,
-    required this.title,
-    this.author,
-  });
+  const MetadataSearchPage({super.key, required this.bookId, required this.title, this.author});
 
   final int bookId;
   final String title;
@@ -102,8 +98,7 @@ class _MetadataSearchPageState extends State<MetadataSearchPage> {
       if (!mounted) return;
       final ok = await Navigator.of(context).push<bool>(
         MaterialPageRoute(
-          builder: (_) =>
-              MetadataReviewPage(bookId: widget.bookId, candidate: full),
+          builder: (_) => MetadataReviewPage(bookId: widget.bookId, candidate: full),
         ),
       );
       if (ok == true && mounted) Navigator.of(context).pop(true);
@@ -127,18 +122,14 @@ class _MetadataSearchPageState extends State<MetadataSearchPage> {
       filled: true,
       fillColor: Paper.selected,
       contentPadding: const EdgeInsets.symmetric(horizontal: 12, vertical: 10),
-      border: OutlineInputBorder(
-        borderRadius: BorderRadius.circular(10),
-        borderSide: BorderSide.none,
-      ),
+      border: OutlineInputBorder(borderRadius: BorderRadius.circular(10), borderSide: BorderSide.none),
     ),
   );
 
   @override
   Widget build(BuildContext context) {
     final r = _result;
-    final bothFailed =
-        r != null && r.candidates.isEmpty && r.failed.length >= 2;
+    final bothFailed = r != null && r.candidates.isEmpty && r.failed.length >= 2;
     return TitlePage(
       key: const Key('metadata-search'),
       children: [
@@ -147,11 +138,7 @@ class _MetadataSearchPageState extends State<MetadataSearchPage> {
         const SizedBox(height: 10),
         _field(_author, l10n.author, const Key('metadata-author')),
         const SizedBox(height: 14),
-        PillButton(
-          key: const Key('metadata-search-button'),
-          label: l10n.search,
-          onTap: _searching ? null : _search,
-        ),
+        PillButton(key: const Key('metadata-search-button'), label: l10n.search, onTap: _searching ? null : _search),
         const SizedBox(height: 12),
         if (_searching || _opening)
           const Padding(
@@ -171,35 +158,24 @@ class _MetadataSearchPageState extends State<MetadataSearchPage> {
                       padding: const EdgeInsets.all(12),
                       child: Row(
                         children: [
-                          _netCover(c.coverUrl),
+                          _netCover(c.title, c.coverUrl),
                           const SizedBox(width: 12),
                           Expanded(
                             child: Column(
                               crossAxisAlignment: CrossAxisAlignment.start,
                               children: [
-                                Text(
-                                  c.title,
-                                  maxLines: 2,
-                                  overflow: TextOverflow.ellipsis,
-                                  style: Txt.body,
-                                ),
+                                Text(c.title, maxLines: 2, overflow: TextOverflow.ellipsis, style: Txt.body),
                                 if (c.author != null)
-                                  Text(
-                                    c.author!,
-                                    maxLines: 1,
-                                    overflow: TextOverflow.ellipsis,
-                                    style: Txt.footnote,
-                                  ),
+                                  Text(c.author!, maxLines: 1, overflow: TextOverflow.ellipsis, style: Txt.footnote),
                                 Text(
-                                  [
-                                    if (c.year != null) '${c.year}',
-                                    _providerName(c.provider),
-                                  ].join(' · '),
+                                  [if (c.year != null) '${c.year}', _providerName(c.provider)].join(' · '),
                                   style: Txt.footnote,
                                 ),
                               ],
                             ),
                           ),
+                          const SizedBox(width: 8),
+                          BtIcon('chev-right', size: 16, color: Paper.fg2),
                         ],
                       ),
                     ),
@@ -210,10 +186,7 @@ class _MetadataSearchPageState extends State<MetadataSearchPage> {
             Padding(
               padding: const EdgeInsets.symmetric(vertical: 24),
               child: Center(
-                child: Text(
-                  l10n.noMetadataResults,
-                  style: Txt.subhead.copyWith(color: Paper.fg2),
-                ),
+                child: Text(l10n.noMetadataResults, style: Txt.subhead.copyWith(color: Paper.fg2)),
               ),
             ),
           if (bothFailed)
@@ -237,11 +210,7 @@ class _MetadataSearchPageState extends State<MetadataSearchPage> {
 
 /// Pick which fetched fields to keep, then apply. Pops true after a successful apply.
 class MetadataReviewPage extends StatefulWidget {
-  const MetadataReviewPage({
-    super.key,
-    required this.bookId,
-    required this.candidate,
-  });
+  const MetadataReviewPage({super.key, required this.bookId, required this.candidate});
 
   final int bookId;
   final MetaCandidate candidate;
@@ -254,13 +223,7 @@ class _MetadataReviewPageState extends State<MetadataReviewPage> {
   LocalBookDetails? _cur;
   var _applying = false;
   // title, author, description, tags, cover
-  final _on = {
-    'title': true,
-    'author': true,
-    'description': true,
-    'tags': true,
-    'cover': true,
-  };
+  final _on = {'title': true, 'author': true, 'description': true, 'tags': true, 'cover': true};
 
   MetaCandidate get _c => widget.candidate;
 
@@ -305,13 +268,7 @@ class _MetadataReviewPageState extends State<MetadataReviewPage> {
     }
   }
 
-  Widget _row(
-    String k,
-    String label,
-    String? current,
-    String? fetched, {
-    Widget? images,
-  }) {
+  Widget _row(String k, String label, String? current, String? fetched, {Widget? images}) {
     final has = _has(k);
     return Padding(
       key: Key('metadata-row-$k'),
@@ -363,20 +320,9 @@ class _MetadataReviewPageState extends State<MetadataReviewPage> {
                     decoration: BoxDecoration(
                       color: _on[k]! ? Paper.accent : null,
                       borderRadius: BorderRadius.circular(6),
-                      border: Border.all(
-                        color: _on[k]! ? Paper.accent : Paper.fg2,
-                        width: 1.5,
-                      ),
+                      border: Border.all(color: _on[k]! ? Paper.accent : Paper.fg2, width: 1.5),
                     ),
-                    child: _on[k]!
-                        ? Center(
-                            child: BtIcon(
-                              'tick',
-                              size: 14,
-                              color: Paper.onInverse,
-                            ),
-                          )
-                        : null,
+                    child: _on[k]! ? Center(child: BtIcon('tick', size: 14, color: Paper.onInverse)) : null,
                   ),
                 ),
               ),
@@ -393,60 +339,53 @@ class _MetadataReviewPageState extends State<MetadataReviewPage> {
     return PopScope(
       canPop: !_applying,
       child: TitlePage(
-      key: const Key('metadata-review'),
-      children: [
-        pageTitle(l10n.fetchMetadata, _providerName(_c.provider)),
-        Panel(
-          indent: 16,
-          children: [
-            _row('title', l10n.title, d?.title, _c.title),
-            _row('author', l10n.author, d?.author, _c.author),
-            _row('description', l10n.description, d?.synopsis, _c.description),
-            _row('tags', l10n.tags, d?.tags.join(', '), _c.tags.join(', ')),
-            _row(
-              'cover',
-              l10n.cover,
-              null,
-              null,
-              images: _has('cover')
-                  ? Row(
-                      children: [
-                        _thumb(
-                          d?.coverPath == null
-                              ? null
-                              : Image.file(
-                                  File(d!.coverPath!),
-                                  fit: BoxFit.cover,
-                                ),
-                          w: 56,
-                          h: 80,
-                        ),
-                        const SizedBox(width: 12),
-                        BtIcon('chev-right', size: 16, color: Paper.fg2),
-                        const SizedBox(width: 12),
-                        _netCover(_c.coverUrl, w: 56, h: 80),
-                      ],
-                    )
-                  : Text(
-                      l10n.notFound,
-                      style: Txt.body.copyWith(color: Paper.fg2),
-                    ),
-            ),
-          ],
-        ),
-        const SizedBox(height: 20),
-        if (_applying)
-          const Center(child: LoadingDot(key: Key('metadata-apply')))
-        else
-          Opacity(
-            opacity: any ? 1 : 0.4,
-            child: PillButton(
-              key: const Key('metadata-apply'),
-              label: l10n.applyMetadata,
-              onTap: any ? _apply : null,
-            ),
+        key: const Key('metadata-review'),
+        children: [
+          pageTitle(l10n.fetchMetadata, _providerName(_c.provider)),
+          Panel(
+            indent: 16,
+            children: [
+              _row('title', l10n.title, d?.title, _c.title),
+              _row('author', l10n.author, d?.author, _c.author),
+              _row('description', l10n.description, d?.synopsis, _c.description),
+              _row('tags', l10n.tags, d?.tags.join(', '), _c.tags.join(', ')),
+              _row(
+                'cover',
+                l10n.cover,
+                null,
+                null,
+                images: _has('cover')
+                    ? Row(
+                        children: [
+                          _thumb(
+                            d?.coverPath == null ? null : Image.file(File(d!.coverPath!), fit: BoxFit.cover),
+                            w: 56,
+                            h: 80,
+                          ),
+                          const SizedBox(width: 12),
+                          BtIcon('chev-right', size: 16, color: Paper.fg2),
+                          const SizedBox(width: 12),
+                          _netCover(_c.title, _c.coverUrl, w: 56, h: 80),
+                        ],
+                      )
+                    : Text(l10n.notFound, style: Txt.body.copyWith(color: Paper.fg2)),
+              ),
+            ],
           ),
-      ],
-    ));
+          const SizedBox(height: 20),
+          if (_applying)
+            const Center(child: LoadingDot(key: Key('metadata-apply')))
+          else
+            Opacity(
+              opacity: any ? 1 : 0.4,
+              child: PillButton(
+                key: const Key('metadata-apply'),
+                label: l10n.applyMetadata,
+                onTap: any ? _apply : null,
+              ),
+            ),
+        ],
+      ),
+    );
   }
 }

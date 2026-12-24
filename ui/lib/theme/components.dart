@@ -1736,10 +1736,13 @@ NotificationListenerCallback<ScrollNotification> watchScroll(ValueNotifier<bool>
 /// Big screen title with the back button above it (Figma 5.27, 5.30, 5.55). Scrolled, the [pageTitle] among
 /// [children] moves into a [ScrollEdge] (7.6).
 class TitlePage extends StatefulWidget {
-  const TitlePage({super.key, required this.children, this.action});
+  const TitlePage({super.key, required this.children, this.action, this.bottom});
 
   final List<Widget> children;
   final Widget? action;
+
+  /// Primary action pinned in thumb reach; content scrolls under it behind a fade.
+  final Widget? bottom;
 
   @override
   State<TitlePage> createState() => _TitlePageState();
@@ -1757,14 +1760,17 @@ class _TitlePageState extends State<TitlePage> {
   @override
   Widget build(BuildContext context) {
     final pad = MediaQuery.paddingOf(context);
-    final (children, action) = (widget.children, widget.action);
+    final (children, action, bottom) = (widget.children, widget.action, widget.bottom);
     return Scaffold(
       backgroundColor: Paper.bg,
       body: Stack(
         children: [
           NotificationListener<ScrollNotification>(
             onNotification: watchScroll(_edge, after: 38),
-            child: ListView(padding: EdgeInsets.fromLTRB(16, pad.top + 60, 16, pad.bottom + 32), children: children),
+            child: ListView(
+              padding: EdgeInsets.fromLTRB(16, pad.top + 60, 16, pad.bottom + (bottom == null ? 32 : 96)),
+              children: children,
+            ),
           ),
           ScrollEdge(shown: _edge, title: children.whereType<PageTitle>().firstOrNull?.text),
           Positioned(
@@ -1773,6 +1779,23 @@ class _TitlePageState extends State<TitlePage> {
             child: GlassButton(icon: 'back', label: 'Back', onTap: () => Navigator.of(context).maybePop()),
           ),
           if (action != null) Positioned(top: pad.top + 6, right: 16, child: action),
+          if (bottom != null)
+            Positioned(
+              left: 0,
+              right: 0,
+              bottom: 0,
+              child: DecoratedBox(
+                decoration: BoxDecoration(
+                  gradient: LinearGradient(
+                    begin: Alignment.topCenter,
+                    end: Alignment.bottomCenter,
+                    colors: [Paper.bg.withValues(alpha: 0), Paper.bg],
+                    stops: const [0, 0.35],
+                  ),
+                ),
+                child: Padding(padding: EdgeInsets.fromLTRB(16, 28, 16, pad.bottom + 12), child: bottom),
+              ),
+            ),
         ],
       ),
     );
