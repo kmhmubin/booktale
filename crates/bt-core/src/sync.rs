@@ -384,9 +384,14 @@ fn scan(tx: &Transaction, state: &BTreeMap<String, Row>, reader: bool, me: &str)
     }
     {
         let mut st = tx.prepare(
-            "SELECT book_key, source_id, remote_id, title, author, synopsis, cover_url, in_library, hidden_at, edited,
+            // A local book shares its originals (from `local_meta`), never the details fetched or edited here.
+            "SELECT book_key, source_id, remote_id, coalesce(lm.title, books.title),
+                    CASE WHEN lm.book_id IS NULL THEN books.author ELSE lm.author END,
+                    CASE WHEN lm.book_id IS NULL THEN books.synopsis ELSE lm.synopsis END,
+                    cover_url, in_library, hidden_at, CASE WHEN lm.book_id IS NULL THEN edited ELSE 0 END,
                     recent_hidden_at, history_cleared_at, max(updated_at, coalesce(recent_hidden_at, 0),
-                    coalesce(history_cleared_at, 0)) FROM books WHERE deleted_at IS NULL",
+                    coalesce(history_cleared_at, 0))
+             FROM books LEFT JOIN local_meta lm ON lm.book_id = books.id WHERE deleted_at IS NULL",
         )?;
         let mut rows = st.query([])?;
         while let Some(r) = rows.next()? {
@@ -637,6 +642,13 @@ fn apply(tx: &Transaction, k: &str, e: &Entry) -> Result<bool> {
     };
     let id = book.0;
     match parts[0] {
+        "book" if tx.query_row("SELECT EXISTS(SELECT 1 FROM local_meta WHERE book_id = ?1)", [id], |r| r.get(0))? => {
+            tx.execute(
+                "UPDATE books SET cover_url = ?2, in_library = ?3, hidden_at = ?4, recent_hidden_at = ?5,
+                                  history_cleared_at = ?6 WHERE id = ?1",
+                params![id, s("cover"), v["lib"] == true, i("hidden"), i("rh"), i("hc")],
+            )?;
+        }
         "book" => {
             tx.execute(
                 "UPDATE books SET title = ?2, author = ?3, synopsis = ?4, cover_url = ?5, in_library = ?6, hidden_at = ?7,
@@ -806,6 +818,39 @@ mod tests {
             let r = s.sync_round(me, me, &others).unwrap();
             files.insert((*me).into(), r.file);
         }
+    }
+
+    #[test]
+    fn local_book_details_stay_on_device() {
+        const T: &[u8] = b"Chapter 1\n\nHello.\n";
+        let ((_d1, mut a), (_d2, mut b)) = (device(), device());
+        let (ia, ib) = (a.import_bytes("x.txt", T).unwrap(), b.import_bytes("x.txt", T).unwrap());
+        let mut files = HashMap::new();
+        sync(&[("a", &a), ("b", &b)], &mut files);
+        a.apply_local_meta(
+            ia,
+            &crate::local_meta::LocalMetaApply {
+                title: Some("Fetched".into()), author: None, synopsis: None, tags: None, cover: None,
+                provider: "p".into(), provider_id: "1".into(),
+            },
+        )
+        .unwrap();
+        for _ in 0..2 {
+            sync(&[("a", &a), ("b", &b)], &mut files);
+        }
+        let title = |s: &Store, id| s.book(id).unwrap().unwrap().title;
+        assert_eq!((title(&a, ia), title(&b, ib)), ("Fetched".into(), "x".into()));
+        b.edit_book(ib, "B's own", None, None, &[]).unwrap();
+        for _ in 0..2 {
+            sync(&[("b", &b), ("a", &a)], &mut files);
+        }
+        assert_eq!((title(&a, ia), title(&b, ib)), ("Fetched".into(), "B's own".into()));
+        a.remove_books(&[ia]).unwrap();
+        for _ in 0..2 {
+            sync(&[("a", &a), ("b", &b)], &mut files);
+        }
+        let lib: bool = b.conn.query_row("SELECT in_library FROM books WHERE id = ?1", [ib], |r| r.get(0)).unwrap();
+        assert!(!lib);
     }
 
     fn read_set(s: &Store, id: i64) -> Vec<i64> {
