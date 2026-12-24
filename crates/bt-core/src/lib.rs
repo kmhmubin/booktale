@@ -17,6 +17,7 @@ pub mod library;
 pub mod local_meta;
 pub mod lore;
 pub mod marks;
+pub mod metadata;
 pub mod model;
 pub mod net;
 pub mod picture;
