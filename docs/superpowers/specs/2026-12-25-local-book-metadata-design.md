@@ -139,7 +139,7 @@ Strings go in `app_localizations` like every other screen.
 ## Decisions made (builder's calls, user may override)
 
 - Every review checkbox starts checked. The user unticks what they want to keep.
-- Searches run only when the user taps Search. Nothing runs automatically on import.
+- The search runs when the Fetch Metadata page opens (with the prefilled title and author) and whenever the user taps Search. Nothing runs automatically on import.
 - **Sync: details stay on this device (user's choice).** For a local book with a `local_meta` row, sync publishes
   the originals from `local_meta` (title, author, synopsis, `edited = false`), not the row's current values. A
   sync entry arriving for such a book doesn't overwrite its title, author, synopsis, or `edited`; the other fields
