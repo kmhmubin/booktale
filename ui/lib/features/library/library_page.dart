@@ -19,9 +19,11 @@ import '../browse/move_many.dart' show openMoveMany;
 import '../browse/move_source.dart' show showMoveSource;
 import '../recent/problems_page.dart' show moveWhy;
 import '../browse/novel_page.dart';
+import '../browse/novel_settings.dart' show EditNovelPage;
 import '../reader/reader_page.dart';
 import 'find_chapters.dart';
 import 'hidden_shelf.dart';
+import '../../l10n/l10n.dart';
 import 'library_view.dart';
 import 'shelves.dart';
 
@@ -374,6 +376,13 @@ class _LibraryPageState extends State<LibraryPage> {
             icon: _hidden ? 'eye' : 'eye-off',
             onTap: () => Navigator.of(context).pop('hide'),
           ),
+        if (book.sourceId == null) // own (imported) books; BookItem has no bookKey
+          MenuRow(
+            key: const Key('cover-edit-details'),
+            label: l10n.editDetails,
+            icon: 'edit',
+            onTap: () => Navigator.of(context).pop('details'),
+          ),
         const MenuGap(),
         MenuRow(
           key: const Key('cover-remove'),
@@ -397,6 +406,9 @@ class _LibraryPageState extends State<LibraryPage> {
         _share([book]);
       case 'source':
         await _moveSource(book);
+      case 'details':
+        await EditNovelPage.openLocal(context, book.id.toInt());
+        await _refresh();
       case 'select':
         _selectMode(true);
         _toggle(book);

@@ -1047,6 +1047,15 @@ class AppLocalizationsEn extends AppLocalizations {
   String get resetToSourceInfo => 'Reset to Source Info';
 
   @override
+  String get resetToFileInfo => 'Reset to File Info';
+
+  @override
+  String get editDetails => 'Edit Details';
+
+  @override
+  String get fetchMetadata => 'Fetch Metadata';
+
+  @override
   String get novelSettings => 'Novel Settings';
 
   @override

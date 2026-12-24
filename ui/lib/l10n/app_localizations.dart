@@ -2098,6 +2098,24 @@ abstract class AppLocalizations {
   /// **'Reset to Source Info'**
   String get resetToSourceInfo;
 
+  /// No description provided for @resetToFileInfo.
+  ///
+  /// In en, this message translates to:
+  /// **'Reset to File Info'**
+  String get resetToFileInfo;
+
+  /// No description provided for @editDetails.
+  ///
+  /// In en, this message translates to:
+  /// **'Edit Details'**
+  String get editDetails;
+
+  /// No description provided for @fetchMetadata.
+  ///
+  /// In en, this message translates to:
+  /// **'Fetch Metadata'**
+  String get fetchMetadata;
+
   /// No description provided for @novelSettings.
   ///
   /// In en, this message translates to:

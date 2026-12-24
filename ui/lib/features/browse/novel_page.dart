@@ -497,7 +497,16 @@ class _NovelPageState extends State<NovelPage> {
       case 'edit':
         final changed = await Navigator.of(context).push<bool>(
           MaterialPageRoute(
-            builder: (_) => EditNovelPage(info: _info!, sourceName: widget.source.name),
+            builder: (_) => EditNovelPage(
+              bookId: _info!.bookId,
+              title: _info!.title,
+              author: _info!.author,
+              synopsis: _info!.summary,
+              genres: _info!.genres,
+              coverPath: _info!.coverPath,
+              coverUrl: _info!.cover,
+              sourceName: widget.source.name,
+            ),
           ),
         );
         if (changed == true && mounted) {
