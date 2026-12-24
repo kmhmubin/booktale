@@ -153,6 +153,8 @@ pub struct Source {
     pub sign_in_url: Option<String>,
     /// The site is mostly adult (18+) fiction; listed in the repository index.
     pub nsfw: bool,
+    /// The plugin API version it needs (`bt_core::extensions::PLUGIN_API`); 1 when unset.
+    pub api: u32,
 }
 
 impl Source {
@@ -170,6 +172,7 @@ impl Source {
             allowed_domains: Vec<String>,
             sign_in_url: Option<String>,
             nsfw: Option<bool>,
+            api: Option<u32>,
         }
         let mut s = Self {
             code: code.to_owned(),
@@ -183,14 +186,17 @@ impl Source {
             allowed_domains: Vec::new(),
             sign_in_url: None,
             nsfw: false,
+            api: 1,
         };
         let m: Meta = s.call(
             "({ id: __source.id, name: __source.name, baseUrl: __source.baseUrl, rate: __source.rate, lang: __source.lang, \
-             version: __source.version, allowedDomains: __source.allowedDomains, signInUrl: __source.signInUrl, nsfw: __source.nsfw })",
+             version: __source.version, allowedDomains: __source.allowedDomains, signInUrl: __source.signInUrl, nsfw: __source.nsfw, \
+             api: __source.api })",
         )?;
         (s.id, s.name, s.base_url, s.rate, s.allowed_domains) = (m.id, m.name, m.base_url, m.rate, m.allowed_domains);
         s.sign_in_url = m.sign_in_url;
         s.nsfw = m.nsfw.unwrap_or(false);
+        s.api = m.api.unwrap_or(1);
         s.lang = m.lang.unwrap_or_else(|| "en".into());
         s.version = m.version.unwrap_or_else(|| "1.0.0".into());
         Ok(s)

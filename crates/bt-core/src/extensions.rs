@@ -11,6 +11,11 @@ use sha2::{Digest, Sha256};
 use crate::net::Url;
 use crate::storage::{Error, Store, hex};
 
+/// The plugin API this app provides (bootstrap.js: `bt.http.render`, `bt.http.jsonPage`, …). A plugin that uses
+/// something newer sets `api` to the version that added it; older apps then don't offer it. Bump this with every
+/// new host function plugins can call.
+pub const PLUGIN_API: u32 = 1;
+
 /// A repository's `index.json`.
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
 pub struct Index {
@@ -36,9 +41,20 @@ pub struct Entry {
     /// The site's logo (PNG), relative to the index like `url`.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub icon: Option<String>,
+    /// The [PLUGIN_API] version the plugin needs; 1 when the index doesn't say.
+    #[serde(default = "api_one", skip_serializing_if = "is_api_one")]
+    pub api: u32,
     /// One line for the Updates row ("Fixes chapter loading").
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub changes: Option<String>,
+}
+
+fn api_one() -> u32 {
+    1
+}
+
+fn is_api_one(v: &u32) -> bool {
+    *v == 1
 }
 
 /// An installed plugin. Off (`trusted` false) until the user reviews it (5.36): from a repository they haven't
@@ -209,6 +225,7 @@ mod tests {
             base_url: base.into(),
             allowed_domains: extra.iter().map(|s| s.to_string()).collect(),
             nsfw: false,
+            api: 1,
             icon: None,
             changes: None,
         };

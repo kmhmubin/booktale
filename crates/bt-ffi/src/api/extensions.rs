@@ -1,31 +1,48 @@
 //! Extensions and repositories (Figma 5.27–5.36, 5.55–5.59; spec §9.1).
 //!
-//! The official repository is `plugins/` in the Booktale repo, signed with Booktale's Ed25519 key. The app ships
-//! a snapshot of it (index + plugins, compiled in), so sources work before any network fetch; Refresh fetches
-//! the live indexes. Plugins from repositories the user hasn't trusted, and updates that reach new domains, stay
-//! off until reviewed.
-//!
-//! Booktale itself provides no sources: a release build starts with none and no repository, and readers add
-//! community lists by link. Debug and profile builds keep the bundled test sources ([set_test_sources]).
+//! The official repository is github.com/kmhmubin/booktale-extensions, signed with Booktale's Ed25519 key.
+//! Booktale itself provides no sources: a release build starts with none and no repository, carries no plugin
+//! code, and readers add repositories by link (the official one is signature-checked and trusted when added).
+//! Debug builds start with a snapshot of the official repository compiled in (the `plugins/` submodule), so
+//! sources work before any network fetch ([set_test_sources]). Plugins from repositories the user hasn't
+//! trusted, and updates that reach new domains, stay off until reviewed.
 
-use bt_core::extensions::{Entry, Index, Installed, Repo, State, index_url, newer, parse_index, sha256_hex, widens};
+use bt_core::extensions::{Entry, Index, Installed, PLUGIN_API, Repo, State, index_url, newer, parse_index, sha256_hex, widens};
 use bt_core::net::{DEFAULT_USER_AGENT, Url, get_bytes};
 
 use super::library::with;
 
-pub(crate) const OFFICIAL: &str = "https://raw.githubusercontent.com/kmhmubin/booktale/main/plugins/index.json";
+pub(crate) const OFFICIAL: &str = "https://raw.githubusercontent.com/kmhmubin/booktale-extensions/HEAD/index.json";
+/// Where the official repository lived before it moved out of the app repo (Dec 2026); saved state is moved over.
+const OLD_OFFICIAL: &str = "https://raw.githubusercontent.com/kmhmubin/booktale/main/plugins/index.json";
 /// Booktale's index signing key (the seed stays with the maintainer, `booktale-cli plugins-index`).
 const OFFICIAL_KEY: &str = "a94e1f03f992d18b24b1e895377da93f9e9062c25d08c4f737766ade7940e1f5";
 
-const SNAPSHOT_INDEX: &str = include_str!("../../../../plugins/index.json");
-/// Bundled official plugins: `(file, code)` and `(id, logo PNG)`. Each needs `plugins/<id>.js` and
-/// `plugins/icons/<id>.png`.
+/// The official repository, whichever way its link was written (`HEAD` or `main`).
+fn is_official(url: &str) -> bool {
+    url == OFFICIAL || url.replace("/main/index.json", "/HEAD/index.json") == OFFICIAL
+}
+
+/// Bundled official plugins, debug builds only: `(file, code)` and `(id, logo PNG)`. Each needs
+/// `plugins/<id>.js` and `plugins/icons/<id>.png` in the `plugins/` submodule.
 macro_rules! bundled {
     ($($id:literal),* $(,)?) => {
+        #[cfg(debug_assertions)]
+        const SNAPSHOT_INDEX: &str = include_str!("../../../../plugins/index.json");
+        #[cfg(debug_assertions)]
         const SNAPSHOT: &[(&str, &str)] =
             &[$((concat!($id, ".js"), include_str!(concat!("../../../../plugins/", $id, ".js")))),*];
+        #[cfg(debug_assertions)]
         const SNAPSHOT_ICONS: &[(&str, &[u8])] =
             &[$(($id, include_bytes!(concat!("../../../../plugins/icons/", $id, ".png")))),*];
+        // ponytail: release builds carry no plugin code; profile builds (release Rust) start with the official
+        // repository listed but nothing installed.
+        #[cfg(not(debug_assertions))]
+        const SNAPSHOT_INDEX: &str = r#"{"name":"Booktale","plugins":[]}"#;
+        #[cfg(not(debug_assertions))]
+        const SNAPSHOT: &[(&str, &str)] = &[];
+        #[cfg(not(debug_assertions))]
+        const SNAPSHOT_ICONS: &[(&str, &[u8])] = &[];
     };
 }
 bundled!["chikari", "cyrisia", "fenrirrealm", "freewebnovel", "fucknovelpia", "libread", "lightnovelstranslations", "lnori", "novelarchive", "novelbin", "novelbuddy", "novelcool", "noveldex", "novelfull", "novelnice", "novelping", "pawread", "royalroad", "webnovel"];
@@ -46,6 +63,10 @@ fn snapshot() -> Index {
 /// Saved state; before the first change, the bundled snapshot with every official plugin installed.
 pub(crate) fn state() -> Result<State, String> {
     let mut s = with(|s| s.extensions())?;
+    if s.repos.iter().any(|r| r.url == OLD_OFFICIAL) {
+        moved_official(&mut s);
+        save(&s)?;
+    }
     if s.started {
         // An app update brings a newer snapshot: offer its versions as updates.
         let snap = snapshot();
@@ -71,6 +92,16 @@ pub(crate) fn state() -> Result<State, String> {
         .collect();
     let repos = vec![Repo { url: OFFICIAL.into(), trusted: true, official: true, index: Some(index) }];
     Ok(State { started: true, installed, repos })
+}
+
+/// Point the official repository and its installs at the new address; their code and trust stay.
+fn moved_official(s: &mut State) {
+    for r in s.repos.iter_mut().filter(|r| r.url == OLD_OFFICIAL) {
+        r.url = OFFICIAL.into();
+    }
+    for i in s.installed.values_mut().filter(|i| i.repo == OLD_OFFICIAL) {
+        i.repo = OFFICIAL.into();
+    }
 }
 
 /// A source's logo (PNG bytes): bundled for official plugins, else fetched from its repository. None when the
@@ -111,14 +142,17 @@ fn key() -> [u8; 32] {
 }
 
 /// Fetch and check a repository's index (signature for the official one).
+/// Plugins that need a newer app (`api` above [PLUGIN_API]) are left out, so they neither list nor update.
 fn load_index(url: &str, official: bool) -> Result<Index, String> {
     let body = fetch(url)?;
-    if official {
+    let mut index = if official {
         let sig = String::from_utf8(fetch(&format!("{url}.sig"))?).map_err(|e| e.to_string())?;
         parse_index(&body, Some(&sig), Some(&key()))
     } else {
         parse_index(&body, None, None)
-    }
+    }?;
+    index.plugins.retain(|e| e.api <= PLUGIN_API);
+    Ok(index)
 }
 
 /// The plugin's code: from the snapshot when it is the bundled version, else downloaded; checked against its hash.
@@ -387,8 +421,14 @@ pub fn repo_add(link: String) -> Result<RepoRow, String> {
     if let Some(r) = s.repos.iter().find(|r| r.url == url) {
         return Ok(repo_row(r));
     }
-    let index = load_index(&url, false)?;
-    let r = Repo { url, trusted: false, official: false, index: Some(index) };
+    // The official link is signature-checked and trusted like the one debug builds start with.
+    let official = is_official(&url);
+    let url = if official { OFFICIAL.to_owned() } else { url };
+    if let Some(r) = s.repos.iter().find(|r| r.url == url) {
+        return Ok(repo_row(r));
+    }
+    let index = load_index(&url, official)?;
+    let r = Repo { url, trusted: official, official, index: Some(index) };
     let row = repo_row(&r);
     s.repos.push(r);
     save(&s)?;
@@ -437,6 +477,24 @@ pub fn installed_ids() -> Result<Vec<String>, String> {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    /// The official repository moved out of the app repo: saved state follows it, and its link in either form
+    /// counts as official.
+    #[test]
+    fn official_repository_moved() {
+        let old = State {
+            started: true,
+            installed: [("x".to_owned(), Installed { entry: snapshot().plugins[0].clone(), repo: OLD_OFFICIAL.into(), code: String::new(), trusted: true })].into(),
+            repos: vec![Repo { url: OLD_OFFICIAL.into(), trusted: true, official: true, index: None }],
+        };
+        let mut s = old.clone();
+        moved_official(&mut s);
+        assert_eq!(s.repos[0].url, OFFICIAL);
+        assert_eq!(s.installed["x"].repo, OFFICIAL);
+        assert!(is_official(&index_url("github.com/kmhmubin/booktale-extensions").unwrap()));
+        assert!(is_official("https://raw.githubusercontent.com/kmhmubin/booktale-extensions/main/index.json"));
+        assert!(!is_official("https://raw.githubusercontent.com/someone/booktale-extensions/HEAD/index.json"));
+    }
 
     /// A release build starts with no sources and no repository; a debug build with every bundled source.
     #[test]

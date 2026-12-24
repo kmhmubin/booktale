@@ -140,6 +140,7 @@ fn plugins_index(dir: &str, key_file: &str) -> Result<String, Box<dyn std::error
             base_url: s.base_url,
             allowed_domains: s.allowed_domains,
             nsfw: s.nsfw,
+            api: s.api,
             icon,
             changes: None,
         });

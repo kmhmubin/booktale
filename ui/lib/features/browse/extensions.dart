@@ -1,3 +1,4 @@
+import 'package:flutter/foundation.dart' show kDebugMode;
 import 'package:material_ui/material_ui.dart';
 
 import '../../src/rust/api/extensions.dart';
@@ -325,6 +326,8 @@ Future<String?> _cardSheet(
   Color? linkColor,
 }) => showModalBottomSheet<String>(
   context: context,
+  // Without it the sheet stops at 9/16 of the screen and a three-fact card overflows; the card sizes itself.
+  isScrollControlled: true,
   sheetAnimationStyle: einkStyle,
   backgroundColor: Colors.transparent,
   barrierColor: Paper.dim,
@@ -736,6 +739,18 @@ class _ReposPageState extends State<ReposPage> {
     if (r != null && !r.trusted && mounted) await _review(r);
   }
 
+  /// Debug builds: the plugins a laptop serves over adb (`tools/serve.sh` in booktale-extensions), to test them
+  /// before they're signed.
+  Future<void> _addDev() async {
+    try {
+      final r = await repoAdd(link: 'http://127.0.0.1:8000/index.json');
+      await _reload();
+      if (!r.trusted && mounted) await _review(r);
+    } catch (_) {
+      if (mounted) Toast.show(context, 'Run tools/serve.sh on your computer first', icon: 'alert');
+    }
+  }
+
   Widget _row(RepoRow r) {
     final link = _links[r.url] ?? r.name;
     return GestureDetector(
@@ -837,6 +852,23 @@ class _ReposPageState extends State<ReposPage> {
                 ),
               ),
             ),
+            if (kDebugMode)
+              GestureDetector(
+                key: const Key('repo-add-dev'),
+                behavior: HitTestBehavior.opaque,
+                onTap: _addDev,
+                child: SizedBox(
+                  height: 50,
+                  child: Row(
+                    children: [
+                      const SizedBox(width: 14),
+                      LetterTile('', size: 30, tint: true, child: BtIcon('extension', size: 16, color: Paper.accent)),
+                      const SizedBox(width: 12),
+                      Text('Add Developer Repository', style: Txt.body.copyWith(color: Paper.accent)),
+                    ],
+                  ),
+                ),
+              ),
           ],
         ),
       ],

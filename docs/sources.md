@@ -9,6 +9,7 @@ screens.
 
 ```
 plugins/<id>.js          JS: selectors + URL builders (defineHtmlSource), ~30–60 lines per site
+                         (submodule: github.com/kmhmubin/booktale-extensions)
 bt-sources               Rust: QuickJS sandbox, bt.* host API, typed results, typed errors
 bt-core                  Rust: net (pacing, cookies, challenge detection), storage (books, chapters, cache)
 bt-ffi api/sources.rs    Rust → Dart: one function per screen need, typed errors
@@ -170,3 +171,13 @@ per host, replay from Rust; hosts where replay fails go through `WebFetcher`.
     `github.com/owner/repo` (root `index.json`), `github.com/owner/repo/tree/<branch>/<folder>`,
     `.../blob/<branch>/<folder>/index.json`, or any URL to a folder or `index.json`. Ours as a community link:
     `https://github.com/kmhmubin/booktale/tree/main/plugins`.
+    **Own repository (2026-12-24):** the plugins moved to `github.com/kmhmubin/booktale-extensions` (index at
+    its root), checked out here as the `plugins/` submodule (`git submodule update --init`). The official link
+    is now `raw.githubusercontent.com/kmhmubin/booktale-extensions/HEAD/index.json`; saved state pointing at the
+    old one moves over. Adding the official link by hand (onboarding or Repositories) gets the signature check
+    and starts trusted. Only debug builds compile the snapshot in (`cfg(debug_assertions)`); release and
+    profile builds carry no plugin code. A plugin that needs host functions newer than the app's `PLUGIN_API`
+    (bt-core `extensions.rs`) sets `api: N`; older apps drop it from every index. Testing a plugin before it's
+    signed: `tools/serve.sh` in the extensions repo plus Extensions › Repositories › Add Developer Repository
+    (debug builds, `http://127.0.0.1:8000` over `adb reverse`). The fixture tests stay here in `bt-sources`:
+    they test this app's host API against the real plugins; bump the submodule, then run them.

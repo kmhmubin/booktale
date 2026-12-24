@@ -104,6 +104,8 @@ function defineHtmlSource(c) {
     signInUrl: c.signInUrl ?? null,
     /** Mostly adult (18+) fiction; the repository index lists it. */
     nsfw: c.nsfw ?? false,
+    /** The plugin API version it needs (Rust `PLUGIN_API`); older apps don't offer it. */
+    api: c.api ?? 1,
     popular: (page) => list(c.popularUrl(page)),
     /** Sort & Filter (Figma 5.41): `[{ id, label, kind: 'chips'│'segments'│'multi', optional?, disabledBy?, options }]`. */
     filters: c.filters || [],
