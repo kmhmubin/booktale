@@ -69,7 +69,7 @@ void main() {
     Sync.status.value = SyncStatus(enabled: true, provider: 'dropbox', last: 1766400000, problem: '', signIn: false);
     await pump(tester);
     expect(find.textContaining('Dropbox · Synced'), findsOneWidget);
-    expect(find.textContaining('Uses your own Dropbox'), findsOneWidget);
+    expect(find.text('Stored in your own Dropbox.'), findsOneWidget);
     expect(find.byKey(const Key('sync-banner')), findsNothing);
     Sync.status.value = SyncStatus(
       enabled: true,

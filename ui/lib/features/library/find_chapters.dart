@@ -120,7 +120,7 @@ Future<int?> showFindChapters(BuildContext context, String fileName, Uint8List b
               if (more > 0)
                 Padding(
                   padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 13),
-                  child: Text('…  and $more more', style: Txt.subhead.copyWith(color: Paper.fg2)),
+                  child: Text('… and $more more', style: Txt.subhead.copyWith(color: Paper.fg2)),
                 ),
             ],
           ),

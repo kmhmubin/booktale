@@ -246,7 +246,7 @@ void main() {
     askAfterFirstAdd(context);
     await pump(tester, 400);
     expect(find.byKey(const Key('ob-notify')), findsOneWidget);
-    expect(find.text('New chapter alerts'), findsOneWidget);
+    expect(find.text('New Chapter Alerts'), findsOneWidget);
     await tap(tester, 'ob-notify-no');
     expect(find.byKey(const Key('ob-notify')), findsNothing);
     askAfterFirstAdd(context);

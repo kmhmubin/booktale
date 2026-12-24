@@ -683,7 +683,7 @@ void main() {
     await tester.pumpAndSettle();
     await tester.tap(find.byKey(const Key('download-0')));
     // The Android download worker fetches them (Figma 7.16); the queue empties when the batch is done.
-    await until(find.text('Downloading 5 Chapters'));
+    await until(find.text('Downloading 5 chapters'));
     expect((await downloadQueue()).single.total, 5);
     for (var i = 0; i < 120 && (await downloadQueue()).isNotEmpty; i++) {
       await tester.pump(const Duration(milliseconds: 500));
@@ -862,7 +862,7 @@ void main() {
     await tester.pump();
     expect(tester.widget<Text>(find.byKey(const Key('custom-count'))).data, '1');
     await tester.tap(find.byKey(const Key('custom-download')));
-    await until(find.text('Downloading 1 Chapter'));
+    await until(find.text('Downloading 1 chapter'));
     Toast.hide();
     for (var i = 0; i < 60 && (await downloadQueue()).isNotEmpty; i++) {
       await tester.pump(const Duration(milliseconds: 500));
@@ -1122,7 +1122,7 @@ void main() {
     await tester.tap(find.byKey(const Key('more-incognito')));
     await eventually(historyPaused, true);
     await tester.pumpAndSettle();
-    expect(find.textContaining('On · Reading'), findsOneWidget);
+    expect(find.text('On · History is paused'), findsOneWidget);
     await tester.tap(find.byKey(const Key('more-incognito')));
     await eventually(historyPaused, false);
 
@@ -1232,7 +1232,7 @@ void main() {
     await tester.tap(find.byKey(const Key('more-downloads')));
     await tester.pumpAndSettle();
     expect(find.byKey(const Key('downloads-page')), findsOneWidget);
-    // Empty alone; after the live-site test its novel is On This Device (7.16).
+    // Empty alone; after the live-site test its novel is On This Phone (7.16).
     final device = await deviceBooks();
     if (device.isEmpty) {
       expect(find.byKey(const Key('downloads-empty')), findsOneWidget);

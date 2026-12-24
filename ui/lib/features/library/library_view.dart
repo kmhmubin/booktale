@@ -51,8 +51,9 @@ List<BookItem> applyView(List<BookItem> books, LibrarySettings v) {
       _ => true,
     };
   }).toList();
+  final lower = v.sort == 'title' ? {for (final b in kept) b.id: b.title.toLowerCase()} : const <int, String>{};
   int cmp(BookItem a, BookItem b) => switch (v.sort) {
-    'title' => a.title.toLowerCase().compareTo(b.title.toLowerCase()),
+    'title' => lower[a.id]!.compareTo(lower[b.id]!),
     'latest_chapter' => a.latestChapterAt.compareTo(b.latestChapterAt),
     'unread' => a.unread.compareTo(b.unread),
     'date_added' => a.addedAt.compareTo(b.addedAt),
@@ -278,7 +279,11 @@ class UnreadBadge extends StatelessWidget {
       ),
       child: Text(
         '$count',
-        style: Txt.caption.copyWith(color: Paper.onInverse, fontWeight: FontWeight.w700, fontVariations: const [FontVariation.weight(700)]),
+        style: Txt.caption.copyWith(
+          color: Paper.onInverse,
+          fontWeight: FontWeight.w700,
+          fontVariations: const [FontVariation.weight(700)],
+        ),
       ),
     );
   }

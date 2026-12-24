@@ -215,7 +215,7 @@ void main() {
     expect(asked.first, contains('=== Chapter 5 ==='));
     expect(asked.first, isNot(contains('=== Chapter 6 ===')), reason: 'nothing past what was read');
     await shot();
-    // Edit + Keep my changes survives the next build.
+    // Edit + Keep My Changes survives the next build.
     await tester.tap(find.byKey(const Key('ai-entry-Sunny')));
     await pump(tester, 400);
     // Graph links: chapter 9 was never sent, so it isn't linked; "Appears with" comes from the shared chapter 2.
@@ -226,7 +226,7 @@ void main() {
     await tester.tap(find.text('Edit'));
     await pump(tester, 400);
     await tester.enterText(find.byKey(const Key('ai-edit-name')), 'Sunny (mine)');
-    await tester.tap(find.text('Keep my changes'));
+    await tester.tap(find.text('Keep My Changes'));
     await tester.tap(find.byKey(const Key('ai-edit-done')));
     await pump(tester, 400);
     final kept = AiBook.of(info.bookId).whosWho!.firstWhere((e) => e.keep);
@@ -332,7 +332,7 @@ void main() {
     await pump(tester, 400);
     expect(find.byKey(const Key('ai-edit')), findsOneWidget);
     await tester.enterText(find.byKey(const Key('ai-edit-name')), 'Cale');
-    await tester.tap(find.text('Keep my changes'));
+    await tester.tap(find.text('Keep My Changes'));
     await pump(tester);
     await shot();
     await tester.tap(find.byKey(const Key('ai-edit-done')));

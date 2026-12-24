@@ -52,6 +52,7 @@ class _MorePageState extends State<MorePage> {
   }
 
   bool _incognito = false;
+  var _toggles = 0; // a load that started before a tap mustn't undo it
   int _extUpdates = 0;
   int _downloading = 0;
   StatsView? _week;
@@ -69,6 +70,7 @@ class _MorePageState extends State<MorePage> {
   }
 
   Future<void> _load() async {
+    final toggles = _toggles;
     final paused = await historyPaused();
     final queue = await downloadQueue();
     final week = await statsView(
@@ -78,7 +80,7 @@ class _MorePageState extends State<MorePage> {
     final ext = await extensionsView().then<ExtensionsView?>((v) => v, onError: (_) => null);
     if (!mounted) return;
     setState(() {
-      _incognito = paused;
+      if (toggles == _toggles) _incognito = paused;
       _extUpdates = ext?.updates.length ?? 0;
       _downloading = queue.length;
       _week = week;
@@ -156,7 +158,13 @@ class _MorePageState extends State<MorePage> {
               detailColor: _incognito ? Paper.accent : null,
               trailing: BtSwitch(on: _incognito),
               onTap: () async {
-                await setHistoryPaused(on_: !_incognito);
+                // The switch answers at once; _load (stats, queue, extensions) can take a moment.
+                final on = !_incognito;
+                setState(() {
+                  _incognito = on;
+                  _toggles++;
+                });
+                await setHistoryPaused(on_: on);
                 _load();
               },
             ),
@@ -223,7 +231,6 @@ class _MorePageState extends State<MorePage> {
             ),
           ],
         ),
-        pageNote(l10n.booktaleIsOpenSourceEverythingStays),
       ],
     );
   }
@@ -296,6 +303,13 @@ class _SettingsPageState extends State<SettingsPage> {
               value: l10n.english,
               onTap: () => _open(const LanguagePage()),
             ),
+            IconRow(
+              key: const Key('settings-notifications'),
+              icon: 'notify',
+              label: l10n.notifications,
+              value: u == null ? null : (u.notify || u.notifyProblems ? l10n.on : l10n.off),
+              onTap: () => _open(const NotificationsPage()),
+            ),
           ],
         ),
         pageLabel(l10n.library),
@@ -319,20 +333,6 @@ class _SettingsPageState extends State<SettingsPage> {
               label: l10n.downloads,
               value: _downloads == null ? null : (_downloads!.wifiOnly ? l10n.wiFiOnly : l10n.anyNetwork),
               onTap: () => _open(const DownloadSettingsPage()),
-            ),
-            IconRow(
-              key: const Key('settings-notifications'),
-              icon: 'notify',
-              label: l10n.notifications,
-              value: u == null ? null : (u.notify || u.notifyProblems ? l10n.on : l10n.off),
-              onTap: () => _open(const NotificationsPage()),
-            ),
-            IconRow(
-              key: const Key('settings-hidden-shelf'),
-              icon: 'eye-off',
-              label: l10n.hiddenShelf,
-              value: !hiddenShelfOn() ? l10n.off : (hiddenShelfLocked() ? l10n.locked : l10n.on),
-              onTap: () => _open(const HiddenShelfPage()),
             ),
           ],
         ),
@@ -399,6 +399,24 @@ class _SettingsPageState extends State<SettingsPage> {
               onTap: () => _open(const AppLockPage()),
             ),
             IconRow(
+              key: const Key('settings-hidden-shelf'),
+              icon: 'eye-off',
+              label: l10n.hiddenShelf,
+              value: !hiddenShelfOn() ? l10n.off : (hiddenShelfLocked() ? l10n.locked : l10n.on),
+              onTap: () => _open(const HiddenShelfPage()),
+            ),
+          ],
+        ),
+        pageLabel(l10n.storage),
+        Panel(indent: 56, radius: 20, children: const [CachedPagesRow()]),
+        pageNote(l10n.pagesSavedWhileBrowsingSourcesDownloaded),
+        // Destructive and alone, last (iOS Settings: Reset sits at the end).
+        const SizedBox(height: 24),
+        Panel(
+          indent: 56,
+          radius: 20,
+          children: [
+            IconRow(
               key: const Key('settings-erase'),
               icon: 'delete',
               label: l10n.eraseAllData,
@@ -407,9 +425,6 @@ class _SettingsPageState extends State<SettingsPage> {
             ),
           ],
         ),
-        pageLabel(l10n.storage),
-        Panel(indent: 56, radius: 20, children: const [CachedPagesRow()]),
-        pageNote(l10n.pagesSavedWhileBrowsingSourcesDownloaded),
       ],
     );
   }

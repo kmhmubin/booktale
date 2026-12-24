@@ -107,8 +107,7 @@ class _BackupPageState extends State<BackupPage> {
                 ),
             ],
           ),
-          pageNote('Your library, progress and notes come with you.'),
-          const ImportProgressCard(),
+                    const ImportProgressCard(),
         ],
       ],
     );
@@ -177,7 +176,7 @@ extension on _BackupPageState {
               ),
           ],
         ),
-        pageNote('Uses your own $where. Nothing goes to a Booktale server.'),
+        pageNote('Stored in your own $where.'),
       ],
     );
   }
@@ -331,8 +330,8 @@ Future<void> showRestoreSheet(BuildContext context) async {
         const SizedBox(height: 12),
         pageNote(
           backups.isEmpty
-              ? 'No backups on this device yet.'
-              : 'The last 7 backups are kept on this device.',
+              ? 'No backups on this phone yet.'
+              : 'Keeps the last 7 backups on this phone.',
         ),
       ],
     ),
@@ -347,7 +346,7 @@ Future<void> _restore(BuildContext context, String path, String name) async {
     barrierColor: Paper.dim,
     builder: (context) => BtAlert(
       title: 'Replace Your Library?',
-      message: 'Restoring $name replaces the novels, progress and notes on this device.',
+      message: 'Restoring $name replaces the novels, progress and notes on this phone.',
       action: 'Restore',
       actionKey: const Key('restore-replace'),
       onAction: () => Navigator.of(context).pop(true),

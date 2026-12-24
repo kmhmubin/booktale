@@ -327,7 +327,7 @@ class _NotificationsPageState extends State<NotificationsPage> with WidgetsBindi
                 ),
             ],
           ),
-          pageLabel(l10n.quiet),
+          const SizedBox(height: 24), // one row, its own group: a "Quiet" header only repeated it
           Panel(
             indent: 16,
             children: [
@@ -674,7 +674,6 @@ class _DownloadSettingsPageState extends State<DownloadSettingsPage> {
               SwitchRow(
                 key: const Key('downloads-auto-new'),
                 label: l10n.downloadNewChapters,
-                detail: l10n.onlyForNovelsOnTheShelves,
                 on: p.autoNew,
                 onTap: () => _save(_copy(autoNew: !p.autoNew)),
               ),
@@ -695,7 +694,6 @@ class _DownloadSettingsPageState extends State<DownloadSettingsPage> {
                 ),
             ],
           ),
-          pageNote(l10n.offByDefaultDownloadsStayManual),
           pageLabel(l10n.whileDownloading),
           Panel(
             indent: 16,
@@ -719,7 +717,7 @@ class _DownloadSettingsPageState extends State<DownloadSettingsPage> {
               ),
             ],
           ),
-          pageLabel(l10n.afterReading),
+          pageLabel(l10n.afterReading2),
           Panel(
             indent: 16,
             children: [
@@ -989,7 +987,6 @@ class _AppearancePageState extends State<AppearancePage> {
             ),
           ],
         ),
-        pageNote(l10n.bothAreOffForACalmer),
       ],
     );
   }

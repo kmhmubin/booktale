@@ -193,6 +193,11 @@ impl Store {
     }
 
     /// Small app-wide choices kept as plain strings: theme, light/dark, Search In.
+    /// Every app-wide choice at once (the FFI keeps them in memory).
+    pub fn app_prefs(&self) -> Result<std::collections::HashMap<String, String>, Error> {
+        self.group("app")
+    }
+
     pub fn app_pref(&self, key: &str) -> Result<Option<String>, Error> {
         let m: std::collections::HashMap<String, String> = self.group("app")?;
         Ok(m.get(key).cloned())

@@ -361,7 +361,7 @@ class _Folder extends StatelessWidget {
     return _Step(
       key: const Key('ob-folder'),
       art: Golpo('Moving', size: 110),
-      title: 'Choose a folder',
+      title: 'Choose a Folder',
       text: 'Booktale keeps downloads and backups there, in a folder you can open in Files. It stays even if you uninstall.',
       body: [
         Padding(
@@ -396,7 +396,7 @@ class _Start extends StatelessWidget {
   Widget build(BuildContext context) => _Step(
     key: const Key('ob-start'),
     art: Golpo('Welcome', size: 110),
-    title: 'Start your library',
+    title: 'Start Your Library',
     body: [
       _Choice(
         key: const Key('ob-bring'),
@@ -490,10 +490,10 @@ Future<bool?> showBringHow(BuildContext context, {int app = 0}) {
   var at = app;
   return showBtSheet<bool>(
     context,
-    title: 'Bring your library',
+    title: 'Bring Your Library',
     header: (context, _) => Padding(
       padding: const EdgeInsets.only(left: 16, top: 4),
-      child: Text('Bring your library', style: Txt.section.copyWith(color: Palette.of(context).fg)),
+      child: Text('Bring Your Library', style: Txt.section.copyWith(color: Palette.of(context).fg)),
     ),
     builder: (context, _) => StatefulBuilder(
       builder: (context, setState) {
@@ -597,7 +597,7 @@ class _CouldntRead extends StatelessWidget {
     key: const Key('ob-unreadable'),
     centre: true,
     art: Golpo('No Connection', size: 110),
-    title: 'File not supported',
+    title: 'File Not Supported',
     text: 'Choose a backup from Kothagolp, Novery, LNReader or QuickNovel.',
     link: 'Start Fresh Instead',
     accentLink: true,
@@ -661,7 +661,7 @@ class _NeedSourcesState extends State<_NeedSources> {
             for (final (e, n) in widget.missing)
               OptionRow(
                 key: Key('ob-need-${e.id}'),
-                label: '${e.name}  ·  $n novel${n == 1 ? '' : 's'}',
+                label: '${e.name} · $n novel${n == 1 ? '' : 's'}',
                 trailing: _installed.contains(e.id)
                     ? BtIcon('tick', size: 18, color: Paper.accent)
                     : _busy.contains(e.id)
@@ -794,7 +794,7 @@ class _MatchesState extends State<_Matches> {
     return _Step(
       key: const Key('ob-matches'),
       back: false,
-      title: 'Check $n match${n == 1 ? '' : 'es'}',
+      title: 'Check $n Match${n == 1 ? '' : 'es'}',
       text: 'These may be the same novel under another name. They’re joined only if you say so.',
       body: [
         for (final (i, c) in widget.checks.indexed)
@@ -836,7 +836,7 @@ class _WelcomeBack extends StatelessWidget {
     back: false,
     centre: true,
     art: Golpo('Celebrate', size: 150),
-    title: 'Welcome back',
+    title: 'Welcome Back',
     text: text,
     action: 'Continue',
     onAction: () => _swap(context, next()),
@@ -895,7 +895,7 @@ class _RestoreState extends State<_Restore> {
   Widget build(BuildContext context) => _Step(
     key: const Key('ob-restore-page'),
     art: Golpo('Backed Up', size: 100),
-    title: 'Restore your library',
+    title: 'Restore Your Library',
     text: 'Where did you save your backup?',
     body: [
       _Choice(
@@ -970,7 +970,7 @@ class _ChooseBackupState extends State<_ChooseBackup> {
     return _Step(
       key: const Key('ob-choose-backup'),
       art: Golpo('Backed Up', size: 100),
-      title: 'Choose a backup',
+      title: 'Choose a Backup',
       text: _auth.provider == 'dropbox'
           ? 'Found in your Dropbox.'
           : Sync.email == null
@@ -1192,7 +1192,7 @@ class _SourcesState extends State<_Sources> {
   Widget build(BuildContext context) => _Step(
     key: const Key('ob-sources'),
     art: Golpo('Add Source', size: 100),
-    title: 'Add novel sources',
+    title: 'Add Novel Sources',
     text:
         'Booktale comes without novels. Sources are community add-ons, each reading one website.',
     body: [
@@ -1268,7 +1268,7 @@ class _ListByLinkState extends State<_ListByLink> {
     return _Step(
       key: const Key('ob-link-page'),
       art: Golpo('Add Source', size: 100),
-      title: 'Add a source list',
+      title: 'Add a Source List',
       text:
           'Paste a source list link. You’ll see what’s in it before anything is installed.',
       body: [
@@ -1378,7 +1378,7 @@ class _PickSourcesState extends State<_PickSources> {
     return _Step(
       key: const Key('ob-pick-sources'),
       art: Golpo('Add Source', size: 100),
-      title: 'Pick a few sources',
+      title: 'Pick a Few Sources',
       text: 'From ${widget.repo.name}. You can add more any time in Browse › Sources.',
       body: [
         if (rows == null) const Center(child: LoadingDot()),
@@ -1493,7 +1493,7 @@ class _TasteState extends State<_Taste> {
         quiet: true,
         onTap: () => _go(context, _KeepSafe(done: widget.done)),
       ),
-      title: 'Pick your genres',
+      title: 'Pick Your Genres',
       text: 'Pick a few. They shape what For You suggests.',
       body: [
         Wrap(
@@ -1517,7 +1517,7 @@ class _TasteState extends State<_Taste> {
           children: [
             OptionRow(
               key: const Key('ob-mature'),
-              label: 'Show mature novels',
+              label: 'Show Mature Novels',
               trailing: BtSwitch(on: _mature),
               onTap: () => setState(() => _mature = !_mature),
             ),
@@ -1639,7 +1639,7 @@ class _KeepSafeState extends State<_KeepSafe> {
       key: const Key('ob-keep-safe'),
       back: false,
       art: Golpo('Backed Up', size: 100),
-      title: 'Keep your library safe',
+      title: 'Keep Your Library Safe',
       text:
           'There’s no Booktale account, so a backup is the only way to get your library back on a new phone.',
       body: [
@@ -1680,7 +1680,7 @@ Future<void> askAfterFirstAdd(BuildContext context) async {
     context,
     key: 'ob-notify',
     art: 'Notify',
-    title: 'New chapter alerts',
+    title: 'New Chapter Alerts',
     text: 'Only for novels in your library. No ads, ever.',
     action: 'Turn On Notifications',
   );
@@ -1693,7 +1693,7 @@ Future<void> askAfterFirstAdd(BuildContext context) async {
     context,
     key: 'ob-battery',
     art: 'Rest',
-    title: 'Allow background checks',
+    title: 'Allow Background Checks',
     text:
         'Android pauses apps to save battery. Let Booktale run without limits so it can check while you’re away.',
     points: const [

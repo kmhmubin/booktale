@@ -83,6 +83,37 @@ class _NovelPageState extends State<NovelPage> {
   List<ShelfItem> _shelves = const []; // all shelves, for the Shelf Menu (2.10)
   Set<int> _onShelves = {}; // shelves this novel is on
 
+  /// The page's slide in. Data that lands while it runs (the saved copy, chapters, settings: two or three loads)
+  /// changes the fields at once but rebuilds once the slide ends: those mid-slide rebuilds cost the open a frame.
+  Animation<double>? _slide;
+  var _held = false;
+
+  @override
+  void didChangeDependencies() {
+    super.didChangeDependencies();
+    _slide = ModalRoute.of(context)?.animation;
+  }
+
+  @override
+  void setState(VoidCallback fn) {
+    final a = _slide;
+    if (a == null || a.isCompleted || a.isDismissed) return super.setState(fn);
+    fn();
+    if (_held) return;
+    _held = true;
+    void settled(AnimationStatus s) {
+      if (s.isAnimating) return;
+      a.removeStatusListener(settled);
+      // After the slide's last frame, not in it: the page has stopped when the rebuild lands.
+      WidgetsBinding.instance.addPostFrameCallback((_) {
+        _held = false;
+        if (mounted) super.setState(() {});
+      });
+    }
+
+    a.addStatusListener(settled);
+  }
+
   @override
   void dispose() {
     _autoScroll?.cancel();
@@ -755,6 +786,8 @@ class _NovelPageState extends State<NovelPage> {
   }
 
   /// Two-finger drag down the list (2.53): enters select mode and selects the rows the fingers pass.
+  var _scrub = false; // a finger is on the fast-scroll bar
+
   void _fingerDown(PointerDownEvent e) {
     // Two fingers land together; a finger down longer than that isn't half of this touch (and a lost lift can't
     // leave the list locked).
@@ -763,6 +796,11 @@ class _NovelPageState extends State<NovelPage> {
     _fingers.removeWhere((p, _) => !_downAt.containsKey(p));
     _downAt[e.pointer] = now;
     _fingers[e.pointer] = e.position;
+    // On the fast-scroll bar (2.50): each frame of the drag brings a screenful of new rows, so build only those on
+    // screen, without their tap, hold and swipe, until the finger lifts.
+    if (_sel == null && _tab == 0 && e.localPosition.dx > MediaQuery.sizeOf(context).width - 24) {
+      setState(() => _scrub = true);
+    }
     if (_fingers.length == 2 && _tab == 0 && _chapters.isNotEmpty) {
       _twoFrom = _mid();
       setState(() => _lockScroll = true);
@@ -795,6 +833,7 @@ class _NovelPageState extends State<NovelPage> {
       if (_drag?.two ?? false) _rangeEnd();
     }
     if (_fingers.isEmpty && _lockScroll) setState(() => _lockScroll = false);
+    if (_fingers.isEmpty && _scrub) setState(() => _scrub = false);
   }
 
   /// Touch and hold a row in select mode (2.57).
@@ -1073,7 +1112,7 @@ class _NovelPageState extends State<NovelPage> {
     if (chapters.isEmpty) return;
     await startDownloads(chapters.map((c) => c.id));
     if (!mounted) return;
-    Toast.show(context, 'Downloading ${chapters.length} Chapter${chapters.length == 1 ? '' : 's'}', icon: 'download');
+    Toast.show(context, 'Downloading ${chapters.length} chapter${chapters.length == 1 ? '' : 's'}', icon: 'download');
     setState(() => _downloading = chapters.length);
     _watchDownloads();
   }
@@ -1367,6 +1406,7 @@ class _NovelPageState extends State<NovelPage> {
                   key: _listKey,
                   controller: _scroll,
                   physics: _lockScroll ? const NeverScrollableScrollPhysics() : null,
+                  scrollCacheExtent: _scrub ? const ScrollCacheExtent.pixels(0) : null, // none off screen mid-drag
                   slivers: [
                     SliverPadding(
                       padding: EdgeInsets.fromLTRB(16, pad.top + 66, 16, 0),
@@ -1688,8 +1728,9 @@ class _NovelPageState extends State<NovelPage> {
                               onRangeStart: (y) => _rangeStart(n, y, add: !_sel!.contains(c.id)),
                               onRangeMove: _rangeMove,
                               onRangeEnd: _rangeEnd,
+                              bare: _scrub,
                             );
-                            if (_sel != null) return row;
+                            if (_sel != null || _scrub) return row;
                             // Swipe Actions (Figma 2.22): right for Download (or Bookmark once downloaded), left for Read.
                             return Swipe(
                               id: 'novel-chapter-${c.id}',
@@ -2084,7 +2125,11 @@ class _ChapterRow extends StatelessWidget {
     this.onRangeStart,
     this.onRangeMove,
     this.onRangeEnd,
+    this.bare = false,
   });
+
+  /// While the scroll bar is dragged: the row as drawn, without its tap and hold (a frame builds a dozen new rows).
+  final bool bare;
 
   /// Select mode: a vertical drag that starts on the checkbox column selects a range (2.54); global y.
   final ValueChanged<double>? onRangeStart, onRangeMove;
@@ -2104,105 +2149,107 @@ class _ChapterRow extends StatelessWidget {
     final date = chapter.date == null ? null : _when(chapter.date!);
     final state = current ? 'Reading' : (chapter.downloaded ? 'Downloaded' : null);
     final sub = [?date, ?state].join(' · ');
+    final body = Container(
+      padding: EdgeInsets.symmetric(horizontal: card ? 12 : 0),
+      decoration: BoxDecoration(
+        color: card || checked == true ? Paper.accentTint : null,
+        borderRadius: card ? BorderRadius.circular(14) : null,
+        border: card ? null : Border(bottom: BorderSide(color: Paper.sep)),
+      ),
+      child: Row(
+        children: [
+          Container(
+            width: 7,
+            height: 7,
+            decoration: BoxDecoration(shape: BoxShape.circle, color: chapter.isRead ? null : Paper.accent),
+          ),
+          const SizedBox(width: 12),
+          Expanded(
+            child: Column(
+              mainAxisAlignment: MainAxisAlignment.center,
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                Row(
+                  children: [
+                    if (chapter.bookmarked)
+                      Padding(
+                        padding: EdgeInsets.only(right: 4),
+                        child: BtIcon('bookmark', size: 14, color: Paper.accent),
+                      ),
+                    Flexible(
+                      child: Text(
+                        numbersOnly ? 'Chapter ${chapter.index + 1}' : chapter.title,
+                        style: Txt.body.copyWith(
+                          fontSize: 15,
+                          fontWeight: FontWeight.w500, fontVariations: const [FontVariation.weight(500)],
+                          color: chapter.isRead && !current ? Paper.fg2 : Paper.fg,
+                        ),
+                        maxLines: 1,
+                        overflow: TextOverflow.ellipsis,
+                      ),
+                    ),
+                  ],
+                ),
+                if (sub.isNotEmpty) ...[
+                  const SizedBox(height: 1),
+                  Text(
+                    sub,
+                    style: current
+                        ? Txt.caption.copyWith(color: Paper.accent, fontWeight: FontWeight.w600, fontVariations: const [FontVariation.weight(600)])
+                        : Txt.caption.copyWith(fontWeight: FontWeight.w400, fontVariations: const [FontVariation.weight(400)]),
+                  ),
+                ],
+              ],
+            ),
+          ),
+          if (checked != null)
+            // Figma 2.20 check: empty ring, or accent disc with a tick. The whole column is the drag handle (2.54);
+            // a vertical drag here wins over the list's scroll, a tap still toggles the row.
+            GestureDetector(
+              key: Key('check-${chapter.index}'),
+              behavior: HitTestBehavior.opaque,
+              onVerticalDragStart: (d) => onRangeStart?.call(d.globalPosition.dy),
+              onVerticalDragUpdate: (d) => onRangeMove?.call(d.globalPosition.dy),
+              onVerticalDragEnd: (_) => onRangeEnd?.call(),
+              onVerticalDragCancel: () => onRangeEnd?.call(),
+              child: Container(
+                width: 52,
+                height: 60,
+                alignment: Alignment.centerRight,
+                padding: const EdgeInsets.only(right: 4),
+                child: Container(
+                  width: 24,
+                  height: 24,
+                  decoration: BoxDecoration(
+                    shape: BoxShape.circle,
+                    color: checked! ? Paper.accent : null,
+                    border: checked! ? null : Border.all(color: Paper.fg2, width: 1.5),
+                  ),
+                  child: checked! ? Center(child: BtIcon('tick', size: 14, color: Paper.onInverse)) : null,
+                ),
+              ),
+            )
+          else if (current)
+            const SizedBox()
+          else if (chapter.isRead)
+            Padding(
+              padding: EdgeInsets.only(left: 12),
+              child: BtIcon('tick', size: 20, color: Paper.fg2),
+            )
+          else if (!chapter.downloaded)
+            Padding(
+              padding: EdgeInsets.only(left: 12),
+              child: BtIcon('cloud-download', size: 20, color: Paper.fg2),
+            ),
+        ],
+      ),
+    );
+    if (bare) return body;
     return GestureDetector(
       behavior: HitTestBehavior.opaque,
       onTap: onTap,
       onLongPress: () => onHold(rectOf(context)),
-      child: Container(
-        padding: EdgeInsets.symmetric(horizontal: card ? 12 : 0),
-        decoration: BoxDecoration(
-          color: card || checked == true ? Paper.accentTint : null,
-          borderRadius: card ? BorderRadius.circular(14) : null,
-          border: card ? null : Border(bottom: BorderSide(color: Paper.sep)),
-        ),
-        child: Row(
-          children: [
-            Container(
-              width: 7,
-              height: 7,
-              decoration: BoxDecoration(shape: BoxShape.circle, color: chapter.isRead ? null : Paper.accent),
-            ),
-            const SizedBox(width: 12),
-            Expanded(
-              child: Column(
-                mainAxisAlignment: MainAxisAlignment.center,
-                crossAxisAlignment: CrossAxisAlignment.start,
-                children: [
-                  Row(
-                    children: [
-                      if (chapter.bookmarked)
-                        Padding(
-                          padding: EdgeInsets.only(right: 4),
-                          child: BtIcon('bookmark', size: 14, color: Paper.accent),
-                        ),
-                      Flexible(
-                        child: Text(
-                          numbersOnly ? 'Chapter ${chapter.index + 1}' : chapter.title,
-                          style: Txt.body.copyWith(
-                            fontSize: 15,
-                            fontWeight: FontWeight.w500, fontVariations: const [FontVariation.weight(500)],
-                            color: chapter.isRead && !current ? Paper.fg2 : Paper.fg,
-                          ),
-                          maxLines: 1,
-                          overflow: TextOverflow.ellipsis,
-                        ),
-                      ),
-                    ],
-                  ),
-                  if (sub.isNotEmpty) ...[
-                    const SizedBox(height: 1),
-                    Text(
-                      sub,
-                      style: current
-                          ? Txt.caption.copyWith(color: Paper.accent, fontWeight: FontWeight.w600, fontVariations: const [FontVariation.weight(600)])
-                          : Txt.caption.copyWith(fontWeight: FontWeight.w400, fontVariations: const [FontVariation.weight(400)]),
-                    ),
-                  ],
-                ],
-              ),
-            ),
-            if (checked != null)
-              // Figma 2.20 check: empty ring, or accent disc with a tick. The whole column is the drag handle (2.54);
-              // a vertical drag here wins over the list's scroll, a tap still toggles the row.
-              GestureDetector(
-                key: Key('check-${chapter.index}'),
-                behavior: HitTestBehavior.opaque,
-                onVerticalDragStart: (d) => onRangeStart?.call(d.globalPosition.dy),
-                onVerticalDragUpdate: (d) => onRangeMove?.call(d.globalPosition.dy),
-                onVerticalDragEnd: (_) => onRangeEnd?.call(),
-                onVerticalDragCancel: () => onRangeEnd?.call(),
-                child: Container(
-                  width: 52,
-                  height: 60,
-                  alignment: Alignment.centerRight,
-                  padding: const EdgeInsets.only(right: 4),
-                  child: Container(
-                    width: 24,
-                    height: 24,
-                    decoration: BoxDecoration(
-                      shape: BoxShape.circle,
-                      color: checked! ? Paper.accent : null,
-                      border: checked! ? null : Border.all(color: Paper.fg2, width: 1.5),
-                    ),
-                    child: checked! ? Center(child: BtIcon('tick', size: 14, color: Paper.onInverse)) : null,
-                  ),
-                ),
-              )
-            else if (current)
-              const SizedBox()
-            else if (chapter.isRead)
-              Padding(
-                padding: EdgeInsets.only(left: 12),
-                child: BtIcon('tick', size: 20, color: Paper.fg2),
-              )
-            else if (!chapter.downloaded)
-              Padding(
-                padding: EdgeInsets.only(left: 12),
-                child: BtIcon('cloud-download', size: 20, color: Paper.fg2),
-              ),
-          ],
-        ),
-      ),
+      child: body,
     );
   }
 }
@@ -2479,7 +2526,7 @@ Future<void> showPattern(BuildContext context, ChapterPattern p, String source, 
             children: [
               OptionRow(
                 key: const Key('pattern-notify'),
-                label: 'Notify me when it arrives',
+                label: 'Notify Me When It Arrives',
                 trailing: BtSwitch(on: notify),
                 onTap: () {
                   setState(() => notify = !notify);

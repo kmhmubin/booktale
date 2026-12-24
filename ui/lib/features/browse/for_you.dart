@@ -388,27 +388,31 @@ List<String> sourceGenres(List<SourceInfo> sources) {
   return null;
 }
 
-bool _blocked(String? genre) {
-  if (genre == null) return false;
-  final n = genre.toLowerCase();
-  final avoid = tastePicks().entries.where((e) => e.value < 0).map((e) => _norm(e.key));
-  if (avoid.contains(_norm(genre))) return true;
-  for (final MapEntry(key: k, value: (_, _, words)) in contentKinds.entries) {
-    if (!contentOn(k) && words.contains(n)) return true;
-  }
-  return false;
+/// Genre filter for avoided genres and content kinds left off. Reads its prefs once: per pick, they were four
+/// synchronous database reads, hundreds per For You build (a 100 ms freeze coming back to Browse).
+bool Function(String? genre) _blocker() {
+  final avoid = {for (final e in tastePicks().entries) if (e.value < 0) _norm(e.key)};
+  final words = {
+    for (final MapEntry(key: k, value: (_, _, w)) in contentKinds.entries)
+      if (!contentOn(k)) ...w,
+  };
+  return (genre) => genre != null && (avoid.contains(_norm(genre)) || words.contains(genre.toLowerCase()));
 }
 
 /// Picks still worth showing: not hidden, not added since, not of an avoided genre.
-List<Pick> visible(List<Pick> picks, {bool keepLibrary = false}) {
+List<Pick> visible(List<Pick> picks, {bool keepLibrary = false}) => pickFilter()(picks, keepLibrary: keepLibrary);
+
+/// [visible] with its prefs read once, for a build that filters many rows.
+List<Pick> Function(List<Pick> picks, {bool keepLibrary}) pickFilter() {
   final hidden = {for (final h in hiddenNovels()) h['u']};
   final authors = hiddenAuthors().toSet();
-  return [
+  final blocked = _blocker();
+  return (picks, {keepLibrary = false}) => [
     for (final p in picks)
       if (!hidden.contains(p.card.url) &&
           !authors.contains(p.author) &&
           (keepLibrary || !p.card.inLibrary) &&
-          !_blocked(p.card.genre))
+          !blocked(p.card.genre))
         p,
   ];
 }
@@ -486,14 +490,15 @@ Future<ForYouData> buildForYou(List<SourceInfo> all, {void Function(String sourc
   ];
 
   // The reader's top genre and one they haven't tried (Something Different).
+  final blocked = _blocker();
   final topGenre = ranked.firstWhere(
-    (g) => !_blocked(g) && sources.any((s) => genreOption(s, g) != null),
+    (g) => !blocked(g) && sources.any((s) => genreOption(s, g) != null),
     orElse: () => '',
   );
   final day = DateTime.now().difference(DateTime(2026)).inDays;
   final untried = [
     for (final g in sourceGenres(sources))
-      if (!weight.containsKey(_norm(g)) && !_blocked(g)) g,
+      if (!weight.containsKey(_norm(g)) && !blocked(g)) g,
   ];
   final liked = [
     for (final e in taste.entries)
@@ -607,7 +612,7 @@ Future<ForYouData> buildForYou(List<SourceInfo> all, {void Function(String sourc
     justAdded: justAdded,
     genres: [
       for (final g in genres)
-        if (!_blocked(g)) g,
+        if (!blocked(g)) g,
     ].take(12).toList(),
   );
 }
@@ -759,7 +764,8 @@ class ForYouViewState extends State<ForYouView> {
   }
 
   void _mark(Pick p, bool inLibrary) {
-    if (!mounted) return;
+    // Unchanged: no rebuild, which landed on the first frame of the back slide.
+    if (!mounted || p.card.inLibrary == inLibrary) return;
     final c = p.card;
     setState(
       () => p.card = NovelCard(
@@ -1152,7 +1158,8 @@ class ForYouViewState extends State<ForYouView> {
               ),
       );
     }
-    final top = visible(d.top);
+    final vis = pickFilter(); // prefs read once per build, not per row
+    final top = vis(d.top);
     final like = d.like.isEmpty ? null : d.like[_likeIndex.clamp(0, d.like.length - 1)];
     final hint = appPref(key: 'foryou.hint') != 'done' && top.isNotEmpty;
     return Column(
@@ -1164,7 +1171,7 @@ class ForYouViewState extends State<ForYouView> {
           _Banner(
             key: const Key('foryou-offline'),
             icon: 'wifi-off',
-            title: 'You’re offline',
+            title: 'You’re Offline',
             text: 'Showing picks from ${whenLabel(d.at)}.',
           ),
         if (hint)
@@ -1214,52 +1221,52 @@ class ForYouViewState extends State<ForYouView> {
             ),
           ),
         ],
-        if (like != null && visible(like.picks, keepLibrary: true).isNotEmpty)
+        if (like != null && vis(like.picks, keepLibrary: true).isNotEmpty)
           _Row(
             key: const Key('row-more-like'),
             title: 'More Like',
             choice: like.title,
             onChoice: d.like.length > 1 ? _pickLike : null,
-            onSeeAll: () => _seeAll('More Like', like.title, visible(like.picks, keepLibrary: true)),
-            picks: visible(like.picks),
+            onSeeAll: () => _seeAll('More Like', like.title, vis(like.picks, keepLibrary: true)),
+            picks: vis(like.picks),
             onOpen: _open,
             onHold: hold,
           ),
-        if (visible(d.authors).isNotEmpty)
+        if (vis(d.authors).isNotEmpty)
           _Row(
             key: const Key('row-authors'),
             title: 'By Authors You Like',
-            onSeeAll: () => _seeAll('By Authors You Like', null, visible(d.authors)),
-            picks: visible(d.authors),
+            onSeeAll: () => _seeAll('By Authors You Like', null, vis(d.authors)),
+            picks: vis(d.authors),
             onOpen: _open,
             onHold: hold,
           ),
-        if (d.topGenre case final g? when visible(d.genrePicks).isNotEmpty)
+        if (d.topGenre case final g? when vis(d.genrePicks).isNotEmpty)
           _Row(
             key: const Key('row-top-genre'),
             title: 'Top $g for You',
             onSeeAll: () => _genre(g),
-            picks: visible(d.genrePicks),
+            picks: vis(d.genrePicks),
             onOpen: _open,
             onHold: hold,
           ),
-        if (d.otherGenre case final g? when visible(d.different).isNotEmpty)
+        if (d.otherGenre case final g? when vis(d.different).isNotEmpty)
           _Row(
             key: const Key('row-different'),
             over: '$g you might enjoy',
             title: 'Something Different',
             onSeeAll: () => _genre(g),
-            picks: visible(d.different),
+            picks: vis(d.different),
             onOpen: _open,
             onHold: hold,
           ),
         // Picked by AI (5.3, 5.14–5.16).
-        if (aiPicksOn && !_aiChoosing && visible(d.ai).isNotEmpty)
+        if (aiPicksOn && !_aiChoosing && vis(d.ai).isNotEmpty)
           _Row(
             key: const Key('row-ai'),
             title: 'Picked by AI',
-            onSeeAll: () => _seeAll('Picked by AI', null, visible(d.ai)),
-            picks: visible(d.ai),
+            onSeeAll: () => _seeAll('Picked by AI', null, vis(d.ai)),
+            picks: vis(d.ai),
             onOpen: _open,
             onHold: hold,
           )
@@ -1304,12 +1311,12 @@ class ForYouViewState extends State<ForYouView> {
               onAction: () => _runAiPicks(force: true),
             ),
         ],
-        if (visible(d.justAdded).isNotEmpty)
+        if (vis(d.justAdded).isNotEmpty)
           _Row(
             key: const Key('row-just-added'),
             title: 'Just Added',
-            onSeeAll: () => _seeAll('Just Added', null, visible(d.justAdded)),
-            picks: visible(d.justAdded),
+            onSeeAll: () => _seeAll('Just Added', null, vis(d.justAdded)),
+            picks: vis(d.justAdded),
             onOpen: _open,
             onHold: hold,
           ),

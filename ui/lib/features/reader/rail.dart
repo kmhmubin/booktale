@@ -314,49 +314,28 @@ class _RailPainter extends CustomPainter {
       !listEquals(old.markYs, markYs);
 }
 
-/// A blur that grows toward the right edge, in steps narrow enough to read as one ramp, with the
-/// paper colour fading in over it. [on] 0–1 scales both (idle rail ≈ 0.35, scrubbing 1).
+/// The rail's frosted side: paper colour fading in toward the right edge, [on] 0–1 (idle rail ≈ 0.35,
+/// scrubbing 1). Only scrubbing adds a blur: it showed on every reader scroll, and six stacked backdrop
+/// blurs (the old ramp) dropped frames on entry-level phones.
 class EdgeBlur extends StatelessWidget {
   const EdgeBlur({super.key, required this.on, required this.tint});
 
   final double on;
   final Color tint;
 
-  static const _strips = 6;
-
   @override
   Widget build(BuildContext context) {
-    return LayoutBuilder(
-      builder: (context, box) {
-        final w = box.maxWidth / _strips;
-        return Stack(
-          fit: StackFit.expand,
-          children: [
-            // Each strip reaches further in and blurs less; they stack, so the edge gets them all (σ ≈ 8.6).
-            for (var i = 0; i < _strips; i++)
-              Positioned(
-                right: 0,
-                top: 0,
-                bottom: 0,
-                width: w * (i + 1),
-                child: ClipRect(
-                  child: BackdropFilter(
-                    filter: ui.ImageFilter.blur(sigmaX: (_strips - i) * on * 0.9, sigmaY: (_strips - i) * on * 0.9),
-                    child: const SizedBox.expand(),
-                  ),
-                ),
-              ),
-            DecoratedBox(
-              decoration: BoxDecoration(
-                gradient: LinearGradient(
-                  colors: [tint.withValues(alpha: 0), tint.withValues(alpha: 0.55 * on), tint.withValues(alpha: 0.8 * on)],
-                  stops: const [0, 0.6, 1],
-                ),
-              ),
-            ),
-          ],
-        );
-      },
+    final tintBox = DecoratedBox(
+      decoration: BoxDecoration(
+        gradient: LinearGradient(
+          colors: [tint.withValues(alpha: 0), tint.withValues(alpha: 0.55 * on), tint.withValues(alpha: 0.8 * on)],
+          stops: const [0, 0.6, 1],
+        ),
+      ),
+    );
+    if (on < 0.5 || !frosted) return tintBox;
+    return ClipRect(
+      child: BackdropFilter(filter: ui.ImageFilter.blur(sigmaX: 6 * on, sigmaY: 6 * on), child: tintBox),
     );
   }
 }

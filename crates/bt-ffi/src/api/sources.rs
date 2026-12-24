@@ -126,6 +126,7 @@ pub fn save_clearance(url: String, cookie: String, user_agent: String) -> Result
     with(|s| s.set_clearance(&host, &cookie, &user_agent))
 }
 
+#[derive(Clone)]
 pub struct SourceInfo {
     pub id: String,
     pub name: String,
@@ -142,6 +143,7 @@ pub struct SourceInfo {
     pub sign_in_url: Option<String>,
 }
 
+#[derive(Clone)]
 pub struct FilterGroup {
     pub id: String,
     pub label: String,
@@ -154,6 +156,7 @@ pub struct FilterGroup {
     pub options: Vec<FilterChoice>,
 }
 
+#[derive(Clone)]
 pub struct FilterChoice {
     pub id: String,
     pub label: String,
@@ -174,12 +177,26 @@ pub fn set_browse_list_view(on: bool) -> Result<(), String> {
     with(|s| s.set_browse_list_view(on))
 }
 
+/// Plugin code hash → its info (pin state filled in per call). Never pruned: a handful of plugins.
+static INFO: LazyLock<Mutex<HashMap<u64, SourceInfo>>> = LazyLock::new(Mutex::default);
+
 /// Installed sources; pinned ones in pin order first, then the rest by name.
 pub fn sources_list() -> Result<Vec<SourceInfo>, String> {
     let prefs = with(|s| s.source_prefs())?;
     let mut all = installed_code()?
         .iter()
         .map(|code| {
+            // Two QuickJS runtimes per plugin (load + filters) on every Browse visit was the slowest thing
+            // on an entry-level phone; a plugin's info only changes with its code.
+            let key = {
+                use std::hash::{Hash, Hasher};
+                let mut h = std::collections::hash_map::DefaultHasher::new();
+                code.hash(&mut h);
+                h.finish()
+            };
+            if let Some(i) = INFO.lock().unwrap_or_else(|p| p.into_inner()).get(&key) {
+                return Ok(SourceInfo { pinned: prefs.pinned.contains(&i.id), last_used: prefs.last_used.get(&i.id).copied(), ..i.clone() });
+            }
             let s = Source::load(code).map_err(|e| e.to_string())?;
             let filters = s
                 .filters()
@@ -203,6 +220,9 @@ pub fn sources_list() -> Result<Vec<SourceInfo>, String> {
                 lang: s.lang,
                 sign_in_url: s.sign_in_url,
                 filters,
+            })
+            .inspect(|i: &SourceInfo| {
+                INFO.lock().unwrap_or_else(|p| p.into_inner()).insert(key, i.clone());
             })
         })
         .collect::<Result<Vec<_>, String>>()?;

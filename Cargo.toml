@@ -24,6 +24,16 @@ unsafe_code = "forbid"
 # libbt_ffi.so ~37 MB per ABI and filled the test phone.
 [profile.dev]
 debug = "line-tables-only"
+opt-level = 1
+
+# Debug APKs run on an entry-level phone: unoptimized QuickJS/HTML parsing/SQLite made every screen
+# crawl. Dependencies build once at full speed; our own crates stay quick to rebuild at opt-level 1.
 
 [profile.dev.package."*"]
 debug = false
+opt-level = 3
+
+[profile.release]
+lto = "thin"
+codegen-units = 1
+strip = true

@@ -343,7 +343,7 @@ Future<void> showSyncSettings(BuildContext context) async {
                     ),
                   ),
                 ),
-                toggle('wifi', 'Only on Wi-Fi', s.wifi, (v) => copy(wifi: v)),
+                toggle('wifi', 'Wi-Fi Only', s.wifi, (v) => copy(wifi: v)),
               ],
             ),
             const SizedBox(height: 14),
@@ -363,7 +363,7 @@ Future<void> showSyncSettings(BuildContext context) async {
             Group(children: [toggle('reader', 'Reader Settings', s.reader, (v) => copy(reader: v))]),
             const SizedBox(height: 12),
             Text(
-              'Theme, font, text size and layout. Turn off to style each device on its own.',
+              'Theme, font, size and layout.',
               style: Txt.footnote,
             ),
             const SizedBox(height: 12),

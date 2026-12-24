@@ -20,7 +20,7 @@ Future<bool> chooseBooktaleFolder(BuildContext context) async {
   if (r == null || !context.mounted) return false;
   final where = r['where'];
   if (where == null) {
-    Toast.show(context, r['error'] ?? "Booktale can't use that folder. Try another.");
+    Toast.show(context, r['error'] ?? 'Booktale can’t use that folder. Try another.');
     return false;
   }
   return _move(context, true, where);
@@ -41,7 +41,7 @@ Future<bool> _move(BuildContext context, bool toPicked, String? where) async {
     return true;
   } catch (e) {
     logLine('Moving the Booktale folder failed: $e');
-    if (context.mounted) Toast.show(context, "Couldn't move your files. They're still where they were.");
+    if (context.mounted) Toast.show(context, 'Couldn’t move your files. They’re still where they were.');
     return false;
   }
 }

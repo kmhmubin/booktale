@@ -369,7 +369,7 @@ class _TrackingState extends State<_Tracking> {
         openInBrowser(e.url);
       case 'copy':
         await Clipboard.setData(ClipboardData(text: e.url));
-        if (mounted) Toast.show(context, 'Copied Link', icon: 'tick');
+        if (mounted) Toast.show(context, 'Link copied', icon: 'tick');
       case 'private':
         await _update(_with(e, private: !e.private));
       case 'search':
@@ -688,7 +688,7 @@ class _TrackingState extends State<_Tracking> {
                       ? null
                       : () async {
                           await Clipboard.setData(ClipboardData(text: e.url));
-                          if (mounted) Toast.show(context, 'Copied Link', icon: 'tick');
+                          if (mounted) Toast.show(context, 'Link copied', icon: 'tick');
                         },
                   child: Stack(
                     clipBehavior: Clip.none,

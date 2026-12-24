@@ -1,9 +1,9 @@
 <svg preserveAspectRatio="none" overflow="visible" style="display: block;" width="20" height="20" viewBox="0 0 20 20" fill="none" xmlns="http://www.w3.org/2000/svg">
 <g id="Icon/timer">
-<path id="Vector" d="M12.5 1.66667H8.33333" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round" stroke="#1E1A15"/>
-<path id="Vector_2" d="M3.33333 11.25C3.33333 7.33798 6.50465 4.16667 10.4167 4.16667C12.3727 4.16667 14.1435 4.95949 15.4253 6.24133M15.4253 6.24133C16.7072 7.52316 17.5 9.294 17.5 11.25C17.5 15.162 14.3287 18.3333 10.4167 18.3333H2.5M15.4253 6.24133L16.6667 5" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round" stroke="#1E1A15"/>
-<path id="Vector_3" d="M6.66667 15.8333H2.5" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round" stroke="#1E1A15"/>
-<path id="Vector_4" d="M5 13.3333H2.5" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round" stroke="#1E1A15"/>
-<path id="Vector_5" d="M10.4167 11.25L13.3333 8.33333" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round" stroke="#1E1A15"/>
+<path id="Vector" d="M12.5 1.66667H8.33333" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round" stroke="currentColor"/>
+<path id="Vector_2" d="M3.33333 11.25C3.33333 7.33798 6.50465 4.16667 10.4167 4.16667C12.3727 4.16667 14.1435 4.95949 15.4253 6.24133M15.4253 6.24133C16.7072 7.52316 17.5 9.294 17.5 11.25C17.5 15.162 14.3287 18.3333 10.4167 18.3333H2.5M15.4253 6.24133L16.6667 5" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round" stroke="currentColor"/>
+<path id="Vector_3" d="M6.66667 15.8333H2.5" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round" stroke="currentColor"/>
+<path id="Vector_4" d="M5 13.3333H2.5" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round" stroke="currentColor"/>
+<path id="Vector_5" d="M10.4167 11.25L13.3333 8.33333" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round" stroke="currentColor"/>
 </g>
 </svg>

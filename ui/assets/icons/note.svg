@@ -1,7 +1,7 @@
 <svg preserveAspectRatio="none" overflow="visible" style="display: block;" width="17" height="17" viewBox="0 0 17 17" fill="none" xmlns="http://www.w3.org/2000/svg">
 <g id="Icon/note">
-<path id="Vector" d="M11.6875 1.41667V3.54167M5.3125 1.41667V3.54167M8.5 1.41667V3.54167" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round" stroke="#9C4128"/>
-<path id="Vector_2" d="M9.20833 2.47917H7.79167C5.45429 2.47917 4.28559 2.47917 3.55947 3.2053C2.83333 3.93143 2.83333 5.10012 2.83333 7.4375V10.625C2.83333 12.9624 2.83333 14.131 3.55947 14.8572C4.28559 15.5833 5.45429 15.5833 7.79167 15.5833H9.20833C11.5457 15.5833 12.7144 15.5833 13.4406 14.8572C14.1667 14.131 14.1667 12.9624 14.1667 10.625V7.4375C14.1667 5.10012 14.1667 3.93143 13.4406 3.20529C12.7144 2.47917 11.5457 2.47917 9.20833 2.47917Z" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round" stroke="#9C4128"/>
-<path id="Vector_3" d="M5.66667 10.625H8.5M5.66667 7.79167H11.3333" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round" stroke="#9C4128"/>
+<path id="Vector" d="M11.6875 1.41667V3.54167M5.3125 1.41667V3.54167M8.5 1.41667V3.54167" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round" stroke="currentColor"/>
+<path id="Vector_2" d="M9.20833 2.47917H7.79167C5.45429 2.47917 4.28559 2.47917 3.55947 3.2053C2.83333 3.93143 2.83333 5.10012 2.83333 7.4375V10.625C2.83333 12.9624 2.83333 14.131 3.55947 14.8572C4.28559 15.5833 5.45429 15.5833 7.79167 15.5833H9.20833C11.5457 15.5833 12.7144 15.5833 13.4406 14.8572C14.1667 14.131 14.1667 12.9624 14.1667 10.625V7.4375C14.1667 5.10012 14.1667 3.93143 13.4406 3.20529C12.7144 2.47917 11.5457 2.47917 9.20833 2.47917Z" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round" stroke="currentColor"/>
+<path id="Vector_3" d="M5.66667 10.625H8.5M5.66667 7.79167H11.3333" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round" stroke="currentColor"/>
 </g>
 </svg>

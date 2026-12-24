@@ -1,9 +1,18 @@
 import 'package:cupertino_ui/cupertino_ui.dart' show CupertinoPageTransitionsBuilder;
-import 'package:flutter/foundation.dart' show ValueListenable;
+import 'package:flutter/foundation.dart' show TargetPlatform, ValueListenable, defaultTargetPlatform;
+import 'package:flutter/rendering.dart' show RenderProxyBox;
 import 'package:flutter/services.dart' show SystemUiOverlayStyle;
 import 'package:material_ui/material_ui.dart';
 
 import 'look.dart' show barStyle;
+
+/// Backdrop blur (frosted glass) only on iOS. On Android, blurred bars over scrolling content dropped a quarter of
+/// the frames on the entry-level test phone (Unisoc T612, Mali-G57 MP1) and none without; glass there draws as
+/// near-opaque paper instead ([solid]).
+final bool frosted = defaultTargetPlatform == TargetPlatform.iOS;
+
+/// [c] as glass without blur: opaque enough that text scrolling behind it doesn't show through.
+Color solid(Color c) => frosted || c.a >= 0.95 ? c : c.withValues(alpha: 0.95);
 
 /// One mode of the Figma "Booktale Color" collection.
 @immutable
@@ -267,16 +276,18 @@ abstract final class Paper {
   static Color get sep => t.sep;
   static Color get dim => t.dark ? const Color(0x80000000) : const Color(0x591F1A14); // behind cover menu
 
+  // Without frosted glass ([frosted]) shadows stay tight: wide soft ones cost the test phone's GPU 6-8 ms a frame
+  // during page slides (raster 16-19 ms with them, 4-11 ms without).
   static List<BoxShadow> get glassShadow => [
     BoxShadow(
       color: t.dark ? const Color(0x52000000) : const Color(0x244F3D1F),
-      offset: const Offset(0, 8),
-      blurRadius: 26,
+      offset: frosted ? const Offset(0, 8) : const Offset(0, 4),
+      blurRadius: frosted ? 26 : 10,
     ),
   ];
-  static const coverShadow = [
-    BoxShadow(color: Color(0x333D2914), offset: Offset(0, 8), blurRadius: 18),
-    BoxShadow(color: Color(0x263D2914), offset: Offset(0, 1), blurRadius: 2),
+  static final coverShadow = [
+    BoxShadow(color: const Color(0x333D2914), offset: Offset(0, frosted ? 8 : 4), blurRadius: frosted ? 18 : 7),
+    if (frosted) const BoxShadow(color: Color(0x263D2914), offset: Offset(0, 1), blurRadius: 2),
   ];
 
   static ThemeData theme() => ThemeData(
@@ -482,9 +493,34 @@ class _Calm extends PageTransitionsBuilder {
             context,
             animation,
             secondaryAnimation,
-            child,
+            _PixelSnap(child: child),
           ),
         );
+}
+
+/// Paints a sliding page on whole device pixels. At fractional offsets every frame put the text on new subpixel
+/// positions, and Impeller rebuilt its glyph atlas mid-slide (10–23 ms of raster per frame on the test phone).
+class _PixelSnap extends SingleChildRenderObjectWidget {
+  const _PixelSnap({required super.child});
+
+  @override
+  RenderObject createRenderObject(BuildContext context) => _RenderPixelSnap(MediaQuery.devicePixelRatioOf(context));
+
+  @override
+  void updateRenderObject(BuildContext context, _RenderPixelSnap renderObject) =>
+      renderObject.ratio = MediaQuery.devicePixelRatioOf(context);
+}
+
+class _RenderPixelSnap extends RenderProxyBox {
+  _RenderPixelSnap(this.ratio);
+
+  double ratio;
+
+  @override
+  void paint(PaintingContext context, Offset offset) => super.paint(
+    context,
+    Offset((offset.dx * ratio).roundToDouble() / ratio, (offset.dy * ratio).roundToDouble() / ratio),
+  );
 }
 
 /// Text styles from the Figma type styles (Display/*, UI/*, Novel/*).

@@ -337,6 +337,23 @@ CREATE TABLE lore_mentions(
     PRIMARY KEY(entry_id, chapter)
 );
 CREATE INDEX lore_mentions_chapter ON lore_mentions(chapter);
+", r"
+-- The Library's per-book counts (library.rs books_where) read these instead of every chapter row: with 3,000
+-- books and a million chapters the list took seconds to load.
+CREATE INDEX chapters_read ON chapters(book_id, is_read, chapter_index);
+CREATE INDEX chapters_fetched ON chapters(book_id, fetched_at);
+CREATE INDEX chapters_missing ON chapters(book_id) WHERE content_rel_path IS NULL;
+", r"
+-- How many chapter rows each book has, kept by triggers. When a book's chapters are numbered 0..n-1 with no gap
+-- (the usual case) the Library's unread count is a subtraction instead of a count over its chapters.
+ALTER TABLE books ADD COLUMN chapter_rows INTEGER NOT NULL DEFAULT 0;
+UPDATE books SET chapter_rows = (SELECT count(*) FROM chapters c WHERE c.book_id = books.id);
+CREATE TRIGGER chapter_rows_add AFTER INSERT ON chapters BEGIN
+    UPDATE books SET chapter_rows = chapter_rows + 1 WHERE id = NEW.book_id;
+END;
+CREATE TRIGGER chapter_rows_del AFTER DELETE ON chapters BEGIN
+    UPDATE books SET chapter_rows = chapter_rows - 1 WHERE id = OLD.book_id;
+END;
 "];
 
 pub struct Store {
@@ -749,6 +766,27 @@ mod tests {
         fs::write(&file, NOVEL).unwrap();
         let store = Store::open(dir.path().join("data")).unwrap();
         (dir, store, file)
+    }
+
+    #[test]
+    fn unread_count_with_and_without_gaps() {
+        let (_dir, mut store, file) = setup();
+        let id = store.import_path(&file).unwrap(); // chapters 0..2
+        let unread = |s: &Store| s.book(id).unwrap().unwrap().unread;
+        let rows = |s: &Store| {
+            s.conn.query_row("SELECT chapter_rows FROM books WHERE id = ?1", [id], |r| r.get::<_, i64>(0)).unwrap()
+        };
+        assert_eq!((unread(&store), rows(&store)), (3, 3));
+        let ch = store.chapters(id).unwrap();
+        store.set_chapters_read(&[ch[1].id], true).unwrap();
+        assert_eq!(unread(&store), 1, "only what comes after the furthest read chapter");
+        // A gap (a later page of a list fetched first): counted, not subtracted.
+        store.conn.execute("INSERT INTO chapters(book_id, chapter_index, title) VALUES (?1, 9, 'x')", [id]).unwrap();
+        assert_eq!((unread(&store), rows(&store)), (2, 4));
+        store.conn.execute("DELETE FROM chapters WHERE book_id = ?1 AND chapter_index = 9", [id]).unwrap();
+        assert_eq!((unread(&store), rows(&store)), (1, 3));
+        store.conn.execute("INSERT OR IGNORE INTO chapters(book_id, chapter_index, title) VALUES (?1, 0, 'd')", [id]).unwrap();
+        assert_eq!(rows(&store), 3, "an ignored insert isn't counted");
     }
 
     #[test]

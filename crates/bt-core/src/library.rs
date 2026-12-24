@@ -49,9 +49,15 @@ impl Store {
             "SELECT b.id, b.book_key, b.title, b.author, b.total_chapters, b.last_read_at, c.chapter_index, b.cover_rel_path,
                     b.added_at,
                     coalesce((SELECT max(fetched_at) FROM chapters x WHERE x.book_id = b.id), b.added_at),
-                    (SELECT count(*) FROM chapters x WHERE x.book_id = b.id AND x.is_read = 0
-                       AND x.chapter_index > coalesce((SELECT max(y.chapter_index) FROM chapters y
-                                                       WHERE y.book_id = b.id AND y.is_read = 1), -1)),
+                    -- Chapters after the furthest read one. Numbered 0..n-1 with no gap (chapter_rows = n), that's
+                    -- n-1 minus its index; otherwise count them.
+                    (SELECT CASE WHEN lo = 0 AND hi = b.chapter_rows - 1 THEN hi - read
+                                 ELSE (SELECT count(*) FROM chapters x WHERE x.book_id = b.id AND x.chapter_index > read)
+                            END
+                     FROM (SELECT (SELECT min(chapter_index) FROM chapters x WHERE x.book_id = b.id) lo,
+                                  (SELECT max(chapter_index) FROM chapters x WHERE x.book_id = b.id) hi,
+                                  coalesce((SELECT max(y.chapter_index) FROM chapters y
+                                            WHERE y.book_id = b.id AND y.is_read = 1), -1) read)),
                     NOT EXISTS (SELECT 1 FROM chapters x WHERE x.book_id = b.id AND x.content_rel_path IS NULL),
                     b.cover_url, b.source_id, b.remote_id
              FROM books b
@@ -90,7 +96,7 @@ impl Store {
         let t = now();
         let mut changed = Vec::new();
         for id in book_ids {
-            let mut st = tx.prepare("UPDATE chapters SET is_read = ?2, read_at = CASE WHEN ?2 THEN ?3 END WHERE book_id = ?1 AND is_read != ?2 RETURNING id")?;
+            let mut st = tx.prepare_cached("UPDATE chapters SET is_read = ?2, read_at = CASE WHEN ?2 THEN ?3 END WHERE book_id = ?1 AND is_read != ?2 RETURNING id")?;
             let ids = st.query_map(params![id, read, t], |r| r.get(0))?.collect::<rusqlite::Result<Vec<i64>>>()?;
             changed.extend(ids);
             drop(st);

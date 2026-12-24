@@ -12,6 +12,8 @@
     <application
         android:label="Booktale"
         android:name=".BooktaleApp"
+        android:allowBackup="false"
+        android:fullBackupContent="false"
         android:icon="@mipmap/ic_launcher">
         <provider
             android:name="androidx.core.content.FileProvider"

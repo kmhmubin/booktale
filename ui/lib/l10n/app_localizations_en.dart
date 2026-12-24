@@ -16,11 +16,10 @@ class AppLocalizationsEn extends AppLocalizations {
   String get incognito => 'Incognito';
 
   @override
-  String get onReadingIsntSavedToHistory =>
-      'On · Reading isn’t saved to History';
+  String get onReadingIsntSavedToHistory => 'On · History is paused';
 
   @override
-  String get readingWontBeSavedToHistory => 'Reading won’t be saved to History';
+  String get readingWontBeSavedToHistory => 'Pause reading history';
 
   @override
   String get yourReading => 'Your Reading';
@@ -42,10 +41,6 @@ class AppLocalizationsEn extends AppLocalizations {
 
   @override
   String get about => 'About';
-
-  @override
-  String get booktaleIsOpenSourceEverythingStays =>
-      'Booktale is open source. Everything stays on this device unless you turn on sync.';
 
   @override
   String get general => 'General';
@@ -121,7 +116,7 @@ class AppLocalizationsEn extends AppLocalizations {
 
   @override
   String get pagesSavedWhileBrowsingSourcesDownloaded =>
-      'Pages saved while browsing sources. Downloaded chapters aren’t affected.';
+      'Clearing doesn’t remove downloaded chapters.';
 
   @override
   String get booktale => 'Booktale';
@@ -177,47 +172,44 @@ class AppLocalizationsEn extends AppLocalizations {
 
   @override
   String get themeFontAndTextSizeAre =>
-      'Theme, font and text size are changed in the reader. Tap the page, then ••• › Themes & Text.';
+      'Theme, font and size are in the reader, under ••• › Themes & Text.';
 
   @override
-  String get tellMeAbout => 'Tell me about';
+  String get tellMeAbout => 'Notify Me About';
 
   @override
-  String get newChapters => 'New chapters';
+  String get newChapters => 'New Chapters';
 
   @override
   String get groupedByNovel => 'Grouped by novel';
 
   @override
-  String get finishedDownloads => 'Finished downloads';
+  String get finishedDownloads => 'Finished Downloads';
 
   @override
-  String get updateProblems => 'Update problems';
+  String get updateProblems => 'Update Problems';
 
   @override
   String get whenASourceStopsWorking => 'When a source stops working';
 
   @override
-  String get backupProblems => 'Backup problems';
+  String get backupProblems => 'Backup Problems';
 
   @override
-  String get readingReminder => 'Reading reminder';
+  String get readingReminder => 'Reading Reminder';
 
   @override
-  String get onceADayAtTheTime => 'Once a day, at the time you choose';
+  String get onceADayAtTheTime => 'Once a day';
 
   @override
-  String get remindMeAt => 'Remind me at';
+  String get remindMeAt => 'Remind Me At';
 
   @override
-  String get quiet => 'Quiet';
-
-  @override
-  String get quietHours => 'Quiet hours';
+  String get quietHours => 'Quiet Hours';
 
   @override
   String get noSoundsOrBannersDuringQuiet =>
-      'No sounds or banners during quiet hours. Everything waits in Recent.';
+      'Notifications wait silently in Recent.';
 
   @override
   String get quietHours2 => 'Quiet Hours';
@@ -229,10 +221,10 @@ class AppLocalizationsEn extends AppLocalizations {
   String get until => 'Until';
 
   @override
-  String get phoneStorage => 'Phone storage';
+  String get phoneStorage => 'Phone Storage';
 
   @override
-  String get sdCard => 'SD card';
+  String get sdCard => 'SD Card';
 
   @override
   String get noSdCardInThisPhone => 'No SD card in this phone';
@@ -245,33 +237,25 @@ class AppLocalizationsEn extends AppLocalizations {
   String get allNovels => 'All Novels';
 
   @override
-  String get downloadNewChapters => 'Download new chapters';
-
-  @override
-  String get onlyForNovelsOnTheShelves =>
-      'Only for novels on the shelves you pick';
+  String get downloadNewChapters => 'Download New Chapters';
 
   @override
   String get shelves => 'Shelves';
 
   @override
-  String get offByDefaultDownloadsStayManual =>
-      'Off by default. Downloads stay manual unless you turn this on.';
+  String get whileDownloading => 'While Downloading';
 
   @override
-  String get whileDownloading => 'While downloading';
+  String get onlyOnWiFi => 'Wi-Fi Only';
 
   @override
-  String get onlyOnWiFi => 'Only on Wi-Fi';
+  String get atTheSameTime => 'At the Same Time';
 
   @override
-  String get atTheSameTime => 'At the same time';
+  String get afterReading => 'After Reading';
 
   @override
-  String get afterReading => 'After reading';
-
-  @override
-  String get deleteReadChapters => 'Delete read chapters';
+  String get deleteReadChapters => 'Delete Read Chapters';
 
   @override
   String get afterReading2 => 'After Reading';
@@ -280,7 +264,7 @@ class AppLocalizationsEn extends AppLocalizations {
   String get never => 'Never';
 
   @override
-  String get saveTo => 'Save to';
+  String get saveTo => 'Save To';
 
   @override
   String get using => 'Using';
@@ -331,37 +315,34 @@ class AppLocalizationsEn extends AppLocalizations {
   String get reduceMotion => 'Reduce Motion';
 
   @override
-  String get pureBlackWhenDark => 'Pure black when dark';
+  String get pureBlackWhenDark => 'Pure Black When Dark';
 
   @override
   String get savesBatteryOnOledScreens => 'Saves battery on OLED screens';
 
   @override
-  String get eInkScreen => 'E-ink screen';
+  String get eInkScreen => 'E-ink Screen';
 
   @override
   String get blackAndWhitePageTurnsNo =>
       'Black and white, page turns, no motion';
 
   @override
-  String get novelPage => 'Novel page';
+  String get novelPage => 'Novel Page';
 
   @override
-  String get tintFromCover => 'Tint from cover';
+  String get tintFromCover => 'Tint from Cover';
 
   @override
   String get coloursEachNovelPageFromIts =>
       'Colours each novel page from its cover';
 
   @override
-  String get showSimilarTab => 'Show Similar tab';
+  String get showSimilarTab => 'Similar Tab';
 
   @override
   String get similarNovelsUnderTheDescription =>
       'Similar novels under the description';
-
-  @override
-  String get bothAreOffForACalmer => 'Both are off for a calmer page.';
 
   @override
   String get somethingWentWrongHere => 'Something went wrong here';
@@ -422,7 +403,7 @@ class AppLocalizationsEn extends AppLocalizations {
   String get name => 'Name';
 
   @override
-  String get notesAndHighlights => 'Notes and highlights';
+  String get notesAndHighlights => 'Notes & Highlights';
 
   @override
   String get title => 'Title';
@@ -853,13 +834,13 @@ class AppLocalizationsEn extends AppLocalizations {
   String get wontMove => 'Won’t move';
 
   @override
-  String get chooseAMatch => 'Choose a match';
+  String get chooseAMatch => 'Choose a Match';
 
   @override
   String get foundOn => 'Found on';
 
   @override
-  String get notRight => 'Not right?';
+  String get notRight => 'Not Right?';
 
   @override
   String get searchManually => 'Search Manually…';
@@ -884,20 +865,20 @@ class AppLocalizationsEn extends AppLocalizations {
   String get keepBothCopiesInstead => 'Keep Both Copies Instead';
 
   @override
-  String get searchTheseSourcesInOrder => 'Search these sources, in order';
+  String get searchTheseSourcesInOrder => 'Search These Sources, in Order';
 
   @override
   String get dragToReorderBooktaleTriesThe =>
       'Drag to reorder. Booktale tries the first source first. Tap one to stop searching it.';
 
   @override
-  String get notSearched => 'Not searched';
+  String get notSearched => 'Not Searched';
 
   @override
   String get notSearchedTapToAdd => 'Not searched · tap to add';
 
   @override
-  String get choosingAMatch => 'Choosing a match';
+  String get choosingAMatch => 'Choosing a Match';
 
   @override
   String get pickTheBestMatchForMe => 'Pick the best match for me';
@@ -913,29 +894,29 @@ class AppLocalizationsEn extends AppLocalizations {
   String get showsEveryResultSoYouDecide => 'Shows every result so you decide';
 
   @override
-  String get bringAlong => 'Bring along';
+  String get bringAlong => 'Bring Along';
 
   @override
-  String get readingProgress => 'Reading progress';
+  String get readingProgress => 'Reading Progress';
 
   @override
-  String get customCover => 'Custom cover';
+  String get customCover => 'Custom Cover';
 
   @override
-  String get afterMoving => 'After moving';
+  String get afterMoving => 'After Moving';
 
   @override
-  String get deleteOldDownloads => 'Delete old downloads';
+  String get deleteOldDownloads => 'Delete Old Downloads';
 
   @override
   String get chaptersDownloadAgainWhenYouRead =>
       'Chapters download again when you read';
 
   @override
-  String get fineTuneSearch => 'Fine-tune search';
+  String get fineTuneSearch => 'Fine-Tune Search';
 
   @override
-  String get extraSearchWords => 'Extra search words';
+  String get extraSearchWords => 'Extra Search Words';
 
   @override
   String get extraSearchWords2 => 'Extra Search Words';
@@ -951,10 +932,10 @@ class AppLocalizationsEn extends AppLocalizations {
   String get optional => 'Optional';
 
   @override
-  String get onlyMatchesWithNewerChapters => 'Only matches with newer chapters';
+  String get onlyMatchesWithNewerChapters => 'Only Matches with Newer Chapters';
 
   @override
-  String get hideNovelsWithNoMatch => 'Hide novels with no match';
+  String get hideNovelsWithNoMatch => 'Hide Novels with No Match';
 
   @override
   String get moveToNewSource2 => 'Move to New Source';
@@ -1016,10 +997,10 @@ class AppLocalizationsEn extends AppLocalizations {
   String get exportAsEpub => 'Export as EPUB';
 
   @override
-  String get includeCover => 'Include cover';
+  String get includeCover => 'Include Cover';
 
   @override
-  String get includeMyNotesAndHighlights => 'Include my notes and highlights';
+  String get includeMyNotesAndHighlights => 'Include My Notes & Highlights';
 
   @override
   String get export => 'Export';
@@ -1069,13 +1050,13 @@ class AppLocalizationsEn extends AppLocalizations {
   String get novelSettings => 'Novel Settings';
 
   @override
-  String get checkForNewChapters => 'Check for new chapters';
+  String get checkForNewChapters => 'Check for New Chapters';
 
   @override
-  String get notifyMe => 'Notify me';
+  String get notifyMe => 'Notify Me';
 
   @override
-  String get downloadThemAutomatically => 'Download them automatically';
+  String get downloadThemAutomatically => 'Download Automatically';
 
   @override
   String get sameAsMyOtherNovels => 'Same as my other novels';
@@ -1092,7 +1073,7 @@ class AppLocalizationsEn extends AppLocalizations {
       'Changes in the reader stay with this novel';
 
   @override
-  String get chapterList => 'Chapter list';
+  String get chapterList => 'Chapter List';
 
   @override
   String get showChapterTitles => 'Show chapter titles';
@@ -1101,7 +1082,7 @@ class AppLocalizationsEn extends AppLocalizations {
   String get showChapterNumbersOnly => 'Show chapter numbers only';
 
   @override
-  String get useThisSortForAllNovels => 'Use this sort for all novels';
+  String get useThisSortForAllNovels => 'Use This Sort for All Novels';
 
   @override
   String get newestFirst2 => 'Newest first';
@@ -1110,7 +1091,7 @@ class AppLocalizationsEn extends AppLocalizations {
   String get oldestFirst2 => 'Oldest first';
 
   @override
-  String get deleteDownloadedChapters => 'Delete downloaded chapters';
+  String get deleteDownloadedChapters => 'Delete Downloaded Chapters';
 
   @override
   String get linked => 'Linked';
@@ -1238,7 +1219,7 @@ class AppLocalizationsEn extends AppLocalizations {
 
   @override
   String get voicesRunOnThisDeviceNothing =>
-      'Voices run on this device. Nothing you listen to is sent anywhere.';
+      'Voices run on this phone. Nothing you listen to is sent anywhere.';
 
   @override
   String get theChaptersDownloadAgainWhenYou =>
@@ -1258,7 +1239,7 @@ class AppLocalizationsEn extends AppLocalizations {
   String get pauseAll => 'Pause All';
 
   @override
-  String get onThisDevice => 'On This Device';
+  String get onThisDevice => 'On This Phone';
 
   @override
   String get retry => 'Retry';

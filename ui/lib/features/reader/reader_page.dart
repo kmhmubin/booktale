@@ -41,6 +41,9 @@ import '../ai/ai.dart' show AiBook, AiEntry, aiCatchUp, aiOn, showCharacter, Who
 part 'pages.dart';
 
 /// A block in the reader list, tagged with where it came from.
+/// A list row in scroll mode: the block's text from `$2` to `$3` ([_ReaderPageState._rowsOf]).
+typedef _Row = (_Item, int, int);
+
 class _Item {
   const _Item(this.chapter, this.block, this.data, {this.last = false});
 
@@ -105,6 +108,7 @@ class _ReaderPageState extends State<ReaderPage> with SingleTickerProviderStateM
   int? _openMark;
   static int _mode = 0, _colour = 0; // Mode Bar opens in the last used mode and colour
   final _scribble = Scribble(); // strokes being drawn (Figma 3.82)
+  (int, _Item?, _Item?, List<_Row>)? _rowsUp, _rowsDown; // [_rowsOf] for _before, _after
   final _paraKeys = Expando<GlobalKey>(); // scribbles are saved in their paragraph's coordinates
 
   /// An inline card under a paragraph that isn't a mark's: Look Up, Translate (3.74, 3.75) or a name (3.85).
@@ -141,7 +145,8 @@ class _ReaderPageState extends State<ReaderPage> with SingleTickerProviderStateM
   static const _prefetch = 8; // load the next chapter when this many blocks are left
 
   // Pages mode (Figma 3.32, 3.33, 3.63–3.66).
-  final _pagesKey = GlobalKey<_PagesState>();
+  // A new key on every jump: a kept GlobalKey carried the old pages over and stayed on the old chapter.
+  var _pagesKey = GlobalKey<_PagesState>();
   (int, int) _pStart = (0, 0); // where the pages open after a jump: (chapter, block)
   // Where this chapter was opened (or jumped to) and when. The place isn't saved, so it doesn't move or sync, until
   // the reader moves off it or stays 10 s: opening a chapter by mistake and backing out keeps the old place.
@@ -292,7 +297,9 @@ class _ReaderPageState extends State<ReaderPage> with SingleTickerProviderStateM
         : pos == null
         ? 0
         : max(0, chapters.indexWhere((ch) => ch.id == pos.chapterId));
-    _immersive();
+    _afterSlide(() {
+      if (!_chrome) _immersive(); // controls opened meanwhile keep the bars
+    });
     await _open(c, start != null ? 0 : pos?.paragraphIndex ?? 0);
     // 3.88: say once that a pinch shows every chapter (books with more than one).
     if (chapters.length > 1 && appPref(key: 'reader.pinchCoach') == null) {
@@ -320,6 +327,20 @@ class _ReaderPageState extends State<ReaderPage> with SingleTickerProviderStateM
     on ? SystemChrome.setEnabledSystemUIMode(SystemUiMode.edgeToEdge) : _immersive();
   }
 
+  /// [f] once the page has slid in. Hiding the bars mid-slide resized the window twice: a frame lost waiting for
+  /// Android, then the whole app laid out again. The text doesn't move after: it keeps the bars' insets ([_bars]).
+  void _afterSlide(VoidCallback f) {
+    final a = ModalRoute.of(context)?.animation;
+    if (a == null || !a.isAnimating) return f();
+    void settled(AnimationStatus s) {
+      if (s.isAnimating) return;
+      a.removeStatusListener(settled);
+      if (mounted && s.isCompleted) f();
+    }
+
+    a.addStatusListener(settled);
+  }
+
   /// Reading view: no system bars, or the status bar kept when Hide Status Bar is off (Figma 7.52).
   void _immersive() => _settings?.value.hideStatusBar ?? true
       ? SystemChrome.setEnabledSystemUIMode(SystemUiMode.immersiveSticky)
@@ -329,13 +350,16 @@ class _ReaderPageState extends State<ReaderPage> with SingleTickerProviderStateM
     final s = _settings!.value;
     if (s.keepScreenOn != _keepOn) {
       _keepOn = s.keepScreenOn;
-      _screen.invokeMethod<void>('keepOn', _keepOn).ignore();
+      // A window flag: Android lays the window out again, which held up a frame of the slide in.
+      _afterSlide(() => _screen.invokeMethod<void>('keepOn', _keepOn).ignore());
     }
     if (s.volumeKeys != _volumeKeys) {
       _volumeKeys = s.volumeKeys;
       _screen.invokeMethod<void>('volumeKeys', _volumeKeys).ignore();
     }
     if (!_chrome && _ready) _immersive();
+    if (_wasPaged != null && s.paged != _wasPaged) _reanchor(); // Scroll ↔ Pages keeps the place
+    _wasPaged = s.paged;
     if (s.paged && appPref(key: 'reader.pagesCoach') == null) {
       _coach = true;
       setAppPref(key: 'reader.pagesCoach', value: '1').ignore();
@@ -349,27 +373,97 @@ class _ReaderPageState extends State<ReaderPage> with SingleTickerProviderStateM
     if (!_scroll.hasClients) return;
     final pos = _scroll.position;
     final to = (pos.pixels + dir * pos.viewportDimension * 0.85).clamp(pos.minScrollExtent, pos.maxScrollExtent);
-    Paper.eink
-        ? _scroll.jumpTo(to)
-        : _scroll.animateTo(to, duration: Motion.page, curve: Motion.curve);
+    Paper.eink ? _scroll.jumpTo(to) : _scroll.animateTo(to, duration: Motion.page, curve: Motion.curve);
   }
 
   List<_Item> _items(int c, List<Block> blocks) => [
     for (var i = 0; i < blocks.length; i++) _Item(c, i, blocks[i], last: i == blocks.length - 1),
   ];
 
+  /// Scroll mode's list rows: a block, or a piece of a huge one. One text object of a 15,000-word paragraph took
+  /// 130 ms to lay out and 20 ms to paint on every repaint; pieces of about 2,500 characters are laid out and
+  /// painted only near the screen. Pages mode slices blocks itself.
+  List<_Row> _rowsOf(List<_Item> items, {required bool up}) {
+    final c = up ? _rowsUp : _rowsDown;
+    if (c != null && c.$1 == items.length && identical(c.$2, items.firstOrNull) && identical(c.$3, items.lastOrNull)) {
+      return c.$4;
+    }
+    final rows = [for (final it in items) ...(up ? _pieces(it).toList().reversed : _pieces(it))];
+    final key = (items.length, items.firstOrNull, items.lastOrNull, rows);
+    up ? _rowsUp = key : _rowsDown = key;
+    return rows;
+  }
+
+  static Iterable<_Row> _pieces(_Item it) sync* {
+    const piece = 2500;
+    final t = it.data.text;
+    if (t.length <= 4000 || it.data.image != null || it.data.heading) {
+      yield (it, 0, t.length);
+      return;
+    }
+    var a = 0;
+    while (a < t.length) {
+      final z = t.length - a <= 4000 ? t.length : _cut(t, a + piece);
+      yield (it, a, z);
+      a = z;
+      while (a < t.length && t.codeUnitAt(a) == 0x20) {
+        a++; // the next piece starts on its own line
+      }
+    }
+  }
+
+  /// Where to end a piece near [at]: after a sentence, else at a space, else at [at].
+  static int _cut(String t, int at) {
+    int? space;
+    for (var i = at; i > at - 1000; i--) {
+      final ch = t[i - 1];
+      if ('。！？'.contains(ch) || ('.!?'.contains(ch) && t[i] == ' ')) return i;
+      if (space == null && t[i] == ' ') space = i;
+    }
+    return space ?? ((t.codeUnitAt(at) & 0xFC00) == 0xDC00 ? at + 1 : at); // never between a surrogate pair
+  }
+
   /// Jump: rebuild the list anchored at block [block] of chapter [c].
   /// [reading]: a page turn carried on into this chapter, so it's read, not a jump.
-  Future<void> _open(int c, int block, {bool reading = false}) async {
+  bool? _wasPaged;
+
+  /// Start the list (or the pages) again at the block now at the top, with the chapters already loaded.
+  // ponytail: block level, so a switch inside one huge paragraph lands at its start; carry the char if it matters.
+  void _reanchor() {
+    final t = _top;
+    final all = [..._before.reversed, ..._after];
+    final at = t == null ? -1 : all.indexWhere((i) => identical(i, t));
+    if (at < 0) return;
+    if (_scroll.hasClients) _scroll.jumpTo(0);
+    _before
+      ..clear()
+      ..addAll(all.take(at).toList().reversed);
+    _after
+      ..clear()
+      ..addAll(all.skip(at));
+    _loadingPrev = _loadingNext = false; // the new generation drops loads in flight
+    _anchorGen = ++_gen;
+    _pStart = (t!.chapter, t.block);
+    _pagesKey = GlobalKey<_PagesState>();
+  }
+
+  /// False when the chapter couldn't be loaded.
+  Future<bool> _open(int c, int block, {bool reading = false}) async {
     final gen = ++_gen;
     final List<_Item> items;
     try {
       items = _items(c, await solving(() => chapterBlocks(chapterId: _chapters[c].id)));
     } catch (e) {
-      if (gen == _gen && mounted) setState(() => _error = '$e');
-      return;
+      if (gen != _gen || !mounted) return false;
+      // Already reading: the error page only shows before the first chapter, so say it here.
+      if (_ready) {
+        Toast.show(context, 'Couldn’t load Chapter ${c + 1}: $e', icon: 'alert');
+      } else {
+        setState(() => _error = '$e');
+      }
+      return false;
     }
-    if (gen != _gen || !mounted) return;
+    if (gen != _gen || !mounted) return false;
     _error = null;
     final at = min(max(block, 0), max(0, items.length - 1));
     if (_scroll.hasClients) _scroll.jumpTo(0); // new centre: drop the old offset and any fling
@@ -387,6 +481,7 @@ class _ReaderPageState extends State<ReaderPage> with SingleTickerProviderStateM
       _ready = true;
       _anchorGen = gen;
       _pStart = (c, at);
+      _pagesKey = GlobalKey<_PagesState>();
     });
     _openedAt = _top == null ? null : (_top!.chapter, _top!.block);
     _openedTime = DateTime.now();
@@ -394,6 +489,7 @@ class _ReaderPageState extends State<ReaderPage> with SingleTickerProviderStateM
     _save();
     _wantNext();
     _wantPrev();
+    return true;
   }
 
   void _wantNext() {
@@ -529,16 +625,19 @@ class _ReaderPageState extends State<ReaderPage> with SingleTickerProviderStateM
 
   /// One block. A chapter's first block carries its opening (Figma 3.1): accent "CHAPTER n" kicker,
   /// then the title (the chapter's own heading line when it has one).
-  Widget _block(_Item it, TextStyle body, TextStyle heading, TextStyle kicker, TextAlign align) {
+  Widget _block(_Item it, TextStyle body, TextStyle heading, TextStyle kicker, TextAlign align, [int a = 0, int? z]) {
     final b = it.data;
+    final end = z ?? b.text.length, whole = a == 0 && end == b.text.length;
     final dir = _rtl.hasMatch(b.text.substring(0, min(60, b.text.length))) ? TextDirection.rtl : TextDirection.ltr;
-    final start = it.block == 0;
+    final start = it.block == 0 && a == 0;
     final marks = _hlAt[(it.chapter, it.block)] ?? const <MarkItem>[];
     final id = _chapters[it.chapter].id;
     final current = _search?.hit;
     final image = b.image;
     Widget text = image != null
         ? ChapterImage(path: image, online: widget.book.sourceId != null, onTapText: _pageTap)
+        : !whole
+        ? _slice(_Slice(it, a, end), align, body, heading, scroll: true)
         : MarkedParagraph(
             key: _paraKeys[it] ??= GlobalKey(),
             text: b.text,
@@ -571,8 +670,9 @@ class _ReaderPageState extends State<ReaderPage> with SingleTickerProviderStateM
             },
             onTap: _pageTap,
           );
-    final open = marks.where((m) => m.id == _openMark).firstOrNull;
-    final card = _card != null && identical(_card!.$1, it) ? _card : null;
+    // Cards open under the paragraph's last piece.
+    final open = end < b.text.length ? null : marks.where((m) => m.id == _openMark).firstOrNull;
+    final card = end == b.text.length && _card != null && identical(_card!.$1, it) ? _card : null;
     if (card != null) {
       text = Column(
         crossAxisAlignment: CrossAxisAlignment.stretch,
@@ -644,7 +744,7 @@ class _ReaderPageState extends State<ReaderPage> with SingleTickerProviderStateM
       metaData: it,
       behavior: HitTestBehavior.translucent,
       child: Padding(
-        padding: EdgeInsets.only(bottom: (b.heading ? 24 : 16) + (it.last ? 56 : 0)),
+        padding: EdgeInsets.only(bottom: end < b.text.length ? 0 : (b.heading ? 24 : 16) + (it.last ? 56 : 0)),
         child: !start
             ? text
             : Column(
@@ -725,7 +825,7 @@ class _ReaderPageState extends State<ReaderPage> with SingleTickerProviderStateM
 
   /// Part of a block on a page (Pages mode): the same paragraph widget over `start..end`, with marks,
   /// matches and the selection moved into the slice's offsets.
-  Widget _slice(_Slice sl, TextAlign align, TextStyle body, TextStyle heading) {
+  Widget _slice(_Slice sl, TextAlign align, TextStyle body, TextStyle heading, {bool scroll = false}) {
     final it = sl.item, b = it.data;
     final image = b.image;
     if (image != null) return ChapterImage(path: image, online: widget.book.sourceId != null, onTapText: _pagedTap);
@@ -761,7 +861,7 @@ class _ReaderPageState extends State<ReaderPage> with SingleTickerProviderStateM
       text: b.text.substring(a, z),
       before: b.text.substring(0, a),
       cutAfter: z < b.text.length,
-      swipeSelect: false, // swipes turn pages; touch and hold selects
+      swipeSelect: scroll, // swipes turn pages; touch and hold selects
       found: [
         for (final h in _search?.hits ?? const <SearchHit>[])
           if (h.chapterId == id && h.block == it.block) ?shift(TextRange(start: h.start, end: h.end)),
@@ -784,7 +884,7 @@ class _ReaderPageState extends State<ReaderPage> with SingleTickerProviderStateM
           _openMark = _openMark == m.id ? null : m.id;
         });
       },
-      onTap: _pagedTap,
+      onTap: scroll ? _pageTap : _pagedTap,
     );
   }
 
@@ -799,13 +899,13 @@ class _ReaderPageState extends State<ReaderPage> with SingleTickerProviderStateM
     _setChrome(true);
   }
 
-  void _onPage(_Item top, int page, int pages) {
+  void _onPage(_Item top, int page, int? pages) {
     final was = _top?.chapter;
     if (was != null && top.chapter > was) _chapterRead(was);
-    if (page == pages - 1) _chapterRead(top.chapter); // the end page says "Marked as read"
+    if (page == (pages ?? -1) - 1) _chapterRead(top.chapter); // the end page says "Marked as read"
     setState(() {
       _top = top;
-      _pageNo = '${page + 1} of $pages';
+      _pageNo = pages == null ? '${page + 1}' : '${page + 1} of $pages'; // count comes once laid out
     });
     if (_chrome) _setChrome(false);
     _save();
@@ -894,8 +994,7 @@ class _ReaderPageState extends State<ReaderPage> with SingleTickerProviderStateM
   Future<void> _jump(int chapter, int? paragraph) async {
     final from = _top;
     if (from == null || (chapter == from.chapter && paragraph == null)) return;
-    await _open(chapter, paragraph ?? 0);
-    if (!mounted) return;
+    if (!await _open(chapter, paragraph ?? 0) || !mounted) return;
     Toast.show(
       context,
       'Jumped to Chapter ${chapter + 1}',
@@ -910,7 +1009,7 @@ class _ReaderPageState extends State<ReaderPage> with SingleTickerProviderStateM
   Future<void> _jumpIn(int block) async {
     final from = _top;
     if (from == null || (block - from.block).abs() < 2) return;
-    await _open(from.chapter, block);
+    if (!await _open(from.chapter, block)) return;
     if (!mounted) return;
     Toast.show(
       context,
@@ -1010,9 +1109,7 @@ class _ReaderPageState extends State<ReaderPage> with SingleTickerProviderStateM
     final to = _scroll.offset + top - _anchorY - 24;
     if (Paper.eink) return _scroll.jumpTo(to);
     _following = true;
-    _scroll
-        .animateTo(to, duration: Motion.page, curve: Motion.curve)
-        .whenComplete(() => _following = false);
+    _scroll.animateTo(to, duration: Motion.page, curve: Motion.curve).whenComplete(() => _following = false);
   }
 
   void _stopListen() => listening.stop();
@@ -1574,7 +1671,7 @@ class _ReaderPageState extends State<ReaderPage> with SingleTickerProviderStateM
                 child: Column(
                   mainAxisAlignment: MainAxisAlignment.center,
                   children: [
-                    Text("Couldn't Load This Chapter", style: Txt.headline, textAlign: TextAlign.center),
+                    Text('Couldn’t Load This Chapter', style: Txt.headline, textAlign: TextAlign.center),
                     const SizedBox(height: 8),
                     Text(
                       error,
@@ -1608,7 +1705,8 @@ class _ReaderPageState extends State<ReaderPage> with SingleTickerProviderStateM
     final kicker = Txt.label.copyWith(letterSpacing: 1.32, color: p.accent);
     final pageTop = max(insets.top, 24.0) + 40; // Figma 3.32: kicker at 72 on a 917 screen
     final pageBottom = insets.bottom + 64; // room for "3 of 14"
-    Widget block(_Item it) => _block(it, text.body, text.heading, kicker, text.align);
+    Widget row(_Row r) => _block(r.$1, text.body, text.heading, kicker, text.align, r.$2, r.$3);
+    final before = _rowsOf(_before, up: true), after = _rowsOf(_after, up: false);
     if (navFadeColor.value != look.bg) {
       WidgetsBinding.instance.addPostFrameCallback((_) {
         if (mounted) navFadeColor.value = look.bg;
@@ -1702,10 +1800,10 @@ class _ReaderPageState extends State<ReaderPage> with SingleTickerProviderStateM
                                   SliverPadding(
                                     padding: EdgeInsets.symmetric(horizontal: side),
                                     sliver: SliverList.builder(
-                                      itemCount: _before.length,
+                                      itemCount: before.length,
                                       itemBuilder: (context, i) {
-                                        if (i >= _before.length - _prefetch) _wantPrev();
-                                        return block(_before[i]);
+                                        if (i >= before.length - _prefetch) _wantPrev();
+                                        return row(before[i]);
                                       },
                                     ),
                                   ),
@@ -1718,10 +1816,10 @@ class _ReaderPageState extends State<ReaderPage> with SingleTickerProviderStateM
                                       _nextError != null ? 0 : insets.bottom + 96,
                                     ),
                                     sliver: SliverList.builder(
-                                      itemCount: _after.length,
+                                      itemCount: after.length,
                                       itemBuilder: (context, i) {
-                                        if (i >= _after.length - _prefetch) _wantNext();
-                                        return block(_after[i]);
+                                        if (i >= after.length - _prefetch) _wantNext();
+                                        return row(after[i]);
                                       },
                                     ),
                                   ),
@@ -2232,7 +2330,8 @@ class _ReaderPageState extends State<ReaderPage> with SingleTickerProviderStateM
       // Drop the saved text and fetch it again, staying on the same paragraph.
       final block = _top?.chapter == c ? _top!.block : 0;
       await deleteChapterDownloads(chapterIds: Int64List.fromList([_chapters[c].id]));
-      return _open(c, block);
+      await _open(c, block);
+      return;
     }
     if (pick != 'themes' || !mounted) return;
     _setChrome(false); // Figma 3.22: the sheet replaces the controls

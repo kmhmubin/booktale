@@ -602,7 +602,7 @@ class _JobPageState extends State<_JobPage> {
     return [
       pageTitle(l10n.reviewMatches),
       if (ready.isNotEmpty) ...[
-        pageLabel('Ready to move · ${ready.length}'),
+        pageLabel('Ready to Move · ${ready.length}'),
         Panel(
           indent: 60,
           children: [
@@ -630,7 +630,7 @@ class _JobPageState extends State<_JobPage> {
           pageNote(l10n.tapANovelToPickAnother),
       ],
       if (open.isNotEmpty) ...[
-        pageLabel('Choose a match · ${open.length}'),
+        pageLabel('Choose a Match · ${open.length}'),
         Panel(
           indent: 60,
           children: [
@@ -647,7 +647,7 @@ class _JobPageState extends State<_JobPage> {
       ],
       // Hide novels with no match (1.45b).
       if (missing.isNotEmpty && !job.opt.hideMissing) ...[
-        pageLabel('Not found · ${missing.length}'),
+        pageLabel('Not Found · ${missing.length}'),
         Panel(
           indent: 60,
           children: [

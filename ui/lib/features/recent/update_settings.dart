@@ -168,7 +168,7 @@ class _UpdateSettingsPageState extends State<UpdateSettingsPage> with WidgetsBin
             ),
             SwitchRow(
               key: const Key('update-wifi'),
-              label: 'Only on Wi-Fi',
+              label: 'Wi-Fi Only',
               on: s.wifiOnly,
               onTap: () => _change(s.copy(wifi: !s.wifiOnly)),
             ),

@@ -1,4 +1,5 @@
 import 'dart:async';
+
 import '../../l10n/l10n.dart';
 
 import 'package:material_ui/material_ui.dart';
@@ -99,7 +100,7 @@ class _SearchPageState extends State<SearchPage> {
     FocusScope.of(context).unfocus();
     final gen = ++_gen;
     await searchRemember(query: q);
-    final books = await libraryBooks(hidden: false);
+    final books = _all.isNotEmpty ? _all : await libraryBooks(hidden: false); // loaded on open
     final sources = [
       for (final s in await sourcesList())
         if (_scope?.contains(s.id) ?? true) s,
@@ -134,7 +135,10 @@ class _SearchPageState extends State<SearchPage> {
     _Result r;
     try {
       r = (
-        novels: (await solving(() => sourceNovels(sourceId: s.id, query: q, picked: const [], page: 1), source: s.name)).novels,
+        novels: (await solving(
+          () => sourceNovels(sourceId: s.id, query: q, picked: const [], page: 1),
+          source: s.name,
+        )).novels,
         error: null,
       );
     } catch (e) {
@@ -474,7 +478,9 @@ class _SearchPageState extends State<SearchPage> {
               child: Padding(
                 padding: const EdgeInsets.only(left: 4),
                 child: Text(
-                  done ? '$found novel${found == 1 ? '' : 's'} from $sourcesWithHits source${sourcesWithHits == 1 ? '' : 's'}' : 'Searching…',
+                  done
+                      ? '$found novel${found == 1 ? '' : 's'} from $sourcesWithHits source${sourcesWithHits == 1 ? '' : 's'}'
+                      : 'Searching…',
                   key: const Key('search-summary'),
                   style: Txt.footnote,
                 ),

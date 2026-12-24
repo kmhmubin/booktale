@@ -41,6 +41,7 @@ pub fn backup_now() -> Result<u32, String> {
 /// Replace the library with the backup at `path`. Returns its novel count.
 pub fn restore_backup(path: String) -> Result<u32, String> {
     let n = with(|s| s.restore_backup(std::path::Path::new(&path)))?;
+    super::library::forget_prefs();
     // The restored library brings its own site checks; drop cached source lists from the old one.
     for (host, (cookie, ua)) in with(|s| s.clearances())? {
         bt_core::net::set_clearance(&host, &cookie, &ua);

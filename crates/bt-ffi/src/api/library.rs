@@ -42,6 +42,7 @@ pub fn library_open(data_dir: String) -> Result<Option<String>, String> {
     }
     let quarantined = store.quarantined.as_ref().map(|p| p.display().to_string());
     *STORE.lock().unwrap_or_else(|p| p.into_inner()) = Some(store);
+    forget_prefs();
     Ok(quarantined)
 }
 
@@ -445,13 +446,32 @@ pub fn set_library_settings(settings: LibrarySettings) -> Result<LibrarySettings
 }
 
 /// App-wide string choice (theme, light/dark, Search In); None until set.
+/// Kept in memory: the UI reads these synchronously while it builds, and waiting for the store lock there held
+/// up frames for as long as a big query ran on another thread (loading 12,000 chapters: 22 ms).
 #[flutter_rust_bridge::frb(sync)]
 pub fn app_pref(key: String) -> Option<String> {
-    with(|s| s.app_pref(&key)).ok().flatten()
+    if let Some(m) = PREFS.lock().unwrap_or_else(|p| p.into_inner()).as_ref() {
+        return m.get(&key).cloned();
+    }
+    let m = with(|s| s.app_prefs()).ok()?;
+    let v = m.get(&key).cloned();
+    *PREFS.lock().unwrap_or_else(|p| p.into_inner()) = Some(m);
+    v
 }
 
 pub fn set_app_pref(key: String, value: String) -> Result<(), String> {
-    with(|s| s.set_app_pref(&key, &value))
+    with(|s| s.set_app_pref(&key, &value))?;
+    if let Some(m) = PREFS.lock().unwrap_or_else(|p| p.into_inner()).as_mut() {
+        m.insert(key, value);
+    }
+    Ok(())
+}
+
+static PREFS: Mutex<Option<std::collections::HashMap<String, String>>> = Mutex::new(None);
+
+/// After the database is replaced (open, restore): read the choices again.
+pub(crate) fn forget_prefs() {
+    *PREFS.lock().unwrap_or_else(|p| p.into_inner()) = None;
 }
 
 /// The app's reader settings, or those a novel opens with (its own look, Figma 2.51).

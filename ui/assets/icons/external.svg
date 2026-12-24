@@ -1,6 +1,6 @@
 <svg preserveAspectRatio="none" overflow="visible" style="display: block;" width="15" height="15" viewBox="0 0 15 15" fill="none" xmlns="http://www.w3.org/2000/svg">
 <g id="External" clip-path="url(#clip0_0_38)">
-<path id="Vector" d="M0 8L8 0M8 6.5V0H1.5" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round" stroke="#655B4C"/>
+<path id="Vector" d="M0 8L8 0M8 6.5V0H1.5" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round" stroke="currentColor"/>
 </g>
 <defs>
 <clipPath id="clip0_0_38">

@@ -49,14 +49,19 @@ const _slack = 6.0; // note glyphs widen a line a little; keep a hair of room
 
 final _numbered = RegExp(r'^\s*(?:chapter|chap\.?|ch\.?)\s*(\d+)\b\s*[:.\-–—·|]?\s*(.*)$', caseSensitive: false, dotAll: true);
 
-List<_Page> _paginate(int chapter, List<_Item> items, (String?, String) heads, _PageSpec spec, {required bool last}) {
+/// A chapter's pages, one at a time: [_PagesState] takes only what it needs now and lays out the rest between
+/// frames (a 15,000-word chapter took 220 ms in one go). Text is laid out at most [_chunk] characters at a time,
+/// keeping only the lines that can't change when the text goes on, so a huge paragraph costs the same per page as
+/// any other (it used to be laid out again from the cut on every page).
+Iterable<_Page> _paginate(int chapter, List<_Item> items, (String?, String) heads, _PageSpec spec, {required bool last}) sync* {
+  const chunk = 1200; // a page or two of text
   final (kicker, title) = heads;
   final w = spec.size.width, h = spec.size.height - _slack;
-  final pages = <_Page>[];
   var page = _Page(chapter, opening: true);
   var used = _openingTop + (kicker == null ? 0 : _measure(kicker.toUpperCase(), spec.kicker, w, spec) + 9) + 12;
+  final done = <_Page>[];
   void next() {
-    pages.add(page);
+    done.add(page);
     page = _Page(chapter);
     used = 0;
   }
@@ -73,54 +78,98 @@ List<_Page> _paginate(int chapter, List<_Item> items, (String?, String) heads, _
       if (used + ih > h && page.slices.isNotEmpty) next();
       page.slices.add(_Slice(it, 0, 0));
       used += ih + gap;
+      yield* done;
+      done.clear();
       continue;
     }
     final style = b.heading ? spec.heading : spec.body;
     final opening = identical(it, head) && b.heading;
-    var start = 0;
-    while (start < b.text.length) {
+    final len = b.text.length;
+    var from = 0, start = 0; // this page's slice starts at [from]; text from [start] isn't measured yet
+    var acc = 0.0; // height of from..start
+    while (true) {
+      final end = min(len, start + chunk), partial = end < len;
       final tp = TextPainter(
-        text: TextSpan(text: b.text.substring(start), style: style),
+        text: TextSpan(text: b.text.substring(start, end), style: style),
         textDirection: TextDirection.ltr,
         textAlign: opening ? TextAlign.center : spec.align,
         textScaler: spec.scaler,
       )..layout(maxWidth: w);
-      if (used + tp.height <= h) {
-        page.slices.add(_Slice(it, start, b.text.length));
-        used += tp.height + gap;
+      final lines = tp.computeLineMetrics();
+      final usable = partial ? lines.length - 1 : lines.length; // a chunk's last line may break differently
+      var y = 0.0, n = 0;
+      while (n < usable && used + acc + y + lines[n].height <= h) {
+        y += lines[n++].height;
+      }
+      if (n == usable && !partial) {
         tp.dispose();
+        page.slices.add(_Slice(it, from, len));
+        used += acc + y + gap;
         break;
       }
-      // Lines that still fit on this page.
-      var y = 0.0;
-      for (final l in tp.computeLineMetrics()) {
-        if (used + y + l.height > h) break;
-        y += l.height;
+      final cut = n == 0 ? start : start + tp.getPositionForOffset(Offset(0, y + 1)).offset;
+      tp.dispose();
+      if (n == usable && cut > start) {
+        // Every certain line fits: measure on from there, still on this page.
+        acc += y;
+        start = cut;
+        continue;
       }
-      if (y == 0) {
-        tp.dispose();
+      if (cut <= from) {
         if (page.slices.isEmpty && used == 0) {
-          page.slices.add(_Slice(it, start, b.text.length)); // one line taller than a page: give it the page
+          page.slices.add(_Slice(it, from, len)); // one line taller than a page: give it the page
           break;
         }
         next();
+        acc = 0;
+        start = from;
+        yield* done;
+        done.clear();
         continue;
       }
-      final cut = start + tp.getPositionForOffset(Offset(0, y + 1)).offset;
-      tp.dispose();
-      if (cut <= start) {
-        next();
-        continue;
-      }
-      page.slices.add(_Slice(it, start, cut));
-      start = cut;
+      page.slices.add(_Slice(it, from, cut));
+      from = start = cut;
+      acc = 0;
       next();
+      yield* done;
+      done.clear();
     }
+    yield* done;
+    done.clear();
   }
   if (used + _endHeight > h && page.slices.isNotEmpty) next();
   page.end = true;
-  pages.add(page);
-  return pages;
+  done.add(page);
+  yield* done;
+}
+
+/// One chapter's pages so far ([_paginate] runs on as they're asked for).
+class _Laid {
+  _Laid(Iterable<_Page> pages) : _it = pages.iterator;
+
+  final Iterator<_Page> _it;
+  final pages = <_Page>[];
+  bool done = false;
+
+  bool more() {
+    if (done) return false;
+    if (_it.moveNext()) {
+      pages.add(_it.current);
+      return true;
+    }
+    return !(done = true);
+  }
+
+  /// Page [k], laying out up to it; null past the end.
+  _Page? at(int k) {
+    while (pages.length <= k && more()) {}
+    return k < pages.length ? pages[k] : null;
+  }
+
+  List<_Page> get all {
+    while (more()) {}
+    return pages;
+  }
 }
 
 double _measure(String text, TextStyle style, double w, _PageSpec spec, {bool center = false}) {
@@ -165,7 +214,8 @@ class _Pages extends StatefulWidget {
   /// Open at the page holding this (chapter, block).
   final (int, int) start;
   final Widget Function(_Slice s, TextAlign align) slice;
-  final void Function(_Item top, int page, int pages) onPage;
+  /// [pages] is null while the chapter is still being laid out.
+  final void Function(_Item top, int page, int? pages) onPage;
 
   /// A tap in the middle third, or anywhere while something is selected.
   final VoidCallback onTap;
@@ -178,7 +228,7 @@ class _Pages extends StatefulWidget {
 }
 
 class _PagesState extends State<_Pages> with SingleTickerProviderStateMixin {
-  final _cache = <int, List<_Page>>{};
+  final _cache = <int, _Laid>{};
   _PageSpec? _laidFor;
   late (int, int) _at; // (chapter, page in chapter)
   late final _a = AnimationController(vsync: this, duration: Motion.page);
@@ -209,18 +259,52 @@ class _PagesState extends State<_Pages> with SingleTickerProviderStateMixin {
     super.dispose();
   }
 
-  List<_Page> _chapter(int c) {
+  _Laid _chapter(int c) {
     if (_laidFor != widget.spec) {
       _cache.clear();
       _laidFor = widget.spec;
     }
-    return _cache[c] ??= _paginate(
-      c,
-      [for (final i in widget.items) if (i.chapter == c) i],
-      chapterHead(c, widget.titleOf(c)),
-      widget.spec,
-      last: c == widget.total - 1,
+    return _cache[c] ??= _Laid(
+      _paginate(
+        c,
+        [for (final i in widget.items) if (i.chapter == c) i],
+        chapterHead(c, widget.titleOf(c)),
+        widget.spec,
+        last: c == widget.total - 1,
+      ),
     );
+  }
+
+  bool _filling = false;
+
+  /// Lay out the rest of this chapter and its neighbours between frames, ~6 ms at a time.
+  void _fill() {
+    if (_filling || !mounted) return;
+    _filling = true;
+    void step() {
+      if (!mounted) return;
+      if (_seeking) {
+        Timer(const Duration(milliseconds: 16), step); // the seek goes first
+        return;
+      }
+      final sw = Stopwatch()..start();
+      final c = _at.$1;
+      final wasDone = _loaded(c) && _chapter(c).done;
+      for (final t in [c, c + 1, c - 1]) {
+        if (t < 0 || t >= widget.total || !_loaded(t)) continue;
+        final l = _chapter(t);
+        while (sw.elapsedMicroseconds < 6000 && l.more()) {}
+      }
+      if (!wasDone && _loaded(c) && _chapter(c).done) _report(); // the page count is known now
+      final all = [c, c + 1, c - 1].every((t) => t < 0 || t >= widget.total || !_loaded(t) || _chapter(t).done);
+      if (all) {
+        _filling = false;
+      } else {
+        Timer(const Duration(milliseconds: 2), step); // let a frame in between
+      }
+    }
+
+    Timer(const Duration(milliseconds: 2), step);
   }
 
   bool _loaded(int c) => widget.items.any((i) => i.chapter == c);
@@ -233,33 +317,58 @@ class _PagesState extends State<_Pages> with SingleTickerProviderStateMixin {
       final top = _page?.slices.firstOrNull;
       if (top != null) WidgetsBinding.instance.addPostFrameCallback((_) => _goToBlock(top.item.chapter, top.item.block, top.start));
     }
+    _fill();
   }
 
   _Page? get _page {
     if (!_loaded(_at.$1)) return null;
-    final pages = _chapter(_at.$1);
-    return pages[_at.$2.clamp(0, pages.length - 1)];
+    final l = _chapter(_at.$1);
+    return l.at(max(_at.$2, 0)) ?? l.pages.last;
   }
 
   /// The page after (1) or before (-1) [at], or null at the edge of what is loaded.
   (int, int)? _step((int, int) at, int dir) {
     final (c, k) = at;
-    final n = _chapter(c).length;
-    if (k + dir >= 0 && k + dir < n) return (c, k + dir);
+    if (k + dir >= 0 && _chapter(c).at(k + dir) != null) return (c, k + dir);
     final c2 = c + dir;
     if (c2 < 0 || c2 >= widget.total || !_loaded(c2)) return null;
-    return (c2, dir > 0 ? 0 : _chapter(c2).length - 1);
+    return (c2, dir > 0 ? 0 : _chapter(c2).all.length - 1);
   }
 
+  bool _seeking = true; // laying out the pages before the one to open at: a blank page meanwhile
+  int _seekGen = 0;
+
+  /// Open the page holding this block. Pages up to it qualify and none after it, so only that far is laid out:
+  /// ~6 ms a frame, since deep in a long chapter that took 100 ms or more in one go.
   void _goToBlock(int c, int block, [int char = 0]) {
-    if (!mounted || !_loaded(c)) return;
-    final pages = _chapter(c);
-    var k = 0;
-    for (var i = 0; i < pages.length; i++) {
-      if (pages[i].slices.any((s) => s.item.block < block || (s.item.block == block && s.start <= char))) k = i;
+    if (!mounted) return;
+    if (!_loaded(c)) {
+      if (_seeking) setState(() => _seeking = false);
+      return;
     }
-    setState(() => _at = (c, k));
-    _report();
+    final l = _chapter(c), gen = ++_seekGen;
+    bool before(_Page p) => p.slices.any((s) => s.item.block < block || (s.item.block == block && s.start <= char));
+    void step() {
+      if (!mounted || gen != _seekGen) return;
+      final sw = Stopwatch()..start();
+      while (sw.elapsedMicroseconds < 6000 && (l.pages.isEmpty || before(l.pages.last)) && l.more()) {}
+      if (!l.done && (l.pages.isEmpty || before(l.pages.last))) {
+        if (!_seeking) setState(() => _seeking = true);
+        Timer(const Duration(milliseconds: 2), step);
+        return;
+      }
+      var k = 0;
+      while (k + 1 < l.pages.length && before(l.pages[k + 1])) {
+        k++;
+      }
+      setState(() {
+        _at = (c, k);
+        _seeking = false;
+      });
+      _report();
+    }
+
+    step();
   }
 
   /// Bring the page with this block into view (Listen follows the voice; search jumps).
@@ -270,11 +379,14 @@ class _PagesState extends State<_Pages> with SingleTickerProviderStateMixin {
   }
 
   void _report() {
+    if (_seeking) return; // page 1 isn't where the reader is
     final p = _page;
     final top = p?.slices.firstOrNull?.item ??
         widget.items.where((i) => i.chapter == _at.$1).lastOrNull; // end page with no text
     if (p == null || top == null) return;
-    widget.onPage(top, _at.$2, _chapter(_at.$1).length);
+    final l = _chapter(_at.$1);
+    widget.onPage(top, _at.$2, l.done ? l.pages.length : null);
+    _fill();
   }
 
   /// Reduce Motion: slide and curl become a cross-fade (E-ink's 'none' stays).
@@ -282,7 +394,7 @@ class _PagesState extends State<_Pages> with SingleTickerProviderStateMixin {
 
   /// Animated turn (tap, volume key, end of a swipe).
   Future<void> turn(int dir, {double? y}) async {
-    if (_a.isAnimating) return;
+    if (_a.isAnimating || _seeking) return;
     if (_step(_at, dir) == null) return widget.onEdge(dir);
     _dir = dir;
     _restLift(y);
@@ -342,10 +454,10 @@ class _PagesState extends State<_Pages> with SingleTickerProviderStateMixin {
   @override
   Widget build(BuildContext context) {
     _a.duration = _style == 'curl' ? motion(560) : Motion.page; // ponytail: curl keeps its own length, paper needs it
-    final page = _page;
+    final page = _seeking ? null : _page;
     if (page == null) return const SizedBox.expand();
     final other = _dir == 0 ? null : _step(_at, _dir);
-    final otherPage = other == null ? null : _chapter(other.$1)[other.$2];
+    final otherPage = other == null ? null : _chapter(other.$1).at(other.$2);
     return LayoutBuilder(
       builder: (context, box) => GestureDetector(
         behavior: HitTestBehavior.opaque,

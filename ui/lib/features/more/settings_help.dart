@@ -170,7 +170,7 @@ const trackingFaq = [
     url: null,
   ),
   (
-    q: 'What does “Get progress from trackers” do?',
+    q: 'What does “Get Progress from Trackers” do?',
     a: 'If you read somewhere else, Booktale catches up to the tracker. It never moves progress backwards.',
     link: null,
     url: null,

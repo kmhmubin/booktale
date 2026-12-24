@@ -183,8 +183,8 @@ Future<void> showEraseAll(BuildContext context) async {
           decoration: BoxDecoration(color: Paper.bg, borderRadius: BorderRadius.circular(18)),
           child: SwitchRow(
             key: const Key('erase-backup'),
-            label: 'Make a backup first',
-            detail: 'Saved to Downloads so you can restore later',
+            label: 'Back Up First',
+            detail: 'Saved to Downloads',
             on: backup,
             onTap: () => setState(() => backup = !backup),
           ),
@@ -352,7 +352,7 @@ class _AppLockPageState extends State<AppLockPage> {
             ),
         ],
       ),
-      pageNote('Uses your fingerprint, face or screen lock. Booktale never sees it.'),
+      pageNote('Uses your phone’s fingerprint, face or screen lock.'),
     ],
   );
 }
@@ -448,14 +448,14 @@ class SvgPictureAppIcon extends StatelessWidget {
 // ── Tracking (7.55–7.59) ──────────────────────────────────────────────
 
 const _trackPrefs = [
-  ('track.each', 'Update after each chapter', null, true),
-  ('track.toast', 'Show Undo after updates', null, true),
-  ('track.complete', 'Mark Completed at last chapter', null, true),
-  ('track.ask', 'Ask before updating', null, false),
-  ('track.marked', 'Count chapters I mark read', null, true),
-  ('track.pull', 'Get progress from trackers', 'When you read elsewhere', true),
-  ('track.library', 'Sync when the library updates', null, true),
-  ('track.onadd', 'Open Tracking for new novels', null, false),
+  ('track.each', 'Update After Each Chapter', null, true),
+  ('track.toast', 'Show Undo After Updates', null, true),
+  ('track.complete', 'Mark Completed at Last Chapter', null, true),
+  ('track.ask', 'Ask Before Updating', null, false),
+  ('track.marked', 'Count Chapters I Mark Read', null, true),
+  ('track.pull', 'Get Progress from Trackers', 'When you read elsewhere', true),
+  ('track.library', 'Sync When Library Updates', null, true),
+  ('track.onadd', 'Open Tracking for New Novels', null, false),
 ];
 
 bool _pref(String key, bool def) => (appPref(key: key) ?? (def ? 'on' : 'off')) == 'on';
@@ -565,7 +565,7 @@ class _TrackingPageState extends State<TrackingPage> {
             ),
         ],
       ),
-      pageLabel('When you read'),
+      pageLabel('While You Read'),
       Panel(
         indent: 16,
         radius: 20,
@@ -584,7 +584,7 @@ class _TrackingPageState extends State<TrackingPage> {
         ],
       ),
       pageNote(
-        'Only status, chapter, score and dates are sent. Nothing is sent in Incognito.',
+        'Only status, chapter, score and dates are sent, never in Incognito.',
       ),
     ],
   );
@@ -759,7 +759,7 @@ class _AiProvidersPageState extends State<AiProvidersPage> {
       key: const Key('ai-providers'),
       action: helpButton(context, 'AI Providers', steps: aiSteps['gemini']!, faq: aiFaq),
       children: [
-        pageTitle('AI Providers', 'Add each one once. AI features and voices use them.'),
+        pageTitle('AI Providers'),
         pageLabel('With Your Own Key'),
         Panel(
           indent: 56,
@@ -808,7 +808,7 @@ class _AiProvidersPageState extends State<AiProvidersPage> {
             ),
           ],
         ),
-        pageNote('Keys are encrypted on this device and sent only to their own service.'),
+        pageNote('Keys are encrypted on this phone and sent only to their own service.'),
       ],
     );
   }
@@ -1194,7 +1194,7 @@ class PrivacyPage extends StatelessWidget {
         children: [
           for (final (icon, title, text) in const [
             ('user', 'No account', 'You don’t sign up. There’s nothing to sign in to.'),
-            ('folder', 'Everything stays on this device', 'Your library, progress and notes live here.'),
+            ('folder', 'Everything stays on this phone', 'Your library, progress and notes live here.'),
             ('refresh', 'Backups are yours', 'Backups are saved on this phone, or where you choose to save them.'),
             ('extension', 'Sources talk to their websites', 'Extensions only contact the sites they read from.'),
           ])

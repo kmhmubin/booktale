@@ -102,9 +102,11 @@ class RecentPageState extends State<RecentPage> {
       updateProblems(),
       historyPaused(),
       downloadQueue(),
-      libraryBooks(hidden: false),
-      libraryBooks(hidden: true),
     ]);
+    // Only the empty screen's subtitle needs it, and loading every book is the slowest part with a big library.
+    final books = (results[3] as List).isEmpty && (results[0] as List).isEmpty
+        ? (await libraryBooks(hidden: false)).length + await hiddenCount()
+        : _books;
     if (!mounted) return;
     setState(() {
       _new = results[0] as List<NewGroup>;
@@ -114,7 +116,7 @@ class RecentPageState extends State<RecentPage> {
       _problems = results[4] as List<UpdateProblemItem>;
       _paused = results[5] as bool;
       _queue = {for (final q in results[6] as List<QueueRow>) q.bookId.toInt(): q};
-      _books = (results[7] as List<BookItem>).length + (results[8] as List<BookItem>).length;
+      _books = books;
       if (_open.isEmpty && _new!.isNotEmpty) _open.add(_new!.first.book.id); // newest card starts open (4.1)
     });
     // ponytail: polls every 2 s while anything downloads; a progress stream if that ever shows.
@@ -644,7 +646,7 @@ class RecentPageState extends State<RecentPage> {
     await startDownloads(todo);
     if (!mounted) return;
     _reload(); // starts the 2 s poll, or picks up chapters that finished already
-    Toast.show(context, 'Downloading ${todo.length} Chapter${todo.length == 1 ? '' : 's'}', icon: 'download');
+    Toast.show(context, 'Downloading ${todo.length} chapter${todo.length == 1 ? '' : 's'}', icon: 'download');
   }
 
   Future<void> _read(BookItem book, [int? chapter]) async {
@@ -689,97 +691,97 @@ class RecentPageState extends State<RecentPage> {
             child: NotificationListener<ScrollNotification>(
               onNotification: watchScroll(_edge),
               child: ListView(
-              physics: const AlwaysScrollableScrollPhysics(),
-              padding: EdgeInsets.fromLTRB(16, pad.top + 18, 16, pad.bottom + 140),
-              children: [
-                Padding(
-                  padding: const EdgeInsets.only(left: 4, right: 56),
-                  child: Text(_sel == null ? 'Recent' : '${_sel!.length} Selected', style: Txt.largeTitle),
-                ),
-                const SizedBox(height: 2),
-                Padding(
-                  padding: const EdgeInsets.only(left: 4),
-                  child: Row(
-                    children: [
-                      if (_progress != null) ...[
-                        Container(
-                          width: 7,
-                          height: 7,
-                          decoration: BoxDecoration(color: Paper.accent, shape: BoxShape.circle),
-                        ),
-                        const SizedBox(width: 8),
-                      ],
-                      Text(
-                        _subtitle,
-                        key: const Key('recent-subtitle'),
-                        style: Txt.subhead.copyWith(color: Paper.fg2),
-                      ),
-                    ],
+                physics: const AlwaysScrollableScrollPhysics(),
+                padding: EdgeInsets.fromLTRB(16, pad.top + 18, 16, pad.bottom + 140),
+                children: [
+                  Padding(
+                    padding: const EdgeInsets.only(left: 4, right: 56),
+                    child: Text(_sel == null ? 'Recent' : '${_sel!.length} Selected', style: Txt.largeTitle),
                   ),
-                ),
-                const SizedBox(height: 11),
-                if (_tab == 1 && _historyQuery != null)
-                  // Search History (4.21)
-                  Row(
-                    children: [
-                      Expanded(
-                        child: Container(
-                          height: 38,
-                          padding: const EdgeInsets.symmetric(horizontal: 12),
-                          decoration: BoxDecoration(color: Paper.selected, borderRadius: BorderRadius.circular(19)),
-                          child: Row(
-                            children: [
-                              BtIcon('search', size: 17, color: Paper.fg2),
-                              const SizedBox(width: 8),
-                              Expanded(
-                                child: TextField(
-                                  key: const Key('history-search-field'),
-                                  controller: _historyField,
-                                  autofocus: true,
-                                  onChanged: (q) => setState(() => _historyQuery = q),
-                                  style: Txt.body,
-                                  decoration: InputDecoration.collapsed(
-                                    hintText: 'Search History',
-                                    hintStyle: Txt.body.copyWith(color: Paper.fg2),
+                  const SizedBox(height: 2),
+                  Padding(
+                    padding: const EdgeInsets.only(left: 4),
+                    child: Row(
+                      children: [
+                        if (_progress != null) ...[
+                          Container(
+                            width: 7,
+                            height: 7,
+                            decoration: BoxDecoration(color: Paper.accent, shape: BoxShape.circle),
+                          ),
+                          const SizedBox(width: 8),
+                        ],
+                        Text(
+                          _subtitle,
+                          key: const Key('recent-subtitle'),
+                          style: Txt.subhead.copyWith(color: Paper.fg2),
+                        ),
+                      ],
+                    ),
+                  ),
+                  const SizedBox(height: 11),
+                  if (_tab == 1 && _historyQuery != null)
+                    // Search History (4.21)
+                    Row(
+                      children: [
+                        Expanded(
+                          child: Container(
+                            height: 38,
+                            padding: const EdgeInsets.symmetric(horizontal: 12),
+                            decoration: BoxDecoration(color: Paper.selected, borderRadius: BorderRadius.circular(19)),
+                            child: Row(
+                              children: [
+                                BtIcon('search', size: 17, color: Paper.fg2),
+                                const SizedBox(width: 8),
+                                Expanded(
+                                  child: TextField(
+                                    key: const Key('history-search-field'),
+                                    controller: _historyField,
+                                    autofocus: true,
+                                    onChanged: (q) => setState(() => _historyQuery = q),
+                                    style: Txt.body,
+                                    decoration: InputDecoration.collapsed(
+                                      hintText: 'Search History',
+                                      hintStyle: Txt.body.copyWith(color: Paper.fg2),
+                                    ),
                                   ),
                                 ),
-                              ),
-                              if (_historyQuery!.isNotEmpty)
-                                GestureDetector(
-                                  onTap: () => setState(() {
-                                    _historyField.clear();
-                                    _historyQuery = '';
-                                  }),
-                                  child: BtIcon('close', size: 16, color: Paper.fg2),
-                                ),
-                            ],
+                                if (_historyQuery!.isNotEmpty)
+                                  GestureDetector(
+                                    onTap: () => setState(() {
+                                      _historyField.clear();
+                                      _historyQuery = '';
+                                    }),
+                                    child: BtIcon('close', size: 16, color: Paper.fg2),
+                                  ),
+                              ],
+                            ),
                           ),
                         ),
+                        const SizedBox(width: 12),
+                        LinkButton(label: 'Cancel', onTap: () => setState(() => _historyQuery = null)),
+                      ],
+                    )
+                  else if (_sel != null)
+                    Align(
+                      alignment: Alignment.centerLeft,
+                      child: LinkButton(
+                        key: const Key('recent-select-all'),
+                        label: 'Select All',
+                        onTap: () => setState(
+                          () => _sel!.addAll([
+                            for (final g in _new ?? const <NewGroup>[])
+                              for (final c in g.chapters) c.chapterId.toInt(),
+                          ]),
+                        ),
                       ),
-                      const SizedBox(width: 12),
-                      LinkButton(label: 'Cancel', onTap: () => setState(() => _historyQuery = null)),
-                    ],
-                  )
-                else if (_sel != null)
-                  Align(
-                    alignment: Alignment.centerLeft,
-                    child: LinkButton(
-                      key: const Key('recent-select-all'),
-                      label: 'Select All',
-                      onTap: () => setState(
-                        () => _sel!.addAll([
-                          for (final g in _new ?? const <NewGroup>[])
-                            for (final c in g.chapters) c.chapterId.toInt(),
-                        ]),
-                      ),
-                    ),
-                  )
-                else
-                  Segments(labels: const ['New', 'History'], index: _tab, onChanged: (i) => setState(() => _tab = i)),
-                const SizedBox(height: 14),
-                ...list,
-              ],
-            ),
+                    )
+                  else
+                    Segments(labels: const ['New', 'History'], index: _tab, onChanged: (i) => setState(() => _tab = i)),
+                  const SizedBox(height: 14),
+                  ...list,
+                ],
+              ),
             ),
           ),
           ScrollEdge(shown: _edge, title: _sel == null ? 'Recent' : '${_sel!.length} Selected', top: 16),
@@ -849,9 +851,7 @@ class RecentPageState extends State<RecentPage> {
             key: const Key('recent-empty'),
             art: const Golpo('Caught Up'),
             title: 'Nothing New Yet',
-            text: empty
-                ? 'New chapters of library novels show up here.'
-                : 'New chapters show up here.',
+            text: empty ? 'New chapters of library novels show up here.' : 'New chapters show up here.',
             action: empty ? 'Browse Novels' : null,
             onAction: empty ? widget.onBrowse : null,
             primary: true,
@@ -943,7 +943,10 @@ class RecentPageState extends State<RecentPage> {
                     Text('History is paused', style: Txt.subhead),
                     Text(
                       'Chapters you read now won’t be saved',
-                      style: Txt.caption.copyWith(fontWeight: FontWeight.w400, fontVariations: const [FontVariation.weight(400)]),
+                      style: Txt.caption.copyWith(
+                        fontWeight: FontWeight.w400,
+                        fontVariations: const [FontVariation.weight(400)],
+                      ),
                     ),
                   ],
                 ),

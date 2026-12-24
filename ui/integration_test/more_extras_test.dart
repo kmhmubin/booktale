@@ -201,9 +201,17 @@ void main() {
       scrollable: find.byType(Scrollable).first,
     );
     await pump(tester);
-    expect(find.text('Pages saved while browsing sources. Downloaded chapters aren’t affected.'), findsOneWidget);
+    expect(find.text('Clearing doesn’t remove downloaded chapters.'), findsOneWidget);
     await shot();
 
+    // Erase All Data sits alone at the bottom, after Storage.
+    await tester.ensureVisible(find.byKey(const Key('settings-erase')));
+    await pump(tester);
+    expect(
+      tester.getTopLeft(find.byKey(const Key('settings-erase'))).dy,
+      greaterThan(tester.getTopLeft(find.byKey(const Key('settings-cache'))).dy),
+      reason: 'Erase All Data is last',
+    );
     await tester.tap(find.byKey(const Key('settings-erase')));
     await pump(tester);
     expect(find.text('Erase everything on this phone?'), findsOneWidget);
@@ -212,6 +220,8 @@ void main() {
     await pump(tester, 500);
     expect(await libraryBooks(hidden: false, shelfId: null), isNotEmpty, reason: 'Cancel erases nothing');
 
+    await tester.ensureVisible(find.byKey(const Key('settings-lock')));
+    await pump(tester);
     await tester.tap(find.byKey(const Key('settings-lock')));
     await until(tester, find.byKey(const Key('app-lock-page')));
     expect(find.text('Require Unlock'), findsOneWidget);
@@ -520,7 +530,7 @@ void main() {
     expect([for (final c in r.checks) c.found.title], ['Shadow Slave']);
     await tester.pumpWidget(app(MatchesPage(backup: moved, checks: r.checks)));
     await pump(tester);
-    expect(find.text('Check 1 match'), findsOneWidget);
+    expect(find.text('Check 1 Match'), findsOneWidget);
     expect(find.text('Shadow Slave (Web Novel)'), findsOneWidget);
     await shot();
     await tester.tap(find.descendant(of: find.byKey(const Key('match-0')), matching: find.text('Different')));

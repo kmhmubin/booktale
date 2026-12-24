@@ -1,8 +1,8 @@
 <svg preserveAspectRatio="none" overflow="visible" style="display: block;" width="32" height="32" viewBox="0 0 32 32" fill="none" xmlns="http://www.w3.org/2000/svg">
 <g id="Icon/wifi-off">
-<path id="Vector" d="M11.3333 21.3328C12.4887 20.1775 13.8943 19.5227 15.3333 19.3685" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round" stroke="#9C4128"/>
-<path id="Vector_2" d="M7.33333 16.6667C11.5644 12.4356 16.8295 11.5612 21.3333 14.0432" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round" stroke="#9C4128"/>
-<path id="Vector_3" d="M2.66667 11.3333C11.0877 4.22225 20.9123 4.22224 29.3333 11.3332" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round" stroke="#9C4128"/>
-<path id="Vector_4" d="M28.0003 18L20.0003 26M28.0003 26L20.0003 18" stroke-width="1.5" stroke-linecap="round" stroke="#9C4128"/>
+<path id="Vector" d="M11.3333 21.3328C12.4887 20.1775 13.8943 19.5227 15.3333 19.3685" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round" stroke="currentColor"/>
+<path id="Vector_2" d="M7.33333 16.6667C11.5644 12.4356 16.8295 11.5612 21.3333 14.0432" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round" stroke="currentColor"/>
+<path id="Vector_3" d="M2.66667 11.3333C11.0877 4.22225 20.9123 4.22224 29.3333 11.3332" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round" stroke="currentColor"/>
+<path id="Vector_4" d="M28.0003 18L20.0003 26M28.0003 26L20.0003 18" stroke-width="1.5" stroke-linecap="round" stroke="currentColor"/>
 </g>
 </svg>

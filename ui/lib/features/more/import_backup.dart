@@ -545,7 +545,7 @@ class _MatchesPageState extends State<MatchesPage> {
     return TitlePage(
       key: const Key('matches-page'),
       children: [
-        pageTitle('Check $n match${n == 1 ? '' : 'es'}'),
+        pageTitle('Check $n Match${n == 1 ? '' : 'es'}'),
         pageNote('These may be the same novel under another name. They’re joined only if you say so.'),
         const SizedBox(height: 12),
         for (final (i, c) in widget.checks.indexed) ...[

@@ -109,13 +109,13 @@ abstract class AppLocalizations {
   /// No description provided for @onReadingIsntSavedToHistory.
   ///
   /// In en, this message translates to:
-  /// **'On · Reading isn’t saved to History'**
+  /// **'On · History is paused'**
   String get onReadingIsntSavedToHistory;
 
   /// No description provided for @readingWontBeSavedToHistory.
   ///
   /// In en, this message translates to:
-  /// **'Reading won’t be saved to History'**
+  /// **'Pause reading history'**
   String get readingWontBeSavedToHistory;
 
   /// No description provided for @yourReading.
@@ -159,12 +159,6 @@ abstract class AppLocalizations {
   /// In en, this message translates to:
   /// **'About'**
   String get about;
-
-  /// No description provided for @booktaleIsOpenSourceEverythingStays.
-  ///
-  /// In en, this message translates to:
-  /// **'Booktale is open source. Everything stays on this device unless you turn on sync.'**
-  String get booktaleIsOpenSourceEverythingStays;
 
   /// No description provided for @general.
   ///
@@ -313,7 +307,7 @@ abstract class AppLocalizations {
   /// No description provided for @pagesSavedWhileBrowsingSourcesDownloaded.
   ///
   /// In en, this message translates to:
-  /// **'Pages saved while browsing sources. Downloaded chapters aren’t affected.'**
+  /// **'Clearing doesn’t remove downloaded chapters.'**
   String get pagesSavedWhileBrowsingSourcesDownloaded;
 
   /// No description provided for @booktale.
@@ -421,19 +415,19 @@ abstract class AppLocalizations {
   /// No description provided for @themeFontAndTextSizeAre.
   ///
   /// In en, this message translates to:
-  /// **'Theme, font and text size are changed in the reader. Tap the page, then ••• › Themes & Text.'**
+  /// **'Theme, font and size are in the reader, under ••• › Themes & Text.'**
   String get themeFontAndTextSizeAre;
 
   /// No description provided for @tellMeAbout.
   ///
   /// In en, this message translates to:
-  /// **'Tell me about'**
+  /// **'Notify Me About'**
   String get tellMeAbout;
 
   /// No description provided for @newChapters.
   ///
   /// In en, this message translates to:
-  /// **'New chapters'**
+  /// **'New Chapters'**
   String get newChapters;
 
   /// No description provided for @groupedByNovel.
@@ -445,13 +439,13 @@ abstract class AppLocalizations {
   /// No description provided for @finishedDownloads.
   ///
   /// In en, this message translates to:
-  /// **'Finished downloads'**
+  /// **'Finished Downloads'**
   String get finishedDownloads;
 
   /// No description provided for @updateProblems.
   ///
   /// In en, this message translates to:
-  /// **'Update problems'**
+  /// **'Update Problems'**
   String get updateProblems;
 
   /// No description provided for @whenASourceStopsWorking.
@@ -463,43 +457,37 @@ abstract class AppLocalizations {
   /// No description provided for @backupProblems.
   ///
   /// In en, this message translates to:
-  /// **'Backup problems'**
+  /// **'Backup Problems'**
   String get backupProblems;
 
   /// No description provided for @readingReminder.
   ///
   /// In en, this message translates to:
-  /// **'Reading reminder'**
+  /// **'Reading Reminder'**
   String get readingReminder;
 
   /// No description provided for @onceADayAtTheTime.
   ///
   /// In en, this message translates to:
-  /// **'Once a day, at the time you choose'**
+  /// **'Once a day'**
   String get onceADayAtTheTime;
 
   /// No description provided for @remindMeAt.
   ///
   /// In en, this message translates to:
-  /// **'Remind me at'**
+  /// **'Remind Me At'**
   String get remindMeAt;
-
-  /// No description provided for @quiet.
-  ///
-  /// In en, this message translates to:
-  /// **'Quiet'**
-  String get quiet;
 
   /// No description provided for @quietHours.
   ///
   /// In en, this message translates to:
-  /// **'Quiet hours'**
+  /// **'Quiet Hours'**
   String get quietHours;
 
   /// No description provided for @noSoundsOrBannersDuringQuiet.
   ///
   /// In en, this message translates to:
-  /// **'No sounds or banners during quiet hours. Everything waits in Recent.'**
+  /// **'Notifications wait silently in Recent.'**
   String get noSoundsOrBannersDuringQuiet;
 
   /// No description provided for @quietHours2.
@@ -523,13 +511,13 @@ abstract class AppLocalizations {
   /// No description provided for @phoneStorage.
   ///
   /// In en, this message translates to:
-  /// **'Phone storage'**
+  /// **'Phone Storage'**
   String get phoneStorage;
 
   /// No description provided for @sdCard.
   ///
   /// In en, this message translates to:
-  /// **'SD card'**
+  /// **'SD Card'**
   String get sdCard;
 
   /// No description provided for @noSdCardInThisPhone.
@@ -553,14 +541,8 @@ abstract class AppLocalizations {
   /// No description provided for @downloadNewChapters.
   ///
   /// In en, this message translates to:
-  /// **'Download new chapters'**
+  /// **'Download New Chapters'**
   String get downloadNewChapters;
-
-  /// No description provided for @onlyForNovelsOnTheShelves.
-  ///
-  /// In en, this message translates to:
-  /// **'Only for novels on the shelves you pick'**
-  String get onlyForNovelsOnTheShelves;
 
   /// No description provided for @shelves.
   ///
@@ -568,40 +550,34 @@ abstract class AppLocalizations {
   /// **'Shelves'**
   String get shelves;
 
-  /// No description provided for @offByDefaultDownloadsStayManual.
-  ///
-  /// In en, this message translates to:
-  /// **'Off by default. Downloads stay manual unless you turn this on.'**
-  String get offByDefaultDownloadsStayManual;
-
   /// No description provided for @whileDownloading.
   ///
   /// In en, this message translates to:
-  /// **'While downloading'**
+  /// **'While Downloading'**
   String get whileDownloading;
 
   /// No description provided for @onlyOnWiFi.
   ///
   /// In en, this message translates to:
-  /// **'Only on Wi-Fi'**
+  /// **'Wi-Fi Only'**
   String get onlyOnWiFi;
 
   /// No description provided for @atTheSameTime.
   ///
   /// In en, this message translates to:
-  /// **'At the same time'**
+  /// **'At the Same Time'**
   String get atTheSameTime;
 
   /// No description provided for @afterReading.
   ///
   /// In en, this message translates to:
-  /// **'After reading'**
+  /// **'After Reading'**
   String get afterReading;
 
   /// No description provided for @deleteReadChapters.
   ///
   /// In en, this message translates to:
-  /// **'Delete read chapters'**
+  /// **'Delete Read Chapters'**
   String get deleteReadChapters;
 
   /// No description provided for @afterReading2.
@@ -619,7 +595,7 @@ abstract class AppLocalizations {
   /// No description provided for @saveTo.
   ///
   /// In en, this message translates to:
-  /// **'Save to'**
+  /// **'Save To'**
   String get saveTo;
 
   /// No description provided for @using.
@@ -721,7 +697,7 @@ abstract class AppLocalizations {
   /// No description provided for @pureBlackWhenDark.
   ///
   /// In en, this message translates to:
-  /// **'Pure black when dark'**
+  /// **'Pure Black When Dark'**
   String get pureBlackWhenDark;
 
   /// No description provided for @savesBatteryOnOledScreens.
@@ -733,7 +709,7 @@ abstract class AppLocalizations {
   /// No description provided for @eInkScreen.
   ///
   /// In en, this message translates to:
-  /// **'E-ink screen'**
+  /// **'E-ink Screen'**
   String get eInkScreen;
 
   /// No description provided for @blackAndWhitePageTurnsNo.
@@ -745,13 +721,13 @@ abstract class AppLocalizations {
   /// No description provided for @novelPage.
   ///
   /// In en, this message translates to:
-  /// **'Novel page'**
+  /// **'Novel Page'**
   String get novelPage;
 
   /// No description provided for @tintFromCover.
   ///
   /// In en, this message translates to:
-  /// **'Tint from cover'**
+  /// **'Tint from Cover'**
   String get tintFromCover;
 
   /// No description provided for @coloursEachNovelPageFromIts.
@@ -763,7 +739,7 @@ abstract class AppLocalizations {
   /// No description provided for @showSimilarTab.
   ///
   /// In en, this message translates to:
-  /// **'Show Similar tab'**
+  /// **'Similar Tab'**
   String get showSimilarTab;
 
   /// No description provided for @similarNovelsUnderTheDescription.
@@ -771,12 +747,6 @@ abstract class AppLocalizations {
   /// In en, this message translates to:
   /// **'Similar novels under the description'**
   String get similarNovelsUnderTheDescription;
-
-  /// No description provided for @bothAreOffForACalmer.
-  ///
-  /// In en, this message translates to:
-  /// **'Both are off for a calmer page.'**
-  String get bothAreOffForACalmer;
 
   /// No description provided for @somethingWentWrongHere.
   ///
@@ -895,7 +865,7 @@ abstract class AppLocalizations {
   /// No description provided for @notesAndHighlights.
   ///
   /// In en, this message translates to:
-  /// **'Notes and highlights'**
+  /// **'Notes & Highlights'**
   String get notesAndHighlights;
 
   /// No description provided for @title.
@@ -1723,7 +1693,7 @@ abstract class AppLocalizations {
   /// No description provided for @chooseAMatch.
   ///
   /// In en, this message translates to:
-  /// **'Choose a match'**
+  /// **'Choose a Match'**
   String get chooseAMatch;
 
   /// No description provided for @foundOn.
@@ -1735,7 +1705,7 @@ abstract class AppLocalizations {
   /// No description provided for @notRight.
   ///
   /// In en, this message translates to:
-  /// **'Not right?'**
+  /// **'Not Right?'**
   String get notRight;
 
   /// No description provided for @searchManually.
@@ -1783,7 +1753,7 @@ abstract class AppLocalizations {
   /// No description provided for @searchTheseSourcesInOrder.
   ///
   /// In en, this message translates to:
-  /// **'Search these sources, in order'**
+  /// **'Search These Sources, in Order'**
   String get searchTheseSourcesInOrder;
 
   /// No description provided for @dragToReorderBooktaleTriesThe.
@@ -1795,7 +1765,7 @@ abstract class AppLocalizations {
   /// No description provided for @notSearched.
   ///
   /// In en, this message translates to:
-  /// **'Not searched'**
+  /// **'Not Searched'**
   String get notSearched;
 
   /// No description provided for @notSearchedTapToAdd.
@@ -1807,7 +1777,7 @@ abstract class AppLocalizations {
   /// No description provided for @choosingAMatch.
   ///
   /// In en, this message translates to:
-  /// **'Choosing a match'**
+  /// **'Choosing a Match'**
   String get choosingAMatch;
 
   /// No description provided for @pickTheBestMatchForMe.
@@ -1837,31 +1807,31 @@ abstract class AppLocalizations {
   /// No description provided for @bringAlong.
   ///
   /// In en, this message translates to:
-  /// **'Bring along'**
+  /// **'Bring Along'**
   String get bringAlong;
 
   /// No description provided for @readingProgress.
   ///
   /// In en, this message translates to:
-  /// **'Reading progress'**
+  /// **'Reading Progress'**
   String get readingProgress;
 
   /// No description provided for @customCover.
   ///
   /// In en, this message translates to:
-  /// **'Custom cover'**
+  /// **'Custom Cover'**
   String get customCover;
 
   /// No description provided for @afterMoving.
   ///
   /// In en, this message translates to:
-  /// **'After moving'**
+  /// **'After Moving'**
   String get afterMoving;
 
   /// No description provided for @deleteOldDownloads.
   ///
   /// In en, this message translates to:
-  /// **'Delete old downloads'**
+  /// **'Delete Old Downloads'**
   String get deleteOldDownloads;
 
   /// No description provided for @chaptersDownloadAgainWhenYouRead.
@@ -1873,13 +1843,13 @@ abstract class AppLocalizations {
   /// No description provided for @fineTuneSearch.
   ///
   /// In en, this message translates to:
-  /// **'Fine-tune search'**
+  /// **'Fine-Tune Search'**
   String get fineTuneSearch;
 
   /// No description provided for @extraSearchWords.
   ///
   /// In en, this message translates to:
-  /// **'Extra search words'**
+  /// **'Extra Search Words'**
   String get extraSearchWords;
 
   /// No description provided for @extraSearchWords2.
@@ -1909,13 +1879,13 @@ abstract class AppLocalizations {
   /// No description provided for @onlyMatchesWithNewerChapters.
   ///
   /// In en, this message translates to:
-  /// **'Only matches with newer chapters'**
+  /// **'Only Matches with Newer Chapters'**
   String get onlyMatchesWithNewerChapters;
 
   /// No description provided for @hideNovelsWithNoMatch.
   ///
   /// In en, this message translates to:
-  /// **'Hide novels with no match'**
+  /// **'Hide Novels with No Match'**
   String get hideNovelsWithNoMatch;
 
   /// No description provided for @moveToNewSource2.
@@ -2035,13 +2005,13 @@ abstract class AppLocalizations {
   /// No description provided for @includeCover.
   ///
   /// In en, this message translates to:
-  /// **'Include cover'**
+  /// **'Include Cover'**
   String get includeCover;
 
   /// No description provided for @includeMyNotesAndHighlights.
   ///
   /// In en, this message translates to:
-  /// **'Include my notes and highlights'**
+  /// **'Include My Notes & Highlights'**
   String get includeMyNotesAndHighlights;
 
   /// No description provided for @export.
@@ -2137,19 +2107,19 @@ abstract class AppLocalizations {
   /// No description provided for @checkForNewChapters.
   ///
   /// In en, this message translates to:
-  /// **'Check for new chapters'**
+  /// **'Check for New Chapters'**
   String get checkForNewChapters;
 
   /// No description provided for @notifyMe.
   ///
   /// In en, this message translates to:
-  /// **'Notify me'**
+  /// **'Notify Me'**
   String get notifyMe;
 
   /// No description provided for @downloadThemAutomatically.
   ///
   /// In en, this message translates to:
-  /// **'Download them automatically'**
+  /// **'Download Automatically'**
   String get downloadThemAutomatically;
 
   /// No description provided for @sameAsMyOtherNovels.
@@ -2179,7 +2149,7 @@ abstract class AppLocalizations {
   /// No description provided for @chapterList.
   ///
   /// In en, this message translates to:
-  /// **'Chapter list'**
+  /// **'Chapter List'**
   String get chapterList;
 
   /// No description provided for @showChapterTitles.
@@ -2197,7 +2167,7 @@ abstract class AppLocalizations {
   /// No description provided for @useThisSortForAllNovels.
   ///
   /// In en, this message translates to:
-  /// **'Use this sort for all novels'**
+  /// **'Use This Sort for All Novels'**
   String get useThisSortForAllNovels;
 
   /// No description provided for @newestFirst2.
@@ -2215,7 +2185,7 @@ abstract class AppLocalizations {
   /// No description provided for @deleteDownloadedChapters.
   ///
   /// In en, this message translates to:
-  /// **'Delete downloaded chapters'**
+  /// **'Delete Downloaded Chapters'**
   String get deleteDownloadedChapters;
 
   /// No description provided for @linked.
@@ -2461,7 +2431,7 @@ abstract class AppLocalizations {
   /// No description provided for @voicesRunOnThisDeviceNothing.
   ///
   /// In en, this message translates to:
-  /// **'Voices run on this device. Nothing you listen to is sent anywhere.'**
+  /// **'Voices run on this phone. Nothing you listen to is sent anywhere.'**
   String get voicesRunOnThisDeviceNothing;
 
   /// No description provided for @theChaptersDownloadAgainWhenYou.
@@ -2497,7 +2467,7 @@ abstract class AppLocalizations {
   /// No description provided for @onThisDevice.
   ///
   /// In en, this message translates to:
-  /// **'On This Device'**
+  /// **'On This Phone'**
   String get onThisDevice;
 
   /// No description provided for @retry.

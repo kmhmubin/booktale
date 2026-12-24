@@ -32,6 +32,10 @@ class HomeShell extends StatefulWidget {
 
 class _HomeShellState extends State<HomeShell> with WidgetsBindingObserver {
   int _tab = 0;
+
+  /// Browse and More build on first visit: at launch they loaded every source and the week's stats while
+  /// the Library was still drawing. Library and Recent (its badge) start at once.
+  final _seen = {0, 1};
   final _hiddenShelf = ValueNotifier(false);
 
   /// Library select mode (Figma 1.26): its toolbar takes the tab bar's place.
@@ -108,7 +112,7 @@ class _HomeShellState extends State<HomeShell> with WidgetsBindingObserver {
   void _goTab(int i) {
     if (i != 0) _hiddenShelf.value = false;
     _mini.value = false;
-    setState(() => _tab = i);
+    setState(() => _seen.add(_tab = i));
   }
 
   @override
@@ -190,8 +194,8 @@ class _HomeShellState extends State<HomeShell> with WidgetsBindingObserver {
               children: [
                 LibraryPage(hiddenShelf: _hiddenShelf, selecting: _selecting),
                 RecentPage(key: _recent, visible: _tab == 1, onBrowse: () => _goTab(2), selecting: _selecting),
-                const BrowsePage(),
-                MorePage(visible: _tab == 3),
+                if (_seen.contains(2)) const BrowsePage() else const SizedBox.shrink(),
+                if (_seen.contains(3)) MorePage(visible: _tab == 3) else const SizedBox.shrink(),
               ],
             ),
             ),

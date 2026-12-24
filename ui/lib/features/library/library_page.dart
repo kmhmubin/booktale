@@ -3,6 +3,7 @@ import 'dart:io';
 import 'package:file_picker/file_picker.dart';
 import 'package:flutter/foundation.dart';
 import 'package:flutter/services.dart' show MethodChannel;
+import 'package:flutter/rendering.dart' show SliverConstraints, SliverGridLayout;
 import 'package:flutter_rust_bridge/flutter_rust_bridge_for_generated.dart' show Int64List;
 import 'package:flutter_svg/flutter_svg.dart';
 import 'package:material_ui/material_ui.dart';
@@ -88,6 +89,15 @@ class _LibraryPageState extends State<LibraryPage> {
       case 'move':
         if (!await showMoveToShelfSheet(context, books)) return;
       case 'read' || 'unread':
+        // Every chapter of every book changes: thousands of books take seconds, so say so at once.
+        _selectMode(false);
+        if (books.length > 100) {
+          Toast.show(
+            context,
+            'Marking ${_novels(books.length)} as ${action == 'read' ? 'read' : 'unread'}…',
+            icon: action == 'read' ? 'tick-double' : 'book',
+          );
+        }
         await markBooksRead(bookIds: ids, read: action == 'read');
       case 'remove':
         final ok = await showDialog<bool>(
@@ -95,8 +105,7 @@ class _LibraryPageState extends State<LibraryPage> {
           animationStyle: einkStyle,
           builder: (context) => BtAlert(
             title: 'Remove ${books.length == 1 ? '1 Novel' : '${books.length} Novels'}?',
-            message:
-                'Downloaded chapters are deleted. Notes and progress come back if you add them again.',
+            message: 'Downloaded chapters are deleted. Notes and progress come back if you add them again.',
             action: 'Remove',
             actionKey: const Key('remove-confirm'),
             destructive: true,
@@ -491,35 +500,30 @@ class _LibraryPageState extends State<LibraryPage> {
             'large' => (200.0, 16.0, Txt.novelTitleS.copyWith(fontSize: 17, height: 22 / 17), 2),
             _ => (130.0, 16.0, Txt.novelTitleS, 2),
           };
+    final aspect = !compact && v.coverSize == 'medium' ? 180 / 116 : 3 / 2;
+    final textH = MediaQuery.textScalerOf(context).scale(titleStyle.fontSize!) * titleStyle.height! * lines;
     return SliverPadding(
       padding: pad,
-      sliver: SliverLayoutBuilder(
-        builder: (context, c) {
-          final cols = ((c.crossAxisExtent + gap) / (maxCell + gap)).ceil();
-          final aspect = !compact && v.coverSize == 'medium' ? 180 / 116 : 3 / 2;
-          final cellW = (c.crossAxisExtent - gap * (cols - 1)) / cols;
-          final textH = MediaQuery.textScalerOf(context).scale(titleStyle.fontSize!) * titleStyle.height! * lines;
-          return SliverGrid.builder(
-            gridDelegate: SliverGridDelegateWithFixedCrossAxisCount(
-              crossAxisCount: cols,
-              mainAxisSpacing: compact ? 16 : 20,
-              crossAxisSpacing: gap,
-              mainAxisExtent: cellW * aspect + (compact ? 6 : 8) + textH + 2,
-            ),
-            itemCount: books.length,
-            itemBuilder: (context, i) => _BookCell(
-              book: books[i],
-              badge: compact ? 'off' : v.badge,
-              titleStyle: titleStyle,
-              lines: lines,
-              aspect: aspect,
-              gap: compact ? 6 : 8,
-              checked: _sel?.contains(books[i].id),
-              onTap: () => _tap(books[i]),
-              onLongPress: (r) => _hold(books[i], r),
-            ),
-          );
-        },
+      sliver: SliverGrid.builder(
+        gridDelegate: _CoverGrid(
+          maxCell: maxCell,
+          gap: gap,
+          aspect: aspect,
+          below: (compact ? 6 : 8) + textH + 2,
+          rowGap: compact ? 16 : 20,
+        ),
+        itemCount: books.length,
+        itemBuilder: (context, i) => _BookCell(
+          book: books[i],
+          badge: compact ? 'off' : v.badge,
+          titleStyle: titleStyle,
+          lines: lines,
+          aspect: aspect,
+          gap: compact ? 6 : 8,
+          checked: _sel?.contains(books[i].id),
+          onTap: () => _tap(books[i]),
+          onLongPress: (r) => _hold(books[i], r),
+        ),
       ),
     );
   }
@@ -631,11 +635,19 @@ class _LibraryPageState extends State<LibraryPage> {
     );
   }
 
+  // Filter and sort once per list or view, not on every rebuild (a tap in select mode, with 3,000 books).
+  (List<BookItem>, LibrarySettings, List<BookItem>)? _shown;
+  List<BookItem> _applied(List<BookItem> all, LibrarySettings view) {
+    final s = _shown;
+    if (s != null && identical(s.$1, all) && identical(s.$2, view)) return s.$3;
+    return (_shown = (all, view, applyView(all, view))).$3;
+  }
+
   @override
   Widget build(BuildContext context) {
     final view = _view;
     final all = _books;
-    final books = all == null || view == null ? null : applyView(all, view);
+    final books = all == null || view == null ? null : _applied(all, view);
     final bottom = MediaQuery.paddingOf(context).bottom;
     final showChips = (all?.isNotEmpty ?? false) || _hidden || _shelves.isNotEmpty;
     final filtered = view != null && view.filter != 'all';
@@ -649,82 +661,82 @@ class _LibraryPageState extends State<LibraryPage> {
           NotificationListener<ScrollNotification>(
             onNotification: watchScroll(_edge),
             child: CustomScrollView(
-            slivers: [
-              SliverSafeArea(
-                bottom: false,
-                sliver: SliverToBoxAdapter(
-                  child: Padding(
-                    padding: const EdgeInsets.fromLTRB(20, 16, 16, 16),
-                    child: Row(
-                      children: [
-                        Expanded(
-                          child: Column(
-                            crossAxisAlignment: CrossAxisAlignment.start,
-                            children: [
-                              Text(
-                                _sel == null ? 'Library' : '${_sel!.length} Selected',
-                                key: const Key('library-title'),
-                                style: Txt.largeTitle,
-                              ),
-                              // Figma 1.12: the active Show filter under the title, with a way back.
-                              if (filtered && _sel == null)
-                                Row(
-                                  children: [
-                                    Text(
-                                      '${showLabels[view.filter]} · ${books?.length ?? 0} '
-                                      '${books?.length == 1 ? 'novel' : 'novels'}',
-                                      style: Txt.footnote,
-                                    ),
-                                    const SizedBox(width: 8),
-                                    GestureDetector(
-                                      key: const Key('show-all'),
-                                      onTap: () => _setView(copyView(view, filter: 'all')),
-                                      child: Text('Show All', style: Txt.footnote.copyWith(color: Paper.accent)),
-                                    ),
-                                  ],
+              slivers: [
+                SliverSafeArea(
+                  bottom: false,
+                  sliver: SliverToBoxAdapter(
+                    child: Padding(
+                      padding: const EdgeInsets.fromLTRB(20, 16, 16, 16),
+                      child: Row(
+                        children: [
+                          Expanded(
+                            child: Column(
+                              crossAxisAlignment: CrossAxisAlignment.start,
+                              children: [
+                                Text(
+                                  _sel == null ? 'Library' : '${_sel!.length} Selected',
+                                  key: const Key('library-title'),
+                                  style: Txt.largeTitle,
                                 ),
-                            ],
+                                // Figma 1.12: the active Show filter under the title, with a way back.
+                                if (filtered && _sel == null)
+                                  Row(
+                                    children: [
+                                      Text(
+                                        '${showLabels[view.filter]} · ${books?.length ?? 0} '
+                                        '${books?.length == 1 ? 'novel' : 'novels'}',
+                                        style: Txt.footnote,
+                                      ),
+                                      const SizedBox(width: 8),
+                                      GestureDetector(
+                                        key: const Key('show-all'),
+                                        onTap: () => _setView(copyView(view, filter: 'all')),
+                                        child: Text('Show All', style: Txt.footnote.copyWith(color: Paper.accent)),
+                                      ),
+                                    ],
+                                  ),
+                              ],
+                            ),
                           ),
-                        ),
-                        const SizedBox(height: 44), // the pinned buttons' row
-                      ],
+                          const SizedBox(height: 44), // the pinned buttons' row
+                        ],
+                      ),
                     ),
                   ),
                 ),
-              ),
-              if (showChips) SliverToBoxAdapter(child: _chips()),
-              if (_sel != null && books != null)
-                SliverToBoxAdapter(
-                  child: Padding(
-                    padding: const EdgeInsets.fromLTRB(16, 12, 16, 0),
-                    child: Align(
-                      alignment: Alignment.centerLeft,
-                      child: GestureDetector(
-                        key: const Key('select-all'),
-                        onTap: () =>
-                            setState(() => _sel = _sel!.length == books.length ? {} : {for (final b in books) b.id}),
-                        child: SizedBox(
-                          height: 28,
-                          child: Align(
-                            alignment: Alignment.centerLeft,
-                            child: Text(
-                              _sel!.length == books.length && books.isNotEmpty ? 'Deselect All' : 'Select All',
-                              style: Txt.subhead.copyWith(color: Paper.accent),
+                if (showChips) SliverToBoxAdapter(child: _chips()),
+                if (_sel != null && books != null)
+                  SliverToBoxAdapter(
+                    child: Padding(
+                      padding: const EdgeInsets.fromLTRB(16, 12, 16, 0),
+                      child: Align(
+                        alignment: Alignment.centerLeft,
+                        child: GestureDetector(
+                          key: const Key('select-all'),
+                          onTap: () =>
+                              setState(() => _sel = _sel!.length == books.length ? {} : {for (final b in books) b.id}),
+                          child: SizedBox(
+                            height: 28,
+                            child: Align(
+                              alignment: Alignment.centerLeft,
+                              child: Text(
+                                _sel!.length == books.length && books.isNotEmpty ? 'Deselect All' : 'Select All',
+                                style: Txt.subhead.copyWith(color: Paper.accent),
+                              ),
                             ),
                           ),
                         ),
                       ),
                     ),
                   ),
-                ),
-              if (books == null)
-                const SliverFillRemaining(child: SizedBox())
-              else if (books.isEmpty)
-                SliverFillRemaining(hasScrollBody: false, child: _empty())
-              else
-                _bookSliver(books, view!, bottom),
-            ],
-          ),
+                if (books == null)
+                  const SliverFillRemaining(child: SizedBox())
+                else if (books.isEmpty)
+                  SliverFillRemaining(hasScrollBody: false, child: _empty())
+                else
+                  _bookSliver(books, view!, bottom),
+              ],
+            ),
           ),
           ScrollEdge(
             shown: _edge,
@@ -1166,11 +1178,21 @@ class _DashedCircle extends CustomPainter {
   bool shouldRepaint(covariant CustomPainter oldDelegate) => false;
 }
 
+/// Sources as last listed: waiting for a fresh list held each novel page back ~30 ms after the tap.
+List<SourceInfo>? _knownSources;
+
 /// Open a book: online novels get their novel page (Figma 2.1), own books (or [reader]) the reader.
 Future<void> openBook(BuildContext context, BookItem book, {bool reader = false}) async {
   Toast.hide();
   final (sourceId, url) = (book.sourceId, book.remoteUrl);
-  final source = sourceId == null || reader ? null : (await sourcesList()).where((s) => s.id == sourceId).firstOrNull;
+  SourceInfo? source;
+  if (sourceId != null && !reader) {
+    final fresh = sourcesList().then((l) => _knownSources = l);
+    SourceInfo? find(List<SourceInfo> l) => l.where((s) => s.id == sourceId).firstOrNull;
+    source = find(_knownSources ?? const []);
+    // Not in the known list (just installed, or first open): wait for the fresh one.
+    source == null ? source = find(await fresh) : fresh.ignore();
+  }
   if (!context.mounted) return;
   await Navigator.of(context).push(
     MaterialPageRoute<void>(
@@ -1180,4 +1202,34 @@ Future<void> openBook(BuildContext context, BookItem book, {bool reader = false}
           : ReaderPage(book: book),
     ),
   );
+}
+
+/// Columns from the width: as many cells of at most [maxCell] as fit, cover [aspect] tall plus [below] for the
+/// title. A delegate, not a SliverLayoutBuilder: that rebuilt the whole grid on every scrolled frame.
+class _CoverGrid extends SliverGridDelegate {
+  const _CoverGrid({
+    required this.maxCell,
+    required this.gap,
+    required this.aspect,
+    required this.below,
+    required this.rowGap,
+  });
+
+  final double maxCell, gap, aspect, below, rowGap;
+
+  @override
+  SliverGridLayout getLayout(SliverConstraints c) {
+    final cols = ((c.crossAxisExtent + gap) / (maxCell + gap)).ceil();
+    final cellW = (c.crossAxisExtent - gap * (cols - 1)) / cols;
+    return SliverGridDelegateWithFixedCrossAxisCount(
+      crossAxisCount: cols,
+      mainAxisSpacing: rowGap,
+      crossAxisSpacing: gap,
+      mainAxisExtent: cellW * aspect + below,
+    ).getLayout(c);
+  }
+
+  @override
+  bool shouldRelayout(_CoverGrid old) =>
+      old.maxCell != maxCell || old.gap != gap || old.aspect != aspect || old.below != below || old.rowGap != rowGap;
 }

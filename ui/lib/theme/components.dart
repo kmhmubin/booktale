@@ -10,7 +10,9 @@ import 'package:material_ui/material_ui.dart';
 
 import 'paper.dart';
 
-/// Hugeicons (stroke rounded) exported from the Figma Components page, recoloured per use.
+/// Hugeicons (stroke rounded) exported from the Figma Components page, recoloured per use. The SVGs paint in
+/// `currentColor`: a `ColorFilter` tint drew every icon through its own offscreen layer, a dozen a frame, which the
+/// test phone's GPU couldn't keep up with during page slides.
 class BtIcon extends StatelessWidget {
   const BtIcon(this.name, {super.key, this.size = 20, this.color});
 
@@ -23,7 +25,7 @@ class BtIcon extends StatelessWidget {
     'assets/icons/$name.svg',
     width: size,
     height: size,
-    colorFilter: ColorFilter.mode(color ?? Palette.of(context).fg, BlendMode.srcIn),
+    theme: SvgTheme(currentColor: color ?? Palette.of(context).fg),
   );
 }
 
@@ -159,10 +161,11 @@ class Glass extends StatelessWidget {
       child: ClipRRect(
         borderRadius: r,
         child: BackdropFilter(
+          enabled: frosted,
           filter: ImageFilter.blur(sigmaX: 12, sigmaY: 12),
           child: DecoratedBox(
             decoration: BoxDecoration(
-              color: color ?? p.glass,
+              color: solid(color ?? p.glass),
               borderRadius: r,
               border: Border.all(color: p.glassBorder, width: 0.5),
             ),
@@ -1673,8 +1676,9 @@ class _ScrollEdgeState extends State<ScrollEdge> {
                   height: h,
                   child: ClipRect(
                     child: BackdropFilter(
+                      enabled: frosted,
                       filter: ImageFilter.blur(sigmaX: 20, sigmaY: 20),
-                      child: ColoredBox(color: Paper.bg.withValues(alpha: 0.72)),
+                      child: ColoredBox(color: solid(Paper.bg.withValues(alpha: 0.72))),
                     ),
                   ),
                 ),
@@ -1689,7 +1693,7 @@ class _ScrollEdgeState extends State<ScrollEdge> {
                       gradient: LinearGradient(
                         begin: Alignment.topCenter,
                         end: Alignment.bottomCenter,
-                        colors: [Paper.bg.withValues(alpha: 0.72), Paper.bg.withValues(alpha: 0)],
+                        colors: [solid(Paper.bg.withValues(alpha: 0.72)), Paper.bg.withValues(alpha: 0)],
                       ),
                     ),
                   ),

@@ -1311,6 +1311,7 @@ class InLibraryBadge extends StatelessWidget {
       ),
       child: ClipOval(
         child: BackdropFilter(
+          enabled: frosted, // one per in-library cover, while the grid scrolls
           filter: ImageFilter.blur(sigmaX: 10, sigmaY: 10),
           child: Container(
             width: 30,
