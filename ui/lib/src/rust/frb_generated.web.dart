@@ -13,6 +13,7 @@ import 'api/extensions.dart';
 import 'api/folder.dart';
 import 'api/hello.dart';
 import 'api/library.dart';
+import 'api/metadata.dart';
 import 'api/net.dart';
 import 'api/reader.dart';
 import 'api/recommend.dart';
@@ -109,6 +110,9 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
   double dco_decode_box_autoadd_f_32(dynamic raw);
 
   @protected
+  int dco_decode_box_autoadd_i_32(dynamic raw);
+
+  @protected
   PlatformInt64 dco_decode_box_autoadd_i_64(dynamic raw);
 
   @protected
@@ -125,6 +129,12 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
 
   @protected
   LoreEntry dco_decode_box_autoadd_lore_entry(dynamic raw);
+
+  @protected
+  MetaCandidate dco_decode_box_autoadd_meta_candidate(dynamic raw);
+
+  @protected
+  MetaFields dco_decode_box_autoadd_meta_fields(dynamic raw);
 
   @protected
   MostRead dco_decode_box_autoadd_most_read(dynamic raw);
@@ -331,6 +341,9 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
   List<MarkedBook> dco_decode_list_marked_book(dynamic raw);
 
   @protected
+  List<MetaCandidate> dco_decode_list_meta_candidate(dynamic raw);
+
+  @protected
   List<MostRead> dco_decode_list_most_read(dynamic raw);
 
   @protected
@@ -411,6 +424,9 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
   LnreaderBackup dco_decode_lnreader_backup(dynamic raw);
 
   @protected
+  LocalBookDetails dco_decode_local_book_details(dynamic raw);
+
+  @protected
   LocalResult dco_decode_local_result(dynamic raw);
 
   @protected
@@ -427,6 +443,15 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
 
   @protected
   MarkedBook dco_decode_marked_book(dynamic raw);
+
+  @protected
+  MetaCandidate dco_decode_meta_candidate(dynamic raw);
+
+  @protected
+  MetaFields dco_decode_meta_fields(dynamic raw);
+
+  @protected
+  MetaSearch dco_decode_meta_search(dynamic raw);
 
   @protected
   MostRead dco_decode_most_read(dynamic raw);
@@ -469,6 +494,9 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
 
   @protected
   double? dco_decode_opt_box_autoadd_f_32(dynamic raw);
+
+  @protected
+  int? dco_decode_opt_box_autoadd_i_32(dynamic raw);
 
   @protected
   PlatformInt64? dco_decode_opt_box_autoadd_i_64(dynamic raw);
@@ -703,6 +731,9 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
   double sse_decode_box_autoadd_f_32(SseDeserializer deserializer);
 
   @protected
+  int sse_decode_box_autoadd_i_32(SseDeserializer deserializer);
+
+  @protected
   PlatformInt64 sse_decode_box_autoadd_i_64(SseDeserializer deserializer);
 
   @protected
@@ -725,6 +756,14 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
 
   @protected
   LoreEntry sse_decode_box_autoadd_lore_entry(SseDeserializer deserializer);
+
+  @protected
+  MetaCandidate sse_decode_box_autoadd_meta_candidate(
+    SseDeserializer deserializer,
+  );
+
+  @protected
+  MetaFields sse_decode_box_autoadd_meta_fields(SseDeserializer deserializer);
 
   @protected
   MostRead sse_decode_box_autoadd_most_read(SseDeserializer deserializer);
@@ -957,6 +996,11 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
   List<MarkedBook> sse_decode_list_marked_book(SseDeserializer deserializer);
 
   @protected
+  List<MetaCandidate> sse_decode_list_meta_candidate(
+    SseDeserializer deserializer,
+  );
+
+  @protected
   List<MostRead> sse_decode_list_most_read(SseDeserializer deserializer);
 
   @protected
@@ -1045,6 +1089,9 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
   LnreaderBackup sse_decode_lnreader_backup(SseDeserializer deserializer);
 
   @protected
+  LocalBookDetails sse_decode_local_book_details(SseDeserializer deserializer);
+
+  @protected
   LocalResult sse_decode_local_result(SseDeserializer deserializer);
 
   @protected
@@ -1061,6 +1108,15 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
 
   @protected
   MarkedBook sse_decode_marked_book(SseDeserializer deserializer);
+
+  @protected
+  MetaCandidate sse_decode_meta_candidate(SseDeserializer deserializer);
+
+  @protected
+  MetaFields sse_decode_meta_fields(SseDeserializer deserializer);
+
+  @protected
+  MetaSearch sse_decode_meta_search(SseDeserializer deserializer);
 
   @protected
   MostRead sse_decode_most_read(SseDeserializer deserializer);
@@ -1107,6 +1163,9 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
 
   @protected
   double? sse_decode_opt_box_autoadd_f_32(SseDeserializer deserializer);
+
+  @protected
+  int? sse_decode_opt_box_autoadd_i_32(SseDeserializer deserializer);
 
   @protected
   PlatformInt64? sse_decode_opt_box_autoadd_i_64(SseDeserializer deserializer);
@@ -1379,6 +1438,9 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
   void sse_encode_box_autoadd_f_32(double self, SseSerializer serializer);
 
   @protected
+  void sse_encode_box_autoadd_i_32(int self, SseSerializer serializer);
+
+  @protected
   void sse_encode_box_autoadd_i_64(
     PlatformInt64 self,
     SseSerializer serializer,
@@ -1411,6 +1473,18 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
   @protected
   void sse_encode_box_autoadd_lore_entry(
     LoreEntry self,
+    SseSerializer serializer,
+  );
+
+  @protected
+  void sse_encode_box_autoadd_meta_candidate(
+    MetaCandidate self,
+    SseSerializer serializer,
+  );
+
+  @protected
+  void sse_encode_box_autoadd_meta_fields(
+    MetaFields self,
     SseSerializer serializer,
   );
 
@@ -1745,6 +1819,12 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
   );
 
   @protected
+  void sse_encode_list_meta_candidate(
+    List<MetaCandidate> self,
+    SseSerializer serializer,
+  );
+
+  @protected
   void sse_encode_list_most_read(List<MostRead> self, SseSerializer serializer);
 
   @protected
@@ -1874,6 +1954,12 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
   );
 
   @protected
+  void sse_encode_local_book_details(
+    LocalBookDetails self,
+    SseSerializer serializer,
+  );
+
+  @protected
   void sse_encode_local_result(LocalResult self, SseSerializer serializer);
 
   @protected
@@ -1890,6 +1976,15 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
 
   @protected
   void sse_encode_marked_book(MarkedBook self, SseSerializer serializer);
+
+  @protected
+  void sse_encode_meta_candidate(MetaCandidate self, SseSerializer serializer);
+
+  @protected
+  void sse_encode_meta_fields(MetaFields self, SseSerializer serializer);
+
+  @protected
+  void sse_encode_meta_search(MetaSearch self, SseSerializer serializer);
 
   @protected
   void sse_encode_most_read(MostRead self, SseSerializer serializer);
@@ -1944,6 +2039,9 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
 
   @protected
   void sse_encode_opt_box_autoadd_f_32(double? self, SseSerializer serializer);
+
+  @protected
+  void sse_encode_opt_box_autoadd_i_32(int? self, SseSerializer serializer);
 
   @protected
   void sse_encode_opt_box_autoadd_i_64(

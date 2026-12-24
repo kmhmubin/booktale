@@ -7,7 +7,7 @@ import '../frb_generated.dart';
 
 import 'package:flutter_rust_bridge/flutter_rust_bridge_for_generated.dart';
 
-// These functions are ignored because they are not marked as `pub`: `ensure_open`, `item`, `keep_images`, `store`, `txt_split`, `with`
+// These functions are ignored because they are not marked as `pub`: `ensure_open`, `forget_prefs`, `item`, `keep_images`, `store`, `txt_split`, `with`
 
 /// Open the library in the app data directory. Returns the path of a damaged database
 /// that was moved aside, so the UI can tell the user.
@@ -201,6 +201,8 @@ Future<LibrarySettings> setLibrarySettings({
     RustLib.instance.api.crateApiLibrarySetLibrarySettings(settings: settings);
 
 /// App-wide string choice (theme, light/dark, Search In); None until set.
+/// Kept in memory: the UI reads these synchronously while it builds, and waiting for the store lock there held
+/// up frames for as long as a big query ran on another thread (loading 12,000 chapters: 22 ms).
 String? appPref({required String key}) =>
     RustLib.instance.api.crateApiLibraryAppPref(key: key);
 
