@@ -380,7 +380,7 @@ class _LibraryPageState extends State<LibraryPage> {
           MenuRow(
             key: const Key('cover-edit-details'),
             label: l10n.editDetails,
-            icon: 'edit',
+            icon: 'text-font',
             onTap: () => Navigator.of(context).pop('details'),
           ),
         const MenuGap(),
