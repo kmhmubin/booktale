@@ -357,7 +357,16 @@ class _StatsPageState extends State<StatsPage> {
     final activity = _ActivityCard(v: v);
     final a = _a;
     final achievements = a == null ? null : _AchievementsCard(a: a, onAll: () => _push(const AchievementsPage()));
-    final library = _LibraryCard(counts: v.libraryCounts);
+    // Your Library (Figma 7.3): one line under the title; Tracked only when something is tracked.
+    final c = v.libraryCounts;
+    final library = c[0] == 0
+        ? null
+        : [
+            '${commas(c[0])} in library',
+            '${commas(c[1])} started',
+            '${commas(c[2])} finished',
+            if (c[3] > 0) '${commas(c[3])} tracked',
+          ].join(' · ');
     final lifetime = Padding(
       padding: const EdgeInsets.only(top: 8, left: 4, bottom: 8),
       child: Text('Lifetime', style: StatTxt.note),
@@ -390,10 +399,7 @@ class _StatsPageState extends State<StatsPage> {
               pair(summary, mostRead),
               const SizedBox(height: 16),
               lifetime,
-              pair(
-                activity,
-                Column(children: [?achievements, if (achievements != null) const SizedBox(height: 18), library]),
-              ),
+              pair(activity, achievements),
             ],
             const SizedBox(height: 18),
             footnote,
@@ -410,8 +416,6 @@ class _StatsPageState extends State<StatsPage> {
               lifetime,
               activity,
               if (achievements != null) ...[gap, achievements],
-              gap,
-              library,
             ],
             gap,
             footnote,
@@ -420,7 +424,7 @@ class _StatsPageState extends State<StatsPage> {
     return TitlePage(
       key: const Key('stats-page'),
       children: [
-        pageTitle('Statistics'),
+        pageTitle('Statistics', library),
         for (final c in children) tablet ? Padding(padding: const EdgeInsets.symmetric(horizontal: 8), child: c) : c,
       ],
     );
@@ -1117,39 +1121,3 @@ class _AchievementsCard extends StatelessWidget {
   }
 }
 
-/// Your Library (Figma 7.3): four counts in a row.
-class _LibraryCard extends StatelessWidget {
-  const _LibraryCard({required this.counts});
-
-  final List<int> counts;
-
-  @override
-  Widget build(BuildContext context) => StatCard(
-    key: const Key('stats-library'),
-    padding: const EdgeInsets.all(18),
-    child: Column(
-      crossAxisAlignment: CrossAxisAlignment.start,
-      children: [
-        Text('Your Library', style: StatTxt.head),
-        const SizedBox(height: 14),
-        Row(
-          children: [
-            for (final (i, l) in const ['In library', 'Started', 'Finished', 'Tracked'].indexed) ...[
-              if (i > 0) const SizedBox(width: 8),
-              Expanded(
-                child: Column(
-                  crossAxisAlignment: CrossAxisAlignment.start,
-                  children: [
-                    Text(commas(counts[i]), style: StatTxt.number),
-                    const SizedBox(height: 2),
-                    Text(l, style: StatTxt.note),
-                  ],
-                ),
-              ),
-            ],
-          ],
-        ),
-      ],
-    ),
-  );
-}
