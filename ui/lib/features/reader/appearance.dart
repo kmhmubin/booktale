@@ -11,7 +11,7 @@ import 'fonts.dart';
 
 /// A reader theme (Figma 3.22 theme tiles): page and text colours. Custom ones (3.27) have ids `custom-<n>`.
 class ReaderLook {
-  const ReaderLook(this.id, this.name, this.bg, this.fg, {this.dark = false});
+  const ReaderLook(this.id, this.name, this.bg, this.fg, {this.dark = false, this.paper});
 
   /// A theme made in Create Theme: dark when its page is.
   factory ReaderLook.custom(String id, String name, Color bg, Color fg) =>
@@ -21,15 +21,44 @@ class ReaderLook {
   final Color bg, fg;
   final bool dark;
 
+  /// A paper theme's other colours; [bg] is then the middle of its gradient.
+  final PaperTone? paper;
+
+  /// The frame printed on a page of the two-page view.
+  Color get border => paper?.border ?? fg.withValues(alpha: 0.14);
+
   bool get isCustom => id.startsWith('custom-');
 
-  Palette get palette => dark ? Palette.dark : Palette.light;
+  Palette get palette {
+    final base = dark ? Palette.dark : Palette.light, t = paper;
+    // Kept, so the reader isn't rebuilt for an equal palette.
+    return t == null ? base : _palettes[id] ??= base.copyWith(fg: fg, fg2: t.sub, accent: t.cap);
+  }
+
+  static final _palettes = <String, Palette>{};
 
   static const builtIn = [
     ReaderLook('paper', 'Paper', Color(0xFFF6F1E7), Color(0xFF1E1A15)),
+    ReaderLook(
+      'parchment', 'Parchment', Color(0xFFEDE0C2), Color(0xFF2B1C10),
+      paper: PaperTone(Color(0xFFFCF6E8), Color(0xFFD8C199), Color(0xFF785838), Color(0xFF7A3F16), Color(0x526E4B28), Color(0x66503012)),
+    ),
+    ReaderLook(
+      'aged-gold', 'Aged Gold', Color(0xFFE9DAB4), Color(0xFF22170D),
+      paper: PaperTone(Color(0xFFF7EFD7), Color(0xFFCFB686), Color(0xFF6B5030), Color(0xFF69330E), Color(0x59644423), Color(0x734B2D0F)),
+    ),
+    ReaderLook(
+      'clean', 'Clean White', Color(0xFFFCFCF9), Color(0xFF18181B),
+      paper: PaperTone(Color(0xFFFFFFFF), Color(0xFFF2F2EE), Color(0xFF71717A), Color(0xFF09090B), Color(0x1A000000), Color(0x08000000)),
+    ),
     ReaderLook('sepia', 'Sepia', Color(0xFFEFE2C6), Color(0xFF4A3A28)),
     ReaderLook('focus', 'Focus', Color(0xFFFDFCF9), Color(0xFF16140F)),
     ReaderLook('quiet', 'Quiet', Color(0xFF4B4A4F), Color(0xFFE9E6DF), dark: true),
+    ReaderLook(
+      'midnight', 'Midnight', Color(0xFF1C140E), Color(0xFFE5D5C3),
+      dark: true,
+      paper: PaperTone(Color(0xFF261D16), Color(0xFF100B07), Color(0xFF9E856F), Color(0xFFD49A63), Color(0x478C694B), Color(0xB3000000)),
+    ),
     ReaderLook('night', 'Night', Color(0xFF1C1B1F), Color(0xFFE9E6DF), dark: true),
     ReaderLook('black', 'Black', Color(0xFF000000), Color(0xFFB9B6AE), dark: true),
   ];
@@ -67,6 +96,20 @@ class ReaderLook {
     final id = s.nightInDarkMode && system == Brightness.dark ? 'night' : s.theme;
     return all.firstWhere((l) => l.id == id, orElse: () => all.first);
   }
+}
+
+/// A paper theme beyond its middle and text colours: lit at the centre, darker toward the edges.
+class PaperTone {
+  const PaperTone(this.inner, this.outer, this.sub, this.cap, this.border, this.edge);
+
+  /// Page colour at the centre and in the corners.
+  final Color inner, outer;
+
+  /// Small text, and the chapter's first letter (also this theme's accent).
+  final Color sub, cap;
+
+  /// The printed frame, and the shade at the sheet's edges.
+  final Color border, edge;
 }
 
 /// WCAG contrast ratio between two colours (1–21), for Create Theme's "Text contrast" line.
@@ -1170,6 +1213,9 @@ class _ThemeTile extends StatelessWidget {
         height: 76,
         decoration: BoxDecoration(
           color: look.bg,
+          gradient: look.paper == null
+              ? null
+              : RadialGradient(colors: [look.paper!.inner, look.bg, look.paper!.outer], stops: const [0, 0.75, 1], radius: 0.9),
           borderRadius: BorderRadius.circular(16),
           border: selected
               ? Border.all(color: Palette.of(context).accent, width: 2.5)

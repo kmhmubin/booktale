@@ -17,7 +17,7 @@ import 'package:integration_test/integration_test.dart';
 /// The listening bar hides and shows with the reader's controls; the voice keeps going (Scroll and Pages).
 void main() {
   IntegrationTestWidgetsFlutterBinding.ensureInitialized();
-  late final int book;
+  late final int novel;
   setUpAll(() async {
     Golpo.animate = false;
     await RustLib.init();
@@ -32,7 +32,7 @@ void main() {
       text.write('Paragraph $i. The bell rang over the wet roofs, and nobody in the square looked up to see who had '
           'pulled the rope.\n\n');
     }
-    book = await importBook(fileName: 'Bells.txt', bytes: Uint8List.fromList(utf8.encode(text.toString())));
+    novel = await importBook(fileName: 'Bells.txt', bytes: Uint8List.fromList(utf8.encode(text.toString())));
   });
 
   Future<void> shot(String name) async {
@@ -63,8 +63,8 @@ void main() {
       addTearDown(listening.stop);
       final s = await readerSettings();
       await setReaderSettings(settings: s.copy(paged: paged));
-      final first = (await bookChapters(bookId: book)).first;
-      await saveReadingPosition(bookId: book, chapterId: first.id, paragraphIndex: 0, charOffset: 0, fraction: 0);
+      final first = (await bookChapters(bookId: novel)).first;
+      await saveReadingPosition(bookId: novel, chapterId: first.id, paragraphIndex: 0, charOffset: 0, fraction: 0);
       await tester.pumpWidget(BooktaleApp(key: UniqueKey()));
       await until(tester, () => find.text('Bells').evaluate().isNotEmpty, 'library');
       await tester.tap(find.text('Bells').last);
@@ -79,7 +79,9 @@ void main() {
 
       await tester.tapAt(middle);
       await until(tester, () => !shown(), 'a tap hides the bar');
-      expect(timeLeft(tester), 1);
+      // An open book (landscape tablet) prints its page numbers on the pages instead.
+      final book = find.byKey(const Key('page-number-left')).evaluate().isNotEmpty;
+      expect(timeLeft(tester), book ? 0 : 1);
       await shot('lb-$paged-hidden');
       final at = ttsState()?.block;
       await until(tester, () => ttsState()?.block != at, 'the voice keeps going');

@@ -34,6 +34,7 @@ import 'search.dart';
 import 'share_quote.dart';
 import 'overview.dart';
 import 'page_curl.dart';
+import 'paper_page.dart';
 import 'session.dart';
 import '../trackers/trackers.dart' show Trackers;
 import 'reader_ai.dart';
@@ -676,6 +677,7 @@ class _ReaderPageState extends State<ReaderPage> with SingleTickerProviderStateM
             align: b.heading ? TextAlign.start : align,
             style: b.heading ? heading : body,
             marks: marks,
+            cap: _capOf(it),
             openMark: _openMark,
             selection: identical(_selItem, it) ? _sel : null,
             onSelect: (r) => _select(it, r),
@@ -786,6 +788,15 @@ class _ReaderPageState extends State<ReaderPage> with SingleTickerProviderStateM
     );
   }
 
+  TextStyle? _cap; // this look's drop cap
+
+  /// The drop cap, on the paragraph that carries it.
+  TextStyle? _capOf(_Item it) {
+    if (_cap == null || it.block > 12) return null; // titles and credits come first, never this many
+    final chapter = [..._before.reversed, ..._after].where((i) => i.chapter == it.chapter);
+    return identical(_capItem(chapter, _settings!.value.hideBloat), it) ? _cap : null;
+  }
+
   Widget _cardFor((_Item, String, String) c) {
     final (it, kind, text) = c;
     void hide() => setState(() => _card = null);
@@ -880,6 +891,7 @@ class _ReaderPageState extends State<ReaderPage> with SingleTickerProviderStateM
       text: b.text.substring(a, z),
       before: b.text.substring(0, a),
       cutAfter: z < b.text.length,
+      cap: a == 0 ? _capOf(it) : null,
       swipeSelect: scroll, // swipes turn pages; touch and hold selects
       found: [
         for (final h in _search?.hits ?? const <SearchHit>[])
@@ -1723,11 +1735,9 @@ class _ReaderPageState extends State<ReaderPage> with SingleTickerProviderStateM
     final width = MediaQuery.sizeOf(context).width;
     // Pages mode on a landscape tablet: a two-page spread, each page a readable column with a gutter between.
     final spread = settings.paged && wideTablet(context) && width > MediaQuery.sizeOf(context).height;
-    const gutter = 80.0;
-    final column = spread ? min(520.0, (width - 2 * max(text.side, 56.0) - gutter) / 2) : 0.0;
-    final side = spread
-        ? (width - 2 * column - gutter) / 2
-        : max(text.side, (width - 600) / 2); // readable column on tablets (Figma T3: 600)
+    final sheet = spread ? width / 2 - deskEdge : width;
+    // A readable column (Figma T3: 600), inside the printed frame on a spread.
+    final side = max(text.side + (spread ? 34 : 0), (sheet - (spread ? 540 : 600)) / 2);
     final vp = MediaQuery.viewPaddingOf(context);
     final insets = _bars = EdgeInsets.only(top: max(_bars.top, vp.top), bottom: max(_bars.bottom, vp.bottom));
     final current = _top?.chapter ?? _first;
@@ -1736,9 +1746,21 @@ class _ReaderPageState extends State<ReaderPage> with SingleTickerProviderStateM
     final pageBottom = insets.bottom + 64; // room for "3 of 14"
     Widget row(_Row r) => _block(r.$1, text.body, text.heading, kicker, text.align, r.$2, r.$3);
     final before = _rowsOf(_before, up: true), after = _rowsOf(_after, up: false);
-    if (navFadeColor.value != look.bg) {
+    // Paper themes open a chapter with a drop cap.
+    final cap = look.paper == null
+        ? null
+        : TextStyle(fontSize: text.body.fontSize! * 2.5, height: 1, color: look.paper!.cap, fontWeight: FontWeight.w600);
+    _cap = cap;
+    loadGrain();
+    // Behind the navigation buttons: the paper as it looks at the bottom edge.
+    final foot = spread
+        ? deskColor
+        : look.paper == null
+        ? look.bg
+        : Color.alphaBlend(look.paper!.edge.withValues(alpha: look.paper!.edge.a / 2), look.bg);
+    if (navFadeColor.value != foot) {
       WidgetsBinding.instance.addPostFrameCallback((_) {
-        if (mounted) navFadeColor.value = look.bg;
+        if (mounted) navFadeColor.value = foot;
       });
     }
 
@@ -1766,11 +1788,12 @@ class _ReaderPageState extends State<ReaderPage> with SingleTickerProviderStateM
           palette: p,
           child: Scaffold(
             key: _scaffoldKey,
-            backgroundColor: look.bg,
+            backgroundColor: spread ? deskColor : look.bg,
             body: Container(
               foregroundDecoration: warmthOver(settings),
               child: Stack(
               children: [
+                if (!settings.paged) Positioned.fill(child: ReaderBackdrop(look: look)),
                 Listener(
                   onPointerDown: (e) {
                     _down = e.position;
@@ -1790,7 +1813,7 @@ class _ReaderPageState extends State<ReaderPage> with SingleTickerProviderStateM
                   behavior: HitTestBehavior.translucent,
                   child: settings.paged
                       ? Padding(
-                          padding: EdgeInsets.fromLTRB(side, pageTop, side, pageBottom),
+                          padding: EdgeInsets.all(spread ? deskEdge : 0),
                           child: KeyedSubtree(
                             key: ValueKey(('pages', _anchorGen)),
                             child: _Pages(
@@ -1799,7 +1822,7 @@ class _ReaderPageState extends State<ReaderPage> with SingleTickerProviderStateM
                               titleOf: (c) => _chapters[c].title,
                               total: _chapters.length,
                               spec: (
-                                size: Size(spread ? column : width - 2 * side, MediaQuery.sizeOf(context).height - pageTop - pageBottom),
+                                size: Size(sheet - 2 * side, MediaQuery.sizeOf(context).height - pageTop - pageBottom),
                                 body: text.body,
                                 heading: text.heading,
                                 kicker: kicker,
@@ -1807,9 +1830,15 @@ class _ReaderPageState extends State<ReaderPage> with SingleTickerProviderStateM
                                 scaler: MediaQuery.textScalerOf(context),
                                 gap: text.gap,
                                 hideBloat: settings.hideBloat,
+                                cap: cap,
                               ),
                               turn: settings.pageTurn,
-                              bg: look.bg,
+                              look: look,
+                              insets: spread
+                                  ? EdgeInsets.fromLTRB(side, pageTop - deskEdge, side, pageBottom - deskEdge)
+                                  : EdgeInsets.fromLTRB(side, pageTop, side, pageBottom),
+                              book: widget.book.title,
+                              numbers: settings.showProgress,
                               start: _pStart,
                               slice: (sl, align) => _slice(sl, align, text.body, text.heading),
                               onPage: _onPage,
@@ -1869,8 +1898,11 @@ class _ReaderPageState extends State<ReaderPage> with SingleTickerProviderStateM
                         ),
                 ),
                 // Scroll edges: text fades under the controls and the chapter capsule (Figma 3.3, 3.60).
-                _Edge(top: true, color: look.bg, visible: _chrome),
-                _Edge(top: false, color: look.bg, visible: true),
+                // Not on a book: its text starts under the controls, and the printed line stays in view.
+                if (!spread) ...[
+                  _Edge(top: true, look: look, visible: _chrome),
+                  _Edge(top: false, look: look, visible: _chrome || !settings.paged),
+                ],
                 Positioned(
                   left: 0,
                   right: 0,
@@ -1879,6 +1911,7 @@ class _ReaderPageState extends State<ReaderPage> with SingleTickerProviderStateM
                     child: AnimatedOpacity(
                       opacity:
                           _chrome ||
+                              spread || // printed on the pages
                               _auto ||
                               _sel != null ||
                               _search != null ||
@@ -1993,7 +2026,7 @@ class _ReaderPageState extends State<ReaderPage> with SingleTickerProviderStateM
                             mainAxisSize: MainAxisSize.min,
                             children: [
                               // Number over name (3.3); a title that is only its number shows once.
-                              if (chapterHead(current, _chapters[current].title) case (final kicker, final name)) ...[
+                              if (chapterHead(current, _chapters[current].title) case (final kicker, final name) when !spread) ...[
                                 if (kicker != null)
                                   Text(
                                     kicker,
@@ -2416,10 +2449,31 @@ class _Chrome extends StatelessWidget {
 }
 
 class _Edge extends StatelessWidget {
-  const _Edge({required this.top, required this.color, required this.visible});
+  const _Edge({required this.top, required this.look, required this.visible});
 
   final bool top, visible;
-  final Color color;
+  final ReaderLook look;
+
+  /// Paper isn't one colour: fade in the backdrop itself.
+  Widget _paper(BuildContext context) => ShaderMask(
+    blendMode: BlendMode.dstIn,
+    shaderCallback: (r) => _gradient(const Color(0xFF000000)).createShader(r),
+    child: ClipRect(
+      child: OverflowBox(
+        alignment: top ? Alignment.topCenter : Alignment.bottomCenter,
+        maxHeight: MediaQuery.sizeOf(context).height,
+        minHeight: MediaQuery.sizeOf(context).height,
+        child: ReaderBackdrop(look: look),
+      ),
+    ),
+  );
+
+  LinearGradient _gradient(Color c) => LinearGradient(
+    begin: top ? Alignment.topCenter : Alignment.bottomCenter,
+    end: top ? Alignment.bottomCenter : Alignment.topCenter,
+    colors: [c, c, c.withValues(alpha: 0)],
+    stops: [0, top ? 0.8 : 0.55, 1],
+  );
 
   @override
   Widget build(BuildContext context) {
@@ -2433,16 +2487,9 @@ class _Edge extends StatelessWidget {
         child: AnimatedOpacity(
           opacity: visible ? 1 : 0,
           duration: Motion.quick,
-          child: DecoratedBox(
-            decoration: BoxDecoration(
-              gradient: LinearGradient(
-                begin: top ? Alignment.topCenter : Alignment.bottomCenter,
-                end: top ? Alignment.bottomCenter : Alignment.topCenter,
-                colors: [color, color, color.withValues(alpha: 0)],
-                stops: [0, top ? 0.8 : 0.55, 1],
-              ),
-            ),
-          ),
+          child: look.paper != null && !Paper.eink
+              ? _paper(context)
+              : DecoratedBox(decoration: BoxDecoration(gradient: _gradient(look.bg))),
         ),
       ),
     );

@@ -14,6 +14,7 @@ import 'package:path_provider/path_provider.dart';
 import '../../src/rust/api/library.dart';
 import '../../theme/components.dart';
 import '../../theme/paper.dart';
+import 'paper_page.dart' show capSpan;
 
 /// Highlight palette (Figma "Colours"): swatch fill and the underline drawn in the text (3.71).
 const markFills = [Color(0xFFF2D98A), Color(0xFFE8B4A2), Color(0xFFB9D6A8), Color(0xFFA9C6E3)];
@@ -138,7 +139,11 @@ class MarkedParagraph extends StatefulWidget {
     this.onName,
     this.before = '',
     this.cutAfter = false,
+    this.cap,
   });
+
+  /// Drop cap for the first letter (paper themes, a chapter's first paragraph).
+  final TextStyle? cap;
 
   /// Pages mode: the paragraph's text on earlier pages, and whether it goes on past this page. Scribbles
   /// are kept from the paragraph's top, so a later page lifts them by that text's height and each page
@@ -312,7 +317,7 @@ class _MarkedParagraphState extends State<MarkedParagraph> {
   }
 
   InlineSpan _spans(Palette p) {
-    if (widget.found.isEmpty) return TextSpan(text: _shown);
+    if (widget.found.isEmpty) return capSpan(_shown, widget.cap);
     final out = <InlineSpan>[];
     var at = 0;
     for (final r in widget.found) {
@@ -320,7 +325,7 @@ class _MarkedParagraphState extends State<MarkedParagraph> {
       if (s < at || e > _shown.length) continue;
       final on = r == widget.current;
       out
-        ..add(TextSpan(text: _shown.substring(at, s)))
+        ..add(at == 0 ? capSpan(_shown.substring(0, s), widget.cap) : TextSpan(text: _shown.substring(at, s)))
         ..add(
           TextSpan(
             text: _shown.substring(s, e),

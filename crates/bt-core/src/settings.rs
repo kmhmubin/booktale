@@ -87,7 +87,8 @@ impl Default for ReaderSettings {
     }
 }
 
-pub const THEMES: [&str; 6] = ["paper", "sepia", "focus", "quiet", "night", "black"];
+pub const THEMES: [&str; 10] =
+    ["paper", "parchment", "aged-gold", "clean", "sepia", "focus", "quiet", "midnight", "night", "black"];
 pub const PAGE_TURNS: [&str; 4] = ["slide", "curl", "fade", "none"];
 pub const TEXT_SCALE: (f64, f64) = (0.7, 2.0);
 

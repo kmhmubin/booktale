@@ -631,6 +631,22 @@ class Palette {
     segmentOn: Color(0xFF4B4A4F),
   );
 
+  Palette copyWith({required Color fg, required Color fg2, required Color accent}) => Palette(
+    glass: glass,
+    glassBorder: glassBorder,
+    raised: raised,
+    sheet: sheet,
+    fg: fg,
+    fg2: fg2,
+    sep: sep,
+    fill: fill,
+    accent: accent,
+    onAccent: onAccent,
+    dim: dim,
+    segment: segment,
+    segmentOn: segmentOn,
+  );
+
   static Palette of(BuildContext context) => context.dependOnInheritedWidgetOfExactType<PaletteScope>()?.palette ?? app;
 }
 

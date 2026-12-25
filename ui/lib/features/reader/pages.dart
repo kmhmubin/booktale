@@ -29,6 +29,7 @@ typedef _PageSpec = ({
   TextScaler scaler,
   double gap, // after a paragraph
   bool hideBloat, // leave out repeated titles and credits
+  TextStyle? cap, // drop cap (paper themes)
 });
 
 const _openingTop = 48.0; // Figma 3.65: the opening sits lower than running text
@@ -68,7 +69,7 @@ Iterable<_Page> _paginate(int chapter, List<_Item> items, (String?, String) head
     used = 0;
   }
 
-  final head = items.firstOrNull;
+  final head = items.firstOrNull, first = _capItem(items, spec.hideBloat);
   if (head == null || !head.data.heading) {
     used += _measure(title, spec.heading, w, spec, center: true) + 40;
   }
@@ -93,7 +94,7 @@ Iterable<_Page> _paginate(int chapter, List<_Item> items, (String?, String) head
     while (true) {
       final end = min(len, start + chunk), partial = end < len;
       final tp = TextPainter(
-        text: TextSpan(text: b.text.substring(start, end), style: style),
+        text: capSpan(b.text.substring(start, end), start == 0 && identical(it, first) ? spec.cap : null, style),
         textDirection: TextDirection.ltr,
         textAlign: opening ? TextAlign.center : spec.align,
         textScaler: spec.scaler,
@@ -145,6 +146,11 @@ Iterable<_Page> _paginate(int chapter, List<_Item> items, (String?, String) head
   done.add(page);
   yield* done;
 }
+
+/// The paragraph a chapter's drop cap goes on: its first running text.
+_Item? _capItem(Iterable<_Item> chapter, bool hideBloat) => chapter
+    .where((i) => !i.data.heading && i.data.image == null && !(i.data.bloat && hideBloat) && i.data.text.isNotEmpty)
+    .firstOrNull;
 
 /// One chapter's pages so far ([_paginate] runs on as they're asked for).
 class _Laid {
@@ -198,14 +204,20 @@ class _Pages extends StatefulWidget {
     required this.total,
     required this.spec,
     required this.turn,
-    required this.bg,
+    required this.look,
+    required this.insets,
+    required this.book,
     required this.start,
     required this.slice,
     required this.onPage,
     required this.onTap,
     required this.onEdge,
     this.spread = false,
+    this.numbers = true,
   });
+
+  /// Page numbers under a spread's pages (Show Progress).
+  final bool numbers;
 
   /// Every loaded block, in reading order.
   final List<_Item> items;
@@ -213,7 +225,13 @@ class _Pages extends StatefulWidget {
   final int total;
   final _PageSpec spec;
   final String turn;
-  final Color bg;
+  final ReaderLook look;
+
+  /// From a sheet's edges to its text.
+  final EdgeInsets insets;
+
+  /// The novel's title, printed over the left page of a spread.
+  final String book;
 
   /// Open at the page holding this (chapter, block).
   final (int, int) start;
@@ -228,7 +246,7 @@ class _Pages extends StatefulWidget {
   /// Turned past the loaded chapters: -1 before the first, 1 after the last.
   final ValueChanged<int> onEdge;
 
-  /// Landscape tablet: two pages side by side, each [spec] wide; turns move a whole spread.
+  /// Landscape tablet: an open book, two sheets side by side; turns move a whole spread.
   final bool spread;
 
   @override
@@ -478,7 +496,7 @@ class _PagesState extends State<_Pages> with SingleTickerProviderStateMixin {
   Widget build(BuildContext context) {
     _a.duration = _style == 'curl' ? motion(560) : Motion.page; // ponytail: curl keeps its own length, paper needs it
     final page = _seeking ? null : _page;
-    if (page == null) return const SizedBox.expand();
+    if (page == null) return _face(null);
     final other = _dir == 0 ? null : _step(_at, _dir);
     final otherPage = other == null ? null : _chapter(other.$1).at(other.$2);
     return LayoutBuilder(
@@ -504,21 +522,7 @@ class _PagesState extends State<_Pages> with SingleTickerProviderStateMixin {
 
   Widget _turning(Size size, _Page page, _Page? other) {
     final t = Curves.easeOut.transform(_a.value);
-    Widget face(_Page p) {
-      if (!widget.spread) return ColoredBox(color: widget.bg, child: _pageView(p));
-      final right = _beside(p), w = widget.spec.size.width;
-      return ColoredBox(
-        color: widget.bg,
-        child: Row(
-          children: [
-            SizedBox(width: w, child: _pageView(p)),
-            const Spacer(),
-            SizedBox(width: w, child: right == null ? null : _pageView(right)),
-          ],
-        ),
-      );
-    }
-
+    final face = _face;
     if (other == null || t == 0) return face(page);
     if (_style == 'none') return face(other); // E-ink (Figma 7.47): no animation
     final w = size.width;
@@ -532,14 +536,14 @@ class _PagesState extends State<_Pages> with SingleTickerProviderStateMixin {
         // Turning on, the current page curls away from its right-hand corner over the next one; turning
         // back, the previous page uncurls over the current one (Figma 3.64).
         final raw = _a.value;
-        if (widget.spread) return _spreadCurl(page, other, Curves.easeInOut.transform(_dir > 0 ? raw : 1 - raw));
+        if (widget.spread) return _spreadCurl(size.width / 2, page, other, Curves.easeInOut.transform(_dir > 0 ? raw : 1 - raw));
         return PageCurl(
           top: face(_dir > 0 ? page : other),
           under: face(_dir > 0 ? other : page),
           progress: Curves.easeInOut.transform(_dir > 0 ? raw : 1 - raw),
           lift: _lift,
           fromTop: _fromTop,
-          bg: widget.bg,
+          bg: widget.look.bg,
         );
       default: // slide
         return Stack(
@@ -556,21 +560,17 @@ class _PagesState extends State<_Pages> with SingleTickerProviderStateMixin {
   /// left-hand page is uncovered as the turned leaf would land: from the spine in the second half of a turn on,
   /// from the outer edge in the first half of a turn back.
   // ponytail: the flap's back is drawn plain, not as the new left page; a two-sided leaf needs PageCurl to draw a back face.
-  Widget _spreadCurl(_Page page, _Page other, double progress) {
-    final w = widget.spec.size.width;
-    Widget half(_Page? p) => ColoredBox(color: widget.bg, child: p == null ? const SizedBox.expand() : _pageView(p));
+  Widget _spreadCurl(double w, _Page page, _Page other, double progress) {
     final on = _dir > 0;
     final shown = (on ? (progress - 0.5) * 2 : (1 - progress) * 2).clamp(0.0, 1.0);
-    return ColoredBox(
-      color: widget.bg,
-      child: Row(
+    return Row(
         children: [
           SizedBox(
             width: w,
             child: Stack(
               fit: StackFit.expand,
               children: [
-                half(page),
+                _sheet(page, Spine.right),
                 Positioned(
                   top: 0,
                   bottom: 0,
@@ -582,28 +582,99 @@ class _PagesState extends State<_Pages> with SingleTickerProviderStateMixin {
                       alignment: on ? Alignment.centerRight : Alignment.centerLeft,
                       minWidth: w,
                       maxWidth: w,
-                      child: half(other),
+                      child: _sheet(other, Spine.right),
                     ),
                   ),
                 ),
               ],
             ),
           ),
-          const Spacer(),
           SizedBox(
             width: w,
             child: PageCurl(
-              top: half(_beside(on ? page : other)),
-              under: half(_beside(on ? other : page)),
+              top: _sheet(_beside(on ? page : other), Spine.left),
+              under: _sheet(_beside(on ? other : page), Spine.left),
               progress: progress,
               lift: _lift,
               fromTop: _fromTop,
-              bg: widget.bg,
+              bg: widget.look.bg,
             ),
           ),
         ],
+    );
+  }
+
+  /// What a turn moves: a sheet, or both sheets of the open book. Blank while the place is being found.
+  Widget _face(_Page? p) => widget.spread
+      ? Row(
+          children: [
+            Expanded(child: _sheet(p, Spine.right)),
+            Expanded(child: _sheet(p == null ? null : _beside(p), Spine.left)),
+          ],
+        )
+      : _sheet(p, Spine.none);
+
+  /// One sheet of paper with its text; in a book also the line over the text and the page number under it.
+  Widget _sheet(_Page? p, Spine spine) => CustomPaint(
+    painter: PaperPainter(widget.look, spine: spine),
+    child: p == null
+        ? const SizedBox.expand()
+        : Stack(
+            fit: StackFit.expand,
+            children: [
+              Padding(padding: widget.insets, child: _pageView(p)),
+              if (spine != Spine.none) ..._printed(p, spine),
+            ],
+          ),
+  );
+
+  List<Widget> _printed(_Page p, Spine spine) {
+    final n = _chapter(p.chapter).pages.indexOf(p) + 1;
+    final style = Txt.reading.copyWith(
+      fontSize: 9,
+      height: 1.3,
+      letterSpacing: 0.8,
+      fontWeight: FontWeight.w600,
+      color: widget.look.palette.fg2,
+    );
+    final (kicker, name) = chapterHead(p.chapter, widget.titleOf(p.chapter));
+    final page = Text('PAGE $n', style: style, textScaler: TextScaler.noScaling);
+    Widget label(String t, TextAlign align) => Expanded(
+      child: Text(
+        t.toUpperCase(),
+        style: style,
+        textAlign: align,
+        maxLines: 1,
+        overflow: TextOverflow.ellipsis,
+        textScaler: TextScaler.noScaling,
       ),
     );
+    return [
+      Positioned(
+        // Clear of the close button and the word count on the outer sides.
+        left: spine == Spine.right ? 72 : 64,
+        right: spine == Spine.right ? 64 : 112,
+        top: 30,
+        child: Row(
+          children: spine == Spine.right
+              ? [label(widget.book, TextAlign.start), const SizedBox(width: 16), page]
+              : [page, const SizedBox(width: 16), label(kicker ?? name, TextAlign.end)],
+        ),
+      ),
+      if (widget.numbers)
+        Positioned(
+          left: 0,
+          right: 0,
+          bottom: 28,
+          child: Text(
+            '– $n –',
+            key: Key('page-number-${spine.name}'),
+            textAlign: TextAlign.center,
+            style: style.copyWith(fontSize: 11),
+            textScaler: TextScaler.noScaling,
+          ),
+        ),
+    ];
   }
 
   Widget _pageView(_Page p) {
