@@ -3,7 +3,6 @@ import '../../l10n/l10n.dart';
 import 'dart:ui' as ui;
 
 import 'package:flutter/foundation.dart' show listEquals;
-import 'package:flutter/services.dart';
 import 'package:material_ui/material_ui.dart';
 
 import '../../theme/components.dart';
@@ -90,7 +89,7 @@ class _ChapterRailState extends State<ChapterRail> {
     final block = snap?.block ?? (f * _n).floor().clamp(0, _n - 1);
     // One click per tick passed (not per paragraph: a long chapter would buzz).
     final tick = (f * (ChapterRail.ticks - 1)).round();
-    if (tick != _tick || snap != _snap) HapticFeedback.selectionClick();
+    if (tick != _tick || snap != _snap) Haptic.tick();
     setState(() {
       _y = snap != null ? _markY(snap, h) : yc;
       _snap = snap;

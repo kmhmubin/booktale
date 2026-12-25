@@ -694,6 +694,18 @@ abstract class AppLocalizations {
   /// **'Reduce Motion'**
   String get reduceMotion;
 
+  /// No description provided for @haptics.
+  ///
+  /// In en, this message translates to:
+  /// **'Haptics'**
+  String get haptics;
+
+  /// No description provided for @hapticsDetail.
+  ///
+  /// In en, this message translates to:
+  /// **'A light tap when a swipe, drag or action lands'**
+  String get hapticsDetail;
+
   /// No description provided for @pureBlackWhenDark.
   ///
   /// In en, this message translates to:

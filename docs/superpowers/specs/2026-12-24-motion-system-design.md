@@ -59,6 +59,25 @@ page-turn shaping curves that follow the finger (`pages.dart`). E-ink: every tok
   Golpo's expressive curve on onboarding chips, the 1.25× overview zoom (now 1.1×).
 - 13 different durations (120…700) and 9 hard-coded animation lengths → the tokens above.
 
+## Haptics
+
+Only what the finger feels happen; ordinary taps stay silent (HIG). Phone and tablet share the code (tablet sidebar,
+rail and split views use the same `Pressable` / `Swipe` / `Toast`). **Settings › Appearance › Haptics** (on by
+default, `appLook.haptics`, app pref `haptics`) turns every one off: all calls go through `Haptic` in
+`components.dart` (`Haptic.tick/done/error/warning`, `holdTap()`), never `HapticFeedback` directly. The device's own
+vibration setting still applies on top; tablets without a motor stay silent.
+
+| Feel | Flutter call | Where |
+|---|---|---|
+| **Tick** | `Haptic.tick()` | switches, option and shelf chips; reader rail and chapter overview; mark range select; swipe row passes its commit point (and back); reorder drop (shelves, Move options); tracking stepper held down; pull to check (Recent) |
+| **Hold** | `holdTap()` | long press, held menu, reorder lift |
+| **Done** | `Haptic.done()` | Toast `done: true`: Add to Library, extension ready, signed in / connected, moved, exported, backed up, imported, file added, AI provider added, icon changed; any `tick-double` toast (marked read); Day Complete / Milestone |
+| **Error** | `Haptic.error()` | any `alert` toast (couldn't install, sign in, move, load a chapter…) |
+| **Warning** | `Haptic.warning()` | any `wifi-off` toast (offline) |
+
+Silent on purpose: Copied, Removed, Disconnected, Cleared and other small confirmations; automatic notices (tracker
+sync, startup notice); buttons, tabs, page turns, scrolling, continuous sliders (brightness).
+
 ## Rules for new screens
 
 1. Ask whether it needs to move at all. Default: no.
@@ -66,7 +85,8 @@ page-turn shaping curves that follow the finger (`pages.dart`). E-ink: every tok
 3. Use `Motion.quick` or `Motion.page` with `Motion.curve`; never a literal duration.
 4. Wrap custom route transitions in `calm()` so Reduce Motion gets a fade.
 5. A view closes the way it opened (HIG).
+6. A result toast for something the person asked for gets `done: true`; a failure uses the `alert` icon.
+7. Haptics only through `Haptic` / `holdTap()`, so the Settings switch covers them.
 
 ## Not done (later, only if wanted)
 
-- Haptics stay as they are (switches, segments, long press).

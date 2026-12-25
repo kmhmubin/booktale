@@ -634,8 +634,7 @@ Future<void> showExportNotes(BuildContext context, List<NovelNotes> all) async {
     saved ? 'Saved to Downloads · $name' : 'Exported $name',
     icon: 'tick',
     action: 'Share',
-    undo: () => _screen.invokeMethod<void>('shareFile', file.path).catchError((_) {}),
-  );
+    undo: () => _screen.invokeMethod<void>('shareFile', file.path).catchError((_) {}), done: true);
 }
 
 /// The export file's text. Public for the test.

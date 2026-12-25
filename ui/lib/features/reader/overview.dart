@@ -1,7 +1,6 @@
 import 'dart:math';
 import '../../l10n/l10n.dart';
 
-import 'package:flutter/services.dart' show HapticFeedback;
 import 'package:flutter_rust_bridge/flutter_rust_bridge_for_generated.dart' show Int64List;
 import 'package:material_ui/material_ui.dart';
 
@@ -113,11 +112,11 @@ class _ChapterOverviewState extends State<ChapterOverview> {
     if (_pinched) return;
     if (scale < 0.75 && _block != null) {
       _pinched = true;
-      HapticFeedback.selectionClick();
+      Haptic.tick();
       setState(() => _block = null); // pinch in: every block
     } else if (scale > 1.35) {
       _pinched = true;
-      HapticFeedback.selectionClick();
+      Haptic.tick();
       if (_block == null) {
         setState(() => _block = widget.current ~/ 100);
       } else {

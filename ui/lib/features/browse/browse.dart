@@ -1041,7 +1041,7 @@ Future<bool> verifySite(BuildContext context, String url, String source) async {
   final cookie = solved?['cookie'] as String?;
   if (cookie == null) return false;
   await saveClearance(url: url, cookie: cookie, userAgent: solved!['userAgent'] as String);
-  if (context.mounted) Toast.show(context, '$source is ready', icon: 'check-circle');
+  if (context.mounted) Toast.show(context, '$source is ready', icon: 'check-circle', done: true);
   return true;
 }
 

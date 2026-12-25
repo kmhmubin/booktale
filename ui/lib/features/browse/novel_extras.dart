@@ -342,6 +342,5 @@ Future<void> showExportEpub(
     saved ? 'Saved to Downloads · $n chapter${n == 1 ? '' : 's'}' : 'Exported $n chapter${n == 1 ? '' : 's'}',
     icon: 'tick',
     action: l10n.share,
-    undo: () => _screen.invokeMethod<void>('shareFile', path).catchError((_) {}),
-  );
+    undo: () => _screen.invokeMethod<void>('shareFile', path).catchError((_) {}), done: true);
 }

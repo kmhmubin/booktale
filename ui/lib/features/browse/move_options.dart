@@ -168,6 +168,8 @@ class _MoveOptionsPageState extends State<MoveOptionsPage> {
             buildDefaultDragHandles: false,
             itemCount: _on.length,
             proxyDecorator: (child, _, _) => Material(color: Paper.panel, elevation: 4, child: child),
+            onReorderStart: (_) => holdTap(), // the row lifts
+            onReorderEnd: (_) => Haptic.tick(), // and lands
             onReorderItem: (from, to) => _set(() => _on.insert(to, _on.removeAt(from))),
             itemBuilder: (context, i) {
               final s = _on[i];

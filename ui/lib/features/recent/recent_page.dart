@@ -692,7 +692,10 @@ class RecentPageState extends State<RecentPage> {
       color: Paper.accent,
       backgroundColor: Paper.panel,
       edgeOffset: pad.top,
-      onRefresh: _check,
+      onRefresh: () {
+        Haptic.tick(); // the pull caught
+        return _check();
+      },
       child: NotificationListener<ScrollNotification>(
         onNotification: watchScroll(_edge),
         child: ListView(

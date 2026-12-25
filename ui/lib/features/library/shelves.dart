@@ -252,6 +252,8 @@ Future<bool> showEditShelvesSheet(BuildContext context) async {
                   buildDefaultDragHandles: false,
                   itemCount: shelves.length,
                   proxyDecorator: (child, _, _) => Material(color: Paper.panel, elevation: 4, child: child),
+                  onReorderStart: (_) => holdTap(), // the row lifts
+                  onReorderEnd: (_) => Haptic.tick(), // and lands
                   onReorderItem: (from, to) {
                     setState(() => shelves.insert(to, shelves.removeAt(from)));
                     reorderShelves(ids: Int64List.fromList([for (final s in shelves) s.id]));

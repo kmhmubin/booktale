@@ -106,8 +106,7 @@ class _ExtensionsPageState extends State<ExtensionsPage> {
         '${r.name} is ready',
         icon: 'tick',
         action: 'Browse',
-        undo: () => browseSource(context, r.id),
-      );
+        undo: () => browseSource(context, r.id), done: true);
     } else if (_view!.installed.any((i) => i.id == r.id)) {
       // From an untrusted repository: installed off, so the Review tap goes straight on to the review.
       await _review(r);

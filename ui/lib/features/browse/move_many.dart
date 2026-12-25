@@ -517,7 +517,7 @@ class _JobPageState extends State<_JobPage> {
         if (!mounted) return;
         if (ok) {
           job.items.remove(it);
-          Toast.show(context, 'Moved to ${it.pick!.source.name}', icon: 'tick');
+          Toast.show(context, 'Moved to ${it.pick!.source.name}', icon: 'tick', done: true);
         } else {
           Toast.show(context, 'Couldn’t move: ${it.pick!.source.name} didn’t load', icon: 'alert');
         }
@@ -579,8 +579,7 @@ class _JobPageState extends State<_JobPage> {
     Toast.show(
       nav.context,
       '${done == 1 ? '1 novel' : '$done novels'} $what${stay > 0 ? ' · $stay still on ${job.from.name}' : ''}',
-      icon: 'tick',
-    );
+      icon: 'tick', done: true);
   }
 
   List<Widget> _review() {

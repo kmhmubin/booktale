@@ -755,7 +755,7 @@ class _NovelPageState extends State<NovelPage> {
   /// Start a range at [row]: [add] selects it, otherwise the drag clears what it passes over (2.54).
   void _rangeStart(int row, double y, {required bool add}) {
     final visible = _visible();
-    HapticFeedback.selectionClick();
+    Haptic.tick();
     setState(() {
       _sel ??= {};
       _drag = _RangeDrag(visible, row, add, {..._sel!});
@@ -777,7 +777,7 @@ class _NovelPageState extends State<NovelPage> {
     if (d == null) return;
     _dragY = y;
     final row = _rowAt(y, d.visible.length);
-    if (row != null && row != d.to) HapticFeedback.selectionClick();
+    if (row != null && row != d.to) Haptic.tick();
     setState(() => row != null ? _applyDrag(row) : null);
     // Near the top or bottom the list scrolls on by itself, faster the closer the finger (2.54).
     final h = MediaQuery.sizeOf(context).height;
@@ -1320,6 +1320,7 @@ class _NovelPageState extends State<NovelPage> {
       on ? 'Added to Library' : 'Removed from Library',
       icon: on ? 'tick' : 'delete',
       undo: () => _setInLibrary(!on),
+      done: on,
     );
     // Settings › Tracking › Show tracking when I add a novel.
     if (on && (appPref(key: 'track.onadd') ?? 'off') == 'on' && trackers.any((t) => Trackers.login(t.id) != null)) {

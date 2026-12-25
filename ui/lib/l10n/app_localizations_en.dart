@@ -315,6 +315,12 @@ class AppLocalizationsEn extends AppLocalizations {
   String get reduceMotion => 'Reduce Motion';
 
   @override
+  String get haptics => 'Haptics';
+
+  @override
+  String get hapticsDetail => 'A light tap when a swipe, drag or action lands';
+
+  @override
   String get pureBlackWhenDark => 'Pure Black When Dark';
 
   @override

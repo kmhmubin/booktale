@@ -100,6 +100,8 @@
   "appIcon": "App Icon",
   "textSize": "Text Size",
   "reduceMotion": "Reduce Motion",
+  "haptics": "Haptics",
+  "hapticsDetail": "A light tap when a swipe, drag or action lands",
   "pureBlackWhenDark": "Pure Black When Dark",
   "savesBatteryOnOledScreens": "Saves battery on OLED screens",
   "eInkScreen": "E-ink Screen",

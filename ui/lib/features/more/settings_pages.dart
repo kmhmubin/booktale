@@ -956,6 +956,16 @@ class _AppearancePageState extends State<AppearancePage> {
               },
             ),
             SwitchRow(
+              key: const Key('appearance-haptics'),
+              label: l10n.haptics,
+              detail: l10n.hapticsDetail,
+              on: appLook.haptics,
+              onTap: () async {
+                await appLook.setHaptics(!appLook.haptics);
+                if (mounted) setState(() {});
+              },
+            ),
+            SwitchRow(
               key: const Key('appearance-eink'),
               label: l10n.eInkScreen,
               detail: l10n.blackAndWhitePageTurnsNo,

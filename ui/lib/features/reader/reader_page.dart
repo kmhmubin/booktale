@@ -204,6 +204,7 @@ class _ReaderPageState extends State<ReaderPage> with SingleTickerProviderStateM
       if (streak == null || !mounted || ModalRoute.of(context)?.isCurrent != true) return;
       final v = await statsView(range: StatsRange.week, offsetMinutes: _offset);
       if (!mounted) return;
+      Haptic.done(); // today's goal met
       Navigator.of(context).push(
         PageRouteBuilder<void>(
           transitionDuration: Motion.page,
@@ -1938,7 +1939,7 @@ class _ReaderPageState extends State<ReaderPage> with SingleTickerProviderStateM
                               setState(() => _scrubbing = on);
                               if (on) {
                                 _railTimer?.cancel();
-                                HapticFeedback.selectionClick();
+                                Haptic.tick();
                               } else {
                                 _railTimer = Timer(const Duration(milliseconds: 1500), () {
                                   if (mounted) _setRail(false);
@@ -2217,7 +2218,7 @@ class _ReaderPageState extends State<ReaderPage> with SingleTickerProviderStateM
     _overviewOpen = true;
     _clearSel();
     _setChrome(false);
-    HapticFeedback.selectionClick();
+    Haptic.tick();
     final ids = {for (var i = 0; i < _chapters.length; i++) _chapters[i].id: i};
     final current = _top?.chapter ?? _first;
     final pick = await ChapterOverview.open(

@@ -152,7 +152,7 @@ Future<bool> signIn(BuildContext context, SourceInfo s) async {
   // Kept for the source's own site: a sign-in page on another host (passport.webnovel.com) signs in the whole site.
   await saveClearance(url: s.baseUrl, cookie: cookie, userAgent: r!['userAgent'] as String);
   await setAppPref(key: 'signin.${s.id}', value: 'yes');
-  if (context.mounted) Toast.show(context, 'Signed in to ${s.name}', icon: 'tick');
+  if (context.mounted) Toast.show(context, 'Signed in to ${s.name}', icon: 'tick', done: true);
   return true;
 }
 

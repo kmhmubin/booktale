@@ -29,6 +29,10 @@ class AppLook with WidgetsBindingObserver {
   /// Pure black when dark: the dark themes' page becomes black (OLED).
   bool pureBlack = false;
 
+  /// Haptics (Settings › Appearance): every tap the app plays goes through [Haptic], which checks this. On by
+  /// default; the phone's own vibration setting still applies on top.
+  bool haptics = true;
+
   /// Read the saved choice; call once after the library is open.
   void load() {
     theme = appPref(key: 'theme') ?? theme;
@@ -36,6 +40,7 @@ class AppLook with WidgetsBindingObserver {
     reduceMotion = appPref(key: 'reduceMotion') == 'on';
     Paper.eink = appPref(key: 'eink') == 'on';
     pureBlack = appPref(key: 'pureBlack') == 'on';
+    haptics = appPref(key: 'haptics') != 'off';
     WidgetsBinding.instance.addObserver(this);
     _apply(force: true);
   }
@@ -49,6 +54,11 @@ class AppLook with WidgetsBindingObserver {
   void setEink(bool on) {
     Paper.eink = on;
     _apply(force: true);
+  }
+
+  Future<void> setHaptics(bool on) async {
+    haptics = on;
+    await setAppPref(key: 'haptics', value: on ? '' : 'off');
   }
 
   Future<void> setPureBlack(bool on) async {

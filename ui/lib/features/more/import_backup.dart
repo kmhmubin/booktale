@@ -317,7 +317,7 @@ Future<void> showAppImport(BuildContext context, String fileName, AppBackup b) a
       : ' · ${r.missingSources.length} need sources: ${r.missingSources.join(', ')}';
   final failed = r.failed == 0 ? '' : ' · ${r.failed} couldn’t load';
   final all = r.imported + joined;
-  Toast.show(root, 'Imported $all novel${all == 1 ? '' : 's'}$failed$missing', icon: 'check-circle');
+  Toast.show(root, 'Imported $all novel${all == 1 ? '' : 's'}$failed$missing', icon: 'check-circle', done: true);
 }
 
 /// Bring the backup's novels into the library from their sources, with progress, notes and reading lists.

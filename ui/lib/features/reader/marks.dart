@@ -7,7 +7,7 @@ import 'dart:ui' as ui;
 import 'package:flutter/foundation.dart' show listEquals;
 import 'package:flutter/rendering.dart' show OverflowBoxFit, RenderParagraph;
 import 'package:flutter/gestures.dart' show GestureDisposition, PanGestureRecognizer;
-import 'package:flutter/services.dart' show HapticFeedback, MethodChannel;
+import 'package:flutter/services.dart' show MethodChannel;
 import 'package:material_ui/material_ui.dart';
 import 'package:path_provider/path_provider.dart';
 
@@ -278,7 +278,7 @@ class _MarkedParagraphState extends State<MarkedParagraph> {
         ? TextRange(start: w.start, end: max(a, w.start + 1))
         : TextRange(start: min(a, w.end - 1), end: w.end);
     // A light tick per word taken in or let go.
-    if (next != widget.selection) HapticFeedback.selectionClick();
+    if (next != widget.selection) Haptic.tick();
     widget.onSelect(next);
   }
 
@@ -639,7 +639,7 @@ class _ModeBarState extends State<ModeBar> {
 
   void _pick(int i) {
     if (i == widget.mode) return;
-    HapticFeedback.selectionClick();
+    Haptic.tick();
     widget.onMode(i);
   }
 

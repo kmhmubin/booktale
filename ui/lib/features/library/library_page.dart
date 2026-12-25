@@ -293,7 +293,7 @@ class _LibraryPageState extends State<LibraryPage> {
         } else {
           await importBook(fileName: f.name, bytes: bytes);
         }
-        if (mounted) Toast.show(context, 'Added ${f.name}', icon: 'tick');
+        if (mounted) Toast.show(context, 'Added ${f.name}', icon: 'tick', done: true);
       } catch (e) {
         if (mounted) Toast.show(context, 'Couldn’t add ${f.name}: $e');
       }

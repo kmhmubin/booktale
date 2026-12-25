@@ -229,7 +229,7 @@ Future<bool> checkAlreadyInLibrary(
         final r = await moveNovel(from: match.bookId, to: info.bookId);
         libraryChanged.value++;
         if (r.queued > 0) kickDownloads().ignore();
-        if (context.mounted) Toast.show(context, 'Moved to ${source.name}', icon: 'tick');
+        if (context.mounted) Toast.show(context, 'Moved to ${source.name}', icon: 'tick', done: true);
       } catch (_) {
         if (context.mounted) Toast.show(context, 'Couldn’t move: ${source.name} didn’t load', icon: 'alert');
       }
@@ -269,7 +269,7 @@ Future<(SourceInfo, String)?> _confirmAndMove(BuildContext context, int bookId, 
     final r = await moveNovel(from: bookId, to: info.bookId);
     libraryChanged.value++;
     if (r.queued > 0) kickDownloads().ignore();
-    if (context.mounted) Toast.show(context, 'Moved to ${m.source.name}', icon: 'tick');
+    if (context.mounted) Toast.show(context, 'Moved to ${m.source.name}', icon: 'tick', done: true);
     return (m.source, m.card.url);
   } catch (e) {
     if (context.mounted) Toast.show(context, 'Couldn’t move: ${m.source.name} didn’t load', icon: 'alert');

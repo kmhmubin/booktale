@@ -429,7 +429,7 @@ class _PagesState extends State<_Pages> with SingleTickerProviderStateMixin {
       _dir = 0;
       _a.value = 0;
     });
-    HapticFeedback.selectionClick();
+    Haptic.tick();
     _report();
   }
 

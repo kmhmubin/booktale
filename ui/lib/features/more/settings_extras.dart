@@ -731,7 +731,7 @@ Future<bool> needKey(BuildContext context, String service, String feature) async
   if (go != true || !context.mounted) return false;
   final done = await Navigator.of(context)
       .push(MaterialPageRoute<String>(builder: (_) => AddProviderPage(service: service)));
-  if (done != null && context.mounted) Toast.show(context, done, icon: 'check-circle');
+  if (done != null && context.mounted) Toast.show(context, done, icon: 'check-circle', done: true);
   return aiProviders().containsKey(service);
 }
 
@@ -749,7 +749,7 @@ class _AiProvidersPageState extends State<AiProvidersPage> {
         .push(MaterialPageRoute<String>(builder: (_) => AddProviderPage(service: service)));
     if (!mounted) return;
     setState(() {});
-    if (done != null) Toast.show(context, done, icon: 'check-circle');
+    if (done != null) Toast.show(context, done, icon: 'check-circle', done: true);
   }
 
   @override
@@ -1492,7 +1492,7 @@ Future<bool> pickAppIcon(BuildContext context, String name) async {
     return false;
   }
   await setAppPref(key: 'app.icon', value: name);
-  if (context.mounted) Toast.show(context, 'Icon changed · your home screen may take a moment', icon: 'check-circle');
+  if (context.mounted) Toast.show(context, 'Icon changed · your home screen may take a moment', icon: 'check-circle', done: true);
   return true;
 }
 

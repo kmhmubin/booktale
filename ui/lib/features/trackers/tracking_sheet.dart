@@ -171,7 +171,7 @@ Future<bool> connectTracker(BuildContext context, Tracker t) async {
   try {
     final name = await Trackers.signIn(t);
     if (name == null) return false;
-    if (context.mounted) Toast.show(context, 'Connected as $name', icon: 'tick');
+    if (context.mounted) Toast.show(context, 'Connected as $name', icon: 'tick', done: true);
     return true;
   } catch (e) {
     // The service's own words help when it refuses for a reason other than a wrong password.
@@ -1120,7 +1120,10 @@ class _RepeatState extends State<_Repeat> {
 
   @override
   Widget build(BuildContext context) => GestureDetector(
-    onLongPressStart: (_) => _timer = Timer.periodic(const Duration(milliseconds: 140), (_) => widget.onStep()),
+    onLongPressStart: (_) => _timer = Timer.periodic(const Duration(milliseconds: 140), (_) {
+      Haptic.tick(); // a tick per step while held
+      widget.onStep();
+    }),
     onLongPressEnd: (_) => _stop(),
     onLongPressCancel: _stop,
     child: widget.child,

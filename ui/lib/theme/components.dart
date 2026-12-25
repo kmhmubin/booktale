@@ -8,6 +8,7 @@ import 'package:flutter/services.dart' show HapticFeedback;
 import 'package:flutter_svg/flutter_svg.dart';
 import 'package:material_ui/material_ui.dart';
 
+import 'look.dart' show appLook;
 import 'paper.dart';
 
 /// Hugeicons (stroke rounded) exported from the Figma Components page, recoloured per use. The SVGs paint in
@@ -86,13 +87,39 @@ class _PressableState extends State<Pressable> {
 
 DateTime _lastHold = DateTime(0);
 
+/// Haptics (docs/superpowers/specs/2026-12-24-motion-system-design.md): only what the finger feels happen, never
+/// on ordinary taps. Tick (`selectionClick`): a value lands under the finger (switch, segment, swipe past its
+/// commit point, reorder drop, stepper repeat, pull to check). Hold ([holdTap]): a long press or a lifted row.
+/// Done / error / warning: a [Toast] reports a finished action. The phone's own vibration setting turns them all
+/// off; tablets without a motor stay silent.
+///
 /// Light tap for a long press or a held menu opening. Once per 300 ms, so a held row that opens a held menu
 /// taps once.
 void holdTap() {
   final now = DateTime.now();
   if (now.difference(_lastHold) < const Duration(milliseconds: 300)) return;
   _lastHold = now;
-  HapticFeedback.lightImpact();
+  Haptic._play(HapticFeedback.lightImpact);
+}
+
+/// The only way the app plays a haptic, so Settings › Appearance › Haptics turns every one off. Phone and tablet
+/// alike.
+abstract final class Haptic {
+  static void _play(Future<void> Function() feel) {
+    if (appLook.haptics) feel();
+  }
+
+  /// A value lands under the finger.
+  static void tick() => _play(HapticFeedback.selectionClick);
+
+  /// A finished action the person asked for.
+  static void done() => _play(HapticFeedback.successNotification);
+
+  /// It failed.
+  static void error() => _play(HapticFeedback.errorNotification);
+
+  /// It couldn't run (offline).
+  static void warning() => _play(HapticFeedback.warningNotification);
 }
 
 /// [AnimatedSize] that steps straight to the new size when motion is off (E-ink): a zero-length AnimatedSize
@@ -226,7 +253,7 @@ class OptionChip extends StatelessWidget {
     child: Pressable(
       onTap: enabled
           ? () {
-              HapticFeedback.selectionClick();
+              Haptic.tick();
               onTap();
             }
           : null,
@@ -266,7 +293,7 @@ class ShelfChip extends StatelessWidget {
       button: true,
       child: Pressable(
         onTap: () {
-          if (!selected) HapticFeedback.selectionClick();
+          if (!selected) Haptic.tick();
           onTap();
         },
         child: Container(
@@ -722,7 +749,7 @@ class _BtSwitchState extends State<BtSwitch> {
   @override
   void didUpdateWidget(BtSwitch old) {
     super.didUpdateWidget(old);
-    if (old.on != widget.on) HapticFeedback.selectionClick(); // the thumb lands
+    if (old.on != widget.on) Haptic.tick(); // the thumb lands
   }
 
   @override
@@ -1302,6 +1329,10 @@ abstract final class Toast {
 
   /// [undo] adds a dimmed action after the text, labelled [action]. [bottom] overrides the distance
   /// from the bottom inset (default: just above the tab bar and reader pill).
+  ///
+  /// Haptic: a failure (`alert` icon) buzzes as an error, offline (`wifi-off`) as a warning, marked read
+  /// (`tick-double`) and [done] (a finished action the person asked for) as a success. Automatic notices and small
+  /// confirmations (Copied, Removed) stay silent.
   static void show(
     BuildContext context,
     String text, {
@@ -1311,7 +1342,18 @@ abstract final class Toast {
     double? bottom,
     Widget? leading,
     Key? key,
+    bool done = false,
   }) {
+    switch (icon) {
+      case 'alert':
+        Haptic.error();
+      case 'wifi-off':
+        Haptic.warning();
+      case 'tick-double':
+        Haptic.done();
+      default:
+        if (done) Haptic.done();
+    }
     _drop(); // a new toast replaces the old at once: two never overlap
     final overlay = Overlay.of(context, rootOverlay: true);
     final view = _view = GlobalKey<_ToastViewState>();
@@ -1599,6 +1641,10 @@ class Swipe extends StatelessWidget {
           ? DismissDirection.startToEnd
           : DismissDirection.endToStart,
       dismissThresholds: const {DismissDirection.startToEnd: 0.3, DismissDirection.endToStart: 0.3},
+      // Tick when the row passes its commit point, and again if pulled back under it.
+      onUpdate: (d) {
+        if (d.reached != d.previousReached) Haptic.tick();
+      },
       background: s != null ? _panel(s, true) : _panel(e!, false),
       secondaryBackground: e != null && s != null ? _panel(e, false) : null,
       confirmDismiss: (d) async {
