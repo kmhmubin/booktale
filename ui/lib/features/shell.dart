@@ -3,6 +3,7 @@ import 'trackers/trackers.dart' show Trackers;
 import 'more/downloads_page.dart';
 import 'more/more_page.dart';
 import 'more/streak_page.dart' show showRestDayNotice;
+import 'more/whats_new.dart' show showWhatsNewOnce;
 import 'search/search_page.dart';
 
 import 'package:flutter/foundation.dart' show TargetPlatform, defaultTargetPlatform;
@@ -73,7 +74,11 @@ class _HomeShellState extends State<HomeShell> with WidgetsBindingObserver {
     Sync.auto('start');
     Trackers.flush(); // tracker updates left waiting (offline, or closed within the Undo window)
     WidgetsBinding.instance.addPostFrameCallback((_) {
-      if (mounted) showRestDayNotice(context);
+      if (!mounted) return;
+      // After an update, What's New (Figma 7.68) once; then the rest-day notice.
+      showWhatsNewOnce(context, appVersion).then((_) {
+        if (mounted) showRestDayNotice(context);
+      });
     });
   }
 

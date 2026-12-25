@@ -351,6 +351,22 @@ class MainActivity : FlutterFragmentActivity() {
                         startActivity(Intent.createChooser(send, null))
                         result.success(null)
                     }
+                    // In-app update (Figma 7.72c): the downloaded APK to Android's installer. False, with Android's
+                    // "Install unknown apps" page opened, until Booktale is allowed to install.
+                    "installApk" -> {
+                        if (android.os.Build.VERSION.SDK_INT >= 26 && !packageManager.canRequestPackageInstalls()) {
+                            startActivity(Intent(android.provider.Settings.ACTION_MANAGE_UNKNOWN_APP_SOURCES,
+                                android.net.Uri.parse("package:$packageName")))
+                            result.success(false)
+                        } else {
+                            val uri = androidx.core.content.FileProvider.getUriForFile(
+                                this, "$packageName.files", java.io.File(call.arguments as String))
+                            startActivity(Intent(Intent.ACTION_VIEW)
+                                .setDataAndType(uri, "application/vnd.android.package-archive")
+                                .addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION or Intent.FLAG_ACTIVITY_NEW_TASK))
+                            result.success(true)
+                        }
+                    }
                     // Image viewer (Figma 3.59): Share and Save an illustration.
                     "shareImage" -> {
                         val src = java.io.File(call.arguments as String)

@@ -2,4 +2,6 @@
 <!-- Image viewer Share (Figma 3.59): copies of illustrations handed to other apps. -->
 <paths>
     <cache-path name="shared" path="shared/" />
+    <!-- In-app update (Figma 7.72c): the downloaded release APK. -->
+    <cache-path name="updates" path="updates/" />
 </paths>

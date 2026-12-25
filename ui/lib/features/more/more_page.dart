@@ -24,6 +24,7 @@ import 'downloads_page.dart';
 import 'notes_page.dart';
 import 'settings_extras.dart';
 import 'stats_page.dart';
+import 'whats_new.dart';
 import 'settings_pages.dart';
 
 const appVersion = '0.1'; // ponytail: kept by hand next to pubspec's version; package_info when builds get numbered.
@@ -585,6 +586,10 @@ class AboutPage extends StatelessWidget {
               l10n.appUpdates,
               value: l10n.check,
               onTap: () async {
+                final d = UpdateDownload.i;
+                if (d.release != null && d.phase != UpdatePhase.available) {
+                  return showUpdateAvailable(context, appVersion, d.release!); // downloading, ready or failed
+                }
                 try {
                   final r = await latestRelease(appVersion);
                   if (!context.mounted) return;

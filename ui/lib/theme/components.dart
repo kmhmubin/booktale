@@ -318,9 +318,12 @@ class ShelfChip extends StatelessWidget {
 
 /// Primary action: inverse pill (Figma "Browse Novels").
 class PillButton extends StatelessWidget {
-  const PillButton({super.key, required this.label, required this.onTap, this.height = 48, this.padding = 28});
+  const PillButton({super.key, required this.label, required this.onTap, this.height = 48, this.padding = 28, this.icon});
 
   final String label;
+
+  /// Before the label (Figma 7.72 Download Update).
+  final String? icon;
   final VoidCallback? onTap;
   final double height, padding;
 
@@ -336,7 +339,10 @@ class PillButton extends StatelessWidget {
         child: Row(
           mainAxisSize: MainAxisSize.min,
           mainAxisAlignment: MainAxisAlignment.center, // centred when stretched full width (Figma 4.31)
-          children: [Text(label, style: Txt.button.copyWith(color: Paper.onInverse))],
+          children: [
+            if (icon != null) ...[BtIcon(icon!, size: 18, color: Paper.onInverse), const SizedBox(width: 8)],
+            Text(label, style: Txt.button.copyWith(color: Paper.onInverse)),
+          ],
         ),
       ),
     ),
@@ -379,6 +385,7 @@ class SoftButton extends StatelessWidget {
           ),
           child: Row(
             mainAxisSize: MainAxisSize.min,
+            mainAxisAlignment: MainAxisAlignment.center, // centred when stretched (Figma 7.72b Hide | Cancel)
             children: [
               if (icon != null) ...[BtIcon(icon!, size: 18, color: color), const SizedBox(width: 6)],
               Flexible(

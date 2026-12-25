@@ -11,6 +11,7 @@ import 'features/more/booktale_folder.dart' show bringLocalBooks, startLogging;
 import 'features/more/settings_extras.dart' show AppLockGate, ErrorScreen, syncAppIcon;
 import 'features/onboarding/onboarding.dart';
 import 'features/shell.dart';
+import 'features/more/more_page.dart' show appVersion;
 import 'src/rust/api/extensions.dart' show setTestSources;
 import 'src/rust/api/library.dart';
 import 'src/rust/frb_generated.dart';
@@ -31,6 +32,7 @@ Future<void> main() async {
   bringLocalBooks();
   await dropRemovedServices();
   _onboard.value = await needsOnboarding();
+  if (_onboard.value) await setAppPref(key: 'whats-new-seen', value: appVersion); // fresh install: nothing new to show
   appLook.load();
   syncAppIcon();
   // Figma 7.73 in place of a screen that failed to build; small pieces get a quiet line instead.
