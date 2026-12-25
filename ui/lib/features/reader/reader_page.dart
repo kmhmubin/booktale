@@ -1124,7 +1124,7 @@ class _ReaderPageState extends State<ReaderPage> with SingleTickerProviderStateM
     if (box == null || !box.attached || _scrubbing || !_scroll.hasClients) return;
     final top = box.localToGlobal(Offset.zero).dy;
     final h = MediaQuery.sizeOf(context).height;
-    final reserve = _chrome ? 220.0 : 120.0; // mini player (+ pill) at the bottom
+    final reserve = _chrome ? 220.0 : 120.0; // the listening bar and pill, or the bottom fade
     if (top >= _anchorY && top + min(box.size.height, 200) <= h - reserve) return;
     final to = _scroll.offset + top - _anchorY - 24;
     if (Paper.eink) return _scroll.jumpTo(to);
@@ -1880,7 +1880,6 @@ class _ReaderPageState extends State<ReaderPage> with SingleTickerProviderStateM
                       opacity:
                           _chrome ||
                               _auto ||
-                              _listening ||
                               _sel != null ||
                               _search != null ||
                               !(_settings?.value.showProgress ?? true)
@@ -2204,23 +2203,19 @@ class _ReaderPageState extends State<ReaderPage> with SingleTickerProviderStateM
                       ),
                     ),
                   ),
-                // Now playing (Figma 3.36; above the pill when the controls show, 3.37).
+                // Now playing, above the pill (Figma 3.37). Hides with the controls: the voice keeps going.
                 if (_listening)
-                  AnimatedPositioned(
-                    duration: Motion.quick,
-                    curve: Motion.curve,
-                    left: 0,
-                    right: 0,
-                    bottom: _chrome ? barBottom(context) + 52 + 10 : 28,
-                    child: Center(
-                      child: NowPlayingBar(
-                        book: widget.book,
-                        chapter: (_spokenNow ?? _top)?.chapter ?? current,
-                        title: _chapters[(_spokenNow ?? _top)?.chapter ?? current].title,
-                        speaking: _speaking,
-                        onPlayPause: listening.playPause,
-                        onOpen: () => NowPlayingPage.open(context),
-                      ),
+                  _Chrome(
+                    visible: _chrome,
+                    top: false,
+                    lift: 52 + 10,
+                    child: NowPlayingBar(
+                      book: widget.book,
+                      chapter: (_spokenNow ?? _top)?.chapter ?? current,
+                      title: _chapters[(_spokenNow ?? _top)?.chapter ?? current].title,
+                      speaking: _speaking,
+                      onPlayPause: listening.playPause,
+                      onOpen: () => NowPlayingPage.open(context),
                     ),
                   ),
                 if (_pinchCoach) Positioned.fill(child: PinchCoach(total: _chapters.length)),
@@ -2393,9 +2388,10 @@ class _ReaderPageState extends State<ReaderPage> with SingleTickerProviderStateM
 
 /// Top controls or bottom pill; fades away while reading.
 class _Chrome extends StatelessWidget {
-  const _Chrome({required this.visible, required this.top, required this.child});
+  const _Chrome({required this.visible, required this.top, this.lift = 0, required this.child});
 
   final bool visible;
+  final double lift; // above the bottom pill
   final bool top;
   final Widget child;
 
@@ -2406,7 +2402,7 @@ class _Chrome extends StatelessWidget {
       top: top ? pad.top : null,
       left: 0,
       right: 0,
-      bottom: top ? null : barBottom(context),
+      bottom: top ? null : barBottom(context) + lift,
       child: IgnorePointer(
         ignoring: !visible,
         child: AnimatedOpacity(
