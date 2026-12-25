@@ -529,6 +529,7 @@ class _PagesState extends State<_Pages> with SingleTickerProviderStateMixin {
         // Turning on, the current page curls away from its right-hand corner over the next one; turning
         // back, the previous page uncurls over the current one (Figma 3.64).
         final raw = _a.value;
+        if (widget.spread) return _spreadCurl(page, other, Curves.easeInOut.transform(_dir > 0 ? raw : 1 - raw));
         return PageCurl(
           top: face(_dir > 0 ? page : other),
           under: face(_dir > 0 ? other : page),
@@ -546,6 +547,60 @@ class _PagesState extends State<_Pages> with SingleTickerProviderStateMixin {
           ],
         );
     }
+  }
+
+  /// Curl on a spread: only the right-hand page curls, its fold stopping at the spine, as in a book. The new
+  /// left-hand page is uncovered as the turned leaf would land: from the spine in the second half of a turn on,
+  /// from the outer edge in the first half of a turn back.
+  // ponytail: the flap's back is drawn plain, not as the new left page; a two-sided leaf needs PageCurl to draw a back face.
+  Widget _spreadCurl(_Page page, _Page other, double progress) {
+    final w = widget.spec.size.width;
+    Widget half(_Page? p) => ColoredBox(color: widget.bg, child: p == null ? const SizedBox.expand() : _pageView(p));
+    final on = _dir > 0;
+    final shown = (on ? (progress - 0.5) * 2 : (1 - progress) * 2).clamp(0.0, 1.0);
+    return ColoredBox(
+      color: widget.bg,
+      child: Row(
+        children: [
+          SizedBox(
+            width: w,
+            child: Stack(
+              fit: StackFit.expand,
+              children: [
+                half(page),
+                Positioned(
+                  top: 0,
+                  bottom: 0,
+                  left: on ? null : 0,
+                  right: on ? 0 : null,
+                  width: w * shown,
+                  child: ClipRect(
+                    child: OverflowBox(
+                      alignment: on ? Alignment.centerRight : Alignment.centerLeft,
+                      minWidth: w,
+                      maxWidth: w,
+                      child: half(other),
+                    ),
+                  ),
+                ),
+              ],
+            ),
+          ),
+          const Spacer(),
+          SizedBox(
+            width: w,
+            child: PageCurl(
+              top: half(_beside(on ? page : other)),
+              under: half(_beside(on ? other : page)),
+              progress: progress,
+              lift: _lift,
+              fromTop: _fromTop,
+              bg: widget.bg,
+            ),
+          ),
+        ],
+      ),
+    );
   }
 
   Widget _pageView(_Page p) {

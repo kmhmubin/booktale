@@ -1668,7 +1668,8 @@ class _ReaderPageState extends State<ReaderPage> with SingleTickerProviderStateM
         backgroundColor: Paper.bg,
         body: error == null
             ? Center(child: CircularProgressIndicator(color: Paper.accent))
-            : Padding(
+            : Center(
+              child: Padding(
                 padding: const EdgeInsets.all(32),
                 child: Column(
                   mainAxisAlignment: MainAxisAlignment.center,
@@ -1694,6 +1695,7 @@ class _ReaderPageState extends State<ReaderPage> with SingleTickerProviderStateM
                   ],
                 ),
               ),
+            ),
       );
     }
     final look = ReaderLook.of(settings, Paper.t.dark ? Brightness.dark : Brightness.light);
