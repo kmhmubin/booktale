@@ -87,6 +87,16 @@ impl Store {
         Ok((out, total))
     }
 
+    /// Every library novel from a source: (id, title).
+    pub fn online_books(&self) -> Result<Vec<(i64, String)>> {
+        let mut st = self.conn.prepare(
+            "SELECT id, title FROM books WHERE in_library = 1 AND deleted_at IS NULL AND source_id IS NOT NULL
+               AND remote_id IS NOT NULL ORDER BY title COLLATE NOCASE",
+        )?;
+        let rows = st.query_map([], |r| Ok((r.get(0)?, r.get(1)?)))?;
+        Ok(rows.collect::<rusqlite::Result<_>>()?)
+    }
+
     /// After a check saved the whole chapter list: chapters past the last check's count are new (stamped now).
     /// The first check only sets the baseline. Returns how many are new.
     pub fn mark_new_chapters(&self, book_id: i64) -> Result<u32> {

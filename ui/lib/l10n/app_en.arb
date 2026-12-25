@@ -445,5 +445,9 @@
   "resetFileMessage": "Title, author, description, tags and cover go back to what the book file says.",
   "resetSourceTitle": "Reset to source info?",
   "resetSourceMessage": "Your title, author, description, tags and cover are replaced by the source’s.",
-  "couldntReset": "Couldn’t reset this book."
+  "couldntReset": "Couldn’t reset this book.",
+  "screenRotation": "Screen Rotation",
+  "hideExtraTitlesCredits": "Hide Extra Titles & Credits",
+  "pitch": "Pitch",
+  "refreshNovelDetails": "Refresh Novel Details"
 }

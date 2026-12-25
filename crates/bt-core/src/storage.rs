@@ -667,6 +667,10 @@ impl Store {
         Ok(())
     }
 
+    pub fn chapter_title(&self, chapter_id: i64) -> Result<String> {
+        Ok(self.conn.query_row("SELECT title FROM chapters WHERE id = ?1", [chapter_id], |r| r.get(0))?)
+    }
+
     /// The chapter's blocks from its zstd file. `NotFound` if the chapter has no stored content.
     pub fn chapter_blocks(&self, chapter_id: i64) -> Result<Vec<ReaderBlock>> {
         let rel: Option<String> = self

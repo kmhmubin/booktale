@@ -76,7 +76,7 @@ double contrast(Color a, Color b) {
 }
 
 /// Body and heading styles for the reader from the saved settings.
-({TextStyle body, TextStyle heading, double side, TextAlign align}) readerText(ReaderSettings s, ReaderLook look) {
+({TextStyle body, TextStyle heading, double side, double gap, TextAlign align}) readerText(ReaderSettings s, ReaderLook look) {
   final size = 19 * s.textScale;
   final line = switch (s.lineSpacing) {
     Spacing.tight => 1.45,
@@ -91,6 +91,8 @@ double contrast(Color a, Color b) {
     fontWeight: w,
     fontVariations: [FontVariation.weight(w.value.toDouble())],
     color: look.fg,
+    letterSpacing: size * switch (s.letterSpacing) { Spacing.tight => -0.015, Spacing.normal => 0, Spacing.loose => 0.04 },
+    wordSpacing: size * switch (s.wordSpacing) { Spacing.tight => -0.06, Spacing.normal => 0, Spacing.loose => 0.16 },
   );
   final heading = Txt.novelTitleL.copyWith(fontFamily: readerFamily(s.font), fontSize: 26 * s.textScale, color: look.fg);
   final side = switch (s.margins) {
@@ -98,8 +100,41 @@ double contrast(Color a, Color b) {
     Margins.normal => 24.0,
     Margins.wide => 40.0,
   };
-  return (body: body, heading: heading, side: side, align: s.justify ? TextAlign.justify : TextAlign.start);
+  return (body: body, heading: heading, side: side, gap: readerGap(s), align: s.justify ? TextAlign.justify : TextAlign.start);
 }
+
+/// Space after a paragraph.
+double readerGap(ReaderSettings s) =>
+    switch (s.paragraphSpacing) { Spacing.tight => 8, Spacing.normal => 16, Spacing.loose => 28 };
+
+/// Night Warmth over the page: multiplied in, so white paper turns amber and black stays black. Empty rather than
+/// null when off: Container drops a null one from the tree, and the page under it would lose its place.
+Decoration warmthOver(ReaderSettings s) => s.warmth <= 0
+    ? const BoxDecoration()
+    : BoxDecoration(
+        color: Color.lerp(const Color(0xFFFFFFFF), const Color(0xFFFFB066), s.warmth),
+        backgroundBlendMode: BlendMode.multiply,
+      );
+
+const orientationLabels = {'auto': 'Follow Device', 'portrait': 'Portrait', 'landscape': 'Landscape'};
+
+/// Screen Rotation's choices, for Customize and Settings › Reader.
+Future<String?> pickOrientation(BuildContext context, Rect anchor, String current, {bool above = false}) =>
+    showPopover<String>(
+      context,
+      anchor: anchor,
+      width: 220,
+      above: above,
+      items: (context) => [
+        for (final MapEntry(:key, :value) in orientationLabels.entries)
+          MenuRow(
+            key: Key('orientation-$key'),
+            label: value,
+            trailing: key == current ? BtIcon('tick', size: 18, color: Paper.accent) : null,
+            onTap: () => Navigator.of(context).pop(key),
+          ),
+      ],
+    );
 
 const _screen = MethodChannel('booktale/screen');
 
@@ -216,28 +251,32 @@ class _AppearanceSheetState extends State<_AppearanceSheet> {
       palette: p,
       child: Padding(
         padding: EdgeInsets.fromLTRB(8, 0, 8, sheetGap(context)),
-        child: Glass(
-          radius: 36,
-          color: p.sheet,
-          child: Material(
-            type: MaterialType.transparency,
-            child: Padding(
-              padding: const EdgeInsets.fromLTRB(20, 18, 20, 22),
-              child: animatedSize(
-                duration: Motion.quick,
-                alignment: Alignment.bottomCenter,
-                // Narrow phones with the keyboard up: the page scrolls inside the sheet.
-                child: _page == _Page.fonts
-                    ? _fontsPage(p)
-                    : SingleChildScrollView(
-                        child: switch (_page) {
-                          _Page.themes => _themesPage(p, look),
-                          _Page.customize => _customizePage(p),
-                          _ => _createPage(p),
-                        },
-                      ),
+        child: ConstrainedBox(
+          // Some of the page stays in view: to see a change on it, and to tap to close.
+          constraints: BoxConstraints(maxHeight: MediaQuery.sizeOf(context).height * 0.8),
+          child: Glass(
+            radius: 36,
+            color: p.sheet,
+            child: Material(
+              type: MaterialType.transparency,
+              child: Padding(
+                padding: const EdgeInsets.fromLTRB(20, 18, 20, 22),
+                child: animatedSize(
+                  duration: Motion.quick,
+                  alignment: Alignment.bottomCenter,
+                  // Narrow phones with the keyboard up: the page scrolls inside the sheet.
+                  child: _page == _Page.fonts
+                      ? _fontsPage(p)
+                      : SingleChildScrollView(
+                          child: switch (_page) {
+                            _Page.themes => _themesPage(p, look),
+                            _Page.customize => _customizePage(p),
+                            _ => _createPage(p),
+                          },
+                        ),
+                ),
               ),
-            ),
+          ),
           ),
         ),
       ),
@@ -369,25 +408,16 @@ class _AppearanceSheetState extends State<_AppearanceSheet> {
                 children: [
                   BtIcon('sun', size: 16, color: p.fg2),
                   Expanded(
-                    child: SliderTheme(
-                      data: SliderThemeData(
-                        trackHeight: 4,
-                        activeTrackColor: p.fg,
-                        inactiveTrackColor: p.sep,
-                        thumbColor: const Color(0xFFFFFFFF),
-                        overlayShape: SliderComponentShape.noOverlay,
-                        thumbShape: const RoundSliderThumbShape(enabledThumbRadius: 10, elevation: 2),
-                      ),
-                      child: Padding(
-                        padding: const EdgeInsets.symmetric(horizontal: 12),
-                        child: Slider(
-                          value: _brightness!,
-                          semanticFormatterCallback: (v) => 'Brightness ${(v * 100).round()}%',
-                          onChanged: (v) {
-                            setState(() => _brightness = v);
-                            _screen.invokeMethod<void>('setBrightness', max(v, 0.01));
-                          },
-                        ),
+                    child: Padding(
+                      padding: const EdgeInsets.symmetric(horizontal: 12),
+                      child: _slider(
+                        p,
+                        value: _brightness!,
+                        label: 'Brightness',
+                        onChanged: (v) {
+                          setState(() => _brightness = v);
+                          _screen.invokeMethod<void>('setBrightness', max(v, 0.01));
+                        },
                       ),
                     ),
                   ),
@@ -429,6 +459,20 @@ class _AppearanceSheetState extends State<_AppearanceSheet> {
               trailing: BtSwitch(on: _s.nightInDarkMode),
             ),
             OptionRow(
+              label: 'Night Warmth',
+              trailing: SizedBox(
+                width: 140,
+                child: _slider(
+                  p,
+                  key: const Key('warmth'),
+                  value: _s.warmth,
+                  label: 'Night Warmth',
+                  onChanged: (v) => widget.settings.value = _s.copy(warmth: v),
+                  onChangeEnd: (v) => _set(_s.copy(warmth: v)),
+                ),
+              ),
+            ),
+            OptionRow(
               key: const Key('customize'),
               label: 'Customize',
               onTap: () => _go(_Page.customize),
@@ -439,6 +483,41 @@ class _AppearanceSheetState extends State<_AppearanceSheet> {
       ],
     );
   }
+
+  Widget _slider(
+    Palette p, {
+    Key? key,
+    required double value,
+    required String label,
+    required ValueChanged<double> onChanged,
+    ValueChanged<double>? onChangeEnd,
+  }) => SliderTheme(
+    data: SliderThemeData(
+      trackHeight: 4,
+      activeTrackColor: p.fg,
+      inactiveTrackColor: p.sep,
+      thumbColor: const Color(0xFFFFFFFF),
+      overlayShape: SliderComponentShape.noOverlay,
+      thumbShape: const RoundSliderThumbShape(enabledThumbRadius: 10, elevation: 2),
+    ),
+    child: Slider(
+      key: key,
+      value: value,
+      semanticFormatterCallback: (v) => '$label ${(v * 100).round()}%',
+      onChanged: onChanged,
+      onChangeEnd: onChangeEnd,
+    ),
+  );
+
+  Widget _spacingRow(String label, Spacing value, ReaderSettings Function(Spacing) change) => OptionRow(
+    label: label,
+    trailing: _Segmented(
+      key: Key('${label.toLowerCase()}-spacing'),
+      labels: const ['Tight', 'Normal', 'Loose'],
+      index: value.index,
+      onChanged: (i) => _set(change(Spacing.values[i])),
+    ),
+  );
 
   Widget _customizePage(Palette p) => Column(
     key: const ValueKey('customize'),
@@ -469,7 +548,7 @@ class _AppearanceSheetState extends State<_AppearanceSheet> {
               justify: false,
               bold: false,
               font: readerFontList.first.name,
-            ),
+            ).copy(paragraphSpacing: Spacing.normal, letterSpacing: Spacing.normal, wordSpacing: Spacing.normal),
           ),
         ),
       ),
@@ -516,6 +595,44 @@ class _AppearanceSheetState extends State<_AppearanceSheet> {
             onTap: () => _set(_s.copy(keepScreenOn: !_s.keepScreenOn)),
             trailing: BtSwitch(on: _s.keepScreenOn),
           ),
+          Builder(
+            builder: (cx) => OptionRow(
+              key: const Key('customize-orientation'),
+              label: 'Screen Rotation',
+              onTap: () async {
+                final v = await pickOrientation(cx, rectOf(cx), _s.orientation, above: true);
+                if (v != null && mounted) _set(_s.copy(orientation: v));
+              },
+              trailing: Row(
+                mainAxisSize: MainAxisSize.min,
+                children: [
+                  Text(orientationLabels[_s.orientation]!, style: Txt.body.copyWith(color: p.fg2)),
+                  const SizedBox(width: 6),
+                  BtIcon('chev-right', size: 15, color: p.fg2),
+                ],
+              ),
+            ),
+          ),
+          OptionRow(
+            key: const Key('customize-hide-bloat'),
+            label: 'Hide Extra Titles & Credits',
+            onTap: () => _set(_s.copy(hideBloat: !_s.hideBloat)),
+            trailing: BtSwitch(on: _s.hideBloat),
+          ),
+        ],
+      ),
+      const SizedBox(height: 14),
+      Padding(
+        padding: const EdgeInsets.symmetric(horizontal: 16),
+        child: Text('Spacing', style: Txt.footnote.copyWith(color: p.fg2)),
+      ),
+      const SizedBox(height: 14),
+      _Options(
+        children: [
+          _spacingRow('Line', _s.lineSpacing, (v) => _s.copy(lineSpacing: v)),
+          _spacingRow('Paragraph', _s.paragraphSpacing, (v) => _s.copy(paragraphSpacing: v)),
+          _spacingRow('Word', _s.wordSpacing, (v) => _s.copy(wordSpacing: v)),
+          _spacingRow('Letter', _s.letterSpacing, (v) => _s.copy(letterSpacing: v)),
         ],
       ),
       const SizedBox(height: 14),
@@ -526,15 +643,6 @@ class _AppearanceSheetState extends State<_AppearanceSheet> {
       const SizedBox(height: 14),
       _Options(
         children: [
-          OptionRow(
-            label: 'Line Spacing',
-            trailing: _Segmented(
-              key: const Key('line-spacing'),
-              labels: const ['Tight', 'Normal', 'Loose'],
-              index: _s.lineSpacing.index,
-              onChanged: (i) => _set(_with(lineSpacing: Spacing.values[i])),
-            ),
-          ),
           OptionRow(
             label: 'Margins',
             trailing: _Segmented(
@@ -1175,6 +1283,12 @@ extension ReaderSettingsCopy on ReaderSettings {
     bool? hideStatusBar,
     bool? paged,
     String? pageTurn,
+    Spacing? paragraphSpacing,
+    Spacing? letterSpacing,
+    Spacing? wordSpacing,
+    double? warmth,
+    String? orientation,
+    bool? hideBloat,
   }) => ReaderSettings(
     theme: theme ?? this.theme,
     nightInDarkMode: nightInDarkMode ?? this.nightInDarkMode,
@@ -1191,5 +1305,11 @@ extension ReaderSettingsCopy on ReaderSettings {
     hideStatusBar: hideStatusBar ?? this.hideStatusBar,
     paged: paged ?? this.paged,
     pageTurn: pageTurn ?? this.pageTurn,
+    paragraphSpacing: paragraphSpacing ?? this.paragraphSpacing,
+    letterSpacing: letterSpacing ?? this.letterSpacing,
+    wordSpacing: wordSpacing ?? this.wordSpacing,
+    warmth: warmth ?? this.warmth,
+    orientation: orientation ?? this.orientation,
+    hideBloat: hideBloat ?? this.hideBloat,
   );
 }

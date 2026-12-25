@@ -140,6 +140,7 @@ class _ReaderPageState extends State<ReaderPage> with SingleTickerProviderStateM
 
   Offset? _down; // where the last finger went down: Tap Edges (Figma 7.52) needs the side of the page
   bool _keepOn = false, _volumeKeys = false;
+  String _orientation = 'auto';
   static const _keys = MethodChannel('booktale/keys'); // Android sends volume keys here while they turn pages
 
   static const _prefetch = 8; // load the next chapter when this many blocks are left
@@ -277,6 +278,7 @@ class _ReaderPageState extends State<ReaderPage> with SingleTickerProviderStateM
     listening.removeListener(_pollListen);
     _keys.setMethodCallHandler(null);
     if (_volumeKeys) _screen.invokeMethod<void>('volumeKeys', false).ignore();
+    if (_orientation != 'auto') SystemChrome.setPreferredOrientations(const []);
     if (_keepOn) _screen.invokeMethod<void>('keepOn', false).ignore();
     // Read-aloud keeps going after the reader closes: the mini player above the tab bar carries it (HomeShell).
     _exclude(null);
@@ -356,6 +358,14 @@ class _ReaderPageState extends State<ReaderPage> with SingleTickerProviderStateM
       _keepOn = s.keepScreenOn;
       // A window flag: Android lays the window out again, which held up a frame of the slide in.
       _afterSlide(() => _screen.invokeMethod<void>('keepOn', _keepOn).ignore());
+    }
+    if (s.orientation != _orientation) {
+      _orientation = s.orientation;
+      SystemChrome.setPreferredOrientations(switch (_orientation) {
+        'portrait' => const [DeviceOrientation.portraitUp, DeviceOrientation.portraitDown],
+        'landscape' => const [DeviceOrientation.landscapeLeft, DeviceOrientation.landscapeRight],
+        _ => const [],
+      });
     }
     if (s.volumeKeys != _volumeKeys) {
       _volumeKeys = s.volumeKeys;
@@ -638,7 +648,11 @@ class _ReaderPageState extends State<ReaderPage> with SingleTickerProviderStateM
     final id = _chapters[it.chapter].id;
     final current = _search?.hit;
     final image = b.image;
-    Widget text = image != null
+    final hidden = b.bloat && _settings!.value.hideBloat;
+    if (hidden && !start) return SizedBox(height: it.last ? 56 : 0);
+    Widget text = hidden
+        ? const SizedBox.shrink() // the chapter's opening still shows above it
+        : image != null
         ? ChapterImage(path: image, online: widget.book.sourceId != null, onTapText: _pageTap)
         : !whole
         ? _slice(_Slice(it, a, end), align, body, heading, scroll: true)
@@ -748,7 +762,7 @@ class _ReaderPageState extends State<ReaderPage> with SingleTickerProviderStateM
       metaData: it,
       behavior: HitTestBehavior.translucent,
       child: Padding(
-        padding: EdgeInsets.only(bottom: end < b.text.length ? 0 : (b.heading ? 24 : 16) + (it.last ? 56 : 0)),
+        padding: EdgeInsets.only(bottom: end < b.text.length ? 0 : (hidden ? 0 : b.heading ? 24 : readerGap(_settings!.value)) + (it.last ? 56 : 0)),
         child: !start
             ? text
             : Column(
@@ -1752,7 +1766,9 @@ class _ReaderPageState extends State<ReaderPage> with SingleTickerProviderStateM
           child: Scaffold(
             key: _scaffoldKey,
             backgroundColor: look.bg,
-            body: Stack(
+            body: Container(
+              foregroundDecoration: warmthOver(settings),
+              child: Stack(
               children: [
                 Listener(
                   onPointerDown: (e) {
@@ -1788,6 +1804,8 @@ class _ReaderPageState extends State<ReaderPage> with SingleTickerProviderStateM
                                 kicker: kicker,
                                 align: text.align,
                                 scaler: MediaQuery.textScalerOf(context),
+                                gap: text.gap,
+                                hideBloat: settings.hideBloat,
                               ),
                               turn: settings.pageTurn,
                               bg: look.bg,
@@ -2208,6 +2226,7 @@ class _ReaderPageState extends State<ReaderPage> with SingleTickerProviderStateM
                 if (_coach && settings.paged)
                   Positioned.fill(child: _TapZones(onDone: () => setState(() => _coach = false))),
               ],
+            ),
             ),
           ),
         ),

@@ -328,12 +328,16 @@ class Block {
   /// An illustration (Figma 3.58): absolute path of the image file; `text` is empty.
   final String? image;
 
+  /// A repeated chapter title or a credit line; not shown when `hide_bloat` is on.
+  final bool bloat;
+
   const Block({
     required this.heading,
     required this.text,
     required this.start,
     required this.end,
     this.image,
+    required this.bloat,
   });
 
   @override
@@ -342,7 +346,8 @@ class Block {
       text.hashCode ^
       start.hashCode ^
       end.hashCode ^
-      image.hashCode;
+      image.hashCode ^
+      bloat.hashCode;
 
   @override
   bool operator ==(Object other) =>
@@ -353,7 +358,8 @@ class Block {
           text == other.text &&
           start == other.start &&
           end == other.end &&
-          image == other.image;
+          image == other.image &&
+          bloat == other.bloat;
 }
 
 class BookItem {
@@ -663,6 +669,9 @@ class ReaderSettings {
   final Margins margins;
   final bool justify;
   final bool bold;
+  final Spacing paragraphSpacing;
+  final Spacing letterSpacing;
+  final Spacing wordSpacing;
   final bool keepScreenOn;
   final bool volumeKeys;
   final bool tapEdges;
@@ -670,6 +679,9 @@ class ReaderSettings {
   final bool hideStatusBar;
   final bool paged;
   final String pageTurn;
+  final double warmth;
+  final String orientation;
+  final bool hideBloat;
 
   const ReaderSettings({
     required this.theme,
@@ -680,6 +692,9 @@ class ReaderSettings {
     required this.margins,
     required this.justify,
     required this.bold,
+    required this.paragraphSpacing,
+    required this.letterSpacing,
+    required this.wordSpacing,
     required this.keepScreenOn,
     required this.volumeKeys,
     required this.tapEdges,
@@ -687,6 +702,9 @@ class ReaderSettings {
     required this.hideStatusBar,
     required this.paged,
     required this.pageTurn,
+    required this.warmth,
+    required this.orientation,
+    required this.hideBloat,
   });
 
   @override
@@ -699,13 +717,19 @@ class ReaderSettings {
       margins.hashCode ^
       justify.hashCode ^
       bold.hashCode ^
+      paragraphSpacing.hashCode ^
+      letterSpacing.hashCode ^
+      wordSpacing.hashCode ^
       keepScreenOn.hashCode ^
       volumeKeys.hashCode ^
       tapEdges.hashCode ^
       showProgress.hashCode ^
       hideStatusBar.hashCode ^
       paged.hashCode ^
-      pageTurn.hashCode;
+      pageTurn.hashCode ^
+      warmth.hashCode ^
+      orientation.hashCode ^
+      hideBloat.hashCode;
 
   @override
   bool operator ==(Object other) =>
@@ -720,13 +744,19 @@ class ReaderSettings {
           margins == other.margins &&
           justify == other.justify &&
           bold == other.bold &&
+          paragraphSpacing == other.paragraphSpacing &&
+          letterSpacing == other.letterSpacing &&
+          wordSpacing == other.wordSpacing &&
           keepScreenOn == other.keepScreenOn &&
           volumeKeys == other.volumeKeys &&
           tapEdges == other.tapEdges &&
           showProgress == other.showProgress &&
           hideStatusBar == other.hideStatusBar &&
           paged == other.paged &&
-          pageTurn == other.pageTurn;
+          pageTurn == other.pageTurn &&
+          warmth == other.warmth &&
+          orientation == other.orientation &&
+          hideBloat == other.hideBloat;
 }
 
 class ReadingPosition {

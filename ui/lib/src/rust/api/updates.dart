@@ -18,6 +18,15 @@ import 'sources.dart';
 Future<List<UpdateTarget>> updateTargets() =>
     RustLib.instance.api.crateApiUpdatesUpdateTargets();
 
+/// Every library novel from a source, whatever Update Settings skips, for Refresh Novel Details.
+Future<List<UpdateTarget>> refreshTargets() =>
+    RustLib.instance.api.crateApiUpdatesRefreshTargets();
+
+/// Load a novel's details and cover from its source again. Details and covers the user edited stay, as they do on
+/// every load; new chapters found here still count as new at the next check.
+Future<void> refreshDetails({required PlatformInt64 bookId}) =>
+    RustLib.instance.api.crateApiUpdatesRefreshDetails(bookId: bookId);
+
 Future<UpdateSettings> updateSettings() =>
     RustLib.instance.api.crateApiUpdatesUpdateSettings();
 

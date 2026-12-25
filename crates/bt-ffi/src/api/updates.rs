@@ -19,6 +19,26 @@ pub fn update_targets() -> Result<Vec<UpdateTarget>, String> {
     Ok(targets.into_iter().map(|t| UpdateTarget { book_id: t.book_id, title: t.title }).collect())
 }
 
+/// Every library novel from a source, whatever Update Settings skips, for Refresh Novel Details.
+pub fn refresh_targets() -> Result<Vec<UpdateTarget>, String> {
+    let books = with(|s| s.online_books())?;
+    Ok(books.into_iter().map(|(book_id, title)| UpdateTarget { book_id, title }).collect())
+}
+
+/// Load a novel's details and cover from its source again. Details and covers the user edited stay, as they do on
+/// every load; new chapters found here still count as new at the next check.
+pub fn refresh_details(book_id: i64) -> Result<(), SourceFailure> {
+    let b = with(|s| s.book(book_id))?;
+    let Some((source_id, url)) = b.and_then(|b| Some((b.source_id?, b.remote_url?))) else {
+        return Err(SourceFailure::from(format!("book {book_id} is not a novel from a source")));
+    };
+    let info = source_novel(source_id, url)?;
+    if let Some(cover) = info.cover.filter(|_| !with(|s| s.book_edited(book_id)).unwrap_or(true)) {
+        let _ = super::sources::fetch_cover(book_id, &cover); // the old cover stays when the image won't load
+    }
+    Ok(())
+}
+
 /// Update Settings (Figma 4.10). `interval_hours` 0 = never.
 pub struct UpdateSettings {
     pub interval_hours: u32,

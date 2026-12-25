@@ -2739,6 +2739,30 @@ abstract class AppLocalizations {
   /// In en, this message translates to:
   /// **'Couldn’t reset this book.'**
   String get couldntReset;
+
+  /// No description provided for @screenRotation.
+  ///
+  /// In en, this message translates to:
+  /// **'Screen Rotation'**
+  String get screenRotation;
+
+  /// No description provided for @hideExtraTitlesCredits.
+  ///
+  /// In en, this message translates to:
+  /// **'Hide Extra Titles & Credits'**
+  String get hideExtraTitlesCredits;
+
+  /// No description provided for @pitch.
+  ///
+  /// In en, this message translates to:
+  /// **'Pitch'**
+  String get pitch;
+
+  /// No description provided for @refreshNovelDetails.
+  ///
+  /// In en, this message translates to:
+  /// **'Refresh Novel Details'**
+  String get refreshNovelDetails;
 }
 
 class _AppLocalizationsDelegate

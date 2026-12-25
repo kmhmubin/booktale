@@ -188,6 +188,7 @@ class MainActivity : FlutterFragmentActivity() {
                     "start" -> {
                         val i = Intent(this, TtsService::class.java).setAction(TtsService.ACTION_START)
                         call.argument<Double>("speed")?.let { i.putExtra("speed", it.toFloat()) }
+                        call.argument<Double>("pitch")?.let { i.putExtra("pitch", it.toFloat()) }
                         call.argument<String>("voice")?.let { i.putExtra("voice", it) }
                         call.argument<String>("book")?.let { i.putExtra("book", it) }
                         call.argument<String>("lang")?.let { i.putExtra("lang", it) }
@@ -205,7 +206,7 @@ class MainActivity : FlutterFragmentActivity() {
                             e.shutdown()
                         }
                     }
-                    "speed", "next", "previous", "pause", "play", "voice", "sleep", "restart" -> {
+                    "speed", "pitch", "next", "previous", "pause", "play", "voice", "sleep", "restart" -> {
                         TtsService.instance?.control(call.method, call.arguments)
                         result.success(null)
                     }

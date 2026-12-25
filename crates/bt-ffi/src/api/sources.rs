@@ -505,8 +505,14 @@ pub fn library_match(title: String, source_id: String) -> Result<Option<LibraryM
 
 /// Download a library novel's cover once, so the shelf shows it offline. Call after adding to the library.
 pub fn source_keep_cover(book_id: i64) -> Result<(), String> {
-    let Some(url) = with(|s| s.cover_to_fetch(book_id))? else { return Ok(()) };
-    let bytes = bt_core::net::get_bytes(&url, bt_core::net::DEFAULT_USER_AGENT).map_err(|e| e.to_string())?;
+    match with(|s| s.cover_to_fetch(book_id))? {
+        Some(url) => fetch_cover(book_id, &url),
+        None => Ok(()),
+    }
+}
+
+pub(crate) fn fetch_cover(book_id: i64, url: &str) -> Result<(), String> {
+    let bytes = bt_core::net::get_bytes(url, bt_core::net::DEFAULT_USER_AGENT).map_err(|e| e.to_string())?;
     let ext = match url.rsplit('.').next().map(|e| e.split(['?', '#']).next().unwrap_or(e).to_ascii_lowercase()) {
         Some(e) if ["png", "webp", "gif", "jpeg"].contains(&e.as_str()) => e,
         _ => "jpg".to_owned(),

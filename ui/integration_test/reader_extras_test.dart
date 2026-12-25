@@ -6,6 +6,7 @@ import 'package:booktale/features/reader/appearance.dart' show ReaderSettingsCop
 import 'package:booktale/features/reader/marks.dart' show voiceFolder;
 import 'package:booktale/features/reader/session.dart' show ReadingSession, groupedCount;
 import 'package:booktale/features/reader/page_curl.dart';
+import 'package:booktale/features/more/more_page.dart' show appVersion;
 import 'package:booktale/main.dart';
 import 'package:booktale/src/rust/api/library.dart';
 import 'package:booktale/src/rust/frb_generated.dart';
@@ -30,6 +31,7 @@ void main() {
     Golpo.animate = false; // the screens below settle; Golpo's idle loop never would
     await RustLib.init();
     await libraryOpen(dataDir: (await Directory.systemTemp.createTemp('bt-rx')).path);
+    await setAppPref(key: 'whats-new-seen', value: appVersion); // its sheet would cover the first screen
     final text = StringBuffer();
     for (var c = 1; c <= 3; c++) {
       text.write('Chapter $c\n\n');
@@ -50,6 +52,11 @@ void main() {
     final first = (await bookChapters(bookId: id)).first;
     await saveReadingPosition(bookId: id, chapterId: first.id, paragraphIndex: 0, charOffset: 0, fraction: 0);
     await tester.pumpWidget(BooktaleApp(key: Key(key)));
+    await tester.pumpAndSettle();
+    for (var i = 0; i < 40 && find.text('Two Fathers').evaluate().isEmpty; i++) {
+      await Future<void>.delayed(const Duration(milliseconds: 250)); // the first launch after an install is slow
+      await tester.pump();
+    }
     await tester.pumpAndSettle();
     await tester.tap(find.text('Two Fathers').last);
     await tester.pumpAndSettle();

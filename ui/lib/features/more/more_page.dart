@@ -453,6 +453,7 @@ class _SettingsPageState extends State<SettingsPage> {
               value: _downloads == null ? null : (_downloads!.wifiOnly ? l10n.wiFiOnly : l10n.anyNetwork),
               onTap: () => _open(const DownloadSettingsPage(), 'download-settings'),
             ),
+            const RefreshDetailsRow(),
           ],
         ),
         pageLabel(l10n.readingListening),

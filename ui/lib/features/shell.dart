@@ -305,6 +305,7 @@ class _HomeShellState extends State<HomeShell> with WidgetsBindingObserver {
               crossAxisAlignment: CrossAxisAlignment.end,
               children: [
                 AnimatedContainer(
+                  key: ValueKey(full), // a turned screen takes its new width at once: easing to it overflows
                   duration: d,
                   curve: Motion.curve,
                   width: mini ? 72 : full,

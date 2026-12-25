@@ -13,7 +13,7 @@ import '../../theme/components.dart';
 import '../../theme/look.dart';
 import '../../theme/paper.dart';
 import 'settings_extras.dart' show AppIconArt, appIcon, appIcons, einkOn, pickAppIcon, showEinkSheet;
-import '../reader/appearance.dart' show ReaderSettingsCopy;
+import '../reader/appearance.dart' show ReaderSettingsCopy, orientationLabels, pickOrientation;
 import '../recent/update_settings.dart';
 import 'booktale_folder.dart';
 import 'downloads_page.dart' show kickDownloads, sizeOf;
@@ -139,6 +139,24 @@ class _ReaderSettingsPageState extends State<ReaderSettingsPage> {
                   ),
                 ),
               ),
+              Builder(
+                builder: (cx) => OptionRow(
+                  key: const Key('reader-orientation'),
+                  label: l10n.screenRotation,
+                  onTap: () async {
+                    final v = await pickOrientation(cx, rectOf(cx), s.orientation);
+                    if (v != null && mounted) _save(_s!.copy(orientation: v));
+                  },
+                  trailing: Row(
+                    mainAxisSize: MainAxisSize.min,
+                    children: [
+                      Text(orientationLabels[s.orientation]!, style: Txt.body.copyWith(color: Paper.fg2)),
+                      const SizedBox(width: 6),
+                      BtIcon('chev-right', size: 15, color: Paper.fg2),
+                    ],
+                  ),
+                ),
+              ),
             ],
           ),
           pageLabel(l10n.whileReading),
@@ -156,6 +174,12 @@ class _ReaderSettingsPageState extends State<ReaderSettingsPage> {
                 label: l10n.hideStatusBar,
                 on: s.hideStatusBar,
                 onTap: () => _save(s.copy(hideStatusBar: !s.hideStatusBar)),
+              ),
+              SwitchRow(
+                key: const Key('reader-hide-bloat'),
+                label: l10n.hideExtraTitlesCredits,
+                on: s.hideBloat,
+                onTap: () => _save(s.copy(hideBloat: !s.hideBloat)),
               ),
             ],
           ),

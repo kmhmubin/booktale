@@ -66,6 +66,35 @@ class _VoicePageState extends State<VoicePage> {
     _load();
   }
 
+  Future<void> _pitchMenu(Rect anchor) async {
+    final x = await showPopover<double>(
+      context,
+      anchor: anchor,
+      width: 180,
+      items: (context) => [
+        for (final v in const [0.7, 0.85, 1.0, 1.15, 1.3])
+          MenuRow(
+            key: Key('pitch-$v'),
+            label: _pitchLabel(v),
+            trailing: v == _s?.pitch ? BtIcon('tick', size: 18, color: Paper.accent) : null,
+            onTap: () => Navigator.of(context).pop(v),
+          ),
+      ],
+    );
+    if (x == null) return;
+    await listening.setPitch(x);
+    _load();
+  }
+
+  static String _pitchLabel(double x) => switch (x) {
+    0.7 => 'Lowest',
+    0.85 => 'Low',
+    1.0 => 'Normal',
+    1.15 => 'High',
+    1.3 => 'Highest',
+    _ => speedLabel(x),
+  };
+
   Future<void> _open(Widget page) async {
     await Navigator.of(context).push<void>(MaterialPageRoute(builder: (_) => page));
     _load();
@@ -161,21 +190,32 @@ class _VoicePageState extends State<VoicePage> {
                   onTap: () => _speedMenu(rectOf(cx)),
                 ),
               ),
+              Builder(
+                builder: (cx) => OptionRow(
+                  key: const Key('voice-pitch'),
+                  label: l10n.pitch,
+                  trailing: Row(
+                    mainAxisSize: MainAxisSize.min,
+                    children: [
+                      Text(_pitchLabel(s.pitch), style: Txt.body.copyWith(color: Paper.fg2)),
+                      const SizedBox(width: 6),
+                      BtIcon('chev-right', size: 16, color: Paper.fg2),
+                    ],
+                  ),
+                  onTap: () => _pitchMenu(rectOf(cx)),
+                ),
+              ),
               SwitchRow(
                 key: const Key('voice-keep-playing'),
                 label: l10n.keepPlayingNextChapters,
                 on: s.keepPlaying,
-                onTap: () => _save(
-                  ListenSettings(speed: s.speed, voice: s.voice, keepPlaying: !s.keepPlaying, readTitles: s.readTitles),
-                ),
+                onTap: () => _save(s.copyWith(keepPlaying: !s.keepPlaying)),
               ),
               SwitchRow(
                 key: const Key('voice-read-titles'),
                 label: l10n.readChapterTitles,
                 on: s.readTitles,
-                onTap: () => _save(
-                  ListenSettings(speed: s.speed, voice: s.voice, keepPlaying: s.keepPlaying, readTitles: !s.readTitles),
-                ),
+                onTap: () => _save(s.copyWith(readTitles: !s.readTitles)),
               ),
             ],
           ),

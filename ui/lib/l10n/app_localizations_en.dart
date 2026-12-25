@@ -1396,4 +1396,16 @@ class AppLocalizationsEn extends AppLocalizations {
 
   @override
   String get couldntReset => 'Couldn’t reset this book.';
+
+  @override
+  String get screenRotation => 'Screen Rotation';
+
+  @override
+  String get hideExtraTitlesCredits => 'Hide Extra Titles & Credits';
+
+  @override
+  String get pitch => 'Pitch';
+
+  @override
+  String get refreshNovelDetails => 'Refresh Novel Details';
 }

@@ -265,6 +265,8 @@ pub struct Block {
     pub end: u32,
     /// An illustration (Figma 3.58): absolute path of the image file; `text` is empty.
     pub image: Option<String>,
+    /// A repeated chapter title or a credit line; not shown when `hide_bloat` is on.
+    pub bloat: bool,
 }
 
 /// The chapter's blocks. An online chapter not yet on the device is fetched from its source first
@@ -327,15 +329,17 @@ pub fn export_epub(book_id: i64, chapter_ids: Vec<i64>, cover: bool, notes: bool
 
 pub fn chapter_blocks(chapter_id: i64) -> Result<Vec<Block>, String> {
     download_chapter(chapter_id)?;
-    with(|s| s.chapter_blocks(chapter_id)).map(|blocks| {
+    with(|s| Ok((s.chapter_blocks(chapter_id)?, s.chapter_title(chapter_id)?))).map(|(blocks, title)| {
+        let bloat = bt_core::bloat::flags(&blocks, &title);
         blocks
             .into_iter()
-            .map(|b| match b {
-                ReaderBlock::Heading { text } => Block { heading: true, text, start: 0, end: 0, image: None },
+            .zip(bloat)
+            .map(|(b, bloat)| match b {
+                ReaderBlock::Heading { text } => Block { heading: true, text, start: 0, end: 0, image: None, bloat },
                 ReaderBlock::Paragraph { text, original_start, original_end } => {
-                    Block { heading: false, text, start: original_start, end: original_end, image: None }
+                    Block { heading: false, text, start: original_start, end: original_end, image: None, bloat }
                 }
-                ReaderBlock::Image { path } => Block { heading: false, text: String::new(), start: 0, end: 0, image: Some(path) },
+                ReaderBlock::Image { path } => Block { heading: false, text: String::new(), start: 0, end: 0, image: Some(path), bloat },
             })
             .collect()
     })
@@ -415,6 +419,9 @@ pub struct _ReaderSettings {
     pub margins: Margins,
     pub justify: bool,
     pub bold: bool,
+    pub paragraph_spacing: Spacing,
+    pub letter_spacing: Spacing,
+    pub word_spacing: Spacing,
     pub keep_screen_on: bool,
     pub volume_keys: bool,
     pub tap_edges: bool,
@@ -422,6 +429,9 @@ pub struct _ReaderSettings {
     pub hide_status_bar: bool,
     pub paged: bool,
     pub page_turn: String,
+    pub warmth: f64,
+    pub orientation: String,
+    pub hide_bloat: bool,
 }
 
 pub use bt_core::settings::LibrarySettings;

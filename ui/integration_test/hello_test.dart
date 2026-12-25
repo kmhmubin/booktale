@@ -7,6 +7,7 @@ import 'package:booktale/features/browse/novel_page.dart';
 import 'package:booktale/features/library/library_page.dart' show LibraryPage;
 import 'package:booktale/features/more/stats_page.dart' show StatsPrefsCopy;
 import 'package:booktale/features/reader/appearance.dart' show ReaderSettingsCopy;
+import 'package:booktale/features/more/more_page.dart' show appVersion;
 import 'package:booktale/main.dart';
 import 'package:booktale/src/rust/api/downloads.dart';
 import 'package:booktale/src/rust/api/hello.dart';
@@ -37,6 +38,7 @@ void main() {
     Golpo.animate = false; // the screens below settle; Golpo's idle loop never would
     await RustLib.init();
     await libraryOpen(dataDir: (await Directory.systemTemp.createTemp('bt-it')).path);
+    await setAppPref(key: 'whats-new-seen', value: appVersion); // its sheet would cover the first screen
     // The New Chapters ask (Figma 0.20) has its own test (onboarding_test).
     await setAppPref(key: 'ask.newChapters', value: 'done');
     await setAppPref(key: 'browse.tab', value: 'sources'); // these tests browse sources, not For You
@@ -50,6 +52,10 @@ void main() {
   testWidgets('import a TXT, read, jump chapters, resume where you left off', (tester) async {
     await tester.pumpWidget(const BooktaleApp());
     await tester.pumpAndSettle();
+    for (var i = 0; i < 40 && find.text('Your Library Is Empty').evaluate().isEmpty; i++) {
+      await Future<void>.delayed(const Duration(milliseconds: 250)); // the first launch after an install is slow
+      await tester.pump();
+    }
     expect(find.text('Your Library Is Empty'), findsOneWidget);
 
     final bytes = (await rootBundle.load('assets/spike/alice.txt')).buffer.asUint8List();
@@ -82,7 +88,7 @@ void main() {
     expect((await readerSettings()).textScale, 1.1);
     await tester.tap(find.byKey(const Key('customize')));
     await tester.pumpAndSettle();
-    await tester.tap(find.text('Loose'));
+    await tester.tap(find.text('Loose').first); // Line Spacing
     await tester.tap(find.byKey(const Key('customize-reset')));
     await tester.pumpAndSettle();
     await eventually(() async => (await readerSettings()).textScale, 1.0);
@@ -933,7 +939,7 @@ void main() {
     final id = await importBook(fileName: 'Two Bells.txt', bytes: Uint8List.fromList(utf8.encode(text)));
     final chapters = await bookChapters(bookId: id);
     expect(chapters.length, 2);
-    await setListenSettings(settings: const ListenSettings(speed: 2, voice: '', keepPlaying: true, readTitles: false));
+    await setListenSettings(settings: const ListenSettings(speed: 2, pitch: 1, voice: '', keepPlaying: true, readTitles: false));
     await ttsStart(bookId: id, chapterId: chapters[0].id, block: 0);
     const tts = MethodChannel('booktale/tts');
     await tts.invokeMethod<void>('start', {'speed': 2.0, 'voice': ''});
@@ -963,7 +969,7 @@ void main() {
     ttsEnd();
 
     // From the reader: Listen, mini player › Now Playing (Figma 3.36, 3.38), Speed (3.40), pause, close.
-    await setListenSettings(settings: const ListenSettings(speed: 1, voice: '', keepPlaying: true, readTitles: false));
+    await setListenSettings(settings: const ListenSettings(speed: 1, pitch: 1, voice: '', keepPlaying: true, readTitles: false));
     await saveReadingPosition(bookId: id, chapterId: chapters[0].id, paragraphIndex: 0, charOffset: 0, fraction: 0);
     await tester.pumpWidget(const BooktaleApp(key: Key('listen')));
     await tester.pumpAndSettle();

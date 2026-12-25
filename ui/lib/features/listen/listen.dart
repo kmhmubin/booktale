@@ -44,6 +44,7 @@ class Listening extends ChangeNotifier {
     try {
       await channel.invokeMethod<void>('start', {
         'speed': s.speed,
+        'pitch': s.pitch,
         'voice': s.voice,
         'book': book.title,
         'cover': ?book.coverPath,
@@ -94,7 +95,7 @@ class Listening extends ChangeNotifier {
   Future<void> setKeepPlaying(bool on) async {
     final s = await listenSettings();
     await setListenSettings(
-      settings: ListenSettings(speed: s.speed, voice: s.voice, keepPlaying: on, readTitles: s.readTitles),
+      settings: s.copyWith(keepPlaying: on),
     );
     notifyListeners();
   }
@@ -116,6 +117,13 @@ class Listening extends ChangeNotifier {
     await channel.invokeMethod<void>('speed', x);
     final s = await listenSettings();
     await setListenSettings(settings: s.copyWith(speed: x));
+  }
+
+  /// Higher or lower than the voice was made; the player changes it, so it works for every voice.
+  Future<void> setPitch(double x) async {
+    await channel.invokeMethod<void>('pitch', x);
+    final s = await listenSettings();
+    await setListenSettings(settings: s.copyWith(pitch: x));
   }
 
   Future<void> setVoice(String name) async {
@@ -177,11 +185,13 @@ class Listening extends ChangeNotifier {
 }
 
 extension ListenSettingsCopy on ListenSettings {
-  ListenSettings copyWith({double? speed, String? voice}) => ListenSettings(
+  ListenSettings copyWith({double? speed, double? pitch, String? voice, bool? keepPlaying, bool? readTitles}) =>
+      ListenSettings(
     speed: speed ?? this.speed,
+    pitch: pitch ?? this.pitch,
     voice: voice ?? this.voice,
-    keepPlaying: keepPlaying,
-    readTitles: readTitles,
+    keepPlaying: keepPlaying ?? this.keepPlaying,
+    readTitles: readTitles ?? this.readTitles,
   );
 }
 

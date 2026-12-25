@@ -27,6 +27,8 @@ typedef _PageSpec = ({
   TextStyle kicker,
   TextAlign align,
   TextScaler scaler,
+  double gap, // after a paragraph
+  bool hideBloat, // leave out repeated titles and credits
 });
 
 const _openingTop = 48.0; // Figma 3.65: the opening sits lower than running text
@@ -72,7 +74,8 @@ Iterable<_Page> _paginate(int chapter, List<_Item> items, (String?, String) head
   }
   for (final it in items) {
     final b = it.data;
-    final gap = b.heading ? 24.0 : 16.0;
+    if (b.bloat && spec.hideBloat) continue;
+    final gap = b.heading ? 24.0 : spec.gap;
     if (b.image != null) {
       final ih = min(h * 0.6, w * 0.75);
       if (used + ih > h && page.slices.isNotEmpty) next();
@@ -639,7 +642,7 @@ class _PagesState extends State<_Pages> with SingleTickerProviderStateMixin {
                       else
                         widget.slice(s, spec.align),
                       if (p.opening && identical(s, first) && headingBlock) ...[const SizedBox(height: 12), _rule(pal)],
-                      SizedBox(height: s.item.data.heading ? 24 : 16),
+                      SizedBox(height: s.item.data.heading ? 24 : spec.gap),
                     ],
                     if (p.opening && !headingBlock && p.slices.isEmpty) ...[const SizedBox(height: 12), _rule(pal)],
                     if (p.end) _endNote(pal, p.chapter),

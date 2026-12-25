@@ -58,10 +58,13 @@ fn session() -> std::sync::MutexGuard<'static, Option<Session>> {
 /// Queue a chapter's blocks (from `from_block` when starting). Fetches an online chapter first.
 fn queue_chapter(chapter_id: i64, from_block: Option<u32>, read_titles: bool) -> Result<(), String> {
     let blocks = chapter_blocks(chapter_id)?;
+    let hide = with(|s| s.reader_settings())?.hide_bloat;
     let mut q = crate::tts();
     let mut start = None;
     for (i, b) in blocks.iter().enumerate() {
-        if (b.heading && !read_titles) || b.image.is_some() {
+        // A title that is the first paragraph is still said with Read Chapter Titles on.
+        let hidden = hide && b.bloat && !(i == 0 && read_titles);
+        if (b.heading && !read_titles) || b.image.is_some() || hidden {
             continue;
         }
         let first = q.append(chapter_id, i as u32, &b.text);
@@ -271,7 +274,8 @@ pub fn set_listen_settings(settings: ListenSettings) -> Result<(), String> {
 
 #[flutter_rust_bridge::frb(mirror(ListenSettings))]
 pub struct _ListenSettings {
-    pub speed: f32,
+    pub speed: f64,
+    pub pitch: f64,
     pub voice: String,
     pub keep_playing: bool,
     pub read_titles: bool,

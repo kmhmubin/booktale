@@ -2,6 +2,7 @@
 
 pub mod ai;
 pub mod backup;
+pub mod bloat;
 pub mod bookmarks;
 pub mod cloud_tts;
 pub mod local_tts;

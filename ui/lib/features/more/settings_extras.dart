@@ -11,13 +11,17 @@ import '../../main.dart' show restartApp;
 import '../../src/rust/api/backup.dart';
 import '../../src/rust/api/ai.dart';
 import '../../src/rust/api/folder.dart' show recentLog;
+import '../../l10n/l10n.dart';
 import '../../src/rust/api/library.dart';
+import '../../src/rust/api/sources.dart' show SourceFailure, SourceProblem;
 import '../../src/rust/api/tts.dart';
+import '../../src/rust/api/updates.dart' show refreshDetails, refreshTargets;
 import '../../theme/components.dart';
 import '../../theme/golpo.dart';
 import '../../theme/paper.dart';
 import '../../theme/look.dart' show appLook;
 import '../browse/browse.dart' show openInBrowser;
+import '../library/library_page.dart' show libraryChanged;
 import '../reader/appearance.dart' show ReaderSettingsCopy;
 import '../trackers/tracking_sheet.dart' show connectTracker;
 import '../trackers/trackers.dart';
@@ -131,6 +135,87 @@ class _CachedPagesRowState extends State<CachedPagesRow> {
           child: Text('Clear', style: Txt.body.copyWith(color: (_bytes ?? 0) == 0 ? Paper.fg2 : Paper.accent)),
         ),
       ],
+    ),
+  );
+}
+
+// ── Refresh Novel Details ─────────────────────────────────────────────
+
+/// Settings › Library › Refresh Novel Details: every library novel's title, cover, tags and synopsis from its source
+/// again, including those update checks skip. Goes on when the page closes; tap again to stop.
+class RefreshDetailsRow extends StatelessWidget {
+  const RefreshDetailsRow({super.key});
+
+  /// (novel being loaded, novels in all); null when not running.
+  static final _progress = ValueNotifier<(int, int)?>(null);
+
+  /// Each start or stop is a new run, so a stopped one that is still waiting for a site leaves the next alone.
+  static int _run = 0;
+
+  Future<void> _tap(BuildContext context) async {
+    if (_progress.value != null) {
+      _run++;
+      _progress.value = null;
+      return;
+    }
+    final novels = await refreshTargets();
+    if (!context.mounted) return;
+    if (novels.isEmpty) return Toast.show(context, 'No novels from sources in your library', icon: 'library');
+    final ok = await showDialog<bool>(
+      context: context,
+      animationStyle: einkStyle,
+      barrierColor: Paper.dim,
+      builder: (context) => BtAlert(
+        title: 'Refresh Novel Details?',
+        message:
+            'Loads titles, covers, tags and descriptions again for ${novels.length == 1 ? '1 novel' : '${novels.length} novels'}. '
+            'Details you edited stay as they are.',
+        action: 'Refresh',
+        actionKey: const Key('refresh-details-confirm'),
+        onAction: () => Navigator.of(context).pop(true),
+      ),
+    );
+    if (ok != true || _progress.value != null) return;
+    var failed = 0, offline = false;
+    final run = ++_run;
+    for (final (i, n) in novels.indexed) {
+      if (run != _run) break; // stopped
+      _progress.value = (i + 1, novels.length);
+      try {
+        await refreshDetails(bookId: n.bookId);
+      } on SourceFailure catch (e) {
+        if (offline = e.problem == SourceProblem.offline) break;
+        failed++;
+      } catch (_) {
+        failed++;
+      }
+    }
+    final stopped = run != _run;
+    if (!stopped) _progress.value = null;
+    PaintingBinding.instance.imageCache.clear(); // covers keep their file names
+    libraryChanged.value++;
+    if (stopped || !context.mounted) return;
+    Toast.show(
+      context,
+      offline
+          ? 'You’re offline. Try again when you’re connected.'
+          : failed > 0
+          ? 'Details refreshed. $failed couldn’t be loaded.'
+          : 'Details refreshed',
+      icon: offline ? 'wifi-off' : 'refresh',
+    );
+  }
+
+  @override
+  Widget build(BuildContext context) => ValueListenableBuilder(
+    valueListenable: _progress,
+    builder: (context, p, _) => IconRow(
+      key: const Key('settings-refresh-details'),
+      icon: 'book',
+      label: l10n.refreshNovelDetails,
+      value: p == null ? null : '${p.$1} of ${p.$2}',
+      trailing: p == null ? null : Text('Stop', style: Txt.body.copyWith(color: Paper.accent)),
+      onTap: () => _tap(context),
     ),
   );
 }

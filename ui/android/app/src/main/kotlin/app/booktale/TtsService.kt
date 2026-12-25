@@ -193,6 +193,7 @@ class TtsService : MediaSessionService() {
     override fun onStartCommand(intent: Intent?, flags: Int, startId: Int): Int {
         if (intent?.action == ACTION_START) {
             intent.getFloatExtra("speed", 0f).takeIf { it > 0 }?.let { player.setPlaybackSpeed(it) }
+            intent.getFloatExtra("pitch", 0f).takeIf { it > 0 }?.let(::setPitch)
             setVoiceName(intent.getStringExtra("voice").orEmpty())
             defaultLocale = intent.getStringExtra("lang")?.takeIf { it.isNotEmpty() }?.let { Locale.forLanguageTag(it) } ?: Locale.US
             bookTitle = intent.getStringExtra("book") ?: "Booktale"
@@ -230,12 +231,18 @@ class TtsService : MediaSessionService() {
         }.start()
     }
 
+    /** The player shifts the pitch, so device, Kokoro and online voices all follow, from the sentence playing. */
+    private fun setPitch(pitch: Float) {
+        player.playbackParameters = androidx.media3.common.PlaybackParameters(player.playbackParameters.speed, pitch)
+    }
+
     fun control(method: String, arg: Any?) {
         when (method) {
             "speed" -> {
                 player.setPlaybackSpeed((arg as Number).toFloat())
                 fill() // faster playback needs more segments ready
             }
+            "pitch" -> setPitch((arg as Number).toFloat())
             "next" -> player.seekToNextMediaItem()
             "previous" -> player.seekToPreviousMediaItem()
             "restart" -> { // Rust moved the queue (±15 s, another chapter): play from there
@@ -265,6 +272,7 @@ class TtsService : MediaSessionService() {
     fun state(): Map<String, Any?> = mapOf(
         "playing" to !paused,
         "speed" to player.playbackParameters.speed.toDouble(),
+        "pitch" to player.playbackParameters.pitch.toDouble(),
         "sleep_ms" to if (sleepAt > 0) sleepAt - SystemClock.elapsedRealtime() else null,
         "sleep_chapter" to sleepAtChapterEnd,
         "countdown_ms" to if (countdownUntil > 0) countdownUntil - SystemClock.elapsedRealtime() else null,

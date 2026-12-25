@@ -36,6 +36,9 @@ pub struct ReaderSettings {
     pub margins: Margins,
     pub justify: bool,
     pub bold: bool,
+    pub paragraph_spacing: Spacing,
+    pub letter_spacing: Spacing,
+    pub word_spacing: Spacing,
     /// Reading behaviour (Figma 7.52 Settings › Reader, 3.66 Customize › Reading).
     pub keep_screen_on: bool,
     pub volume_keys: bool,
@@ -48,6 +51,12 @@ pub struct ReaderSettings {
     pub paged: bool,
     /// How a page turns in Pages mode: slide, curl, fade (3.66), or none (E-ink, 7.47).
     pub page_turn: String,
+    /// Warmer colours for night reading, 0 (off) to 1.
+    pub warmth: f64,
+    /// auto, portrait, landscape: held while reading.
+    pub orientation: String,
+    /// Hide the chapter title repeated in the text and translator credits ([crate::bloat]).
+    pub hide_bloat: bool,
 }
 
 impl Default for ReaderSettings {
@@ -61,6 +70,9 @@ impl Default for ReaderSettings {
             margins: Margins::Normal,
             justify: false,
             bold: false,
+            paragraph_spacing: Spacing::Normal,
+            letter_spacing: Spacing::Normal,
+            word_spacing: Spacing::Normal,
             keep_screen_on: true,
             volume_keys: false,
             tap_edges: false,
@@ -68,6 +80,9 @@ impl Default for ReaderSettings {
             hide_status_bar: true,
             paged: false,
             page_turn: "curl".into(),
+            warmth: 0.0,
+            orientation: "auto".into(),
+            hide_bloat: false,
         }
     }
 }
@@ -87,6 +102,9 @@ impl ReaderSettings {
             hide_status_bar: from.hide_status_bar,
             paged: from.paged,
             page_turn: from.page_turn.clone(),
+            warmth: from.warmth,
+            orientation: from.orientation.clone(),
+            hide_bloat: from.hide_bloat,
             ..self
         }
     }
@@ -100,6 +118,10 @@ impl ReaderSettings {
         if !PAGE_TURNS.contains(&self.page_turn.as_str()) {
             self.page_turn = "curl".into();
         }
+        if !["auto", "portrait", "landscape"].contains(&self.orientation.as_str()) {
+            self.orientation = "auto".into();
+        }
+        self.warmth = if self.warmth.is_finite() { self.warmth.clamp(0.0, 1.0) } else { 0.0 };
         if self.font.trim().is_empty() {
             self.font = "Newsreader".into();
         }
@@ -543,7 +565,9 @@ mod tests {
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
 #[serde(default)]
 pub struct ListenSettings {
-    pub speed: f32,
+    pub speed: f64,
+    /// 1 = the voice as recorded; applied by the player, so to every voice.
+    pub pitch: f64,
     /// Device voice name; empty = the phone's default.
     pub voice: String,
     /// Keep Playing Next Chapters.
@@ -553,6 +577,6 @@ pub struct ListenSettings {
 
 impl Default for ListenSettings {
     fn default() -> Self {
-        ListenSettings { speed: 1.0, voice: String::new(), keep_playing: true, read_titles: false }
+        ListenSettings { speed: 1.0, pitch: 1.0, voice: String::new(), keep_playing: true, read_titles: false }
     }
 }

@@ -40,9 +40,16 @@ impl Store {
             st.query_map(rusqlite::params![book_id, chapter_id], |r| Ok((r.get(0)?, r.get(1)?)))?
                 .collect::<rusqlite::Result<_>>()?
         };
+        let hide = self.reader_settings()?.hide_bloat;
         let mut hits = Vec::new();
         for (id, index) in chapters {
-            for (b, block) in self.chapter_blocks(id)?.into_iter().enumerate() {
+            let blocks = self.chapter_blocks(id)?;
+            // What the reader hides can't be jumped to.
+            let hidden = if hide { crate::bloat::flags(&blocks, &self.chapter_title(id)?) } else { Vec::new() };
+            for (b, block) in blocks.into_iter().enumerate() {
+                if hidden.get(b) == Some(&true) {
+                    continue;
+                }
                 let (heading, text) = match block {
                     ReaderBlock::Heading { text } => (true, text),
                     ReaderBlock::Paragraph { text, .. } => (false, text),
@@ -84,5 +91,13 @@ mod tests {
         assert_eq!(store.search_book(id, "father", Some(ch[0].id), 100).unwrap().len(), 2);
         assert_eq!(store.search_book(id, "father", None, 1).unwrap().len(), 1);
         assert!(store.search_book(id, "  ", None, 100).unwrap().is_empty());
+
+        // Credits hidden in the reader aren't found; the highlight offsets of the rest don't move.
+        let id = store.import_bytes("c.txt", "Chapter 1\n\nTranslator: Ann\n\nAnn slept.\n".as_bytes()).unwrap();
+        let blocks = |s: &Store| s.search_book(id, "ann", None, 9).unwrap().iter().map(|h| h.block).collect::<Vec<_>>();
+        assert_eq!(blocks(&store), [1, 2]);
+        let r = crate::settings::ReaderSettings { hide_bloat: true, ..Default::default() };
+        store.set_reader_settings(r).unwrap();
+        assert_eq!(blocks(&store), [2]);
     }
 }

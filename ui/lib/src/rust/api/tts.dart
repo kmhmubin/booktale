@@ -145,12 +145,14 @@ class KokoroProgress {
 
 class ListenSettings {
   final double speed;
+  final double pitch;
   final String voice;
   final bool keepPlaying;
   final bool readTitles;
 
   const ListenSettings({
     required this.speed,
+    required this.pitch,
     required this.voice,
     required this.keepPlaying,
     required this.readTitles,
@@ -159,6 +161,7 @@ class ListenSettings {
   @override
   int get hashCode =>
       speed.hashCode ^
+      pitch.hashCode ^
       voice.hashCode ^
       keepPlaying.hashCode ^
       readTitles.hashCode;
@@ -169,6 +172,7 @@ class ListenSettings {
       other is ListenSettings &&
           runtimeType == other.runtimeType &&
           speed == other.speed &&
+          pitch == other.pitch &&
           voice == other.voice &&
           keepPlaying == other.keepPlaying &&
           readTitles == other.readTitles;

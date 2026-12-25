@@ -143,9 +143,12 @@ class _NowPlayingPageState extends State<NowPlayingPage> {
     setState(() {});
   }
 
+  bool _hideBloat = false;
+
   Future<void> _loadText(int chapterId) async {
     _text = (chapterId, const []);
     final blocks = await chapterBlocks(chapterId: chapterId).catchError((_) => <Block>[]);
+    _hideBloat = (await readerSettings()).hideBloat;
     if (mounted) setState(() => _text = (chapterId, blocks));
   }
 
@@ -417,7 +420,7 @@ class _NowPlayingPageState extends State<NowPlayingPage> {
                   Divider(height: 1, color: Paper.selected),
                   Expanded(
                     flex: 8,
-                    child: _ReadAlongText(blocks: _text?.$2 ?? const [], block: st?.block),
+                    child: _ReadAlongText(blocks: _text?.$2 ?? const [], block: st?.block, hideBloat: _hideBloat),
                   ),
                 ] else ...[
                   const Spacer(flex: 2),
@@ -718,10 +721,13 @@ class _ReadAlongHeader extends StatelessWidget {
 
 /// The paragraph being read in a tinted card, the one before faded above, the next ones below (3.38b).
 class _ReadAlongText extends StatelessWidget {
-  const _ReadAlongText({required this.blocks, required this.block});
+  const _ReadAlongText({required this.blocks, required this.block, required this.hideBloat});
 
   final List<Block> blocks;
   final int? block;
+  final bool hideBloat;
+
+  bool _shown(Block x) => !x.heading && !(hideBloat && x.bloat);
 
   @override
   Widget build(BuildContext context) {
@@ -730,7 +736,7 @@ class _ReadAlongText extends StatelessWidget {
     final style = Txt.reading.copyWith(fontSize: 21, height: 33 / 21);
     final prev = [
       for (var i = b - 1; i >= 0; i--)
-        if (!blocks[i].heading) blocks[i],
+        if (_shown(blocks[i])) blocks[i],
     ].firstOrNull;
     return ShaderMask(
       // Fade out at the bottom like the screen in Figma.
@@ -763,7 +769,7 @@ class _ReadAlongText extends StatelessWidget {
             child: Text(blocks[b].text, style: style),
           ),
           const SizedBox(height: 12),
-          for (final n in blocks.skip(b + 1).where((x) => !x.heading).take(3))
+          for (final n in blocks.skip(b + 1).where(_shown).take(3))
             Padding(
               padding: const EdgeInsets.fromLTRB(8, 0, 8, 12),
               child: Text(n.text, style: style.copyWith(color: Paper.fg2)),
