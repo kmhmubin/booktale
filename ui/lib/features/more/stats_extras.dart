@@ -218,7 +218,7 @@ class _RecapBannerState extends State<RecapBanner> {
       child: GestureDetector(
         key: const Key('recap-banner'),
         onTap: () =>
-            Navigator.of(context).push(MaterialPageRoute<void>(builder: (_) => const RecapPage(previous: true))),
+            SplitDetail.navigator(context).push(MaterialPageRoute<void>(builder: (_) => const RecapPage(previous: true))),
         child: Container(
           padding: const EdgeInsets.fromLTRB(16, 14, 14, 14),
           decoration: BoxDecoration(color: Paper.accentTint, borderRadius: BorderRadius.circular(20)),

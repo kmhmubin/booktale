@@ -1042,6 +1042,13 @@ class SplitDetail extends InheritedWidget {
   /// Whether [context] is in a split view's detail side: narrow, so tablet-wide layouts use the phone's.
   static bool inside(BuildContext context) => context.dependOnInheritedWidgetOfExactType<SplitDetail>() != null;
 
+  /// Where a page opened from [context] goes: over the whole split view when [context] is in its detail side, so
+  /// full-width pages (Statistics' See All) aren't squeezed into the narrow side; else the usual navigator.
+  static NavigatorState navigator(BuildContext context) {
+    final nav = Navigator.of(context);
+    return inside(context) ? nav.context.findAncestorStateOfType<NavigatorState>() ?? nav : nav;
+  }
+
   /// Whether [context] is the first page in a split view's detail side.
   static bool rootOf(BuildContext context) =>
       context.dependOnInheritedWidgetOfExactType<SplitDetail>() != null && !(ModalRoute.of(context)?.canPop ?? false);

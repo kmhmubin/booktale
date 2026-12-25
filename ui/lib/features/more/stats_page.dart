@@ -315,7 +315,7 @@ class _StatsPageState extends State<StatsPage> {
     if (await showDailyGoalSheet(context, _v!.goalMinutes)) _load();
   }
 
-  void _push(Widget page) => Navigator.of(context).push(MaterialPageRoute<void>(builder: (_) => page));
+  void _push(Widget page) => SplitDetail.navigator(context).push(MaterialPageRoute<void>(builder: (_) => page));
 
   @override
   Widget build(BuildContext context) {
@@ -478,7 +478,7 @@ class _TodayCard extends StatelessWidget {
                 const SizedBox(height: 4),
                 GestureDetector(
                   key: const Key('stats-open-streak'),
-                  onTap: () => Navigator.of(context).push(MaterialPageRoute<void>(builder: (_) => const StreakPage())),
+                  onTap: () => SplitDetail.navigator(context).push(MaterialPageRoute<void>(builder: (_) => const StreakPage())),
                   child: Text(
                     streak == 0 ? 'No streak yet' : '$streak day${streak == 1 ? '' : 's'} in a row',
                     key: const Key('stats-streak'),
