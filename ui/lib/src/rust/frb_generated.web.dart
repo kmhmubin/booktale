@@ -53,6 +53,9 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
   String dco_decode_String(dynamic raw);
 
   @protected
+  AchievementsView dco_decode_achievements_view(dynamic raw);
+
+  @protected
   AiBookData dco_decode_ai_book_data(dynamic raw);
 
   @protected
@@ -156,6 +159,15 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
 
   @protected
   RecFeedback dco_decode_box_autoadd_rec_feedback(dynamic raw);
+
+  @protected
+  RecordBinge dco_decode_box_autoadd_record_binge(dynamic raw);
+
+  @protected
+  RecordDay dco_decode_box_autoadd_record_day(dynamic raw);
+
+  @protected
+  RecordMonth dco_decode_box_autoadd_record_month(dynamic raw);
 
   @protected
   RestNotice dco_decode_box_autoadd_rest_notice(dynamic raw);
@@ -344,6 +356,9 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
   List<MetaCandidate> dco_decode_list_meta_candidate(dynamic raw);
 
   @protected
+  List<MilestoneItem> dco_decode_list_milestone_item(dynamic raw);
+
+  @protected
   List<MostRead> dco_decode_list_most_read(dynamic raw);
 
   @protected
@@ -454,6 +469,9 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
   MetaSearch dco_decode_meta_search(dynamic raw);
 
   @protected
+  MilestoneItem dco_decode_milestone_item(dynamic raw);
+
+  @protected
   MostRead dco_decode_most_read(dynamic raw);
 
   @protected
@@ -517,6 +535,15 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
   ReadingPosition? dco_decode_opt_box_autoadd_reading_position(dynamic raw);
 
   @protected
+  RecordBinge? dco_decode_opt_box_autoadd_record_binge(dynamic raw);
+
+  @protected
+  RecordDay? dco_decode_opt_box_autoadd_record_day(dynamic raw);
+
+  @protected
+  RecordMonth? dco_decode_opt_box_autoadd_record_month(dynamic raw);
+
+  @protected
   RestNotice? dco_decode_opt_box_autoadd_rest_notice(dynamic raw);
 
   @protected
@@ -554,6 +581,15 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
 
   @protected
   RecapView dco_decode_recap_view(dynamic raw);
+
+  @protected
+  RecordBinge dco_decode_record_binge(dynamic raw);
+
+  @protected
+  RecordDay dco_decode_record_day(dynamic raw);
+
+  @protected
+  RecordMonth dco_decode_record_month(dynamic raw);
 
   @protected
   (String, TrackerAuth) dco_decode_record_string_tracker_auth(dynamic raw);
@@ -668,6 +704,9 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
 
   @protected
   String sse_decode_String(SseDeserializer deserializer);
+
+  @protected
+  AchievementsView sse_decode_achievements_view(SseDeserializer deserializer);
 
   @protected
   AiBookData sse_decode_ai_book_data(SseDeserializer deserializer);
@@ -791,6 +830,15 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
 
   @protected
   RecFeedback sse_decode_box_autoadd_rec_feedback(SseDeserializer deserializer);
+
+  @protected
+  RecordBinge sse_decode_box_autoadd_record_binge(SseDeserializer deserializer);
+
+  @protected
+  RecordDay sse_decode_box_autoadd_record_day(SseDeserializer deserializer);
+
+  @protected
+  RecordMonth sse_decode_box_autoadd_record_month(SseDeserializer deserializer);
 
   @protected
   RestNotice sse_decode_box_autoadd_rest_notice(SseDeserializer deserializer);
@@ -1001,6 +1049,11 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
   );
 
   @protected
+  List<MilestoneItem> sse_decode_list_milestone_item(
+    SseDeserializer deserializer,
+  );
+
+  @protected
   List<MostRead> sse_decode_list_most_read(SseDeserializer deserializer);
 
   @protected
@@ -1119,6 +1172,9 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
   MetaSearch sse_decode_meta_search(SseDeserializer deserializer);
 
   @protected
+  MilestoneItem sse_decode_milestone_item(SseDeserializer deserializer);
+
+  @protected
   MostRead sse_decode_most_read(SseDeserializer deserializer);
 
   @protected
@@ -1194,6 +1250,21 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
   );
 
   @protected
+  RecordBinge? sse_decode_opt_box_autoadd_record_binge(
+    SseDeserializer deserializer,
+  );
+
+  @protected
+  RecordDay? sse_decode_opt_box_autoadd_record_day(
+    SseDeserializer deserializer,
+  );
+
+  @protected
+  RecordMonth? sse_decode_opt_box_autoadd_record_month(
+    SseDeserializer deserializer,
+  );
+
+  @protected
   RestNotice? sse_decode_opt_box_autoadd_rest_notice(
     SseDeserializer deserializer,
   );
@@ -1237,6 +1308,15 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
 
   @protected
   RecapView sse_decode_recap_view(SseDeserializer deserializer);
+
+  @protected
+  RecordBinge sse_decode_record_binge(SseDeserializer deserializer);
+
+  @protected
+  RecordDay sse_decode_record_day(SseDeserializer deserializer);
+
+  @protected
+  RecordMonth sse_decode_record_month(SseDeserializer deserializer);
 
   @protected
   (String, TrackerAuth) sse_decode_record_string_tracker_auth(
@@ -1364,6 +1444,12 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
 
   @protected
   void sse_encode_String(String self, SseSerializer serializer);
+
+  @protected
+  void sse_encode_achievements_view(
+    AchievementsView self,
+    SseSerializer serializer,
+  );
 
   @protected
   void sse_encode_ai_book_data(AiBookData self, SseSerializer serializer);
@@ -1527,6 +1613,24 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
   @protected
   void sse_encode_box_autoadd_rec_feedback(
     RecFeedback self,
+    SseSerializer serializer,
+  );
+
+  @protected
+  void sse_encode_box_autoadd_record_binge(
+    RecordBinge self,
+    SseSerializer serializer,
+  );
+
+  @protected
+  void sse_encode_box_autoadd_record_day(
+    RecordDay self,
+    SseSerializer serializer,
+  );
+
+  @protected
+  void sse_encode_box_autoadd_record_month(
+    RecordMonth self,
     SseSerializer serializer,
   );
 
@@ -1825,6 +1929,12 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
   );
 
   @protected
+  void sse_encode_list_milestone_item(
+    List<MilestoneItem> self,
+    SseSerializer serializer,
+  );
+
+  @protected
   void sse_encode_list_most_read(List<MostRead> self, SseSerializer serializer);
 
   @protected
@@ -1987,6 +2097,9 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
   void sse_encode_meta_search(MetaSearch self, SseSerializer serializer);
 
   @protected
+  void sse_encode_milestone_item(MilestoneItem self, SseSerializer serializer);
+
+  @protected
   void sse_encode_most_read(MostRead self, SseSerializer serializer);
 
   @protected
@@ -2080,6 +2193,24 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
   );
 
   @protected
+  void sse_encode_opt_box_autoadd_record_binge(
+    RecordBinge? self,
+    SseSerializer serializer,
+  );
+
+  @protected
+  void sse_encode_opt_box_autoadd_record_day(
+    RecordDay? self,
+    SseSerializer serializer,
+  );
+
+  @protected
+  void sse_encode_opt_box_autoadd_record_month(
+    RecordMonth? self,
+    SseSerializer serializer,
+  );
+
+  @protected
   void sse_encode_opt_box_autoadd_rest_notice(
     RestNotice? self,
     SseSerializer serializer,
@@ -2138,6 +2269,15 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
 
   @protected
   void sse_encode_recap_view(RecapView self, SseSerializer serializer);
+
+  @protected
+  void sse_encode_record_binge(RecordBinge self, SseSerializer serializer);
+
+  @protected
+  void sse_encode_record_day(RecordDay self, SseSerializer serializer);
+
+  @protected
+  void sse_encode_record_month(RecordMonth self, SseSerializer serializer);
 
   @protected
   void sse_encode_record_string_tracker_auth(

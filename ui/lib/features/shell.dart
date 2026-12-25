@@ -27,6 +27,9 @@ import 'recent/recent_page.dart';
 class HomeShell extends StatefulWidget {
   const HomeShell({super.key});
 
+  /// Opens a tab by name ('library', 'recent'…) from a page pushed over the shell (Statistics › Go to Library).
+  static void Function(String? name) openTab = (_) {};
+
   @override
   State<HomeShell> createState() => _HomeShellState();
 }
@@ -51,6 +54,7 @@ class _HomeShellState extends State<HomeShell> with WidgetsBindingObserver {
   @override
   void initState() {
     super.initState();
+    HomeShell.openTab = _openTab;
     // A New Chapters notification (Figma 4.35) opens Recent, from a cold start or while running.
     _screen.setMethodCallHandler((call) async {
       if (call.method == 'openTab') _openTab(call.arguments as String?);

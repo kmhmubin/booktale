@@ -1334,7 +1334,7 @@ void main() {
     );
     final offset = DateTime.now().timeZoneOffset.inMinutes;
     await setStatsPrefs(prefs: (await statsPrefs()).copy(goalMinutes: 30));
-    await statsRecord(bookId: id, seconds: 1500, offsetMinutes: offset);
+    await statsRecord(bookId: id, seconds: 1500, listened: 0, offsetMinutes: offset);
     final ch = await bookChapters(bookId: id);
     await statsChapterRead(chapterId: ch[0].id, offsetMinutes: offset);
     await tester.pumpWidget(const BooktaleApp(key: Key('stats')));
@@ -1362,19 +1362,27 @@ void main() {
 
     await tester.tap(find.text('Month'));
     await tester.pumpAndSettle();
-    expect(find.text('This Month'), findsOneWidget);
+    expect(find.textContaining('This Month · '), findsOneWidget);
     expect(find.text('W1'), findsOneWidget);
     await tester.tap(find.text('Year'));
     await tester.pumpAndSettle();
-    expect(find.text('This Year'), findsOneWidget);
+    expect(find.textContaining('This Year · '), findsOneWidget);
 
     await tester.scrollUntilVisible(
-      find.byKey(const Key('stats-awards')),
+      find.byKey(const Key('stats-achievements-all')),
       300,
       scrollable: find.byType(Scrollable).first,
     );
+    await tester.tap(find.byKey(const Key('stats-achievements-all')));
+    await tester.pumpAndSettle();
+    await tester.scrollUntilVisible(
+      find.byKey(const Key('stats-awards')),
+      300,
+      scrollable: find.byType(Scrollable).last,
+    );
     expect(find.byKey(const Key('award-bookworm')), findsOneWidget);
-    expect(find.text('1 of 100'), findsOneWidget, reason: 'one chapter read');
+    await tester.pageBack();
+    await tester.pumpAndSettle();
     await setStatsPrefs(prefs: (await statsPrefs()).copy(goalMinutes: 30));
   });
 
@@ -1390,15 +1398,15 @@ void main() {
     await setStatsPrefs(prefs: start.copy(goalMinutes: 5, streakGoal: 7));
     final already = (await statsView(range: StatsRange.week, offsetMinutes: offset)).todaySeconds;
     if (already < 300) {
-      expect(await statsRecord(bookId: id, seconds: 1, offsetMinutes: offset), isNull);
+      expect(await statsRecord(bookId: id, seconds: 1, listened: 0, offsetMinutes: offset), isNull);
       expect(
-        await statsRecord(bookId: id, seconds: 300, offsetMinutes: offset),
+        await statsRecord(bookId: id, seconds: 300, listened: 0, offsetMinutes: offset),
         isNotNull,
         reason: 'goal just met',
       );
     }
     expect(
-      await statsRecord(bookId: id, seconds: 30, offsetMinutes: offset),
+      await statsRecord(bookId: id, seconds: 30, listened: 0, offsetMinutes: offset),
       isNull,
       reason: 'only once a day',
     );

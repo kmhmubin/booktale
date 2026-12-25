@@ -367,6 +367,9 @@ CREATE TABLE local_meta(
     provider_id TEXT,     -- work key / volume id last applied
     fetched_at INTEGER
 );
+", r"
+-- Statistics › Insights (Figma 7.7): of each row's seconds, how many were spent listening (TTS).
+ALTER TABLE reading_time ADD COLUMN listened INTEGER NOT NULL DEFAULT 0;
 "];
 
 pub struct Store {

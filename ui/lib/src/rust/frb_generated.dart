@@ -85,7 +85,7 @@ class RustLib extends BaseEntrypoint<RustLibApi, RustLibApiImpl, RustLibWire> {
   String get codegenVersion => '2.13.0';
 
   @override
-  int get rustContentHash => -1883636342;
+  int get rustContentHash => 367563756;
 
   static const kDefaultExternalLibraryLoaderConfig =
       ExternalLibraryLoaderConfig(
@@ -689,6 +689,10 @@ abstract class RustLibApi extends BaseApi {
 
   Future<List<SourceInfo>> crateApiSourcesSourcesList();
 
+  Future<AchievementsView> crateApiStatsStatsAchievements({
+    required int offsetMinutes,
+  });
+
   Future<void> crateApiStatsStatsChapterRead({
     required PlatformInt64 chapterId,
     required int offsetMinutes,
@@ -711,6 +715,7 @@ abstract class RustLibApi extends BaseApi {
   Future<int?> crateApiStatsStatsRecord({
     required PlatformInt64 bookId,
     required int seconds,
+    required int listened,
     required int offsetMinutes,
   });
 
@@ -6130,6 +6135,39 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
       const TaskConstMeta(debugName: "sources_list", argNames: []);
 
   @override
+  Future<AchievementsView> crateApiStatsStatsAchievements({
+    required int offsetMinutes,
+  }) {
+    return handler.executeNormal(
+      NormalTask(
+        callFfi: (port_) {
+          final serializer = SseSerializer(generalizedFrbRustBinding);
+          sse_encode_i_32(offsetMinutes, serializer);
+          pdeCallFfi(
+            generalizedFrbRustBinding,
+            serializer,
+            funcId: 169,
+            port: port_,
+          );
+        },
+        codec: SseCodec(
+          decodeSuccessData: sse_decode_achievements_view,
+          decodeErrorData: sse_decode_String,
+        ),
+        constMeta: kCrateApiStatsStatsAchievementsConstMeta,
+        argValues: [offsetMinutes],
+        apiImpl: this,
+      ),
+    );
+  }
+
+  TaskConstMeta get kCrateApiStatsStatsAchievementsConstMeta =>
+      const TaskConstMeta(
+        debugName: "stats_achievements",
+        argNames: ["offsetMinutes"],
+      );
+
+  @override
   Future<void> crateApiStatsStatsChapterRead({
     required PlatformInt64 chapterId,
     required int offsetMinutes,
@@ -6143,7 +6181,7 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
           pdeCallFfi(
             generalizedFrbRustBinding,
             serializer,
-            funcId: 169,
+            funcId: 170,
             port: port_,
           );
         },
@@ -6182,7 +6220,7 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
           pdeCallFfi(
             generalizedFrbRustBinding,
             serializer,
-            funcId: 170,
+            funcId: 171,
             port: port_,
           );
         },
@@ -6211,7 +6249,7 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
           pdeCallFfi(
             generalizedFrbRustBinding,
             serializer,
-            funcId: 171,
+            funcId: 172,
             port: port_,
           );
         },
@@ -6243,7 +6281,7 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
           pdeCallFfi(
             generalizedFrbRustBinding,
             serializer,
-            funcId: 172,
+            funcId: 173,
             port: port_,
           );
         },
@@ -6267,6 +6305,7 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
   Future<int?> crateApiStatsStatsRecord({
     required PlatformInt64 bookId,
     required int seconds,
+    required int listened,
     required int offsetMinutes,
   }) {
     return handler.executeNormal(
@@ -6275,11 +6314,12 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
           final serializer = SseSerializer(generalizedFrbRustBinding);
           sse_encode_i_64(bookId, serializer);
           sse_encode_u_32(seconds, serializer);
+          sse_encode_u_32(listened, serializer);
           sse_encode_i_32(offsetMinutes, serializer);
           pdeCallFfi(
             generalizedFrbRustBinding,
             serializer,
-            funcId: 173,
+            funcId: 174,
             port: port_,
           );
         },
@@ -6288,7 +6328,7 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
           decodeErrorData: sse_decode_String,
         ),
         constMeta: kCrateApiStatsStatsRecordConstMeta,
-        argValues: [bookId, seconds, offsetMinutes],
+        argValues: [bookId, seconds, listened, offsetMinutes],
         apiImpl: this,
       ),
     );
@@ -6296,7 +6336,7 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
 
   TaskConstMeta get kCrateApiStatsStatsRecordConstMeta => const TaskConstMeta(
     debugName: "stats_record",
-    argNames: ["bookId", "seconds", "offsetMinutes"],
+    argNames: ["bookId", "seconds", "listened", "offsetMinutes"],
   );
 
   @override
@@ -6313,7 +6353,7 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
           pdeCallFfi(
             generalizedFrbRustBinding,
             serializer,
-            funcId: 174,
+            funcId: 175,
             port: port_,
           );
         },
@@ -6345,7 +6385,7 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
           pdeCallFfi(
             generalizedFrbRustBinding,
             serializer,
-            funcId: 175,
+            funcId: 176,
             port: port_,
           );
         },
@@ -6379,7 +6419,7 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
           pdeCallFfi(
             generalizedFrbRustBinding,
             serializer,
-            funcId: 176,
+            funcId: 177,
             port: port_,
           );
         },
@@ -6406,7 +6446,7 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
           pdeCallFfi(
             generalizedFrbRustBinding,
             serializer,
-            funcId: 177,
+            funcId: 178,
             port: port_,
           );
         },
@@ -6433,7 +6473,7 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
           pdeCallFfi(
             generalizedFrbRustBinding,
             serializer,
-            funcId: 178,
+            funcId: 179,
             port: port_,
           );
         },
@@ -6460,7 +6500,7 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
           pdeCallFfi(
             generalizedFrbRustBinding,
             serializer,
-            funcId: 179,
+            funcId: 180,
             port: port_,
           );
         },
@@ -6490,7 +6530,7 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
           pdeCallFfi(
             generalizedFrbRustBinding,
             serializer,
-            funcId: 180,
+            funcId: 181,
             port: port_,
           );
         },
@@ -6522,7 +6562,7 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
           pdeCallFfi(
             generalizedFrbRustBinding,
             serializer,
-            funcId: 181,
+            funcId: 182,
             port: port_,
           );
         },
@@ -6559,7 +6599,7 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
           pdeCallFfi(
             generalizedFrbRustBinding,
             serializer,
-            funcId: 182,
+            funcId: 183,
             port: port_,
           );
         },
@@ -6602,7 +6642,7 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
           pdeCallFfi(
             generalizedFrbRustBinding,
             serializer,
-            funcId: 183,
+            funcId: 184,
             port: port_,
           );
         },
@@ -6654,7 +6694,7 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
           pdeCallFfi(
             generalizedFrbRustBinding,
             serializer,
-            funcId: 184,
+            funcId: 185,
             port: port_,
           );
         },
@@ -6695,7 +6735,7 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
           pdeCallFfi(
             generalizedFrbRustBinding,
             serializer,
-            funcId: 185,
+            funcId: 186,
             port: port_,
           );
         },
@@ -6730,7 +6770,7 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
           pdeCallFfi(
             generalizedFrbRustBinding,
             serializer,
-            funcId: 186,
+            funcId: 187,
             port: port_,
           );
         },
@@ -6766,7 +6806,7 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
           pdeCallFfi(
             generalizedFrbRustBinding,
             serializer,
-            funcId: 187,
+            funcId: 188,
             port: port_,
           );
         },
@@ -6805,7 +6845,7 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
           pdeCallFfi(
             generalizedFrbRustBinding,
             serializer,
-            funcId: 188,
+            funcId: 189,
             port: port_,
           );
         },
@@ -6840,7 +6880,7 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
           pdeCallFfi(
             generalizedFrbRustBinding,
             serializer,
-            funcId: 189,
+            funcId: 190,
             port: port_,
           );
         },
@@ -6877,7 +6917,7 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
           pdeCallFfi(
             generalizedFrbRustBinding,
             serializer,
-            funcId: 190,
+            funcId: 191,
             port: port_,
           );
         },
@@ -6914,7 +6954,7 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
           pdeCallFfi(
             generalizedFrbRustBinding,
             serializer,
-            funcId: 191,
+            funcId: 192,
             port: port_,
           );
         },
@@ -6951,7 +6991,7 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
           pdeCallFfi(
             generalizedFrbRustBinding,
             serializer,
-            funcId: 192,
+            funcId: 193,
             port: port_,
           );
         },
@@ -6982,7 +7022,7 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
           pdeCallFfi(
             generalizedFrbRustBinding,
             serializer,
-            funcId: 193,
+            funcId: 194,
             port: port_,
           );
         },
@@ -7018,7 +7058,7 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
           pdeCallFfi(
             generalizedFrbRustBinding,
             serializer,
-            funcId: 194,
+            funcId: 195,
             port: port_,
           );
         },
@@ -7055,7 +7095,7 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
           pdeCallFfi(
             generalizedFrbRustBinding,
             serializer,
-            funcId: 195,
+            funcId: 196,
             port: port_,
           );
         },
@@ -7090,7 +7130,7 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
           pdeCallFfi(
             generalizedFrbRustBinding,
             serializer,
-            funcId: 196,
+            funcId: 197,
             port: port_,
           );
         },
@@ -7120,7 +7160,7 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
           pdeCallFfi(
             generalizedFrbRustBinding,
             serializer,
-            funcId: 197,
+            funcId: 198,
             port: port_,
           );
         },
@@ -7150,7 +7190,7 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
           pdeCallFfi(
             generalizedFrbRustBinding,
             serializer,
-            funcId: 198,
+            funcId: 199,
             port: port_,
           );
         },
@@ -7177,7 +7217,7 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
           pdeCallFfi(
             generalizedFrbRustBinding,
             serializer,
-            funcId: 199,
+            funcId: 200,
             port: port_,
           );
         },
@@ -7210,7 +7250,7 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
           pdeCallFfi(
             generalizedFrbRustBinding,
             serializer,
-            funcId: 200,
+            funcId: 201,
             port: port_,
           );
         },
@@ -7237,7 +7277,7 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
           pdeCallFfi(
             generalizedFrbRustBinding,
             serializer,
-            funcId: 201,
+            funcId: 202,
             port: port_,
           );
         },
@@ -7264,7 +7304,7 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
           pdeCallFfi(
             generalizedFrbRustBinding,
             serializer,
-            funcId: 202,
+            funcId: 203,
             port: port_,
           );
         },
@@ -7296,7 +7336,7 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
           pdeCallFfi(
             generalizedFrbRustBinding,
             serializer,
-            funcId: 203,
+            funcId: 204,
             port: port_,
           );
         },
@@ -7325,7 +7365,7 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
           return pdeCallFfi(
             generalizedFrbRustBinding,
             serializer,
-            funcId: 204,
+            funcId: 205,
           )!;
         },
         codec: SseCodec(
@@ -7352,7 +7392,7 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
           return pdeCallFfi(
             generalizedFrbRustBinding,
             serializer,
-            funcId: 205,
+            funcId: 206,
           )!;
         },
         codec: SseCodec(
@@ -7378,7 +7418,7 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
           return pdeCallFfi(
             generalizedFrbRustBinding,
             serializer,
-            funcId: 206,
+            funcId: 207,
           )!;
         },
         codec: SseCodec(
@@ -7404,7 +7444,7 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
           return pdeCallFfi(
             generalizedFrbRustBinding,
             serializer,
-            funcId: 207,
+            funcId: 208,
           )!;
         },
         codec: SseCodec(
@@ -7430,7 +7470,7 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
           pdeCallFfi(
             generalizedFrbRustBinding,
             serializer,
-            funcId: 208,
+            funcId: 209,
             port: port_,
           );
         },
@@ -7457,7 +7497,7 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
           return pdeCallFfi(
             generalizedFrbRustBinding,
             serializer,
-            funcId: 209,
+            funcId: 210,
           )!;
         },
         codec: SseCodec(
@@ -7483,7 +7523,7 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
           pdeCallFfi(
             generalizedFrbRustBinding,
             serializer,
-            funcId: 210,
+            funcId: 211,
             port: port_,
           );
         },
@@ -7510,7 +7550,7 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
           return pdeCallFfi(
             generalizedFrbRustBinding,
             serializer,
-            funcId: 211,
+            funcId: 212,
           )!;
         },
         codec: SseCodec(
@@ -7536,7 +7576,7 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
           return pdeCallFfi(
             generalizedFrbRustBinding,
             serializer,
-            funcId: 212,
+            funcId: 213,
           )!;
         },
         codec: SseCodec(
@@ -7563,7 +7603,7 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
           return pdeCallFfi(
             generalizedFrbRustBinding,
             serializer,
-            funcId: 213,
+            funcId: 214,
           )!;
         },
         codec: SseCodec(
@@ -7590,7 +7630,7 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
           return pdeCallFfi(
             generalizedFrbRustBinding,
             serializer,
-            funcId: 214,
+            funcId: 215,
           )!;
         },
         codec: SseCodec(
@@ -7617,7 +7657,7 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
           pdeCallFfi(
             generalizedFrbRustBinding,
             serializer,
-            funcId: 215,
+            funcId: 216,
             port: port_,
           );
         },
@@ -7646,7 +7686,7 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
           return pdeCallFfi(
             generalizedFrbRustBinding,
             serializer,
-            funcId: 216,
+            funcId: 217,
           )!;
         },
         codec: SseCodec(
@@ -7673,7 +7713,7 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
           return pdeCallFfi(
             generalizedFrbRustBinding,
             serializer,
-            funcId: 217,
+            funcId: 218,
           )!;
         },
         codec: SseCodec(
@@ -7706,7 +7746,7 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
           pdeCallFfi(
             generalizedFrbRustBinding,
             serializer,
-            funcId: 218,
+            funcId: 219,
             port: port_,
           );
         },
@@ -7735,7 +7775,7 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
           return pdeCallFfi(
             generalizedFrbRustBinding,
             serializer,
-            funcId: 219,
+            funcId: 220,
           )!;
         },
         codec: SseCodec(
@@ -7770,7 +7810,7 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
           pdeCallFfi(
             generalizedFrbRustBinding,
             serializer,
-            funcId: 220,
+            funcId: 221,
             port: port_,
           );
         },
@@ -7800,7 +7840,7 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
           pdeCallFfi(
             generalizedFrbRustBinding,
             serializer,
-            funcId: 221,
+            funcId: 222,
             port: port_,
           );
         },
@@ -7830,7 +7870,7 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
           pdeCallFfi(
             generalizedFrbRustBinding,
             serializer,
-            funcId: 222,
+            funcId: 223,
             port: port_,
           );
         },
@@ -7864,7 +7904,7 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
           pdeCallFfi(
             generalizedFrbRustBinding,
             serializer,
-            funcId: 223,
+            funcId: 224,
             port: port_,
           );
         },
@@ -7893,7 +7933,7 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
           pdeCallFfi(
             generalizedFrbRustBinding,
             serializer,
-            funcId: 224,
+            funcId: 225,
             port: port_,
           );
         },
@@ -7920,7 +7960,7 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
           pdeCallFfi(
             generalizedFrbRustBinding,
             serializer,
-            funcId: 225,
+            funcId: 226,
             port: port_,
           );
         },
@@ -7947,7 +7987,7 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
           pdeCallFfi(
             generalizedFrbRustBinding,
             serializer,
-            funcId: 226,
+            funcId: 227,
             port: port_,
           );
         },
@@ -7974,7 +8014,7 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
           pdeCallFfi(
             generalizedFrbRustBinding,
             serializer,
-            funcId: 227,
+            funcId: 228,
             port: port_,
           );
         },
@@ -8001,7 +8041,7 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
           pdeCallFfi(
             generalizedFrbRustBinding,
             serializer,
-            funcId: 228,
+            funcId: 229,
             port: port_,
           );
         },
@@ -8077,6 +8117,24 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
   String dco_decode_String(dynamic raw) {
     // Codec=Dco (DartCObject based), see doc to use other codecs
     return raw as String;
+  }
+
+  @protected
+  AchievementsView dco_decode_achievements_view(dynamic raw) {
+    // Codec=Dco (DartCObject based), see doc to use other codecs
+    final arr = raw as List<dynamic>;
+    if (arr.length != 8)
+      throw Exception('unexpected arr length: expect 8 but see ${arr.length}');
+    return AchievementsView(
+      biggestDay: dco_decode_opt_box_autoadd_record_day(arr[0]),
+      binge: dco_decode_opt_box_autoadd_record_binge(arr[1]),
+      streakFrom: dco_decode_opt_box_autoadd_i_64(arr[2]),
+      streakTo: dco_decode_opt_box_autoadd_i_64(arr[3]),
+      bestStreak: dco_decode_u_32(arr[4]),
+      month: dco_decode_opt_box_autoadd_record_month(arr[5]),
+      milestones: dco_decode_list_milestone_item(arr[6]),
+      awards: dco_decode_list_award_item(arr[7]),
+    );
   }
 
   @protected
@@ -8401,6 +8459,24 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
   RecFeedback dco_decode_box_autoadd_rec_feedback(dynamic raw) {
     // Codec=Dco (DartCObject based), see doc to use other codecs
     return dco_decode_rec_feedback(raw);
+  }
+
+  @protected
+  RecordBinge dco_decode_box_autoadd_record_binge(dynamic raw) {
+    // Codec=Dco (DartCObject based), see doc to use other codecs
+    return dco_decode_record_binge(raw);
+  }
+
+  @protected
+  RecordDay dco_decode_box_autoadd_record_day(dynamic raw) {
+    // Codec=Dco (DartCObject based), see doc to use other codecs
+    return dco_decode_record_day(raw);
+  }
+
+  @protected
+  RecordMonth dco_decode_box_autoadd_record_month(dynamic raw) {
+    // Codec=Dco (DartCObject based), see doc to use other codecs
+    return dco_decode_record_month(raw);
   }
 
   @protected
@@ -8969,6 +9045,12 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
   }
 
   @protected
+  List<MilestoneItem> dco_decode_list_milestone_item(dynamic raw) {
+    // Codec=Dco (DartCObject based), see doc to use other codecs
+    return (raw as List<dynamic>).map(dco_decode_milestone_item).toList();
+  }
+
+  @protected
   List<MostRead> dco_decode_list_most_read(dynamic raw) {
     // Codec=Dco (DartCObject based), see doc to use other codecs
     return (raw as List<dynamic>).map(dco_decode_most_read).toList();
@@ -9301,6 +9383,21 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
   }
 
   @protected
+  MilestoneItem dco_decode_milestone_item(dynamic raw) {
+    // Codec=Dco (DartCObject based), see doc to use other codecs
+    final arr = raw as List<dynamic>;
+    if (arr.length != 5)
+      throw Exception('unexpected arr length: expect 5 but see ${arr.length}');
+    return MilestoneItem(
+      novel: dco_decode_bool(arr[0]),
+      target: dco_decode_u_32(arr[1]),
+      count: dco_decode_u_32(arr[2]),
+      day: dco_decode_opt_box_autoadd_i_64(arr[3]),
+      book: dco_decode_opt_box_autoadd_book_item(arr[4]),
+    );
+  }
+
+  @protected
   MostRead dco_decode_most_read(dynamic raw) {
     // Codec=Dco (DartCObject based), see doc to use other codecs
     final arr = raw as List<dynamic>;
@@ -9518,6 +9615,24 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
   }
 
   @protected
+  RecordBinge? dco_decode_opt_box_autoadd_record_binge(dynamic raw) {
+    // Codec=Dco (DartCObject based), see doc to use other codecs
+    return raw == null ? null : dco_decode_box_autoadd_record_binge(raw);
+  }
+
+  @protected
+  RecordDay? dco_decode_opt_box_autoadd_record_day(dynamic raw) {
+    // Codec=Dco (DartCObject based), see doc to use other codecs
+    return raw == null ? null : dco_decode_box_autoadd_record_day(raw);
+  }
+
+  @protected
+  RecordMonth? dco_decode_opt_box_autoadd_record_month(dynamic raw) {
+    // Codec=Dco (DartCObject based), see doc to use other codecs
+    return raw == null ? null : dco_decode_box_autoadd_record_month(raw);
+  }
+
+  @protected
   RestNotice? dco_decode_opt_box_autoadd_rest_notice(dynamic raw) {
     // Codec=Dco (DartCObject based), see doc to use other codecs
     return raw == null ? null : dco_decode_box_autoadd_rest_notice(raw);
@@ -9663,8 +9778,8 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
   RecapView dco_decode_recap_view(dynamic raw) {
     // Codec=Dco (DartCObject based), see doc to use other codecs
     final arr = raw as List<dynamic>;
-    if (arr.length != 11)
-      throw Exception('unexpected arr length: expect 11 but see ${arr.length}');
+    if (arr.length != 12)
+      throw Exception('unexpected arr length: expect 12 but see ${arr.length}');
     return RecapView(
       year: dco_decode_i_32(arr[0]),
       month: dco_decode_u_32(arr[1]),
@@ -9677,6 +9792,48 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
       mostRead: dco_decode_opt_box_autoadd_most_read(arr[8]),
       mostReadChapters: dco_decode_u_32(arr[9]),
       weeks: dco_decode_list_prim_u_32_strict(arr[10]),
+      covers: dco_decode_list_book_item(arr[11]),
+    );
+  }
+
+  @protected
+  RecordBinge dco_decode_record_binge(dynamic raw) {
+    // Codec=Dco (DartCObject based), see doc to use other codecs
+    final arr = raw as List<dynamic>;
+    if (arr.length != 3)
+      throw Exception('unexpected arr length: expect 3 but see ${arr.length}');
+    return RecordBinge(
+      book: dco_decode_book_item(arr[0]),
+      chapters: dco_decode_u_32(arr[1]),
+      day: dco_decode_i_64(arr[2]),
+    );
+  }
+
+  @protected
+  RecordDay dco_decode_record_day(dynamic raw) {
+    // Codec=Dco (DartCObject based), see doc to use other codecs
+    final arr = raw as List<dynamic>;
+    if (arr.length != 4)
+      throw Exception('unexpected arr length: expect 4 but see ${arr.length}');
+    return RecordDay(
+      day: dco_decode_i_64(arr[0]),
+      seconds: dco_decode_u_32(arr[1]),
+      chapters: dco_decode_u_32(arr[2]),
+      books: dco_decode_list_book_item(arr[3]),
+    );
+  }
+
+  @protected
+  RecordMonth dco_decode_record_month(dynamic raw) {
+    // Codec=Dco (DartCObject based), see doc to use other codecs
+    final arr = raw as List<dynamic>;
+    if (arr.length != 4)
+      throw Exception('unexpected arr length: expect 4 but see ${arr.length}');
+    return RecordMonth(
+      year: dco_decode_i_32(arr[0]),
+      month: dco_decode_u_32(arr[1]),
+      novels: dco_decode_u_32(arr[2]),
+      books: dco_decode_list_book_item(arr[3]),
     );
   }
 
@@ -9845,8 +10002,8 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
   StatsView dco_decode_stats_view(dynamic raw) {
     // Codec=Dco (DartCObject based), see doc to use other codecs
     final arr = raw as List<dynamic>;
-    if (arr.length != 22)
-      throw Exception('unexpected arr length: expect 22 but see ${arr.length}');
+    if (arr.length != 29)
+      throw Exception('unexpected arr length: expect 29 but see ${arr.length}');
     return StatsView(
       today: dco_decode_i_64(arr[0]),
       from: dco_decode_i_64(arr[1]),
@@ -9870,6 +10027,13 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
       mostRead: dco_decode_list_most_read(arr[19]),
       awards: dco_decode_list_award_item(arr[20]),
       genres: dco_decode_list_genre_share(arr[21]),
+      daysRead: dco_decode_u_32(arr[22]),
+      weekdays: dco_decode_list_prim_u_32_strict(arr[23]),
+      listened: dco_decode_u_32(arr[24]),
+      activity: dco_decode_list_prim_u_32_strict(arr[25]),
+      activityFrom: dco_decode_i_64(arr[26]),
+      bestSince: dco_decode_opt_box_autoadd_i_64(arr[27]),
+      bestEver: dco_decode_bool(arr[28]),
     );
   }
 
@@ -10153,6 +10317,29 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
     // Codec=Sse (Serialization based), see doc to use other codecs
     var inner = sse_decode_list_prim_u_8_strict(deserializer);
     return utf8.decoder.convert(inner);
+  }
+
+  @protected
+  AchievementsView sse_decode_achievements_view(SseDeserializer deserializer) {
+    // Codec=Sse (Serialization based), see doc to use other codecs
+    var var_biggestDay = sse_decode_opt_box_autoadd_record_day(deserializer);
+    var var_binge = sse_decode_opt_box_autoadd_record_binge(deserializer);
+    var var_streakFrom = sse_decode_opt_box_autoadd_i_64(deserializer);
+    var var_streakTo = sse_decode_opt_box_autoadd_i_64(deserializer);
+    var var_bestStreak = sse_decode_u_32(deserializer);
+    var var_month = sse_decode_opt_box_autoadd_record_month(deserializer);
+    var var_milestones = sse_decode_list_milestone_item(deserializer);
+    var var_awards = sse_decode_list_award_item(deserializer);
+    return AchievementsView(
+      biggestDay: var_biggestDay,
+      binge: var_binge,
+      streakFrom: var_streakFrom,
+      streakTo: var_streakTo,
+      bestStreak: var_bestStreak,
+      month: var_month,
+      milestones: var_milestones,
+      awards: var_awards,
+    );
   }
 
   @protected
@@ -10525,6 +10712,28 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
   ) {
     // Codec=Sse (Serialization based), see doc to use other codecs
     return (sse_decode_rec_feedback(deserializer));
+  }
+
+  @protected
+  RecordBinge sse_decode_box_autoadd_record_binge(
+    SseDeserializer deserializer,
+  ) {
+    // Codec=Sse (Serialization based), see doc to use other codecs
+    return (sse_decode_record_binge(deserializer));
+  }
+
+  @protected
+  RecordDay sse_decode_box_autoadd_record_day(SseDeserializer deserializer) {
+    // Codec=Sse (Serialization based), see doc to use other codecs
+    return (sse_decode_record_day(deserializer));
+  }
+
+  @protected
+  RecordMonth sse_decode_box_autoadd_record_month(
+    SseDeserializer deserializer,
+  ) {
+    // Codec=Sse (Serialization based), see doc to use other codecs
+    return (sse_decode_record_month(deserializer));
   }
 
   @protected
@@ -11304,6 +11513,20 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
   }
 
   @protected
+  List<MilestoneItem> sse_decode_list_milestone_item(
+    SseDeserializer deserializer,
+  ) {
+    // Codec=Sse (Serialization based), see doc to use other codecs
+
+    var len_ = sse_decode_i_32(deserializer);
+    var ans_ = <MilestoneItem>[];
+    for (var idx_ = 0; idx_ < len_; ++idx_) {
+      ans_.add(sse_decode_milestone_item(deserializer));
+    }
+    return ans_;
+  }
+
+  @protected
   List<MostRead> sse_decode_list_most_read(SseDeserializer deserializer) {
     // Codec=Sse (Serialization based), see doc to use other codecs
 
@@ -11774,6 +11997,23 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
   }
 
   @protected
+  MilestoneItem sse_decode_milestone_item(SseDeserializer deserializer) {
+    // Codec=Sse (Serialization based), see doc to use other codecs
+    var var_novel = sse_decode_bool(deserializer);
+    var var_target = sse_decode_u_32(deserializer);
+    var var_count = sse_decode_u_32(deserializer);
+    var var_day = sse_decode_opt_box_autoadd_i_64(deserializer);
+    var var_book = sse_decode_opt_box_autoadd_book_item(deserializer);
+    return MilestoneItem(
+      novel: var_novel,
+      target: var_target,
+      count: var_count,
+      day: var_day,
+      book: var_book,
+    );
+  }
+
+  @protected
   MostRead sse_decode_most_read(SseDeserializer deserializer) {
     // Codec=Sse (Serialization based), see doc to use other codecs
     var var_book = sse_decode_book_item(deserializer);
@@ -12078,6 +12318,45 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
   }
 
   @protected
+  RecordBinge? sse_decode_opt_box_autoadd_record_binge(
+    SseDeserializer deserializer,
+  ) {
+    // Codec=Sse (Serialization based), see doc to use other codecs
+
+    if (sse_decode_bool(deserializer)) {
+      return (sse_decode_box_autoadd_record_binge(deserializer));
+    } else {
+      return null;
+    }
+  }
+
+  @protected
+  RecordDay? sse_decode_opt_box_autoadd_record_day(
+    SseDeserializer deserializer,
+  ) {
+    // Codec=Sse (Serialization based), see doc to use other codecs
+
+    if (sse_decode_bool(deserializer)) {
+      return (sse_decode_box_autoadd_record_day(deserializer));
+    } else {
+      return null;
+    }
+  }
+
+  @protected
+  RecordMonth? sse_decode_opt_box_autoadd_record_month(
+    SseDeserializer deserializer,
+  ) {
+    // Codec=Sse (Serialization based), see doc to use other codecs
+
+    if (sse_decode_bool(deserializer)) {
+      return (sse_decode_box_autoadd_record_month(deserializer));
+    } else {
+      return null;
+    }
+  }
+
+  @protected
   RestNotice? sse_decode_opt_box_autoadd_rest_notice(
     SseDeserializer deserializer,
   ) {
@@ -12299,6 +12578,7 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
     var var_mostRead = sse_decode_opt_box_autoadd_most_read(deserializer);
     var var_mostReadChapters = sse_decode_u_32(deserializer);
     var var_weeks = sse_decode_list_prim_u_32_strict(deserializer);
+    var var_covers = sse_decode_list_book_item(deserializer);
     return RecapView(
       year: var_year,
       month: var_month,
@@ -12311,6 +12591,46 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
       mostRead: var_mostRead,
       mostReadChapters: var_mostReadChapters,
       weeks: var_weeks,
+      covers: var_covers,
+    );
+  }
+
+  @protected
+  RecordBinge sse_decode_record_binge(SseDeserializer deserializer) {
+    // Codec=Sse (Serialization based), see doc to use other codecs
+    var var_book = sse_decode_book_item(deserializer);
+    var var_chapters = sse_decode_u_32(deserializer);
+    var var_day = sse_decode_i_64(deserializer);
+    return RecordBinge(book: var_book, chapters: var_chapters, day: var_day);
+  }
+
+  @protected
+  RecordDay sse_decode_record_day(SseDeserializer deserializer) {
+    // Codec=Sse (Serialization based), see doc to use other codecs
+    var var_day = sse_decode_i_64(deserializer);
+    var var_seconds = sse_decode_u_32(deserializer);
+    var var_chapters = sse_decode_u_32(deserializer);
+    var var_books = sse_decode_list_book_item(deserializer);
+    return RecordDay(
+      day: var_day,
+      seconds: var_seconds,
+      chapters: var_chapters,
+      books: var_books,
+    );
+  }
+
+  @protected
+  RecordMonth sse_decode_record_month(SseDeserializer deserializer) {
+    // Codec=Sse (Serialization based), see doc to use other codecs
+    var var_year = sse_decode_i_32(deserializer);
+    var var_month = sse_decode_u_32(deserializer);
+    var var_novels = sse_decode_u_32(deserializer);
+    var var_books = sse_decode_list_book_item(deserializer);
+    return RecordMonth(
+      year: var_year,
+      month: var_month,
+      novels: var_novels,
+      books: var_books,
     );
   }
 
@@ -12498,6 +12818,13 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
     var var_mostRead = sse_decode_list_most_read(deserializer);
     var var_awards = sse_decode_list_award_item(deserializer);
     var var_genres = sse_decode_list_genre_share(deserializer);
+    var var_daysRead = sse_decode_u_32(deserializer);
+    var var_weekdays = sse_decode_list_prim_u_32_strict(deserializer);
+    var var_listened = sse_decode_u_32(deserializer);
+    var var_activity = sse_decode_list_prim_u_32_strict(deserializer);
+    var var_activityFrom = sse_decode_i_64(deserializer);
+    var var_bestSince = sse_decode_opt_box_autoadd_i_64(deserializer);
+    var var_bestEver = sse_decode_bool(deserializer);
     return StatsView(
       today: var_today,
       from: var_from,
@@ -12521,6 +12848,13 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
       mostRead: var_mostRead,
       awards: var_awards,
       genres: var_genres,
+      daysRead: var_daysRead,
+      weekdays: var_weekdays,
+      listened: var_listened,
+      activity: var_activity,
+      activityFrom: var_activityFrom,
+      bestSince: var_bestSince,
+      bestEver: var_bestEver,
     );
   }
 
@@ -12848,6 +13182,22 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
   }
 
   @protected
+  void sse_encode_achievements_view(
+    AchievementsView self,
+    SseSerializer serializer,
+  ) {
+    // Codec=Sse (Serialization based), see doc to use other codecs
+    sse_encode_opt_box_autoadd_record_day(self.biggestDay, serializer);
+    sse_encode_opt_box_autoadd_record_binge(self.binge, serializer);
+    sse_encode_opt_box_autoadd_i_64(self.streakFrom, serializer);
+    sse_encode_opt_box_autoadd_i_64(self.streakTo, serializer);
+    sse_encode_u_32(self.bestStreak, serializer);
+    sse_encode_opt_box_autoadd_record_month(self.month, serializer);
+    sse_encode_list_milestone_item(self.milestones, serializer);
+    sse_encode_list_award_item(self.awards, serializer);
+  }
+
+  @protected
   void sse_encode_ai_book_data(AiBookData self, SseSerializer serializer) {
     // Codec=Sse (Serialization based), see doc to use other codecs
     sse_encode_u_32(self.chaptersRead, serializer);
@@ -13169,6 +13519,33 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
   ) {
     // Codec=Sse (Serialization based), see doc to use other codecs
     sse_encode_rec_feedback(self, serializer);
+  }
+
+  @protected
+  void sse_encode_box_autoadd_record_binge(
+    RecordBinge self,
+    SseSerializer serializer,
+  ) {
+    // Codec=Sse (Serialization based), see doc to use other codecs
+    sse_encode_record_binge(self, serializer);
+  }
+
+  @protected
+  void sse_encode_box_autoadd_record_day(
+    RecordDay self,
+    SseSerializer serializer,
+  ) {
+    // Codec=Sse (Serialization based), see doc to use other codecs
+    sse_encode_record_day(self, serializer);
+  }
+
+  @protected
+  void sse_encode_box_autoadd_record_month(
+    RecordMonth self,
+    SseSerializer serializer,
+  ) {
+    // Codec=Sse (Serialization based), see doc to use other codecs
+    sse_encode_record_month(self, serializer);
   }
 
   @protected
@@ -13828,6 +14205,18 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
   }
 
   @protected
+  void sse_encode_list_milestone_item(
+    List<MilestoneItem> self,
+    SseSerializer serializer,
+  ) {
+    // Codec=Sse (Serialization based), see doc to use other codecs
+    sse_encode_i_32(self.length, serializer);
+    for (final item in self) {
+      sse_encode_milestone_item(item, serializer);
+    }
+  }
+
+  @protected
   void sse_encode_list_most_read(
     List<MostRead> self,
     SseSerializer serializer,
@@ -14228,6 +14617,16 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
   }
 
   @protected
+  void sse_encode_milestone_item(MilestoneItem self, SseSerializer serializer) {
+    // Codec=Sse (Serialization based), see doc to use other codecs
+    sse_encode_bool(self.novel, serializer);
+    sse_encode_u_32(self.target, serializer);
+    sse_encode_u_32(self.count, serializer);
+    sse_encode_opt_box_autoadd_i_64(self.day, serializer);
+    sse_encode_opt_box_autoadd_book_item(self.book, serializer);
+  }
+
+  @protected
   void sse_encode_most_read(MostRead self, SseSerializer serializer) {
     // Codec=Sse (Serialization based), see doc to use other codecs
     sse_encode_book_item(self.book, serializer);
@@ -14478,6 +14877,45 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
   }
 
   @protected
+  void sse_encode_opt_box_autoadd_record_binge(
+    RecordBinge? self,
+    SseSerializer serializer,
+  ) {
+    // Codec=Sse (Serialization based), see doc to use other codecs
+
+    sse_encode_bool(self != null, serializer);
+    if (self != null) {
+      sse_encode_box_autoadd_record_binge(self, serializer);
+    }
+  }
+
+  @protected
+  void sse_encode_opt_box_autoadd_record_day(
+    RecordDay? self,
+    SseSerializer serializer,
+  ) {
+    // Codec=Sse (Serialization based), see doc to use other codecs
+
+    sse_encode_bool(self != null, serializer);
+    if (self != null) {
+      sse_encode_box_autoadd_record_day(self, serializer);
+    }
+  }
+
+  @protected
+  void sse_encode_opt_box_autoadd_record_month(
+    RecordMonth? self,
+    SseSerializer serializer,
+  ) {
+    // Codec=Sse (Serialization based), see doc to use other codecs
+
+    sse_encode_bool(self != null, serializer);
+    if (self != null) {
+      sse_encode_box_autoadd_record_month(self, serializer);
+    }
+  }
+
+  @protected
   void sse_encode_opt_box_autoadd_rest_notice(
     RestNotice? self,
     SseSerializer serializer,
@@ -14648,6 +15086,33 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
     sse_encode_opt_box_autoadd_most_read(self.mostRead, serializer);
     sse_encode_u_32(self.mostReadChapters, serializer);
     sse_encode_list_prim_u_32_strict(self.weeks, serializer);
+    sse_encode_list_book_item(self.covers, serializer);
+  }
+
+  @protected
+  void sse_encode_record_binge(RecordBinge self, SseSerializer serializer) {
+    // Codec=Sse (Serialization based), see doc to use other codecs
+    sse_encode_book_item(self.book, serializer);
+    sse_encode_u_32(self.chapters, serializer);
+    sse_encode_i_64(self.day, serializer);
+  }
+
+  @protected
+  void sse_encode_record_day(RecordDay self, SseSerializer serializer) {
+    // Codec=Sse (Serialization based), see doc to use other codecs
+    sse_encode_i_64(self.day, serializer);
+    sse_encode_u_32(self.seconds, serializer);
+    sse_encode_u_32(self.chapters, serializer);
+    sse_encode_list_book_item(self.books, serializer);
+  }
+
+  @protected
+  void sse_encode_record_month(RecordMonth self, SseSerializer serializer) {
+    // Codec=Sse (Serialization based), see doc to use other codecs
+    sse_encode_i_32(self.year, serializer);
+    sse_encode_u_32(self.month, serializer);
+    sse_encode_u_32(self.novels, serializer);
+    sse_encode_list_book_item(self.books, serializer);
   }
 
   @protected
@@ -14793,6 +15258,13 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
     sse_encode_list_most_read(self.mostRead, serializer);
     sse_encode_list_award_item(self.awards, serializer);
     sse_encode_list_genre_share(self.genres, serializer);
+    sse_encode_u_32(self.daysRead, serializer);
+    sse_encode_list_prim_u_32_strict(self.weekdays, serializer);
+    sse_encode_u_32(self.listened, serializer);
+    sse_encode_list_prim_u_32_strict(self.activity, serializer);
+    sse_encode_i_64(self.activityFrom, serializer);
+    sse_encode_opt_box_autoadd_i_64(self.bestSince, serializer);
+    sse_encode_bool(self.bestEver, serializer);
   }
 
   @protected

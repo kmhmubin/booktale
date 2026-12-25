@@ -8,7 +8,12 @@ import 'library.dart';
 
 import 'package:flutter_rust_bridge/flutter_rust_bridge_for_generated.dart';
 
-// These functions are ignored because they are not marked as `pub`: `mark`, `stats_view_on`
+// These functions are ignored because they are not marked as `pub`: `awards`, `books`, `mark`, `stats_view_on`
+
+Future<AchievementsView> statsAchievements({required int offsetMinutes}) =>
+    RustLib.instance.api.crateApiStatsStatsAchievements(
+      offsetMinutes: offsetMinutes,
+    );
 
 /// The month before this one (`previous`) or this month so far.
 Future<RecapView> statsRecap({
@@ -19,15 +24,17 @@ Future<RecapView> statsRecap({
   offsetMinutes: offsetMinutes,
 );
 
-/// Add reading time (the reader sends it every half minute of active reading and when it closes). Returns the
-/// streak when this met today's goal, for Day Complete (7.13).
+/// Add reading time (the reader sends it every half minute of active reading and when it closes), `listened` of
+/// it with TTS playing. Returns the streak when this met today's goal, for Day Complete (7.13).
 Future<int?> statsRecord({
   required PlatformInt64 bookId,
   required int seconds,
+  required int listened,
   required int offsetMinutes,
 }) => RustLib.instance.api.crateApiStatsStatsRecord(
   bookId: bookId,
   seconds: seconds,
+  listened: listened,
   offsetMinutes: offsetMinutes,
 );
 
@@ -75,6 +82,54 @@ Future<StatsView> statsView({
   range: range,
   offsetMinutes: offsetMinutes,
 );
+
+/// Achievements (Figma 7.8).
+class AchievementsView {
+  final RecordDay? biggestDay;
+  final RecordBinge? binge;
+  final PlatformInt64? streakFrom;
+  final PlatformInt64? streakTo;
+  final int bestStreak;
+  final RecordMonth? month;
+  final List<MilestoneItem> milestones;
+  final List<AwardItem> awards;
+
+  const AchievementsView({
+    this.biggestDay,
+    this.binge,
+    this.streakFrom,
+    this.streakTo,
+    required this.bestStreak,
+    this.month,
+    required this.milestones,
+    required this.awards,
+  });
+
+  @override
+  int get hashCode =>
+      biggestDay.hashCode ^
+      binge.hashCode ^
+      streakFrom.hashCode ^
+      streakTo.hashCode ^
+      bestStreak.hashCode ^
+      month.hashCode ^
+      milestones.hashCode ^
+      awards.hashCode;
+
+  @override
+  bool operator ==(Object other) =>
+      identical(this, other) ||
+      other is AchievementsView &&
+          runtimeType == other.runtimeType &&
+          biggestDay == other.biggestDay &&
+          binge == other.binge &&
+          streakFrom == other.streakFrom &&
+          streakTo == other.streakTo &&
+          bestStreak == other.bestStreak &&
+          month == other.month &&
+          milestones == other.milestones &&
+          awards == other.awards;
+}
 
 class AwardItem {
   final String id;
@@ -129,6 +184,42 @@ class GenreShare {
           seconds == other.seconds;
 }
 
+/// "10th novel" or "1,000th chapter": reached on `day` with `book`, or `count` of `target` so far.
+class MilestoneItem {
+  final bool novel;
+  final int target;
+  final int count;
+  final PlatformInt64? day;
+  final BookItem? book;
+
+  const MilestoneItem({
+    required this.novel,
+    required this.target,
+    required this.count,
+    this.day,
+    this.book,
+  });
+
+  @override
+  int get hashCode =>
+      novel.hashCode ^
+      target.hashCode ^
+      count.hashCode ^
+      day.hashCode ^
+      book.hashCode;
+
+  @override
+  bool operator ==(Object other) =>
+      identical(this, other) ||
+      other is MilestoneItem &&
+          runtimeType == other.runtimeType &&
+          novel == other.novel &&
+          target == other.target &&
+          count == other.count &&
+          day == other.day &&
+          book == other.book;
+}
+
 class MostRead {
   final BookItem book;
   final int seconds;
@@ -163,6 +254,9 @@ class RecapView {
   final int mostReadChapters;
   final Uint32List weeks;
 
+  /// The three novels read longest (Figma 7.3 banner).
+  final List<BookItem> covers;
+
   const RecapView({
     required this.year,
     required this.month,
@@ -175,6 +269,7 @@ class RecapView {
     this.mostRead,
     required this.mostReadChapters,
     required this.weeks,
+    required this.covers,
   });
 
   @override
@@ -189,7 +284,8 @@ class RecapView {
       topGenre.hashCode ^
       mostRead.hashCode ^
       mostReadChapters.hashCode ^
-      weeks.hashCode;
+      weeks.hashCode ^
+      covers.hashCode;
 
   @override
   bool operator ==(Object other) =>
@@ -206,7 +302,88 @@ class RecapView {
           topGenre == other.topGenre &&
           mostRead == other.mostRead &&
           mostReadChapters == other.mostReadChapters &&
-          weeks == other.weeks;
+          weeks == other.weeks &&
+          covers == other.covers;
+}
+
+class RecordBinge {
+  final BookItem book;
+  final int chapters;
+  final PlatformInt64 day;
+
+  const RecordBinge({
+    required this.book,
+    required this.chapters,
+    required this.day,
+  });
+
+  @override
+  int get hashCode => book.hashCode ^ chapters.hashCode ^ day.hashCode;
+
+  @override
+  bool operator ==(Object other) =>
+      identical(this, other) ||
+      other is RecordBinge &&
+          runtimeType == other.runtimeType &&
+          book == other.book &&
+          chapters == other.chapters &&
+          day == other.day;
+}
+
+class RecordDay {
+  final PlatformInt64 day;
+  final int seconds;
+  final int chapters;
+  final List<BookItem> books;
+
+  const RecordDay({
+    required this.day,
+    required this.seconds,
+    required this.chapters,
+    required this.books,
+  });
+
+  @override
+  int get hashCode =>
+      day.hashCode ^ seconds.hashCode ^ chapters.hashCode ^ books.hashCode;
+
+  @override
+  bool operator ==(Object other) =>
+      identical(this, other) ||
+      other is RecordDay &&
+          runtimeType == other.runtimeType &&
+          day == other.day &&
+          seconds == other.seconds &&
+          chapters == other.chapters &&
+          books == other.books;
+}
+
+class RecordMonth {
+  final int year;
+  final int month;
+  final int novels;
+  final List<BookItem> books;
+
+  const RecordMonth({
+    required this.year,
+    required this.month,
+    required this.novels,
+    required this.books,
+  });
+
+  @override
+  int get hashCode =>
+      year.hashCode ^ month.hashCode ^ novels.hashCode ^ books.hashCode;
+
+  @override
+  bool operator ==(Object other) =>
+      identical(this, other) ||
+      other is RecordMonth &&
+          runtimeType == other.runtimeType &&
+          year == other.year &&
+          month == other.month &&
+          novels == other.novels &&
+          books == other.books;
 }
 
 /// "Yesterday was a rest day" (7.15): shown once, on the first open of the day after a rest day.
@@ -312,6 +489,27 @@ class StatsView {
   /// Top genres (Figma 7.6): `(name, seconds)`, most first.
   final List<GenreShare> genres;
 
+  /// Days with reading, for "Days read" and "Time per reading day".
+  final int daysRead;
+
+  /// Seconds read on Mondays … Sundays (Figma 7.7 By weekday).
+  final Uint32List weekdays;
+
+  /// Seconds of the range spent listening (TTS).
+  final int listened;
+
+  /// Reading Activity (Figma 7.6): seconds a day for the last 52 weeks, from `activity_from` (a Monday) to
+  /// this Sunday.
+  final Uint32List activity;
+  final PlatformInt64 activityFrom;
+
+  /// First day of the latest earlier week/month/year that read more than this one so far, when that is older
+  /// than the one just before ("your best week since October").
+  final PlatformInt64? bestSince;
+
+  /// Nothing earlier read more, and there was reading before ("your best week yet").
+  final bool bestEver;
+
   const StatsView({
     required this.today,
     required this.from,
@@ -335,6 +533,13 @@ class StatsView {
     required this.mostRead,
     required this.awards,
     required this.genres,
+    required this.daysRead,
+    required this.weekdays,
+    required this.listened,
+    required this.activity,
+    required this.activityFrom,
+    this.bestSince,
+    required this.bestEver,
   });
 
   @override
@@ -360,7 +565,14 @@ class StatsView {
       topHour.hashCode ^
       mostRead.hashCode ^
       awards.hashCode ^
-      genres.hashCode;
+      genres.hashCode ^
+      daysRead.hashCode ^
+      weekdays.hashCode ^
+      listened.hashCode ^
+      activity.hashCode ^
+      activityFrom.hashCode ^
+      bestSince.hashCode ^
+      bestEver.hashCode;
 
   @override
   bool operator ==(Object other) =>
@@ -388,7 +600,14 @@ class StatsView {
           topHour == other.topHour &&
           mostRead == other.mostRead &&
           awards == other.awards &&
-          genres == other.genres;
+          genres == other.genres &&
+          daysRead == other.daysRead &&
+          weekdays == other.weekdays &&
+          listened == other.listened &&
+          activity == other.activity &&
+          activityFrom == other.activityFrom &&
+          bestSince == other.bestSince &&
+          bestEver == other.bestEver;
 }
 
 /// A streak day: `done`, `rest`, `missed` or `open` (today not met yet, or still to come).

@@ -73,7 +73,7 @@ const awardIcons = {
   'night-owl': 'moon',
   'finisher': 'check-circle',
   'early-bird': 'sun',
-  'marathon': 'clock',
+  'marathon': 'timer',
   'month': 'star',
   'library': 'library',
 };
@@ -187,64 +187,6 @@ Future<void> showAwardSheet(BuildContext context, AwardItem a, int? earnedDay) {
 
 String _n(int n) => n >= 1000 ? '${n ~/ 1000},${(n % 1000).toString().padLeft(3, '0')}' : '$n';
 
-/// Top Genres (Figma 7.6): the four biggest and Other, as shares of reading time.
-class TopGenresCard extends StatelessWidget {
-  const TopGenresCard({super.key, required this.genres});
-
-  final List<GenreShare> genres;
-
-  @override
-  Widget build(BuildContext context) {
-    final total = genres.fold(0, (s, g) => s + g.seconds);
-    if (total == 0) return const SizedBox.shrink();
-    final top = genres.take(4).toList();
-    final other = total - top.fold(0, (s, g) => s + g.seconds);
-    final chips = [for (final g in top) (g.name, g.seconds), if (other * 100 ~/ total > 0) ('Other', other)];
-    return Container(
-      key: const Key('stats-genres'),
-      padding: const EdgeInsets.all(18),
-      decoration: BoxDecoration(color: Paper.panel, borderRadius: BorderRadius.circular(20)),
-      child: Column(
-        crossAxisAlignment: CrossAxisAlignment.start,
-        children: [
-          Text('Top Genres', style: Txt.headline),
-          const SizedBox(height: 12),
-          Wrap(
-            spacing: 8,
-            runSpacing: 8,
-            children: [
-              for (final (i, (name, secs)) in chips.indexed)
-                Container(
-                  padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 6),
-                  decoration: BoxDecoration(
-                    color: i == 0 ? Paper.accentTint : Paper.selected,
-                    borderRadius: BorderRadius.circular(14),
-                  ),
-                  child: Text.rich(
-                    TextSpan(
-                      children: [
-                        TextSpan(
-                          text: name,
-                          style: TextStyle(color: i == 0 ? Paper.accent : Paper.fg),
-                        ),
-                        const TextSpan(text: '  '),
-                        TextSpan(
-                          text: '${(secs * 100 / total).round()}%',
-                          style: TextStyle(color: Paper.fg2),
-                        ),
-                      ],
-                    ),
-                    style: Txt.subhead,
-                  ),
-                ),
-            ],
-          ),
-        ],
-      ),
-    );
-  }
-}
-
 /// "Your November recap is ready" (Figma 7.3 top): the first week of a month, if last month had reading.
 class RecapBanner extends StatefulWidget {
   const RecapBanner({super.key});
@@ -270,6 +212,7 @@ class _RecapBannerState extends State<RecapBanner> {
   Widget build(BuildContext context) {
     final r = _r;
     if (r == null) return const SizedBox.shrink();
+    final hours = r.seconds / 3600;
     return Padding(
       padding: const EdgeInsets.only(bottom: 16),
       child: GestureDetector(
@@ -277,14 +220,52 @@ class _RecapBannerState extends State<RecapBanner> {
         onTap: () =>
             Navigator.of(context).push(MaterialPageRoute<void>(builder: (_) => const RecapPage(previous: true))),
         child: Container(
-          height: 46,
-          padding: const EdgeInsets.symmetric(horizontal: 16),
+          padding: const EdgeInsets.fromLTRB(16, 14, 14, 14),
           decoration: BoxDecoration(color: Paper.accentTint, borderRadius: BorderRadius.circular(20)),
           child: Row(
             children: [
               BtIcon('sparkles', size: 18, color: Paper.accent),
               const SizedBox(width: 12),
-              Expanded(child: Text('Your ${monthNames[r.month - 1]} recap is ready', style: Txt.headline)),
+              Expanded(
+                child: Column(
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  children: [
+                    Text('Your ${monthNames[r.month - 1]} Recap', style: Txt.headline.copyWith(height: 1.2)),
+                    const SizedBox(height: 2),
+                    Text(
+                      [
+                        if (r.chapters > 0) '${r.chapters} chapter${r.chapters == 1 ? '' : 's'}',
+                        hours >= 1 ? '${hours.round()} hour${hours.round() == 1 ? '' : 's'}' : hoursMinutes(r.seconds),
+                      ].join(' · '),
+                      style: Txt.footnote.copyWith(height: 1.2),
+                    ),
+                  ],
+                ),
+              ),
+              if (r.covers.isNotEmpty) ...[
+                const SizedBox(width: 12),
+                // Overlapping covers, each ringed in bg-raised (Figma 7.3).
+                SizedBox(
+                  width: 30 + 18.0 * (r.covers.length - 1),
+                  height: 45,
+                  child: Stack(
+                    children: [
+                      for (final (i, b) in r.covers.indexed)
+                        Positioned(
+                          left: 18.0 * i,
+                          child: Container(
+                            width: 30,
+                            height: 45,
+                            padding: const EdgeInsets.all(2),
+                            decoration: BoxDecoration(color: Paper.panel, borderRadius: BorderRadius.circular(4)),
+                            child: BookCover(title: b.title, path: b.coverPath, url: b.coverUrl, radius: 3),
+                          ),
+                        ),
+                    ],
+                  ),
+                ),
+              ],
+              const SizedBox(width: 12),
               BtIcon('chev-right', size: 14, color: Paper.fg2),
             ],
           ),

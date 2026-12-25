@@ -165,6 +165,7 @@ class _ReaderPageState extends State<ReaderPage> with SingleTickerProviderStateM
   // Active = app in front and a touch or scroll in the last 3 minutes, or Listen / Auto-Scroll running.
   Timer? _clock;
   int _active = 0;
+  int _listened = 0; // of _active, with TTS playing (Insights › Listened)
   DateTime _touched = DateTime.now();
   static int get _offset => DateTime.now().timeZoneOffset.inMinutes;
 
@@ -180,6 +181,7 @@ class _ReaderPageState extends State<ReaderPage> with SingleTickerProviderStateM
     final busy =
         DateTime.now().difference(_touched) < const Duration(minutes: 3) || _speaking || (_auto && !_autoPaused);
     if (front && busy) _active++;
+    if (_speaking) _listened++;
     // Words in the paragraphs the top of the page moved forward over, within the chapter.
     var passed = 0;
     final t = _top, last = _lastTop;
@@ -199,7 +201,7 @@ class _ReaderPageState extends State<ReaderPage> with SingleTickerProviderStateM
 
   void _flushTime() {
     if (_active == 0) return;
-    statsRecord(bookId: widget.book.id, seconds: _active, offsetMinutes: _offset).then((streak) async {
+    statsRecord(bookId: widget.book.id, seconds: _active, listened: _listened, offsetMinutes: _offset).then((streak) async {
       // Day Complete (Figma 7.13): today's goal was just met.
       if (streak == null || !mounted || ModalRoute.of(context)?.isCurrent != true) return;
       final v = await statsView(range: StatsRange.week, offsetMinutes: _offset);
@@ -217,6 +219,7 @@ class _ReaderPageState extends State<ReaderPage> with SingleTickerProviderStateM
       );
     }, onError: (_) {});
     _active = 0;
+    _listened = 0;
   }
 
   /// Passing into the next chapter, or reaching the very end, finishes the one before (7.4 Chapters tile).

@@ -124,6 +124,20 @@ impl Store {
         Ok(before < goal && before + seconds >= goal)
     }
 
+    /// Of reading already recorded with [Store::record_reading_at], `seconds` were spent listening (TTS), at `t`.
+    // ponytail: listened seconds stay on this device; sync carries reading time only.
+    pub fn record_listened_at(&self, t: i64, book_id: i64, seconds: u32, offset_minutes: i32) -> Result<()> {
+        if seconds == 0 || self.history_paused()? {
+            return Ok(());
+        }
+        let (day, hour) = local(t, offset_minutes);
+        self.conn.execute(
+            "UPDATE reading_time SET listened = listened + ?4 WHERE src = '' AND day = ?1 AND hour = ?2 AND book_id = ?3",
+            params![day_name(day), hour, book_id, seconds],
+        )?;
+        Ok(())
+    }
+
     /// Reading reminder (Settings › Notifications): `(title, text)` for the notification, or `None` when today's
     /// goal is met already (any reading, with No Goal). Hidden books are never named.
     pub fn reminder(&self, today: i64) -> Result<Option<(String, String)>> {
@@ -262,8 +276,14 @@ pub struct Period {
     /// Novels those chapters came from.
     pub novels: u32,
     pub words: u64,
-    /// Seconds read in the morning (5–12), afternoon (12–17), evening (17–21) and night (21–5).
+    /// Seconds read in the morning (6–12), afternoon (12–17), evening (17–22) and night (22–6) (Figma 7.7).
     pub parts_of_day: [u32; 4],
+    /// Seconds read on Mondays … Sundays (Figma 7.7 By weekday).
+    pub weekdays: [u32; 7],
+    /// Days with any reading.
+    pub days_read: u32,
+    /// Seconds of `seconds` spent listening (TTS).
+    pub listened: u32,
     /// The hour you read most, 0–23.
     pub top_hour: Option<u32>,
     /// `(book id, seconds)`, most first, hidden novels left out.
@@ -286,6 +306,8 @@ pub struct Recap {
     pub top_genre: Option<String>,
     /// `(book id, chapters, seconds)` of the novel read longest.
     pub most_read: Option<(i64, u32, u32)>,
+    /// The three novels read longest, for the banner's covers (Figma 7.3).
+    pub top_books: Vec<i64>,
     /// Chapters in days 1–7, 8–14, 15–21 and 22 to the end.
     pub weeks: [u32; 4],
 }
@@ -301,7 +323,144 @@ pub struct Award {
     pub target: u32,
 }
 
+/// Records (Figma 7.8): bests over all your reading. Book ids leave out hidden novels.
+#[derive(Debug, Clone, PartialEq, Default)]
+pub struct Records {
+    /// `(day, seconds, chapters, two books read longest that day)`.
+    pub biggest_day: Option<(i64, u32, u32, Vec<i64>)>,
+    /// Most chapters of one novel in a day: `(book, chapters, day)`.
+    pub binge: Option<(i64, u32, i64)>,
+    /// Longest streak, first and last day.
+    pub streak: Option<(i64, i64)>,
+    /// Most novels read in a month: `(year, month, novels, three books with most chapters)`.
+    pub month: Option<(i32, u32, u32, Vec<i64>)>,
+}
+
+/// Milestone targets (Figma 7.8): the 10th novel started, the 1,000th chapter read…
+pub const NOVEL_MILESTONES: [u32; 5] = [10, 25, 50, 100, 250];
+pub const CHAPTER_MILESTONES: [u32; 5] = [1_000, 5_000, 10_000, 25_000, 50_000];
+
+/// A milestone: reached on `day` with `book` (unless it's hidden), or `count` of `target` so far.
+#[derive(Debug, Clone, PartialEq)]
+pub struct Milestone {
+    pub novel: bool,
+    pub target: u32,
+    pub count: u32,
+    pub day: Option<i64>,
+    pub book: Option<i64>,
+}
+
 impl Store {
+    /// Visible books of `ids`, in order.
+    fn visible(&self, ids: Vec<i64>) -> Result<Vec<i64>> {
+        let mut out = Vec::new();
+        for id in ids {
+            let ok: bool = self.conn.query_row(
+                "SELECT COUNT(*) FROM books WHERE id = ?1 AND hidden_at IS NULL AND deleted_at IS NULL",
+                [id],
+                |r| r.get(0),
+            )?;
+            if ok {
+                out.push(id);
+            }
+        }
+        Ok(out)
+    }
+
+    fn ids(&self, sql: &str, p: impl rusqlite::Params) -> Result<Vec<i64>> {
+        let mut st = self.conn.prepare(sql)?;
+        let ids = st.query_map(p, |r| r.get(0))?.collect::<rusqlite::Result<Vec<i64>>>()?;
+        self.visible(ids)
+    }
+
+    pub fn records(&self, today: i64) -> Result<Records> {
+        let mut r = Records::default();
+        let day: Option<(String, u32)> = self
+            .conn
+            .query_row("SELECT day, SUM(seconds) s FROM reading_time GROUP BY day ORDER BY s DESC, day DESC LIMIT 1", [], |x| {
+                Ok((x.get(0)?, x.get(1)?))
+            })
+            .ok();
+        if let Some((d, secs)) = day {
+            let chapters = self.conn.query_row("SELECT COUNT(*) FROM chapter_reads WHERE day = ?1", [&d], |x| x.get(0))?;
+            let books = self.ids("SELECT book_id FROM reading_time WHERE day = ?1 GROUP BY book_id ORDER BY SUM(seconds) DESC", [&d])?;
+            r.biggest_day = day_number(&d).map(|n| (n, secs, chapters, books.into_iter().take(2).collect()));
+        }
+        r.binge = self
+            .conn
+            .query_row(
+                "SELECT r.book_id, COUNT(*) c, r.day FROM chapter_reads r JOIN books b ON b.id = r.book_id
+                 WHERE b.hidden_at IS NULL AND b.deleted_at IS NULL GROUP BY r.book_id, r.day ORDER BY c DESC, r.day DESC LIMIT 1",
+                [],
+                |x| Ok((x.get(0)?, x.get(1)?, x.get::<_, String>(2)?)),
+            )
+            .ok()
+            .and_then(|(b, c, d)| day_number(&d).map(|d| (b, c, d)));
+        // The streak walk again (a rest day keeps a run going), remembering where the longest one ran.
+        let (marks, _) = self.streak(today)?;
+        let (mut run, mut start, mut best) = (0u32, 0i64, 0u32);
+        for (d, m) in marks {
+            match m {
+                DayMark::Done => {
+                    if run == 0 {
+                        start = d;
+                    }
+                    run += 1;
+                    if run > best {
+                        best = run;
+                        r.streak = Some((start, d));
+                    }
+                }
+                DayMark::Missed => run = 0,
+                DayMark::Rest | DayMark::Open => {}
+            }
+        }
+        let month: Option<(String, u32)> = self
+            .conn
+            .query_row(
+                "SELECT substr(day, 1, 7) m, COUNT(DISTINCT book_id) n FROM chapter_reads GROUP BY m ORDER BY n DESC, m DESC LIMIT 1",
+                [],
+                |x| Ok((x.get(0)?, x.get(1)?)),
+            )
+            .ok();
+        if let Some((m, n)) = month {
+            let books = self.ids(
+                "SELECT book_id FROM chapter_reads WHERE substr(day, 1, 7) = ?1 GROUP BY book_id ORDER BY COUNT(*) DESC",
+                [&m],
+            )?;
+            if let Some(first) = day_number(&format!("{m}-01")) {
+                let (y, mo, _) = civil(first);
+                r.month = Some((y, mo, n, books.into_iter().take(3).collect()));
+            }
+        }
+        Ok(r)
+    }
+
+    /// Every milestone, novels first, with the day and book that reached it.
+    pub fn milestones(&self) -> Result<Vec<Milestone>> {
+        let novels: u32 = self.conn.query_row("SELECT COUNT(DISTINCT book_id) FROM chapter_reads", [], |r| r.get(0))?;
+        let chapters: u32 = self.conn.query_row("SELECT COUNT(*) FROM chapter_reads", [], |r| r.get(0))?;
+        let mut out = Vec::new();
+        for (novel, targets, count) in [(true, NOVEL_MILESTONES, novels), (false, CHAPTER_MILESTONES, chapters)] {
+            for target in targets {
+                let (mut day, mut book) = (None, None);
+                if count >= target {
+                    // The nth novel by the first day any of it was read; the nth chapter read.
+                    let sql = if novel {
+                        "SELECT book_id, MIN(day) d FROM chapter_reads GROUP BY book_id ORDER BY d, MIN(rowid) LIMIT 1 OFFSET ?1"
+                    } else {
+                        "SELECT book_id, day FROM chapter_reads ORDER BY day, rowid LIMIT 1 OFFSET ?1"
+                    };
+                    let (b, d): (i64, String) = self.conn.query_row(sql, [target - 1], |r| Ok((r.get(0)?, r.get(1)?)))?;
+                    day = day_number(&d);
+                    book = self.visible(vec![b])?.pop();
+                }
+                out.push(Milestone { novel, target, count, day, book });
+            }
+        }
+        Ok(out)
+    }
+
     pub fn period(&self, from: i64, to: i64) -> Result<Period> {
         let (a, b) = (day_name(from), day_name(to));
         let mut p = Period::default();
@@ -312,11 +471,20 @@ impl Store {
             hours[h as usize % 24] += s;
             p.seconds += s;
             p.parts_of_day[match h {
-                5..=11 => 0,
+                6..=11 => 0,
                 12..=16 => 1,
-                17..=20 => 2,
+                17..=21 => 2,
                 _ => 3,
             }] += s;
+        }
+        let mut st =
+            self.conn.prepare("SELECT day, SUM(seconds), SUM(listened) FROM reading_time WHERE day BETWEEN ?1 AND ?2 GROUP BY day")?;
+        for row in st.query_map(params![a, b], |r| Ok((r.get::<_, String>(0)?, r.get::<_, u32>(1)?, r.get::<_, u32>(2)?)))? {
+            let (day, secs, listened) = row?;
+            let Some(n) = day_number(&day) else { continue };
+            p.weekdays[(n + 3).rem_euclid(7) as usize] += secs; // 1970-01-01 was a Thursday
+            p.days_read += u32::from(secs > 0);
+            p.listened += listened;
         }
         p.top_hour = (0..24).filter(|h| hours[*h as usize] > 0).max_by_key(|h| hours[*h as usize]);
         (p.chapters, p.novels, p.words) = self.conn.query_row(
@@ -328,7 +496,7 @@ impl Store {
         let mut st = self.conn.prepare(
             "SELECT t.book_id, SUM(t.seconds) FROM reading_time t JOIN books b ON b.id = t.book_id
              WHERE t.day BETWEEN ?1 AND ?2 AND b.hidden_at IS NULL AND b.deleted_at IS NULL
-             GROUP BY t.book_id ORDER BY 2 DESC LIMIT 5",
+             GROUP BY t.book_id ORDER BY 2 DESC LIMIT 100",
         )?;
         p.most_read = st.query_map(params![a, b], |r| Ok((r.get(0)?, r.get(1)?)))?.collect::<rusqlite::Result<_>>()?;
         let mut st = self.conn.prepare(
@@ -404,6 +572,7 @@ impl Store {
             longest_streak: longest,
             top_genre: p.genres.first().map(|g| g.0.clone()),
             most_read,
+            top_books: p.most_read.iter().take(3).map(|m| m.0).collect(),
             weeks,
         })
     }
@@ -563,6 +732,46 @@ mod tests {
         store.record_reading_at(5 * DAY, book, 600, 0).unwrap();
         assert_eq!(store.library_counts().unwrap(), [1, 1, 1, 0]);
         assert_eq!(store.first_reading_day().unwrap(), Some(5), "earliest day wins");
+    }
+
+    #[test]
+    fn insights_records_and_milestones() {
+        let (_d, mut store, book) = store();
+        let mon = days_from_civil(2026, 11, 23);
+        let ch = store.chapters(book).unwrap();
+        // Monday 21:00 30 min (10 listened), Saturday 07:00 20 min; both chapters on Saturday.
+        store.record_reading_at(mon * DAY + 21 * 3600, book, 1800, 0).unwrap();
+        store.record_listened_at(mon * DAY + 21 * 3600, book, 600, 0).unwrap();
+        store.record_reading_at((mon + 5) * DAY + 7 * 3600, book, 1200, 0).unwrap();
+        for c in &ch {
+            store.record_chapter_read_at((mon + 5) * DAY, c.id, 0).unwrap();
+        }
+        let p = store.period(mon, mon + 6).unwrap();
+        assert_eq!((p.days_read, p.listened, p.weekdays), (2, 600, [1800, 0, 0, 0, 0, 1200, 0]));
+        assert_eq!(p.parts_of_day, [1200, 0, 1800, 0], "21:00 is evening, 07:00 morning");
+
+        let r = store.records(mon + 6).unwrap();
+        assert_eq!(r.biggest_day, Some((mon, 1800, 0, vec![book])));
+        assert_eq!(r.binge, Some((book, 2, mon + 5)));
+        assert_eq!(r.month, Some((2026, 11, 1, vec![book])));
+        assert_eq!(r.streak, Some((mon, mon)), "a 30-minute goal: Saturday's 20 minutes don't count");
+
+        // The 10th novel: ten books, one chapter each, a day apart.
+        let mut ids = vec![book];
+        for i in 0..9 {
+            ids.push(store.import_bytes(&format!("B{i}.txt"), format!("Chapter 1\n\nBook {i}.\n\nChapter 2\n\nB.").as_bytes()).unwrap());
+        }
+        for (i, id) in ids.iter().enumerate().skip(1) {
+            let c = store.chapters(*id).unwrap()[0].id;
+            store.record_chapter_read_at((mon + 10 + i as i64) * DAY, c, 0).unwrap();
+        }
+        let m = store.milestones().unwrap();
+        assert_eq!(m.len(), 10);
+        assert_eq!((m[0].target, m[0].count, m[0].day, m[0].book), (10, 10, Some(mon + 19), Some(ids[9])));
+        assert_eq!((m[1].count, m[1].day), (10, None));
+        assert_eq!((m[5].novel, m[5].target, m[5].count), (false, 1000, 11));
+        store.conn.execute("UPDATE books SET hidden_at = 1 WHERE id = ?1", [ids[9]]).unwrap();
+        assert_eq!(store.milestones().unwrap()[0].book, None, "a hidden novel's cover stays out");
     }
 
     #[test]

@@ -529,11 +529,14 @@ class MenuLabel extends StatelessWidget {
 /// Segmented control (Figma "Segmented": Browse 5.22, novel page tabs 2.1, reader Contents 3.16, search scope
 /// 3.19). One size everywhere: 38 tall track, raised segment, 14 pt labels. Segment keys: `segment-<label>`.
 class Segments extends StatelessWidget {
-  const Segments({super.key, required this.labels, required this.index, required this.onChanged});
+  const Segments({super.key, required this.labels, required this.index, required this.onChanged, this.style});
 
   final List<String> labels;
   final int index;
   final ValueChanged<int> onChanged;
+
+  /// Label style; Subhead by default (Statistics' period switch uses Button, Figma 7.3).
+  final TextStyle? style;
 
   @override
   Widget build(BuildContext context) {
@@ -563,7 +566,7 @@ class Segments extends StatelessWidget {
                             boxShadow: const [BoxShadow(color: Color(0x1F000000), offset: Offset(0, 2), blurRadius: 6)],
                           )
                         : null,
-                    child: Text(labels[i], maxLines: 1, style: Txt.subhead.copyWith(color: i == index ? p.fg : p.fg2)),
+                    child: Text(labels[i], maxLines: 1, style: (style ?? Txt.subhead).copyWith(color: i == index ? p.fg : p.fg2)),
                   ),
                 ),
               ),

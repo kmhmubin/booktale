@@ -78,6 +78,110 @@ pub struct StatsView {
     pub awards: Vec<AwardItem>,
     /// Top genres (Figma 7.6): `(name, seconds)`, most first.
     pub genres: Vec<GenreShare>,
+    /// Days with reading, for "Days read" and "Time per reading day".
+    pub days_read: u32,
+    /// Seconds read on Mondays … Sundays (Figma 7.7 By weekday).
+    pub weekdays: Vec<u32>,
+    /// Seconds of the range spent listening (TTS).
+    pub listened: u32,
+    /// Reading Activity (Figma 7.6): seconds a day for the last 52 weeks, from `activity_from` (a Monday) to
+    /// this Sunday.
+    pub activity: Vec<u32>,
+    pub activity_from: i64,
+    /// First day of the latest earlier week/month/year that read more than this one so far, when that is older
+    /// than the one just before ("your best week since October").
+    pub best_since: Option<i64>,
+    /// Nothing earlier read more, and there was reading before ("your best week yet").
+    pub best_ever: bool,
+}
+
+/// Achievements (Figma 7.8).
+pub struct AchievementsView {
+    pub biggest_day: Option<RecordDay>,
+    pub binge: Option<RecordBinge>,
+    pub streak_from: Option<i64>,
+    pub streak_to: Option<i64>,
+    pub best_streak: u32,
+    pub month: Option<RecordMonth>,
+    pub milestones: Vec<MilestoneItem>,
+    pub awards: Vec<AwardItem>,
+}
+
+pub struct RecordDay {
+    pub day: i64,
+    pub seconds: u32,
+    pub chapters: u32,
+    pub books: Vec<BookItem>,
+}
+
+pub struct RecordBinge {
+    pub book: BookItem,
+    pub chapters: u32,
+    pub day: i64,
+}
+
+pub struct RecordMonth {
+    pub year: i32,
+    pub month: u32,
+    pub novels: u32,
+    pub books: Vec<BookItem>,
+}
+
+/// "10th novel" or "1,000th chapter": reached on `day` with `book`, or `count` of `target` so far.
+pub struct MilestoneItem {
+    pub novel: bool,
+    pub target: u32,
+    pub count: u32,
+    pub day: Option<i64>,
+    pub book: Option<BookItem>,
+}
+
+fn books(ids: Vec<i64>) -> Result<Vec<BookItem>, String> {
+    let mut out = Vec::new();
+    for id in ids {
+        out.extend(book_item(id)?);
+    }
+    Ok(out)
+}
+
+pub fn stats_achievements(offset_minutes: i32) -> Result<AchievementsView, String> {
+    let today = local(bt_core::storage::now(), offset_minutes).0;
+    let r = with(|s| s.records(today))?;
+    let mut milestones = Vec::new();
+    for m in with(|s| s.milestones())? {
+        let book = match m.book {
+            Some(id) => book_item(id)?,
+            None => None,
+        };
+        milestones.push(MilestoneItem { novel: m.novel, target: m.target, count: m.count, day: m.day, book });
+    }
+    let binge = match r.binge {
+        Some((id, chapters, day)) => book_item(id)?.map(|book| RecordBinge { book, chapters, day }),
+        None => None,
+    };
+    Ok(AchievementsView {
+        biggest_day: match r.biggest_day {
+            Some((day, seconds, chapters, ids)) => Some(RecordDay { day, seconds, chapters, books: books(ids)? }),
+            None => None,
+        },
+        binge,
+        streak_from: r.streak.map(|s| s.0),
+        streak_to: r.streak.map(|s| s.1),
+        best_streak: with(|s| s.streak(today))?.1.best,
+        month: match r.month {
+            Some((year, month, novels, ids)) => Some(RecordMonth { year, month, novels, books: books(ids)? }),
+            None => None,
+        },
+        milestones,
+        awards: awards(today)?,
+    })
+}
+
+fn awards(today: i64) -> Result<Vec<AwardItem>, String> {
+    Ok(with(|s| s.awards(today))?
+        .into_iter()
+        .map(|a| AwardItem { id: a.id.into(), title: a.title.into(), goal: a.goal, progress: a.progress, target: a.target })
+        .collect())
 }
 
 pub struct GenreShare {
@@ -99,6 +203,8 @@ pub struct RecapView {
     pub most_read: Option<MostRead>,
     pub most_read_chapters: u32,
     pub weeks: Vec<u32>,
+    /// The three novels read longest (Figma 7.3 banner).
+    pub covers: Vec<BookItem>,
 }
 
 /// The month before this one (`previous`) or this month so far.
@@ -128,6 +234,7 @@ pub fn stats_recap(previous: bool, offset_minutes: i32) -> Result<RecapView, Str
         most_read,
         most_read_chapters,
         weeks: r.weeks.to_vec(),
+        covers: books(r.top_books)?,
     })
 }
 
@@ -141,10 +248,13 @@ fn mark(m: DayMark) -> String {
     .into()
 }
 
-/// Add reading time (the reader sends it every half minute of active reading and when it closes). Returns the
-/// streak when this met today's goal, for Day Complete (7.13).
-pub fn stats_record(book_id: i64, seconds: u32, offset_minutes: i32) -> Result<Option<u32>, String> {
-    if !with(|s| s.record_reading(book_id, seconds, offset_minutes))? {
+/// Add reading time (the reader sends it every half minute of active reading and when it closes), `listened` of
+/// it with TTS playing. Returns the streak when this met today's goal, for Day Complete (7.13).
+pub fn stats_record(book_id: i64, seconds: u32, listened: u32, offset_minutes: i32) -> Result<Option<u32>, String> {
+    let t = bt_core::storage::now();
+    let met = with(|s| s.record_reading_at(t, book_id, seconds, offset_minutes))?;
+    with(|s| s.record_listened_at(t, book_id, listened.min(seconds), offset_minutes))?;
+    if !met {
         return Ok(None);
     }
     let today = local(bt_core::storage::now(), offset_minutes).0;
@@ -246,6 +356,39 @@ fn stats_view_on(range: StatsRange, today: i64) -> Result<StatsView, String> {
             })
             .collect(),
     };
+    // Earlier stretches of the same kind, newest first: (first day, seconds).
+    let first = with(|s| s.first_reading_day())?.unwrap_or(today);
+    let mut best_since = None;
+    let mut best_ever = false;
+    let seconds: u32 = days.iter().sum();
+    if !matches!(range, StatsRange::All) && first < from && seconds > 0 {
+        let past = with(|s| s.seconds_by_day(first, from - 1))?;
+        let total = |a: i64, b: i64| -> u32 { past[(a.max(first) - first) as usize..=(b - first) as usize].iter().sum() };
+        let mut end = from - 1;
+        let mut k = 0;
+        best_ever = true;
+        while end >= first {
+            let start = match range {
+                StatsRange::Week => end - 6,
+                StatsRange::Month => {
+                    let (y, m, _) = civil(end);
+                    days_from_civil(y, m, 1)
+                }
+                _ => days_from_civil(civil(end).0, 1, 1),
+            };
+            if total(start, end) >= seconds {
+                best_ever = false;
+                if k > 0 {
+                    best_since = Some(start);
+                }
+                break;
+            }
+            k += 1;
+            end = start - 1;
+        }
+    }
+    let activity_from = monday - 7 * 51;
+    let activity = with(|s| s.seconds_by_day(activity_from, monday + 6))?;
     let p = with(|s| s.period(from, to))?;
     let mut most_read = Vec::new();
     for (id, seconds) in p.most_read {
@@ -274,7 +417,7 @@ fn stats_view_on(range: StatsRange, today: i64) -> Result<StatsView, String> {
         rest_used: streak.rest_used,
         week,
         bars,
-        seconds: days.iter().sum(),
+        seconds,
         previous_seconds,
         days_so_far: so_far as u32,
         chapters: p.chapters,
@@ -283,10 +426,14 @@ fn stats_view_on(range: StatsRange, today: i64) -> Result<StatsView, String> {
         parts_of_day: p.parts_of_day.to_vec(),
         top_hour: p.top_hour,
         most_read,
-        awards: with(|s| s.awards(today))?
-            .into_iter()
-            .map(|a| AwardItem { id: a.id.into(), title: a.title.into(), goal: a.goal, progress: a.progress, target: a.target })
-            .collect(),
+        awards: awards(today)?,
         genres: p.genres.into_iter().map(|(name, seconds)| GenreShare { name, seconds }).collect(),
+        days_read: p.days_read,
+        weekdays: p.weekdays.to_vec(),
+        listened: p.listened,
+        activity,
+        activity_from,
+        best_since,
+        best_ever,
     })
 }
