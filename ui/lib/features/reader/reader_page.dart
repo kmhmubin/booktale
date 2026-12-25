@@ -899,13 +899,14 @@ class _ReaderPageState extends State<ReaderPage> with SingleTickerProviderStateM
     _setChrome(true);
   }
 
-  void _onPage(_Item top, int page, int? pages) {
+  void _onPage(_Item top, int page, int? pages, int? right) {
     final was = _top?.chapter;
     if (was != null && top.chapter > was) _chapterRead(was);
-    if (page == (pages ?? -1) - 1) _chapterRead(top.chapter); // the end page says "Marked as read"
+    if ((right ?? page) == (pages ?? -1) - 1) _chapterRead(top.chapter); // the end page says "Marked as read"
+    final shown = right == null ? '${page + 1}' : '${page + 1}–${right + 1}';
     setState(() {
       _top = top;
-      _pageNo = pages == null ? '${page + 1}' : '${page + 1} of $pages'; // count comes once laid out
+      _pageNo = pages == null ? shown : '$shown of $pages'; // count comes once laid out
     });
     if (_chrome) _setChrome(false);
     _save();
@@ -1699,7 +1700,13 @@ class _ReaderPageState extends State<ReaderPage> with SingleTickerProviderStateM
     final p = look.palette;
     final text = readerText(settings, look);
     final width = MediaQuery.sizeOf(context).width;
-    final side = max(text.side, (width - 600) / 2); // readable column on tablets (Figma T3: 600)
+    // Pages mode on a landscape tablet: a two-page spread, each page a readable column with a gutter between.
+    final spread = settings.paged && wideTablet(context) && width > MediaQuery.sizeOf(context).height;
+    const gutter = 80.0;
+    final column = spread ? min(520.0, (width - 2 * max(text.side, 40.0) - gutter) / 2) : 0.0;
+    final side = spread
+        ? (width - 2 * column - gutter) / 2
+        : max(text.side, (width - 600) / 2); // readable column on tablets (Figma T3: 600)
     final vp = MediaQuery.viewPaddingOf(context);
     final insets = _bars = EdgeInsets.only(top: max(_bars.top, vp.top), bottom: max(_bars.bottom, vp.bottom));
     final current = _top?.chapter ?? _first;
@@ -1769,7 +1776,7 @@ class _ReaderPageState extends State<ReaderPage> with SingleTickerProviderStateM
                               titleOf: (c) => _chapters[c].title,
                               total: _chapters.length,
                               spec: (
-                                size: Size(width - 2 * side, MediaQuery.sizeOf(context).height - pageTop - pageBottom),
+                                size: Size(spread ? column : width - 2 * side, MediaQuery.sizeOf(context).height - pageTop - pageBottom),
                                 body: text.body,
                                 heading: text.heading,
                                 kicker: kicker,
@@ -1783,6 +1790,7 @@ class _ReaderPageState extends State<ReaderPage> with SingleTickerProviderStateM
                               onPage: _onPage,
                               onTap: _pagedTap,
                               onEdge: _pagedEdge,
+                              spread: spread,
                             ),
                           ),
                         )

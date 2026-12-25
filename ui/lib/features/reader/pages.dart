@@ -201,6 +201,7 @@ class _Pages extends StatefulWidget {
     required this.onPage,
     required this.onTap,
     required this.onEdge,
+    this.spread = false,
   });
 
   /// Every loaded block, in reading order.
@@ -215,13 +216,17 @@ class _Pages extends StatefulWidget {
   final (int, int) start;
   final Widget Function(_Slice s, TextAlign align) slice;
   /// [pages] is null while the chapter is still being laid out.
-  final void Function(_Item top, int page, int? pages) onPage;
+  /// [right] is the right-hand page of a spread.
+  final void Function(_Item top, int page, int? pages, int? right) onPage;
 
   /// A tap in the middle third, or anywhere while something is selected.
   final VoidCallback onTap;
 
   /// Turned past the loaded chapters: -1 before the first, 1 after the last.
   final ValueChanged<int> onEdge;
+
+  /// Landscape tablet: two pages side by side, each [spec] wide; turns move a whole spread.
+  final bool spread;
 
   @override
   State<_Pages> createState() => _PagesState();
@@ -329,10 +334,23 @@ class _PagesState extends State<_Pages> with SingleTickerProviderStateMixin {
   /// The page after (1) or before (-1) [at], or null at the edge of what is loaded.
   (int, int)? _step((int, int) at, int dir) {
     final (c, k) = at;
-    if (k + dir >= 0 && _chapter(c).at(k + dir) != null) return (c, k + dir);
+    final n = _n;
+    if (k + dir * n >= 0 && _chapter(c).at(k + dir * n) != null) return (c, k + dir * n);
     final c2 = c + dir;
     if (c2 < 0 || c2 >= widget.total || !_loaded(c2)) return null;
-    return (c2, dir > 0 ? 0 : _chapter(c2).all.length - 1);
+    if (dir > 0) return (c2, 0);
+    final last = _chapter(c2).all.length - 1;
+    return (c2, last - last % n);
+  }
+
+  /// Pages a turn moves: a spread starts on an even page, so a chapter always opens on the left.
+  int get _n => widget.spread ? 2 : 1;
+
+  /// The right-hand page of the spread starting at [p], if any.
+  _Page? _beside(_Page p) {
+    if (!widget.spread) return null;
+    final l = _chapter(p.chapter);
+    return l.at(l.pages.indexOf(p) + 1);
   }
 
   bool _seeking = true; // laying out the pages before the one to open at: a blank page meanwhile
@@ -361,6 +379,7 @@ class _PagesState extends State<_Pages> with SingleTickerProviderStateMixin {
       while (k + 1 < l.pages.length && before(l.pages[k + 1])) {
         k++;
       }
+      k -= k % _n;
       setState(() {
         _at = (c, k);
         _seeking = false;
@@ -374,7 +393,8 @@ class _PagesState extends State<_Pages> with SingleTickerProviderStateMixin {
   /// Bring the page with this block into view (Listen follows the voice; search jumps).
   void showBlock(int c, int block) {
     final p = _page;
-    if (p != null && p.chapter == c && p.slices.any((s) => s.item.block == block)) return;
+    bool has(_Page? q) => q != null && q.chapter == c && q.slices.any((s) => s.item.block == block);
+    if (has(p) || (p != null && has(_beside(p)))) return;
     _goToBlock(c, block);
   }
 
@@ -385,7 +405,7 @@ class _PagesState extends State<_Pages> with SingleTickerProviderStateMixin {
         widget.items.where((i) => i.chapter == _at.$1).lastOrNull; // end page with no text
     if (p == null || top == null) return;
     final l = _chapter(_at.$1);
-    widget.onPage(top, _at.$2, l.done ? l.pages.length : null);
+    widget.onPage(top, _at.$2, l.done ? l.pages.length : null, _beside(p) == null ? null : _at.$2 + 1);
     _fill();
   }
 
@@ -481,7 +501,21 @@ class _PagesState extends State<_Pages> with SingleTickerProviderStateMixin {
 
   Widget _turning(Size size, _Page page, _Page? other) {
     final t = Curves.easeOut.transform(_a.value);
-    Widget face(_Page p) => ColoredBox(color: widget.bg, child: _pageView(p));
+    Widget face(_Page p) {
+      if (!widget.spread) return ColoredBox(color: widget.bg, child: _pageView(p));
+      final right = _beside(p), w = widget.spec.size.width;
+      return ColoredBox(
+        color: widget.bg,
+        child: Row(
+          children: [
+            SizedBox(width: w, child: _pageView(p)),
+            const Spacer(),
+            SizedBox(width: w, child: right == null ? null : _pageView(right)),
+          ],
+        ),
+      );
+    }
+
     if (other == null || t == 0) return face(page);
     if (_style == 'none') return face(other); // E-ink (Figma 7.47): no animation
     final w = size.width;
