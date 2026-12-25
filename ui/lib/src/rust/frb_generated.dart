@@ -9845,28 +9845,31 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
   StatsView dco_decode_stats_view(dynamic raw) {
     // Codec=Dco (DartCObject based), see doc to use other codecs
     final arr = raw as List<dynamic>;
-    if (arr.length != 19)
-      throw Exception('unexpected arr length: expect 19 but see ${arr.length}');
+    if (arr.length != 22)
+      throw Exception('unexpected arr length: expect 22 but see ${arr.length}');
     return StatsView(
       today: dco_decode_i_64(arr[0]),
-      todaySeconds: dco_decode_u_32(arr[1]),
-      goalMinutes: dco_decode_u_32(arr[2]),
-      streak: dco_decode_u_32(arr[3]),
-      bestStreak: dco_decode_u_32(arr[4]),
-      restUsed: dco_decode_u_32(arr[5]),
-      week: dco_decode_list_streak_day(arr[6]),
-      bars: dco_decode_list_stats_bar(arr[7]),
-      seconds: dco_decode_u_32(arr[8]),
-      previousSeconds: dco_decode_u_32(arr[9]),
-      daysSoFar: dco_decode_u_32(arr[10]),
-      chapters: dco_decode_u_32(arr[11]),
-      novels: dco_decode_u_32(arr[12]),
-      words: dco_decode_u_64(arr[13]),
-      partsOfDay: dco_decode_list_prim_u_32_strict(arr[14]),
-      topHour: dco_decode_opt_box_autoadd_u_32(arr[15]),
-      mostRead: dco_decode_list_most_read(arr[16]),
-      awards: dco_decode_list_award_item(arr[17]),
-      genres: dco_decode_list_genre_share(arr[18]),
+      from: dco_decode_i_64(arr[1]),
+      to: dco_decode_i_64(arr[2]),
+      libraryCounts: dco_decode_list_prim_u_32_strict(arr[3]),
+      todaySeconds: dco_decode_u_32(arr[4]),
+      goalMinutes: dco_decode_u_32(arr[5]),
+      streak: dco_decode_u_32(arr[6]),
+      bestStreak: dco_decode_u_32(arr[7]),
+      restUsed: dco_decode_u_32(arr[8]),
+      week: dco_decode_list_streak_day(arr[9]),
+      bars: dco_decode_list_stats_bar(arr[10]),
+      seconds: dco_decode_u_32(arr[11]),
+      previousSeconds: dco_decode_u_32(arr[12]),
+      daysSoFar: dco_decode_u_32(arr[13]),
+      chapters: dco_decode_u_32(arr[14]),
+      novels: dco_decode_u_32(arr[15]),
+      words: dco_decode_u_64(arr[16]),
+      partsOfDay: dco_decode_list_prim_u_32_strict(arr[17]),
+      topHour: dco_decode_opt_box_autoadd_u_32(arr[18]),
+      mostRead: dco_decode_list_most_read(arr[19]),
+      awards: dco_decode_list_award_item(arr[20]),
+      genres: dco_decode_list_genre_share(arr[21]),
     );
   }
 
@@ -12474,6 +12477,9 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
   StatsView sse_decode_stats_view(SseDeserializer deserializer) {
     // Codec=Sse (Serialization based), see doc to use other codecs
     var var_today = sse_decode_i_64(deserializer);
+    var var_from = sse_decode_i_64(deserializer);
+    var var_to = sse_decode_i_64(deserializer);
+    var var_libraryCounts = sse_decode_list_prim_u_32_strict(deserializer);
     var var_todaySeconds = sse_decode_u_32(deserializer);
     var var_goalMinutes = sse_decode_u_32(deserializer);
     var var_streak = sse_decode_u_32(deserializer);
@@ -12494,6 +12500,9 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
     var var_genres = sse_decode_list_genre_share(deserializer);
     return StatsView(
       today: var_today,
+      from: var_from,
+      to: var_to,
+      libraryCounts: var_libraryCounts,
       todaySeconds: var_todaySeconds,
       goalMinutes: var_goalMinutes,
       streak: var_streak,
@@ -14763,6 +14772,9 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
   void sse_encode_stats_view(StatsView self, SseSerializer serializer) {
     // Codec=Sse (Serialization based), see doc to use other codecs
     sse_encode_i_64(self.today, serializer);
+    sse_encode_i_64(self.from, serializer);
+    sse_encode_i_64(self.to, serializer);
+    sse_encode_list_prim_u_32_strict(self.libraryCounts, serializer);
     sse_encode_u_32(self.todaySeconds, serializer);
     sse_encode_u_32(self.goalMinutes, serializer);
     sse_encode_u_32(self.streak, serializer);

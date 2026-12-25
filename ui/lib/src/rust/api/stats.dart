@@ -272,12 +272,19 @@ class StatsPrefs {
           restNoticeDay == other.restNoticeDay;
 }
 
-/// Week, Month or Year (Figma 7.3, 7.4, 7.5 segments).
-enum StatsRange { week, month, year }
+/// Week, Month, Year or All Time (Figma 7.3, 7.4, 7.5, 7.5b segments).
+enum StatsRange { week, month, year, all }
 
 /// Everything on the Statistics page for one range.
 class StatsView {
   final PlatformInt64 today;
+
+  /// First and last day of the range (day numbers), for "Nov 23 – 29" under the total.
+  final PlatformInt64 from;
+  final PlatformInt64 to;
+
+  /// Your Library tiles: in library, started, finished, tracked.
+  final Uint32List libraryCounts;
   final int todaySeconds;
   final int goalMinutes;
   final int streak;
@@ -307,6 +314,9 @@ class StatsView {
 
   const StatsView({
     required this.today,
+    required this.from,
+    required this.to,
+    required this.libraryCounts,
     required this.todaySeconds,
     required this.goalMinutes,
     required this.streak,
@@ -330,6 +340,9 @@ class StatsView {
   @override
   int get hashCode =>
       today.hashCode ^
+      from.hashCode ^
+      to.hashCode ^
+      libraryCounts.hashCode ^
       todaySeconds.hashCode ^
       goalMinutes.hashCode ^
       streak.hashCode ^
@@ -355,6 +368,9 @@ class StatsView {
       other is StatsView &&
           runtimeType == other.runtimeType &&
           today == other.today &&
+          from == other.from &&
+          to == other.to &&
+          libraryCounts == other.libraryCounts &&
           todaySeconds == other.todaySeconds &&
           goalMinutes == other.goalMinutes &&
           streak == other.streak &&

@@ -14,11 +14,12 @@ pub struct _StatsPrefs {
     pub rest_notice_day: Option<i64>,
 }
 
-/// Week, Month or Year (Figma 7.3, 7.4, 7.5 segments).
+/// Week, Month, Year or All Time (Figma 7.3, 7.4, 7.5, 7.5b segments).
 pub enum StatsRange {
     Week,
     Month,
     Year,
+    All,
 }
 
 /// A streak day: `done`, `rest`, `missed` or `open` (today not met yet, or still to come).
@@ -50,6 +51,11 @@ pub struct AwardItem {
 /// Everything on the Statistics page for one range.
 pub struct StatsView {
     pub today: i64,
+    /// First and last day of the range (day numbers), for "Nov 23 – 29" under the total.
+    pub from: i64,
+    pub to: i64,
+    /// Your Library tiles: in library, started, finished, tracked.
+    pub library_counts: Vec<u32>,
     pub today_seconds: u32,
     pub goal_minutes: u32,
     pub streak: u32,
@@ -197,6 +203,11 @@ fn stats_view_on(range: StatsRange, today: i64) -> Result<StatsView, String> {
             (first, days_from_civil(ny, nm, 1) - 1, days_from_civil(py, pm, 1))
         }
         StatsRange::Year => (days_from_civil(y, 1, 1), days_from_civil(y, 12, 31), days_from_civil(y - 1, 1, 1)),
+        // Nothing before it to compare with: prev is an empty range.
+        StatsRange::All => {
+            let first = with(|s| s.first_reading_day())?.unwrap_or(today).min(today);
+            (first, today, first)
+        }
     };
     let goal = with(|s| s.stats_prefs())?.goal_minutes;
     let (marks, streak) = with(|s| s.streak(today))?;
@@ -226,6 +237,14 @@ fn stats_view_on(range: StatsRange, today: i64) -> Result<StatsView, String> {
                 })
                 .collect()
         }
+        // One bar a year since you started.
+        StatsRange::All => (civil(from).0..=y)
+            .map(|yr| {
+                let a = (days_from_civil(yr, 1, 1) - from).max(0) as usize;
+                let b = ((days_from_civil(yr + 1, 1, 1) - from) as usize).min(days.len());
+                StatsBar { label: yr.to_string(), seconds: days[a..b].iter().sum() }
+            })
+            .collect(),
     };
     let p = with(|s| s.period(from, to))?;
     let mut most_read = Vec::new();
@@ -245,6 +264,9 @@ fn stats_view_on(range: StatsRange, today: i64) -> Result<StatsView, String> {
         .collect();
     Ok(StatsView {
         today,
+        from,
+        to,
+        library_counts: with(|s| s.library_counts())?.to_vec(),
         today_seconds: with(|s| s.seconds_by_day(today, today))?[0],
         goal_minutes: goal,
         streak: streak.current,

@@ -73,6 +73,7 @@ class _StatsPageState extends State<StatsPage> {
       StatsRange.week => 'last week',
       StatsRange.month => 'last month',
       StatsRange.year => 'last year',
+      StatsRange.all => '',
     };
     final parts = <String>[
       if (change != null && change != 0) 'You read ${change.abs()}% ${change > 0 ? 'more' : 'less'} than $than.',
@@ -81,7 +82,10 @@ class _StatsPageState extends State<StatsPage> {
           StatsRange.week => '${_weekdays[longest.$1]} was your longest day.',
           StatsRange.month => 'Week ${longest.$1 + 1} was your best week.',
           StatsRange.year => '${_months[longest.$1]} was your best month.',
+          StatsRange.all => '${v.bars[longest.$1].label} was your biggest year.',
         },
+      if (_range == StatsRange.all && v.seconds >= 86400)
+        'That’s about ${v.seconds ~/ 86400} full day${v.seconds >= 2 * 86400 ? 's' : ''} of reading.',
       if (_range != StatsRange.week && v.novels > 0) 'You read from ${v.novels} novel${v.novels == 1 ? '' : 's'}.',
     ];
     return parts.isEmpty ? 'Read a little each day and your week shows up here.' : parts.join(' ');
@@ -116,7 +120,7 @@ class _StatsPageState extends State<StatsPage> {
           ),
           const SizedBox(height: 16),
           Segments(
-            labels: const ['Week', 'Month', 'Year'],
+            labels: const ['Week', 'Month', 'Year', 'All Time'],
             index: _range.index,
             onChanged: (i) {
               setState(() => _range = StatsRange.values[i]);
@@ -133,6 +137,7 @@ class _StatsPageState extends State<StatsPage> {
                   icon: 'book-open',
                   value: _compact(v.chapters),
                   label: 'Chapters',
+                  pad: true,
                   sub: v.novels == 0 ? null : 'from ${v.novels} novel${v.novels == 1 ? '' : 's'}',
                 ),
               ),
@@ -142,6 +147,7 @@ class _StatsPageState extends State<StatsPage> {
                   icon: 'note',
                   value: _compact(v.words.toInt()),
                   label: 'Words read',
+                  pad: true,
                   // ponytail: a paperback taken as 90,000 words.
                   sub: v.words < BigInt.from(45000) ? null : 'about ${(v.words.toInt() / 90000).round()} paperbacks',
                 ),
@@ -156,13 +162,23 @@ class _StatsPageState extends State<StatsPage> {
           if (v.mostRead.isNotEmpty) ...[
             pageLabel('Most Read'),
             Panel(
-              indent: 76,
+              key: const Key('stats-most-read'),
+              indent: 96,
               children: [
-                for (final m in v.mostRead)
+                for (final (i, m) in v.mostRead.indexed)
                   Padding(
-                    padding: const EdgeInsets.fromLTRB(14, 10, 16, 10),
+                    padding: const EdgeInsets.fromLTRB(12, 10, 16, 10),
                     child: Row(
                       children: [
+                        SizedBox(
+                          width: 16,
+                          child: Text(
+                            '${i + 1}',
+                            textAlign: TextAlign.center,
+                            style: Txt.headline.copyWith(color: Paper.fg2),
+                          ),
+                        ),
+                        const SizedBox(width: 12),
                         SizedBox(
                           width: 42,
                           height: 62,
@@ -181,6 +197,17 @@ class _StatsPageState extends State<StatsPage> {
                               Text(m.book.title, style: Txt.novelTitleS, maxLines: 1, overflow: TextOverflow.ellipsis),
                               const SizedBox(height: 4),
                               Text(hoursMinutes(m.seconds), style: Txt.footnote),
+                              const SizedBox(height: 6),
+                              // Time against the most-read book.
+                              ClipRRect(
+                                borderRadius: BorderRadius.circular(2),
+                                child: LinearProgressIndicator(
+                                  value: m.seconds / max(1, v.mostRead.first.seconds),
+                                  minHeight: 4,
+                                  backgroundColor: Paper.selected,
+                                  color: Paper.accent,
+                                ),
+                              ),
                             ],
                           ),
                         ),
@@ -190,6 +217,33 @@ class _StatsPageState extends State<StatsPage> {
               ],
             ),
           ],
+          pageLabel('Your Library'),
+          Row(
+            key: const Key('stats-library'),
+            children: [
+              Expanded(
+                child: _Tile(icon: 'library', value: _compact(v.libraryCounts[0]), label: 'In Library'),
+              ),
+              const SizedBox(width: 12),
+              Expanded(
+                child: _Tile(icon: 'book-open', value: _compact(v.libraryCounts[1]), label: 'Started'),
+              ),
+            ],
+          ),
+          const SizedBox(height: 12),
+          Row(
+            children: [
+              Expanded(
+                child: _Tile(icon: 'check-circle', value: _compact(v.libraryCounts[2]), label: 'Finished'),
+              ),
+              const SizedBox(width: 12),
+              Expanded(
+                child: _Tile(icon: 'bookmark', value: _compact(v.libraryCounts[3]), label: 'Tracked'),
+              ),
+            ],
+          ),
+          const SizedBox(height: 16),
+          Text('Includes reading on all your synced devices.', textAlign: TextAlign.center, style: Txt.footnote),
           const SizedBox(height: 24),
         ],
       ],
@@ -347,8 +401,10 @@ class _ChartCard extends StatelessWidget {
       StatsRange.week => 'last week',
       StatsRange.month => _months[(_date(v.today).month + 10) % 12],
       StatsRange.year => '${_date(v.today).year - 1}',
+      StatsRange.all => '',
     };
     final top = v.bars.map((b) => b.seconds).fold(0, max);
+    final scale = _niceMinutes((top / 60).ceil()) * 60;
     final used = v.bars.where((b) => b.seconds > 0).length;
     final avgBar = used == 0 ? 0 : v.bars.fold(0, (n, b) => n + b.seconds) / used;
     return _card(
@@ -360,10 +416,13 @@ class _ChartCard extends StatelessWidget {
             StatsRange.week => 'This Week',
             StatsRange.month => 'This Month',
             StatsRange.year => 'This Year',
+            StatsRange.all => 'All Time',
           }, style: Txt.footnote),
           const SizedBox(height: 10),
           Text(hoursMinutes(v.seconds), key: const Key('stats-total'), style: Txt.largeTitle),
-          const SizedBox(height: 10),
+          const SizedBox(height: 4),
+          Text(_rangeLabel(v, range), key: const Key('stats-range'), style: Txt.footnote),
+          const SizedBox(height: 8),
           Text(
             [
               'Avg ${avgDay ~/ 60} min a day',
@@ -373,41 +432,67 @@ class _ChartCard extends StatelessWidget {
           ),
           const SizedBox(height: 20),
           SizedBox(
-            height: 140,
+            height: 148,
             child: LayoutBuilder(
               builder: (context, c) {
-                final h = c.maxHeight - 24;
+                final h = c.maxHeight - 32; // 8 over the top line for its label
+                const gutter = 36.0;
                 return Stack(
                   children: [
-                    Row(
-                      crossAxisAlignment: CrossAxisAlignment.end,
-                      children: [
-                        for (final (i, b) in v.bars.indexed) ...[
-                          if (i > 0) SizedBox(width: v.bars.length > 7 ? 6 : 12),
-                          Expanded(
-                            child: Column(
-                              mainAxisAlignment: MainAxisAlignment.end,
-                              children: [
-                                Container(
-                                  height: top == 0 ? 4 : max(4, h * b.seconds / top),
-                                  decoration: BoxDecoration(
-                                    color: b.seconds == top && top > 0 ? Paper.accent : Paper.selected,
-                                    borderRadius: BorderRadius.circular(6),
-                                  ),
-                                ),
-                                const SizedBox(height: 8),
-                                Text(b.label, style: Txt.caption),
-                              ],
-                            ),
+                    // 0, half and full gridlines, labelled on the right.
+                    if (scale > 0)
+                      for (final f in const [0.0, 0.5, 1.0]) ...[
+                        Positioned(
+                          left: 0,
+                          right: gutter,
+                          bottom: 24 + h * f,
+                          child: Container(height: 1, color: Paper.sep),
+                        ),
+                        Positioned(
+                          right: 0,
+                          width: gutter - 4,
+                          bottom: 24 + h * f - 7,
+                          child: Text(
+                            _axis((scale * f / 60).round()),
+                            textAlign: TextAlign.right,
+                            style: Txt.caption.copyWith(fontSize: 11, color: Paper.fg2),
                           ),
-                        ],
+                        ),
                       ],
+                    Padding(
+                      padding: const EdgeInsets.only(right: gutter),
+                      child: Row(
+                        crossAxisAlignment: CrossAxisAlignment.end,
+                        children: [
+                          for (final (i, b) in v.bars.indexed) ...[
+                            if (i > 0) SizedBox(width: v.bars.length > 7 ? 6 : 12),
+                            Expanded(
+                              child: Column(
+                                mainAxisAlignment: MainAxisAlignment.end,
+                                children: [
+                                  Container(
+                                    // A few year bars would stretch wide; keep them bar-shaped.
+                                    width: range == StatsRange.all ? 72 : null,
+                                    height: top == 0 ? 4 : max(4, h * b.seconds / scale),
+                                    decoration: BoxDecoration(
+                                      color: b.seconds == top && top > 0 ? Paper.accent : Paper.selected,
+                                      borderRadius: BorderRadius.circular(6),
+                                    ),
+                                  ),
+                                  const SizedBox(height: 8),
+                                  Text(b.label, style: Txt.caption),
+                                ],
+                              ),
+                            ),
+                          ],
+                        ],
+                      ),
                     ),
-                    if (top > 0 && avgBar > 0)
+                    if (top > 0 && avgBar > 0 && range != StatsRange.all)
                       Positioned(
                         left: 0,
-                        right: 0,
-                        bottom: 24 + h * avgBar / top,
+                        right: gutter,
+                        bottom: 24 + h * avgBar / scale,
                         child: Row(
                           children: [
                             Expanded(
@@ -417,10 +502,10 @@ class _ChartCard extends StatelessWidget {
                           ],
                         ),
                       ),
-                    if (top > 0 && avgBar > 0)
+                    if (top > 0 && avgBar > 0 && range != StatsRange.all)
                       Positioned(
-                        right: 0,
-                        bottom: 28 + h * avgBar / top,
+                        left: 0,
+                        bottom: 28 + h * avgBar / scale,
                         child: Text('avg', style: Txt.caption),
                       ),
                   ],
@@ -449,11 +534,46 @@ class _Dashes extends CustomPainter {
   bool shouldRepaint(_Dashes old) => false;
 }
 
+/// Rounds a chart's top up to a value that reads well on the axis: 10m, 20m, 30m, 1h, 90m, 2h…
+int _niceMinutes(int m) {
+  const steps = [10, 20, 30, 60, 90, 120, 180, 240, 300, 360, 480, 600, 720, 900, 1200, 1800, 2400, 3000, 3600];
+  for (final s in steps) {
+    if (m <= s) return s;
+  }
+  // ponytail: past 60h, round up to the next 100 hours.
+  return ((m / 6000).ceil()) * 6000;
+}
+
+/// "45m", "90m", "2h", "2.5h", "400h".
+String _axis(int minutes) => minutes <= 90
+    ? '${minutes}m'
+    : minutes % 60 == 0
+    ? '${minutes ~/ 60}h'
+    : '${(minutes / 60).toStringAsFixed(1)}h';
+
+const _short = ['Jan', 'Feb', 'Mar', 'Apr', 'May', 'Jun', 'Jul', 'Aug', 'Sep', 'Oct', 'Nov', 'Dec'];
+
+/// "Nov 23 – 29", "Nov 30 – Dec 6", "December 1 – 31", "Jan 1 – Dec 25", "Since March 2024".
+String _rangeLabel(StatsView v, StatsRange range) {
+  final a = _date(v.from.toInt());
+  // Week and Month show the whole stretch; Year runs to today.
+  final b = _date(range == StatsRange.year ? v.today.toInt() : v.to.toInt());
+  return switch (range) {
+    StatsRange.all => 'Since ${_months[a.month - 1]} ${a.year}',
+    StatsRange.month => '${_months[a.month - 1]} ${a.day} – ${b.day}',
+    _ when a.month == b.month => '${_short[a.month - 1]} ${a.day} – ${b.day}',
+    _ => '${_short[a.month - 1]} ${a.day} – ${_short[b.month - 1]} ${b.day}',
+  };
+}
+
 class _Tile extends StatelessWidget {
-  const _Tile({required this.icon, required this.value, required this.label, this.sub});
+  const _Tile({required this.icon, required this.value, required this.label, this.sub, this.pad = false});
 
   final String icon, value, label;
   final String? sub;
+
+  /// Keep the fun-fact line's height so paired tiles line up.
+  final bool pad;
 
   @override
   Widget build(BuildContext context) => _card(
@@ -465,7 +585,10 @@ class _Tile extends StatelessWidget {
         Text(value, style: Txt.section),
         const SizedBox(height: 4),
         Text(label, style: Txt.footnote),
-        Text(sub ?? ' ', style: Txt.footnote.copyWith(color: Paper.accent)),
+        if (sub case final sub?)
+          Text(sub, style: Txt.footnote.copyWith(color: Paper.accent))
+        else if (pad)
+          Text(' ', style: Txt.footnote),
       ],
     ),
   );
@@ -614,7 +737,8 @@ class _AwardsCard extends StatelessWidget {
                         overflow: TextOverflow.fade,
                         style: Txt.caption.copyWith(
                           color: a.progress >= a.target ? Paper.fg : Paper.fg2,
-                          fontWeight: FontWeight.w600, fontVariations: const [FontVariation.weight(600)],
+                          fontWeight: FontWeight.w600,
+                          fontVariations: const [FontVariation.weight(600)],
                         ),
                       ),
                       const SizedBox(height: 2),
@@ -622,7 +746,11 @@ class _AwardsCard extends StatelessWidget {
                         a.progress >= a.target ? a.goal : '${a.progress} of ${a.target}',
                         textAlign: TextAlign.center,
                         maxLines: 2,
-                        style: Txt.caption.copyWith(fontWeight: FontWeight.w400, fontVariations: const [FontVariation.weight(400)], fontSize: 11),
+                        style: Txt.caption.copyWith(
+                          fontWeight: FontWeight.w400,
+                          fontVariations: const [FontVariation.weight(400)],
+                          fontSize: 11,
+                        ),
                       ),
                     ],
                   ),

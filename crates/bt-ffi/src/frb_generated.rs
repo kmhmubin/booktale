@@ -10289,6 +10289,7 @@ impl SseDecode for crate::api::stats::StatsRange {
             0 => crate::api::stats::StatsRange::Week,
             1 => crate::api::stats::StatsRange::Month,
             2 => crate::api::stats::StatsRange::Year,
+            3 => crate::api::stats::StatsRange::All,
             _ => unreachable!("Invalid variant for StatsRange: {}", inner),
         };
     }
@@ -10298,6 +10299,9 @@ impl SseDecode for crate::api::stats::StatsView {
     // Codec=Sse (Serialization based), see doc to use other codecs
     fn sse_decode(deserializer: &mut flutter_rust_bridge::for_generated::SseDeserializer) -> Self {
         let mut var_today = <i64>::sse_decode(deserializer);
+        let mut var_from = <i64>::sse_decode(deserializer);
+        let mut var_to = <i64>::sse_decode(deserializer);
+        let mut var_libraryCounts = <Vec<u32>>::sse_decode(deserializer);
         let mut var_todaySeconds = <u32>::sse_decode(deserializer);
         let mut var_goalMinutes = <u32>::sse_decode(deserializer);
         let mut var_streak = <u32>::sse_decode(deserializer);
@@ -10318,6 +10322,9 @@ impl SseDecode for crate::api::stats::StatsView {
         let mut var_genres = <Vec<crate::api::stats::GenreShare>>::sse_decode(deserializer);
         return crate::api::stats::StatsView {
             today: var_today,
+            from: var_from,
+            to: var_to,
+            library_counts: var_libraryCounts,
             today_seconds: var_todaySeconds,
             goal_minutes: var_goalMinutes,
             streak: var_streak,
@@ -12737,6 +12744,7 @@ impl flutter_rust_bridge::IntoDart for crate::api::stats::StatsRange {
             Self::Week => 0.into_dart(),
             Self::Month => 1.into_dart(),
             Self::Year => 2.into_dart(),
+            Self::All => 3.into_dart(),
             _ => unreachable!(),
         }
     }
@@ -12754,6 +12762,9 @@ impl flutter_rust_bridge::IntoDart for crate::api::stats::StatsView {
     fn into_dart(self) -> flutter_rust_bridge::for_generated::DartAbi {
         [
             self.today.into_into_dart().into_dart(),
+            self.from.into_into_dart().into_dart(),
+            self.to.into_into_dart().into_dart(),
+            self.library_counts.into_into_dart().into_dart(),
             self.today_seconds.into_into_dart().into_dart(),
             self.goal_minutes.into_into_dart().into_dart(),
             self.streak.into_into_dart().into_dart(),
@@ -14773,6 +14784,7 @@ impl SseEncode for crate::api::stats::StatsRange {
                 crate::api::stats::StatsRange::Week => 0,
                 crate::api::stats::StatsRange::Month => 1,
                 crate::api::stats::StatsRange::Year => 2,
+                crate::api::stats::StatsRange::All => 3,
                 _ => {
                     unimplemented!("");
                 }
@@ -14786,6 +14798,9 @@ impl SseEncode for crate::api::stats::StatsView {
     // Codec=Sse (Serialization based), see doc to use other codecs
     fn sse_encode(self, serializer: &mut flutter_rust_bridge::for_generated::SseSerializer) {
         <i64>::sse_encode(self.today, serializer);
+        <i64>::sse_encode(self.from, serializer);
+        <i64>::sse_encode(self.to, serializer);
+        <Vec<u32>>::sse_encode(self.library_counts, serializer);
         <u32>::sse_encode(self.today_seconds, serializer);
         <u32>::sse_encode(self.goal_minutes, serializer);
         <u32>::sse_encode(self.streak, serializer);

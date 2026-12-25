@@ -219,8 +219,7 @@ impl Store {
     pub fn streak(&self, today: i64) -> Result<(Vec<(i64, DayMark)>, Streak)> {
         // No Goal (0, Figma 7.9): any reading counts.
         let goal = (self.stats_prefs()?.goal_minutes * 60).max(1);
-        let first: Option<String> = self.conn.query_row("SELECT MIN(day) FROM reading_time", [], |r| r.get(0))?;
-        let Some(first) = first.as_deref().and_then(day_number) else {
+        let Some(first) = self.first_reading_day()? else {
             return Ok((Vec::new(), Streak { current: 0, best: 0, rest_used: 0 }));
         };
         let first = first.min(today);
@@ -409,6 +408,30 @@ impl Store {
         })
     }
 
+    /// The first day you read, if any.
+    pub fn first_reading_day(&self) -> Result<Option<i64>> {
+        let first: Option<String> = self.conn.query_row("SELECT MIN(day) FROM reading_time", [], |r| r.get(0))?;
+        Ok(first.as_deref().and_then(day_number))
+    }
+
+    /// Your Library tiles (Figma 7.3): `[in library, started, finished, tracked]`.
+    pub fn library_counts(&self) -> Result<[u32; 4]> {
+        let q = |sql: &str| -> Result<u32> { Ok(self.conn.query_row(sql, [], |r| r.get(0))?) };
+        const LIVE: &str = "b.in_library = 1 AND b.hidden_at IS NULL AND b.deleted_at IS NULL";
+        Ok([
+            q(&format!("SELECT COUNT(*) FROM books b WHERE {LIVE}"))?,
+            q(&format!(
+                "SELECT COUNT(*) FROM books b WHERE {LIVE} AND (EXISTS (SELECT 1 FROM chapter_reads r WHERE r.book_id = b.id)
+                 OR EXISTS (SELECT 1 FROM reading_time t WHERE t.book_id = b.id))"
+            ))?,
+            q(&format!(
+                "SELECT COUNT(*) FROM books b WHERE {LIVE} AND b.total_chapters > 0 AND EXISTS (SELECT 1 FROM chapter_reads r
+                 JOIN chapters c ON c.id = r.chapter_id WHERE r.book_id = b.id AND c.chapter_index = b.total_chapters - 1)"
+            ))?,
+            q(&format!("SELECT COUNT(*) FROM books b WHERE {LIVE} AND EXISTS (SELECT 1 FROM book_tracks t WHERE t.book_id = b.id)"))?,
+        ])
+    }
+
     /// All awards with progress. Just for fun: nothing expires or is taken away.
     pub fn awards(&self, today: i64) -> Result<Vec<Award>> {
         let (_, streak) = self.streak(today)?;
@@ -524,6 +547,22 @@ mod tests {
         store.record_reading_at(at(dec1 + 1, 18), book, 1800, 0).unwrap(); // Dec 2
         let (_, s) = store.streak(dec1 + 1).unwrap();
         assert_eq!((s.current, s.rest_used), (2, 1));
+    }
+
+    #[test]
+    fn library_counts_and_first_day() {
+        let (_d, store, book) = store();
+        assert_eq!(store.first_reading_day().unwrap(), None);
+        assert_eq!(store.library_counts().unwrap(), [1, 0, 0, 0]);
+        store.record_reading_at(9 * DAY, book, 60, 0).unwrap();
+        assert_eq!(store.library_counts().unwrap(), [1, 1, 0, 0], "reading time alone counts as started");
+        let ch = store.chapters(book).unwrap();
+        store.record_chapter_read_at(DAY, ch[0].id, 0).unwrap();
+        assert_eq!(store.library_counts().unwrap(), [1, 1, 0, 0]);
+        store.record_chapter_read_at(DAY, ch[1].id, 0).unwrap();
+        store.record_reading_at(5 * DAY, book, 600, 0).unwrap();
+        assert_eq!(store.library_counts().unwrap(), [1, 1, 1, 0]);
+        assert_eq!(store.first_reading_day().unwrap(), Some(5), "earliest day wins");
     }
 
     #[test]
