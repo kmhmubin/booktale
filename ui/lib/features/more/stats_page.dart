@@ -320,7 +320,7 @@ class _StatsPageState extends State<StatsPage> {
   @override
   Widget build(BuildContext context) {
     final v = _v;
-    final tablet = isTablet(context);
+    final tablet = isTablet(context) && !SplitDetail.inside(context); // More's split detail is phone-wide
     const gap = SizedBox(height: 16);
     if (v == null) return TitlePage(key: const Key('stats-page'), children: [pageTitle('Statistics')]);
     final empty = v.seconds == 0 && v.chapters == 0;

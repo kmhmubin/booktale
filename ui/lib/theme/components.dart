@@ -1039,6 +1039,9 @@ bool wideTablet(BuildContext context) => isTablet(context) && MediaQuery.sizeOf(
 class SplitDetail extends InheritedWidget {
   const SplitDetail({super.key, required super.child});
 
+  /// Whether [context] is in a split view's detail side: narrow, so tablet-wide layouts use the phone's.
+  static bool inside(BuildContext context) => context.dependOnInheritedWidgetOfExactType<SplitDetail>() != null;
+
   /// Whether [context] is the first page in a split view's detail side.
   static bool rootOf(BuildContext context) =>
       context.dependOnInheritedWidgetOfExactType<SplitDetail>() != null && !(ModalRoute.of(context)?.canPop ?? false);

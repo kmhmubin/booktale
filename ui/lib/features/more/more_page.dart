@@ -88,14 +88,33 @@ class _MorePageState extends State<MorePage> {
     });
   }
 
-  Future<void> _open(Widget page) async {
-    _push(context, page);
+  /// Tablet (Figma T7.1x): list on the left, the picked page on the right; Statistics first.
+  final _detail = GlobalKey<NavigatorState>();
+  String _picked = 'stats';
+
+  bool get _split => isTablet(context);
+
+  /// Opens [page]: in the detail side when [key] names a row there, else over More (Settings keeps its own split).
+  Future<void> _open(Widget page, [String? key]) async {
+    if (_split && key != null) {
+      setState(() => _picked = key);
+      _detail.currentState?.pushAndRemoveUntil(
+        PageRouteBuilder<void>(pageBuilder: (_, _, _) => page, transitionDuration: Duration.zero),
+        (_) => false,
+      );
+      _load();
+      return;
+    }
+    await Navigator.of(context).push(MaterialPageRoute<void>(builder: (_) => page));
+    _load();
   }
+
+  bool _on(String key) => _split && _picked == key;
 
   @override
   Widget build(BuildContext context) {
     final pad = MediaQuery.paddingOf(context);
-    return Stack(
+    final list = Stack(
       children: [
         NotificationListener<ScrollNotification>(
           onNotification: watchScroll(_edge),
@@ -104,51 +123,58 @@ class _MorePageState extends State<MorePage> {
         ScrollEdge(shown: _edge, title: l10n.more, top: 12),
       ],
     );
-  }
-
-  Widget _list(EdgeInsets pad) {
-    final tablet = isTablet(context);
-    final title = Padding(
-      padding: const EdgeInsets.only(left: 4, bottom: 18),
-      child: Text(l10n.more, style: Txt.largeTitle),
-    );
-    final (left, right) = _sections(tablet);
-    return ListView(
-      key: const Key('more-page'),
-      padding: EdgeInsets.fromLTRB(tablet ? 24 : 16, pad.top + 18, tablet ? 24 : 16, pad.bottom + 120),
+    if (!_split) return list;
+    return Row(
       children: [
-        title,
-        if (!tablet) ...[...left, ...right],
-        // Tablet (Figma T7.1): two columns, your reading on the left, library and app on the right.
-        if (tablet)
-          Row(
-            crossAxisAlignment: CrossAxisAlignment.start,
-            children: [
-              Expanded(
-                child: Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: left),
+        SizedBox(width: wideTablet(context) ? 420 : 300, child: list),
+        Padding(
+          padding: EdgeInsets.only(top: pad.top + 60, bottom: 12),
+          child: Container(width: 1, color: Paper.sep),
+        ),
+        Expanded(
+          child: SplitDetail(
+            // Back steps back inside the detail first (a novel opened from Downloads).
+            child: NavigatorPopHandler(
+              onPopWithResult: (_) => _detail.currentState?.maybePop(),
+              child: Navigator(
+                key: _detail,
+                observers: [_Reload(_load)],
+                onGenerateRoute: (_) =>
+                    PageRouteBuilder<void>(pageBuilder: (_, _, _) => const StatsPage(), transitionDuration: Duration.zero),
               ),
-              const SizedBox(width: 24),
-              Expanded(
-                child: Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: right),
-              ),
-            ],
+            ),
           ),
+        ),
       ],
     );
   }
 
-  (List<Widget>, List<Widget>) _sections(bool tablet) {
+  Widget _list(EdgeInsets pad) {
+    final tablet = _split;
+    final title = Padding(
+      padding: const EdgeInsets.only(left: 4, bottom: 18),
+      child: Text(l10n.more, style: Txt.largeTitle),
+    );
+    final (left, right) = _sections();
+    return ListView(
+      key: const Key('more-page'),
+      padding: EdgeInsets.fromLTRB(tablet ? 24 : 16, pad.top + 18, tablet ? 20 : 16, pad.bottom + 120),
+      children: [title, ...left, ...right],
+    );
+  }
+
+  (List<Widget>, List<Widget>) _sections() {
     final left = [
       // Figma 7.1: this week at a glance; opens Statistics (7.3).
       GestureDetector(
         key: const Key('more-stats'),
-        onTap: () async {
-          await Navigator.of(context).push(MaterialPageRoute<void>(builder: (_) => const StatsPage()));
-          _load();
-        },
+        onTap: () => _open(const StatsPage(), 'stats'),
         child: Container(
           padding: const EdgeInsets.fromLTRB(18, 16, 14, 16),
-          decoration: BoxDecoration(color: Paper.panel, borderRadius: BorderRadius.circular(20)),
+          decoration: BoxDecoration(
+            color: _on('stats') ? Color.alphaBlend(Paper.accentTint, Paper.panel) : Paper.panel,
+            borderRadius: BorderRadius.circular(20),
+          ),
           child: Row(
             children: [
               for (final (value, label) in [
@@ -205,43 +231,38 @@ class _MorePageState extends State<MorePage> {
             icon: 'download',
             label: l10n.downloads,
             badge: _downloading,
-            onTap: () async {
-              await Navigator.of(context).push(MaterialPageRoute<void>(builder: (_) => const DownloadsPage()));
-              _load();
-            },
+            selected: _on('downloads'),
+            onTap: () => _open(const DownloadsPage(), 'downloads'),
           ),
           IconRow(
             icon: 'note',
             label: l10n.notesHighlights,
             key: const Key('more-notes'),
-            onTap: () => _open(const NotesPage()),
+            selected: _on('notes'),
+            onTap: () => _open(const NotesPage(), 'notes'),
           ),
         ],
       ),
     ];
     final right = [
-      // The right column's first label lines up with the stats card's top (Figma T7.1).
-      if (tablet)
-        Padding(
-          padding: const EdgeInsets.fromLTRB(4, 0, 4, 8),
-          child: Text(l10n.libraryData, style: Txt.footnote),
-        )
-      else
-        pageLabel(l10n.libraryData),
+      pageLabel(l10n.libraryData),
       Panel(
         indent: 56,
         radius: 20,
         children: [
-          IconRow(icon: 'refresh', label: 'Backup & Sync', onTap: () => _open(const BackupPage())),
+          IconRow(
+            icon: 'refresh',
+            label: 'Backup & Sync',
+            selected: _on('backup'),
+            onTap: () => _open(const BackupPage(), 'backup'),
+          ),
           IconRow(
             key: const Key('more-extensions'),
             icon: 'extension',
             label: l10n.extensions,
             badge: _extUpdates,
-            onTap: () async {
-              await Navigator.of(context).push(MaterialPageRoute<void>(builder: (_) => const ExtensionsPage()));
-              _load();
-            },
+            selected: _on('extensions'),
+            onTap: () => _open(const ExtensionsPage(), 'extensions'),
           ),
         ],
       ),
@@ -261,7 +282,8 @@ class _MorePageState extends State<MorePage> {
             icon: 'star',
             label: l10n.about,
             value: 'v$appVersion',
-            onTap: () => _open(const AboutPage()),
+            selected: _on('about'),
+            onTap: () => _open(const AboutPage(), 'about'),
           ),
         ],
       ),
