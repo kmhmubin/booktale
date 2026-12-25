@@ -72,6 +72,9 @@ class _LibraryPageState extends State<LibraryPage> {
 
   void _toggle(BookItem b) => setState(() => _sel!.contains(b.id) ? _sel!.remove(b.id) : _sel!.add(b.id));
 
+  /// Page margin: 24 on tablets (Figma T1.1), 16 on phones.
+  double get _side => isTablet(context) ? 24 : 16;
+
   void _tap(BookItem b) => _sel == null ? _open(b) : _toggle(b);
 
   void _hold(BookItem b, Rect r) => _sel == null ? _bookMenu(b, r) : _toggle(b);
@@ -486,7 +489,8 @@ class _LibraryPageState extends State<LibraryPage> {
 
   /// Covers in the chosen layout: Grid by cover size (1.1, 1.7), Compact (1.3) or List (1.4).
   Widget _bookSliver(List<BookItem> books, LibrarySettings v, double bottom) {
-    final pad = EdgeInsets.fromLTRB(16, 12, 16, 170 + bottom);
+    final side = _side;
+    final pad = EdgeInsets.fromLTRB(side, 12, side, 170 + bottom);
     if (v.layout == 'list') {
       return SliverPadding(
         padding: pad.copyWith(top: 0),
@@ -510,7 +514,8 @@ class _LibraryPageState extends State<LibraryPage> {
         : switch (v.coverSize) {
             'small' => (98.0, 12.0, Txt.novelTitleS.copyWith(fontSize: 13, height: 17 / 13), 2),
             'large' => (200.0, 16.0, Txt.novelTitleS.copyWith(fontSize: 17, height: 22 / 17), 2),
-            _ => (130.0, 16.0, Txt.novelTitleS, 2),
+            // Tablet medium covers are 110 wide (Figma T1.1: 8 a row beside the sidebar).
+            _ => (isTablet(context) ? 118.0 : 130.0, 16.0, Txt.novelTitleS, 2),
           };
     final aspect = !compact && v.coverSize == 'medium' ? 180 / 116 : 3 / 2;
     final textH = MediaQuery.textScalerOf(context).scale(titleStyle.fontSize!) * titleStyle.height! * lines;
@@ -548,7 +553,7 @@ class _LibraryPageState extends State<LibraryPage> {
           ListView(
             controller: controller ?? _chipScroll,
             scrollDirection: Axis.horizontal,
-            padding: const EdgeInsets.symmetric(horizontal: 16),
+            padding: EdgeInsets.symmetric(horizontal: _side),
             children: [
               for (final chip in [
                 ShelfChip(label: 'All', selected: !_hidden && _shelfId == null, onTap: () => _select()),
@@ -678,7 +683,7 @@ class _LibraryPageState extends State<LibraryPage> {
                   bottom: false,
                   sliver: SliverToBoxAdapter(
                     child: Padding(
-                      padding: const EdgeInsets.fromLTRB(20, 16, 16, 16),
+                      padding: EdgeInsets.fromLTRB(_side + 4, 16, _side, 16),
                       child: Row(
                         children: [
                           Expanded(
@@ -720,7 +725,7 @@ class _LibraryPageState extends State<LibraryPage> {
                 if (_sel != null && books != null)
                   SliverToBoxAdapter(
                     child: Padding(
-                      padding: const EdgeInsets.fromLTRB(16, 12, 16, 0),
+                      padding: EdgeInsets.fromLTRB(_side, 12, _side, 0),
                       child: Align(
                         alignment: Alignment.centerLeft,
                         child: GestureDetector(
@@ -760,7 +765,7 @@ class _LibraryPageState extends State<LibraryPage> {
           // Pinned so it stays when the grid scrolls under the scroll edge (1.2).
           Positioned(
             top: MediaQuery.paddingOf(context).top + 16,
-            right: 16,
+            right: _side,
             child: Row(
               mainAxisSize: MainAxisSize.min,
               children: [

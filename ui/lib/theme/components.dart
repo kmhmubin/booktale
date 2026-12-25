@@ -1,5 +1,5 @@
 import 'dart:async';
-import 'dart:math' show max;
+import 'dart:math' show max, min;
 import 'dart:ui' show ImageFilter;
 
 import 'package:flutter/foundation.dart' show TargetPlatform, ValueListenable, defaultTargetPlatform;
@@ -804,8 +804,13 @@ Future<T?> showPopover<T>(
           child: LayoutBuilder(
             builder: (context, box) {
               final pad = MediaQuery.paddingOf(context);
-              // With a preview (cover menu) both are centred on screen, as in Figma 1.19.
-              final menuLeft = preview == null
+              // With a preview (cover menu) both are centred on screen, as in Figma 1.19. Tablets (T1.19): the
+              // preview lifts over the held cover and the menu opens beside it.
+              final beside = preview != null && isTablet(context);
+              final pv = beside ? _besideRect(anchor, previewSize, box.biggest, pad) : null;
+              final menuLeft = pv != null
+                  ? (pv.right + 16 + width <= box.maxWidth - 16 ? pv.right + 16 : pv.left - 16 - width)
+                  : preview == null
                   ? (anchor.right - width).clamp(16.0, box.maxWidth - width - 16)
                   : (box.maxWidth - width) / 2;
               final card = Glass(
@@ -832,6 +837,14 @@ Future<T?> showPopover<T>(
               return Stack(
                 children: [
                   if (lifted != null) Positioned.fromRect(rect: anchor, child: lifted),
+                  if (pv != null) ...[
+                    Positioned.fromRect(rect: pv, child: preview!),
+                    Positioned(
+                      left: menuLeft,
+                      top: max(pad.top + 8, min(pv.top, box.maxHeight - 8 - 480)), // ponytail: ~480 menu height, measure if menus grow
+                      child: card,
+                    ),
+                  ] else ...[
                   if (preview != null)
                     Positioned(
                       left: (box.maxWidth - previewSize.width) / 2,
@@ -846,6 +859,7 @@ Future<T?> showPopover<T>(
                     bottom: up ? box.maxHeight - anchor.top + 8 : null,
                     child: card,
                   ),
+                  ],
                 ],
               );
             },
@@ -857,7 +871,12 @@ Future<T?> showPopover<T>(
         // a preview) is centred on screen, so it grows from the centre.
         final size = MediaQuery.sizeOf(context);
         final up = above || anchor.center.dy > size.height / 2;
-        final origin = preview != null
+        final origin = preview != null && isTablet(context)
+            ? Alignment(
+                (anchor.center.dx.clamp(0.0, size.width) / size.width) * 2 - 1,
+                (anchor.center.dy.clamp(0.0, size.height) / size.height) * 2 - 1,
+              )
+            : preview != null
             ? Alignment.center
             : Alignment(
                 (anchor.right.clamp(0.0, size.width) / size.width) * 2 - 1,
@@ -867,6 +886,13 @@ Future<T?> showPopover<T>(
       }),
     ),
   );
+}
+
+/// Tablet cover menu: the preview centred on the held cover, kept on screen.
+Rect _besideRect(Rect anchor, Size size, Size screen, EdgeInsets pad) {
+  final left = (anchor.center.dx - size.width / 2).clamp(16.0, screen.width - size.width - 16);
+  final top = (anchor.center.dy - size.height / 2).clamp(pad.top + 8, screen.height - size.height - pad.bottom - 8);
+  return Offset(left, top) & size;
 }
 
 /// Rect of the widget behind [context], in global coordinates.
@@ -964,6 +990,26 @@ class NavFade extends StatelessWidget {
   }
 }
 
+/// Tablet layout (Figma Tablet page): the screen's short side is tablet-sized. Phones in landscape stay phones.
+bool isTablet(BuildContext context) => MediaQuery.sizeOf(context).shortestSide >= 600;
+
+/// Room for list + detail side by side (Figma T4.1, T7.42): a tablet at least 1000 wide (landscape). Portrait
+/// tablets keep the phone's one-column pages.
+bool wideTablet(BuildContext context) => isTablet(context) && MediaQuery.sizeOf(context).width >= 1000;
+
+/// The detail side of a tablet split view (Figma T7.42 Settings). A [TitlePage] at its root drops the back button
+/// and shows its title as a section title; pages pushed inside it keep ‹ Back.
+class SplitDetail extends InheritedWidget {
+  const SplitDetail({super.key, required super.child});
+
+  /// Whether [context] is the first page in a split view's detail side.
+  static bool rootOf(BuildContext context) =>
+      context.dependOnInheritedWidgetOfExactType<SplitDetail>() != null && !(ModalRoute.of(context)?.canPop ?? false);
+
+  @override
+  bool updateShouldNotify(SplitDetail old) => false;
+}
+
 /// Height of the tab bar and select bars.
 const barHeight = 64.0;
 
@@ -986,26 +1032,15 @@ Future<T?> showBtSheet<T>(
 
   /// Replaces the ✕ · title · ✓ row (Figma 2.27 tabs + ✕, 2.32 Edit + ✕).
   Widget Function(BuildContext context, StateSetter setState)? header,
+
+  /// Tablets: open as a panel on the left instead of from the bottom (Figma T3.15 Contents).
+  bool sidePanel = false,
 }) {
   Toast.hide();
   final palette = Palette.of(context);
   // Sides match so the title stays centred; room for Reset + Done only when there is a Reset.
   final side = onReset != null ? 88.0 : 48.0;
-  return showModalBottomSheet<T>(
-    context: context,
-    sheetAnimationStyle: einkStyle,
-    isScrollControlled: true,
-    useSafeArea: true,
-    backgroundColor: const Color(0x00000000),
-    barrierColor: palette.dim,
-    elevation: 0,
-    builder: (context) => PaletteScope(
-      palette: palette,
-      child: Padding(
-        padding: EdgeInsets.fromLTRB(8, 0, 8, sheetGap(context)),
-        child: ConstrainedBox(
-          constraints: BoxConstraints(maxHeight: MediaQuery.sizeOf(context).height * maxHeight),
-          child: Glass(
+  Widget body(BuildContext context, {bool panel = false}) => Glass(
             radius: 36,
             color: palette.sheet,
             child: StatefulBuilder(
@@ -1014,7 +1049,7 @@ Future<T?> showBtSheet<T>(
                 child: Material(
                   type: MaterialType.transparency,
                   child: Column(
-                    mainAxisSize: MainAxisSize.min,
+                    mainAxisSize: panel ? MainAxisSize.max : MainAxisSize.min,
                     crossAxisAlignment: CrossAxisAlignment.stretch,
                     children: [
                       if (header != null)
@@ -1089,13 +1124,54 @@ Future<T?> showBtSheet<T>(
                           ),
                         ),
                       const SizedBox(height: 14),
-                      Flexible(child: builder(context, setState)),
+                      Flexible(fit: panel ? FlexFit.tight : FlexFit.loose, child: builder(context, setState)),
                     ],
                   ),
                 ),
               ),
             ),
+          );
+  // Tablet (Figma T3.15): a full-height panel on the left, the page still showing beside it.
+  if (sidePanel && isTablet(context)) {
+    return showGeneralDialog<T>(
+      context: context,
+      barrierDismissible: true,
+      barrierLabel: 'Close',
+      barrierColor: palette.dim,
+      transitionDuration: Paper.eink ? Duration.zero : Motion.page,
+      pageBuilder: (context, _, _) => PaletteScope(
+        palette: palette,
+        child: SafeArea(
+          child: Align(
+            alignment: Alignment.centerLeft,
+            child: Padding(
+              padding: const EdgeInsets.all(8),
+              child: SizedBox(width: 396, child: body(context, panel: true)),
+            ),
           ),
+        ),
+      ),
+      transitionBuilder: (_, a, _, child) => SlideTransition(
+        position: Tween(begin: const Offset(-1, 0), end: Offset.zero).animate(CurvedAnimation(parent: a, curve: Motion.curve, reverseCurve: Motion.exitCurve)),
+        child: child,
+      ),
+    );
+  }
+  return showModalBottomSheet<T>(
+    context: context,
+    sheetAnimationStyle: einkStyle,
+    isScrollControlled: true,
+    useSafeArea: true,
+    backgroundColor: const Color(0x00000000),
+    barrierColor: palette.dim,
+    elevation: 0,
+    builder: (context) => PaletteScope(
+      palette: palette,
+      child: Padding(
+        padding: EdgeInsets.fromLTRB(8, 0, 8, sheetGap(context)),
+        child: ConstrainedBox(
+          constraints: BoxConstraints(maxHeight: MediaQuery.sizeOf(context).height * maxHeight),
+          child: body(context),
         ),
       ),
     ),
@@ -1761,6 +1837,7 @@ class _TitlePageState extends State<TitlePage> {
   Widget build(BuildContext context) {
     final pad = MediaQuery.paddingOf(context);
     final (children, action, bottom) = (widget.children, widget.action, widget.bottom);
+    final detailRoot = SplitDetail.rootOf(context);
     return Scaffold(
       backgroundColor: Paper.bg,
       body: Stack(
@@ -1773,11 +1850,12 @@ class _TitlePageState extends State<TitlePage> {
             ),
           ),
           ScrollEdge(shown: _edge, title: children.whereType<PageTitle>().firstOrNull?.text),
-          Positioned(
-            top: pad.top + 6,
-            left: 16,
-            child: GlassButton(icon: 'back', label: 'Back', onTap: () => Navigator.of(context).maybePop()),
-          ),
+          if (!detailRoot)
+            Positioned(
+              top: pad.top + 6,
+              left: 16,
+              child: GlassButton(icon: 'back', label: 'Back', onTap: () => Navigator.of(context).maybePop()),
+            ),
           if (action != null) Positioned(top: pad.top + 6, right: 16, child: action),
           if (bottom != null)
             Positioned(
@@ -1817,7 +1895,7 @@ class PageTitle extends StatelessWidget {
     child: Column(
       crossAxisAlignment: CrossAxisAlignment.start,
       children: [
-        Text(text, style: Txt.largeTitle),
+        Text(text, style: SplitDetail.rootOf(context) ? Txt.section : Txt.largeTitle),
         if (sub != null) ...[const SizedBox(height: 6), Text(sub!, style: Txt.subhead.copyWith(color: Paper.fg2))],
       ],
     ),
@@ -1853,7 +1931,11 @@ class IconRow extends StatelessWidget {
     this.color,
     this.detailColor,
     this.onTap,
+    this.selected = false,
   });
+
+  /// The row whose page fills a split view's detail side (Figma T7.42): accent tint.
+  final bool selected;
 
   final String icon, label;
   final String? detail, value;
@@ -1870,10 +1952,12 @@ class IconRow extends StatelessWidget {
   @override
   Widget build(BuildContext context) => Semantics(
     button: onTap != null,
+    selected: selected,
     child: Pressable(
       onTap: onTap,
       highlight: Paper.selected,
-      child: SizedBox(
+      child: Container(
+        color: selected ? Paper.accentTint : null,
         height: detail == null ? 52 : 60,
         child: Padding(
           padding: const EdgeInsets.symmetric(horizontal: 14),

@@ -302,7 +302,7 @@ class NoteEntry extends StatelessWidget {
     ),
   );
 
-  void _open(BuildContext context, {int? chapter}) => Navigator.of(context).push(
+  void _open(BuildContext context, {int? chapter}) => Navigator.of(context, rootNavigator: true).push(
     MaterialPageRoute<void>(
       builder: (_) => ReaderPage(book: book, startChapter: chapter ?? mark.chapterIndex),
     ),

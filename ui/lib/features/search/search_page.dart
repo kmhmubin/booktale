@@ -16,7 +16,10 @@ import '../library/library_page.dart' show BookCover, openBook;
 /// Search (Figma 6.1–6.15): your library and every installed source. Start: recents (swipe to delete), Your
 /// Tags, Incognito note; typing: suggestions; results: Search In, touch and hold a cover, offline state.
 class SearchPage extends StatefulWidget {
-  const SearchPage({super.key, this.query});
+  const SearchPage({super.key, this.query, this.onClose});
+
+  /// Tablet: shown inside the shell beside the sidebar (Figma T6.1); closes with this instead of a pop.
+  final VoidCallback? onClose;
 
   /// Opens on these results (Find on Other Sources, Figma 2.11).
   final String? query;
@@ -283,29 +286,7 @@ class _SearchPageState extends State<SearchPage> {
   @override
   Widget build(BuildContext context) {
     final pad = MediaQuery.paddingOf(context);
-    return Scaffold(
-      key: const Key('search-page'),
-      backgroundColor: Paper.bg,
-      resizeToAvoidBottomInset: true,
-      body: Stack(
-        children: [
-          ListView(
-            padding: EdgeInsets.fromLTRB(16, pad.top + 18, 16, 120),
-            children: _typing
-                ? _suggestions()
-                : _query == null
-                ? _start()
-                : _resultsView(),
-          ),
-          const Positioned(left: 0, right: 0, bottom: 0, height: 150, child: BottomFade()),
-          Positioned(
-            left: 16,
-            right: 16,
-            bottom: MediaQuery.viewInsetsOf(context).bottom > 0 ? 12 : pad.bottom + 24,
-            child: Row(
-              children: [
-                Expanded(
-                  child: Glass(
+    final field = Glass(
                     radius: 28,
                     child: SizedBox(
                       height: 56,
@@ -344,8 +325,61 @@ class _SearchPageState extends State<SearchPage> {
                         ],
                       ),
                     ),
+                  );
+    final start = _query == null && !_typing;
+    final body = _typing
+        ? _suggestions()
+        : _query == null
+        ? _start()
+        : _resultsView();
+    if (widget.onClose != null) {
+      // Tablet (Figma T6.1): beside the sidebar, the field on top under the title; back closes it.
+      return PopScope(
+        canPop: false,
+        onPopInvokedWithResult: (didPop, _) => didPop ? null : widget.onClose!(),
+        child: Material(
+          key: const Key('search-page'),
+          color: Paper.bg,
+          child: ListView(
+            padding: EdgeInsets.fromLTRB(24, pad.top + 18, 24, pad.bottom + 40),
+            children: [
+              start ? body.first : _title(),
+              const SizedBox(height: 12),
+              Row(
+                children: [
+                  Expanded(child: field),
+                  const SizedBox(width: 10),
+                  GlassButton(
+                    key: const Key('search-close'),
+                    icon: 'close',
+                    label: l10n.close,
+                    size: 56,
+                    onTap: widget.onClose!,
                   ),
-                ),
+                ],
+              ),
+              const SizedBox(height: 8),
+              ...(start ? body.skip(1) : body),
+            ],
+          ),
+        ),
+      );
+    }
+    return Scaffold(
+      key: const Key('search-page'),
+      backgroundColor: Paper.bg,
+      resizeToAvoidBottomInset: true,
+      body: Stack(
+        children: [
+          ListView(padding: EdgeInsets.fromLTRB(16, pad.top + 18, 16, 120), children: body),
+          const Positioned(left: 0, right: 0, bottom: 0, height: 150, child: BottomFade()),
+          Positioned(
+            left: 16,
+            right: 16,
+            bottom: MediaQuery.viewInsetsOf(context).bottom > 0 ? 12 : pad.bottom + 24,
+            child: Row(
+              children: [
+                Expanded(child: field),
                 const SizedBox(width: 10),
                 GlassButton(
                   key: const Key('search-close'),
@@ -362,11 +396,29 @@ class _SearchPageState extends State<SearchPage> {
     );
   }
 
-  List<Widget> _start() => [
-    Padding(
-      padding: const EdgeInsets.only(left: 4, bottom: 4),
-      child: Text(l10n.search, style: Txt.largeTitle),
-    ),
+  Widget _title() => Padding(
+    padding: const EdgeInsets.only(left: 4, bottom: 4),
+    child: Text(l10n.search, style: Txt.largeTitle),
+  );
+
+  List<Widget> _start() {
+    final recents = _recentsPart(), tags = _tagsPart(), note = pageNote(l10n.searchesYourLibraryAndEveryInstalled);
+    if (widget.onClose == null || recents.isEmpty || tags.isEmpty) return [_title(), ...recents, ...tags, note];
+    // Tablet (Figma T6.1): Recent and Your Tags side by side.
+    Widget col(List<Widget> c) => Expanded(
+      child: Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: c),
+    );
+    return [
+      _title(),
+      Row(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [col(recents), const SizedBox(width: 24), col(tags)],
+      ),
+      note,
+    ];
+  }
+
+  List<Widget> _recentsPart() => [
     if (_incognito)
       Container(
         key: const Key('search-incognito'),
@@ -412,6 +464,9 @@ class _SearchPageState extends State<SearchPage> {
         ],
       ),
     ],
+  ];
+
+  List<Widget> _tagsPart() => [
     if (_tags.isNotEmpty) ...[
       pageLabel(l10n.yourTags),
       Wrap(
@@ -435,7 +490,6 @@ class _SearchPageState extends State<SearchPage> {
         ],
       ),
     ],
-    pageNote(l10n.searchesYourLibraryAndEveryInstalled),
   ];
 
   List<Widget> _resultsView() {

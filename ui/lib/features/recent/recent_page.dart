@@ -54,6 +54,9 @@ class RecentPageState extends State<RecentPage> {
   (int, int)? _progress; // checking i of n
   List<UpdateProblemItem> _problems = const [];
   final _open = <int>{}; // expanded cards by book id
+
+  /// Tablet: the novel shown in the detail panel (Figma T4.1); the first one until another is picked.
+  int? _pick;
   Set<int>? _sel; // selected chapter ids (4.17); null = not selecting
   Map<int, QueueRow> _queue = const {}; // download queue by book id (4.18)
   Timer? _poll; // reloads while chapters download
@@ -677,117 +680,159 @@ class RecentPageState extends State<RecentPage> {
             ..._newList(news),
           ]
         : _historyList(history);
+    final tablet = isTablet(context);
+    final side = tablet ? 24.0 : 16.0;
+    // Tablet New (Figma T4.1): novels in a 380 column, the picked one's chapters in a panel beside it.
+    final picked = _split(context) && _tab == 0 && _sel == null && (news?.isNotEmpty ?? false)
+        ? news!.firstWhere((g) => g.book.id == _pickedId(news))
+        : null;
+    final listView = RefreshIndicator(
+      // Pull to check (4.2); History has nothing to check.
+      notificationPredicate: (n) => _tab == 0 && _targets > 0 && n.depth == 0,
+      color: Paper.accent,
+      backgroundColor: Paper.panel,
+      edgeOffset: pad.top,
+      onRefresh: _check,
+      child: NotificationListener<ScrollNotification>(
+        onNotification: watchScroll(_edge),
+        child: ListView(
+          physics: const AlwaysScrollableScrollPhysics(),
+          padding: EdgeInsets.fromLTRB(side, pad.top + 18, picked == null ? side : 0, pad.bottom + 140),
+          children: [
+            Padding(
+              padding: const EdgeInsets.only(left: 4, right: 56),
+              child: Text(_sel == null ? 'Recent' : '${_sel!.length} Selected', style: Txt.largeTitle),
+            ),
+            const SizedBox(height: 2),
+            Padding(
+              padding: const EdgeInsets.only(left: 4),
+              child: Row(
+                children: [
+                  if (_progress != null) ...[
+                    Container(
+                      width: 7,
+                      height: 7,
+                      decoration: BoxDecoration(color: Paper.accent, shape: BoxShape.circle),
+                    ),
+                    const SizedBox(width: 8),
+                  ],
+                  Text(
+                    _subtitle,
+                    key: const Key('recent-subtitle'),
+                    style: Txt.subhead.copyWith(color: Paper.fg2),
+                  ),
+                ],
+              ),
+            ),
+            const SizedBox(height: 11),
+            if (_tab == 1 && _historyQuery != null)
+              // Search History (4.21)
+              Row(
+                children: [
+                  Expanded(
+                    child: Container(
+                      height: 38,
+                      padding: const EdgeInsets.symmetric(horizontal: 12),
+                      decoration: BoxDecoration(color: Paper.selected, borderRadius: BorderRadius.circular(19)),
+                      child: Row(
+                        children: [
+                          BtIcon('search', size: 17, color: Paper.fg2),
+                          const SizedBox(width: 8),
+                          Expanded(
+                            child: TextField(
+                              key: const Key('history-search-field'),
+                              controller: _historyField,
+                              autofocus: true,
+                              onChanged: (q) => setState(() => _historyQuery = q),
+                              style: Txt.body,
+                              decoration: InputDecoration.collapsed(
+                                hintText: 'Search History',
+                                hintStyle: Txt.body.copyWith(color: Paper.fg2),
+                              ),
+                            ),
+                          ),
+                          if (_historyQuery!.isNotEmpty)
+                            GestureDetector(
+                              onTap: () => setState(() {
+                                _historyField.clear();
+                                _historyQuery = '';
+                              }),
+                              child: BtIcon('close', size: 16, color: Paper.fg2),
+                            ),
+                        ],
+                      ),
+                    ),
+                  ),
+                  const SizedBox(width: 12),
+                  LinkButton(label: 'Cancel', onTap: () => setState(() => _historyQuery = null)),
+                ],
+              )
+            else if (_sel != null)
+              Align(
+                alignment: Alignment.centerLeft,
+                child: LinkButton(
+                  key: const Key('recent-select-all'),
+                  label: 'Select All',
+                  onTap: () => setState(
+                    () => _sel!.addAll([
+                      for (final g in _new ?? const <NewGroup>[])
+                        for (final c in g.chapters) c.chapterId.toInt(),
+                    ]),
+                  ),
+                ),
+              )
+            else if (!_split(context))
+              Segments(labels: const ['New', 'History'], index: _tab, onChanged: (i) => setState(() => _tab = i)),
+            const SizedBox(height: 14),
+            ...list,
+          ],
+        ),
+      ),
+    );
     return ColoredBox(
       color: Paper.bg,
       child: Stack(
         children: [
-          RefreshIndicator(
-            // Pull to check (4.2); History has nothing to check.
-            notificationPredicate: (n) => _tab == 0 && _targets > 0 && n.depth == 0,
-            color: Paper.accent,
-            backgroundColor: Paper.panel,
-            edgeOffset: pad.top,
-            onRefresh: _check,
-            child: NotificationListener<ScrollNotification>(
-              onNotification: watchScroll(_edge),
-              child: ListView(
-                physics: const AlwaysScrollableScrollPhysics(),
-                padding: EdgeInsets.fromLTRB(16, pad.top + 18, 16, pad.bottom + 140),
-                children: [
-                  Padding(
-                    padding: const EdgeInsets.only(left: 4, right: 56),
-                    child: Text(_sel == null ? 'Recent' : '${_sel!.length} Selected', style: Txt.largeTitle),
-                  ),
-                  const SizedBox(height: 2),
-                  Padding(
-                    padding: const EdgeInsets.only(left: 4),
-                    child: Row(
-                      children: [
-                        if (_progress != null) ...[
-                          Container(
-                            width: 7,
-                            height: 7,
-                            decoration: BoxDecoration(color: Paper.accent, shape: BoxShape.circle),
-                          ),
-                          const SizedBox(width: 8),
-                        ],
-                        Text(
-                          _subtitle,
-                          key: const Key('recent-subtitle'),
-                          style: Txt.subhead.copyWith(color: Paper.fg2),
-                        ),
-                      ],
+          if (picked == null)
+            listView
+          else
+            Row(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                SizedBox(width: side + 380, child: listView),
+                const SizedBox(width: 18),
+                Expanded(
+                  child: Padding(
+                    padding: EdgeInsets.fromLTRB(0, pad.top + 120, side, pad.bottom + 12),
+                    child: _NewDetail(
+                      group: picked,
+                      card: _newCard(picked, detail: true, below: _detailActions(picked)),
                     ),
                   ),
-                  const SizedBox(height: 11),
-                  if (_tab == 1 && _historyQuery != null)
-                    // Search History (4.21)
-                    Row(
-                      children: [
-                        Expanded(
-                          child: Container(
-                            height: 38,
-                            padding: const EdgeInsets.symmetric(horizontal: 12),
-                            decoration: BoxDecoration(color: Paper.selected, borderRadius: BorderRadius.circular(19)),
-                            child: Row(
-                              children: [
-                                BtIcon('search', size: 17, color: Paper.fg2),
-                                const SizedBox(width: 8),
-                                Expanded(
-                                  child: TextField(
-                                    key: const Key('history-search-field'),
-                                    controller: _historyField,
-                                    autofocus: true,
-                                    onChanged: (q) => setState(() => _historyQuery = q),
-                                    style: Txt.body,
-                                    decoration: InputDecoration.collapsed(
-                                      hintText: 'Search History',
-                                      hintStyle: Txt.body.copyWith(color: Paper.fg2),
-                                    ),
-                                  ),
-                                ),
-                                if (_historyQuery!.isNotEmpty)
-                                  GestureDetector(
-                                    onTap: () => setState(() {
-                                      _historyField.clear();
-                                      _historyQuery = '';
-                                    }),
-                                    child: BtIcon('close', size: 16, color: Paper.fg2),
-                                  ),
-                              ],
-                            ),
-                          ),
-                        ),
-                        const SizedBox(width: 12),
-                        LinkButton(label: 'Cancel', onTap: () => setState(() => _historyQuery = null)),
-                      ],
-                    )
-                  else if (_sel != null)
-                    Align(
-                      alignment: Alignment.centerLeft,
-                      child: LinkButton(
-                        key: const Key('recent-select-all'),
-                        label: 'Select All',
-                        onTap: () => setState(
-                          () => _sel!.addAll([
-                            for (final g in _new ?? const <NewGroup>[])
-                              for (final c in g.chapters) c.chapterId.toInt(),
-                          ]),
-                        ),
-                      ),
-                    )
-                  else
-                    Segments(labels: const ['New', 'History'], index: _tab, onChanged: (i) => setState(() => _tab = i)),
-                  const SizedBox(height: 14),
-                  ...list,
-                ],
+                ),
+              ],
+            ),
+          if (_split(context) && _sel == null)
+            // Tablet: New | History sits in the top bar, centred (Figma T4.1).
+            Positioned(
+              top: pad.top + 19,
+              left: 0,
+              right: 0,
+              child: Center(
+                child: SizedBox(
+                  width: 380,
+                  child: Segments(
+                    labels: const ['New', 'History'],
+                    index: _tab,
+                    onChanged: (i) => setState(() => _tab = i),
+                  ),
+                ),
               ),
             ),
-          ),
           ScrollEdge(shown: _edge, title: _sel == null ? 'Recent' : '${_sel!.length} Selected', top: 16),
           Positioned(
             top: pad.top + 16,
-            right: 16,
+            right: side,
             child: _sel != null
                 ? GestureDetector(
                     key: const Key('recent-select-done'),
@@ -799,13 +844,28 @@ class RecentPageState extends State<RecentPage> {
                       ),
                     ),
                   )
-                : Builder(
-                    builder: (b) => GlassButton(
-                      key: const Key('recent-more'),
-                      icon: 'more',
-                      label: 'More',
-                      onTap: () => _menu(rectOf(b)),
-                    ),
+                : Row(
+                    children: [
+                      // Tablet: no pull to refresh on a wide list, so Check for Updates is a button (Figma T4.1).
+                      if (tablet && _tab == 0 && _targets > 0) ...[
+                        GlassButton(
+                          key: const Key('recent-check'),
+                          icon: 'refresh',
+                          iconSize: 22,
+                          label: 'Check for Updates',
+                          onTap: _progress == null ? _check : null,
+                        ),
+                        const SizedBox(width: 12),
+                      ],
+                      Builder(
+                        builder: (b) => GlassButton(
+                          key: const Key('recent-more'),
+                          icon: 'more',
+                          label: 'More',
+                          onTap: () => _menu(rectOf(b)),
+                        ),
+                      ),
+                    ],
                   ),
           ),
           if (_bgPaused && !_notNow && _sel == null && _tab == 0 && _targets > 0)
@@ -880,29 +940,72 @@ class RecentPageState extends State<RecentPage> {
         for (final g in groups)
           Padding(
             padding: const EdgeInsets.only(bottom: 12),
-            child: _NewCard(
-              key: Key('recent-novel-${g.book.id}'),
-              group: g,
-              open: _open.contains(g.book.id),
-              onToggle: () =>
-                  setState(() => _open.contains(g.book.id) ? _open.remove(g.book.id) : _open.add(g.book.id)),
-              onChapter: (c) => _read(g.book, c.chapterIndex),
-              onHold: (anchor, preview) => _novelMenu(g, anchor, preview),
-              onChapterHold: (c, anchor, preview) => _chapterMenu(g, c, anchor, preview),
-              onDownload: _download,
-              onMark: _mark,
-              selected: _sel,
-              queue: _queue[g.book.id.toInt()],
-              onSelect: (c) => setState(
-                () => _sel!.contains(c.chapterId.toInt())
-                    ? _sel!.remove(c.chapterId.toInt())
-                    : _sel!.add(c.chapterId.toInt()),
-              ),
-            ),
+            child: _newCard(g, picked: _split(context) && _sel == null ? g.book.id == _pickedId(news) : null),
           ),
       ],
     ];
   }
+
+  /// Figma T4.1 detail: Read Chapter N (the first unread new one) · Mark All Read.
+  Widget _detailActions(NewGroup g) {
+    final unread = g.chapters.where((c) => !c.isRead).toList();
+    final next = (unread.isEmpty ? g.chapters : unread).reduce((a, b) => a.chapterIndex < b.chapterIndex ? a : b);
+    return Padding(
+      padding: const EdgeInsets.only(top: 14),
+      child: Row(
+        children: [
+          Expanded(
+            child: PillButton(
+              key: const Key('recent-detail-read'),
+              label: 'Read Chapter ${next.chapterIndex + 1}',
+              onTap: () => _read(g.book, next.chapterIndex),
+            ),
+          ),
+          if (unread.isNotEmpty) ...[
+            const SizedBox(width: 10),
+            SoftButton(
+              key: const Key('recent-detail-mark-all'),
+              label: 'Mark All Read',
+              icon: 'tick-double',
+              onTap: () => _mark(g.chapters, true),
+            ),
+          ],
+        ],
+      ),
+    );
+  }
+
+  /// List + detail needs a wide tablet (landscape); a portrait tablet keeps the cards that open in place.
+  bool _split(BuildContext context) => wideTablet(context);
+
+  /// The novel in the tablet detail panel: the picked one while it still has new chapters, else the first.
+  int _pickedId(List<NewGroup> news) => news.any((g) => g.book.id == _pick) ? _pick! : news.first.book.id;
+
+  /// A novel's card: on the phone it opens in place; on a tablet the list card picks ([picked]) and the
+  /// [detail] panel shows the chapters.
+  Widget _newCard(NewGroup g, {bool? picked, bool detail = false, Widget? below}) => _NewCard(
+    below: below,
+    key: Key('recent-${detail ? 'detail' : 'novel'}-${g.book.id}'),
+    picked: picked,
+    detail: detail,
+    group: g,
+    open: detail || _open.contains(g.book.id),
+    onToggle: detail
+        ? () => openBook(context, g.book)
+        : picked != null
+        ? () => setState(() => _pick = g.book.id)
+        : () => setState(() => _open.contains(g.book.id) ? _open.remove(g.book.id) : _open.add(g.book.id)),
+    onChapter: (c) => _read(g.book, c.chapterIndex),
+    onHold: (anchor, preview) => _novelMenu(g, anchor, preview),
+    onChapterHold: (c, anchor, preview) => _chapterMenu(g, c, anchor, preview),
+    onDownload: _download,
+    onMark: _mark,
+    selected: _sel,
+    queue: _queue[g.book.id.toInt()],
+    onSelect: (c) => setState(
+      () => _sel!.contains(c.chapterId.toInt()) ? _sel!.remove(c.chapterId.toInt()) : _sel!.add(c.chapterId.toInt()),
+    ),
+  );
 
   List<Widget> _historyList(List<HistoryItem>? history) {
     if (history == null) return const [];
@@ -1086,7 +1189,19 @@ class _NewCard extends StatelessWidget {
     required this.selected,
     required this.queue,
     required this.onSelect,
+    this.picked,
+    this.detail = false,
+    this.below,
   });
+
+  /// Detail panel: what sits between the header and the chapters (the actions).
+  final Widget? below;
+
+  /// Tablet list (Figma T4.1): whether this is the novel in the detail panel; null on the phone.
+  final bool? picked;
+
+  /// Tablet detail panel: header and chapters without the card, always open.
+  final bool detail;
 
   /// Selected chapter ids in select mode (4.17), else null.
   final Set<int>? selected;
@@ -1156,12 +1271,13 @@ class _NewCard extends StatelessWidget {
               ],
             ),
           ),
-          Container(
-            width: 30,
-            height: 30,
-            decoration: BoxDecoration(color: Paper.selected, shape: BoxShape.circle),
-            child: Center(child: BtIcon(open ? 'chev-up' : 'chev-down', size: 16)),
-          ),
+          if (!detail)
+            Container(
+              width: 30,
+              height: 30,
+              decoration: BoxDecoration(color: Paper.selected, shape: BoxShape.circle),
+              child: Center(child: BtIcon(picked != null ? 'chev-right' : (open ? 'chev-up' : 'chev-down'), size: 16)),
+            ),
         ],
       ),
     );
@@ -1190,6 +1306,72 @@ class _NewCard extends StatelessWidget {
         ),
       ),
     );
+    final bg = picked == true ? Paper.accentTint : Paper.panel;
+    final rows = [
+      for (final c in group.chapters)
+        Swipe(
+          id: 'chapter-${c.chapterId}',
+          start: c.downloaded ? null : SwipeAction('Download', 'download', () => onDownload([c]), dark: true),
+          end: SwipeAction(c.isRead ? 'Unread' : 'Read', c.isRead ? 'eye' : 'tick', () => onMark([c], !c.isRead)),
+          child: Builder(
+            builder: (cx) => GestureDetector(
+              key: Key('recent-chapter-${c.chapterId}'),
+              behavior: HitTestBehavior.opaque,
+              onTap: () => selected == null ? onChapter(c) : onSelect(c),
+              onLongPress: selected != null ? null : () => onChapterHold(c, rectOf(cx), _lifted(chapterRow(c), 16)),
+              child: ColoredBox(color: Paper.panel, child: chapterRow(c)),
+            ),
+          ),
+        ),
+    ];
+    if (detail) {
+      return Column(
+        crossAxisAlignment: CrossAxisAlignment.stretch,
+        children: [
+          Builder(
+            builder: (cx) => GestureDetector(
+              key: const Key('recent-detail-novel'),
+              behavior: HitTestBehavior.opaque,
+              onTap: onToggle,
+              onLongPress: () => onHold(rectOf(cx), _lifted(header, 20)),
+              child: header,
+            ),
+          ),
+          ?below,
+          const SizedBox(height: 18),
+          Text('New', style: Txt.footnote),
+          const SizedBox(height: 4),
+          for (var i = 0; i < rows.length; i++) ...[
+            if (i > 0) Container(height: 1, margin: const EdgeInsets.only(left: 14), color: Paper.sep),
+            rows[i],
+          ],
+        ],
+      );
+    }
+    if (picked != null) {
+      // Tablet list: picks the novel; the panel beside it has the chapters.
+      return ClipRRect(
+        borderRadius: BorderRadius.circular(20),
+        child: Swipe(
+          id: 'novel-${b.id}',
+          start: missing ? SwipeAction('Download All', 'download', () => onDownload(group.chapters), dark: true) : null,
+          end: read
+              ? SwipeAction('Unread', 'eye', () => onMark(group.chapters, false))
+              : SwipeAction('Read All', 'tick-double', () => onMark(group.chapters, true)),
+          child: Builder(
+            builder: (cx) => GestureDetector(
+              behavior: HitTestBehavior.opaque,
+              onTap: onToggle,
+              onLongPress: () => onHold(rectOf(cx), _lifted(header, 20)),
+              child: Semantics(
+                selected: picked,
+                child: ColoredBox(color: bg, child: header),
+              ),
+            ),
+          ),
+        ),
+      );
+    }
     return _Card(
       children: [
         Swipe(
@@ -1207,22 +1389,7 @@ class _NewCard extends StatelessWidget {
             ),
           ),
         ),
-        if (open)
-          for (final c in group.chapters)
-            Swipe(
-              id: 'chapter-${c.chapterId}',
-              start: c.downloaded ? null : SwipeAction('Download', 'download', () => onDownload([c]), dark: true),
-              end: SwipeAction(c.isRead ? 'Unread' : 'Read', c.isRead ? 'eye' : 'tick', () => onMark([c], !c.isRead)),
-              child: Builder(
-                builder: (cx) => GestureDetector(
-                  key: Key('recent-chapter-${c.chapterId}'),
-                  behavior: HitTestBehavior.opaque,
-                  onTap: () => selected == null ? onChapter(c) : onSelect(c),
-                  onLongPress: selected != null ? null : () => onChapterHold(c, rectOf(cx), _lifted(chapterRow(c), 16)),
-                  child: ColoredBox(color: Paper.panel, child: chapterRow(c)),
-                ),
-              ),
-            ),
+        if (open) ...rows,
       ],
     );
   }
@@ -1496,3 +1663,21 @@ class _KeepChecking extends StatelessWidget {
 }
 
 /// Golpo's ink and accent from the theme: the SVG carries the light ones, unreadable on dark.
+
+/// Tablet detail panel (Figma T4.1): the picked novel's header, actions and new chapters.
+// ponytail: Figma's "Earlier" rows left out; the phone app doesn't show them (phone is the source of truth).
+class _NewDetail extends StatelessWidget {
+  const _NewDetail({required this.group, required this.card});
+
+  final NewGroup group;
+  final Widget card;
+
+  @override
+  Widget build(BuildContext context) => Container(
+    key: Key('recent-detail-${group.book.id}'),
+    decoration: BoxDecoration(color: Paper.panel, borderRadius: BorderRadius.circular(28)),
+    clipBehavior: Clip.antiAlias,
+    child: ListView(padding: const EdgeInsets.all(20), children: [card]),
+  );
+}
+

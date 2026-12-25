@@ -1453,6 +1453,7 @@ class _ReaderPageState extends State<ReaderPage> with SingleTickerProviderStateM
     showBtSheet<void>(
       context,
       title: l10n.contents,
+      sidePanel: true,
       builder: (context, setSheet) => SizedBox(
         height: MediaQuery.sizeOf(context).height * 0.7,
         child: Column(

@@ -5,7 +5,8 @@ import 'more/more_page.dart';
 import 'more/streak_page.dart' show showRestDayNotice;
 import 'search/search_page.dart';
 
-import 'package:flutter/services.dart' show MethodChannel;
+import 'package:flutter/foundation.dart' show TargetPlatform, defaultTargetPlatform;
+import 'package:flutter/services.dart' show LogicalKeyboardKey, MethodChannel;
 import 'package:material_ui/material_ui.dart';
 
 import '../src/rust/api/library.dart' show BookItem;
@@ -111,7 +112,11 @@ class _HomeShellState extends State<HomeShell> with WidgetsBindingObserver {
   /// Hidden novels hide again when you leave Library (Figma 1.42).
   void _goTab(int i) {
     if (i != 0) _hiddenShelf.value = false;
+    // Tablet: tapping More again goes back to its first page.
+    if (i == 3 && _tab == 3) _moreNav.currentState?.popUntil((r) => r.isFirst);
+    _tabNote.value = i;
     _mini.value = false;
+    _searching = false;
     setState(() => _seen.add(_tab = i));
   }
 
@@ -182,6 +187,7 @@ class _HomeShellState extends State<HomeShell> with WidgetsBindingObserver {
   static const _miniSpace = 56.0 + 10;
 
   Widget _body(BuildContext context, double bottom, BookItem? mini) {
+    if (isTablet(context)) return _tabletBody(context, mini);
     return Scaffold(
       body: Stack(
         children: [
@@ -329,14 +335,7 @@ class _HomeShellState extends State<HomeShell> with WidgetsBindingObserver {
                     icon: 'search',
                     label: 'Search',
                     size: size,
-                    onTap: () => Navigator.of(context).push(
-                      PageRouteBuilder<void>(
-                        transitionDuration: Motion.page,
-                        reverseTransitionDuration: Motion.page,
-                        pageBuilder: (_, _, _) => const SearchPage(),
-                        transitionsBuilder: (_, a, _, child) => fadeIn(a, child),
-                      ),
-                    ),
+                    onTap: _openSearch,
                   ),
                 ),
               ],
@@ -344,6 +343,138 @@ class _HomeShellState extends State<HomeShell> with WidgetsBindingObserver {
           ),
         );
       },
+    );
+  }
+
+  void _openSearch() => isTablet(context) ? setState(() => _searching = true) : Navigator.of(context).push(
+    PageRouteBuilder<void>(
+      transitionDuration: Motion.page,
+      reverseTransitionDuration: Motion.page,
+      pageBuilder: (_, _, _) => const SearchPage(),
+      transitionsBuilder: (_, a, _, child) => fadeIn(a, child),
+    ),
+  );
+
+  /// Sidebar hidden with its button: the icon rail takes its place (Figma T9.2) until shown again.
+  // ponytail: kept for this run only; persist in app_pref if people want it to stick.
+  var _sidebarHidden = false;
+
+  /// Tablet: Search shows in the page area with the sidebar still beside it (Figma T6.1).
+  var _searching = false;
+
+  /// Tablet: More's pages (Settings, Downloads, Notes…) open beside the sidebar in their own stack (Figma T7).
+  final _moreNav = GlobalKey<NavigatorState>();
+  final _tabNote = ValueNotifier(0);
+
+  /// Tablet (Figma T9.1 / T9.2): a glass sidebar on the left (232, wide screens) or an icon rail (80, portrait or
+  /// with the sidebar hidden) in place of the tab bar; pages fill the rest. Search is the top row, Ctrl+F / ⌘F too.
+  Widget _tabletBody(BuildContext context, BookItem? mini) {
+    final pad = MediaQuery.paddingOf(context);
+    final sidebar = !_sidebarHidden && MediaQuery.sizeOf(context).width >= 1200;
+    final side = pad.left + 8 + (sidebar ? 232 : 80);
+    final nav = ValueListenableBuilder(
+      valueListenable: recentBadge,
+      builder: (context, badge, _) => sidebar
+          ? _Sidebar(
+              tab: _searching ? -1 : _tab,
+              badge: badge,
+              onTab: _goTab,
+              onLibraryHold: _libraryHold,
+              onSearch: _openSearch,
+              onHide: () => setState(() => _sidebarHidden = true),
+            )
+          : _Rail(
+              tab: _tab,
+              badge: badge,
+              onTab: _goTab,
+              onLibraryHold: _libraryHold,
+              onSearch: _openSearch,
+              // Too narrow for the sidebar (portrait): the button does nothing there, so it's left out.
+              onShow: MediaQuery.sizeOf(context).width >= 1200 ? () => setState(() => _sidebarHidden = false) : null,
+            ),
+    );
+    return CallbackShortcuts(
+      bindings: {
+        const SingleActivator(LogicalKeyboardKey.keyF, control: true): _openSearch,
+        const SingleActivator(LogicalKeyboardKey.keyF, meta: true): _openSearch,
+      },
+      child: Focus(
+        autofocus: true,
+        child: Scaffold(
+          body: Stack(
+            children: [
+              Positioned.fill(
+                left: side,
+                // Read-aloud: pages end above the mini player, as on the phone.
+                bottom: mini == null ? 0 : _miniSpace,
+                child: MediaQuery.removePadding(
+                  context: context,
+                  removeLeft: true,
+                  child: IndexedStack(
+                    index: _tab,
+                    children: [
+                      LibraryPage(hiddenShelf: _hiddenShelf, selecting: _selecting),
+                      RecentPage(key: _recent, visible: _tab == 1, onBrowse: () => _goTab(2), selecting: _selecting),
+                      if (_seen.contains(2)) const BrowsePage() else const SizedBox.shrink(),
+                      if (_seen.contains(3))
+                        NavigatorPopHandler(
+                          onPopWithResult: (_) => _moreNav.currentState?.maybePop(),
+                          child: Navigator(
+                            key: _moreNav,
+                            onGenerateRoute: (_) => PageRouteBuilder<void>(
+                              pageBuilder: (_, _, _) => ValueListenableBuilder(
+                                valueListenable: _tabNote,
+                                builder: (_, tab, _) => MorePage(visible: tab == 3),
+                              ),
+                            ),
+                          ),
+                        )
+                      else
+                        const SizedBox.shrink(),
+                    ],
+                  ),
+                ),
+              ),
+              // Search fades in over the page, like the phone's search screen.
+              Positioned.fill(
+                left: side,
+                child: MediaQuery.removePadding(
+                  context: context,
+                  removeLeft: true,
+                  child: AnimatedSwitcher(
+                    duration: Motion.page,
+                    switchInCurve: Motion.curve,
+                    switchOutCurve: Motion.exitCurve,
+                    layoutBuilder: (current, previous) => Stack(children: [...previous, ?current]),
+                    child: _searching
+                        ? SearchPage(key: const Key('tablet-search'), onClose: () => setState(() => _searching = false))
+                        : null,
+                  ),
+                ),
+              ),
+              Positioned(left: pad.left + 8, top: pad.top + 4, bottom: pad.bottom + 8, child: nav),
+              if (mini != null)
+                Positioned(
+                  left: side,
+                  right: pad.right,
+                  bottom: barBottom(context),
+                  child: Center(
+                    child: NowPlayingBar(
+                      key: const Key('mini-player'),
+                      book: mini,
+                      chapter: listening.state?.chapterIndex ?? 0,
+                      title: listening.state?.chapterTitle ?? mini.title,
+                      speaking: listening.playing,
+                      onPlayPause: listening.playPause,
+                      onOpen: () => NowPlayingPage.open(context),
+                      onHold: _miniHold,
+                    ),
+                  ),
+                ),
+            ],
+          ),
+        ),
+      ),
     );
   }
 
@@ -424,6 +555,313 @@ class _TabCell extends StatelessWidget {
                   ),
                 ),
             ],
+          ),
+        ),
+      ),
+    );
+  }
+}
+
+const _navTabs = [('Library', 'library'), ('Recent', 'clock'), ('Browse', 'browse'), ('More', 'more-tab')];
+
+/// Figma "Tablet/Sidebar · Minimal" (411:226): logo · hide button, Search with its shortcut, then the four tabs.
+class _Sidebar extends StatelessWidget {
+  const _Sidebar({
+    required this.tab,
+    required this.badge,
+    required this.onTab,
+    required this.onLibraryHold,
+    required this.onSearch,
+    required this.onHide,
+  });
+
+  final int tab, badge;
+  final ValueChanged<int> onTab;
+  final void Function(BuildContext) onLibraryHold;
+  final VoidCallback onSearch, onHide;
+
+  @override
+  Widget build(BuildContext context) {
+    final shortcut = defaultTargetPlatform == TargetPlatform.iOS ? '⌘F' : 'Ctrl+F';
+    return SizedBox(
+      width: 232,
+      child: Glass(
+        radius: 28,
+        child: SingleChildScrollView(
+          padding: const EdgeInsets.fromLTRB(12, 12, 12, 16),
+          child: Column(
+            crossAxisAlignment: CrossAxisAlignment.stretch,
+            children: [
+              Padding(
+                padding: const EdgeInsets.only(left: 8, bottom: 2),
+                child: Row(
+                  children: [
+                    BtIcon('logo-mark', size: 28, color: Paper.accent),
+                    const SizedBox(width: 5),
+                    Text(
+                      'Booktale',
+                      style: TextStyle(
+                        fontFamily: Txt.book,
+                        fontSize: 22,
+                        fontWeight: FontWeight.w500,
+                        color: Paper.fg,
+                      ),
+                    ),
+                    const Spacer(),
+                    Semantics(
+                      button: true,
+                      label: 'Hide Sidebar',
+                      child: Pressable(
+                        key: const Key('sidebar-hide'),
+                        onTap: onHide,
+                        child: const SizedBox.square(
+                          dimension: 40,
+                          child: Center(child: BtIcon('sidebar-left', size: 22)),
+                        ),
+                      ),
+                    ),
+                  ],
+                ),
+              ),
+              _SideRow(
+                key: const Key('tab-search'),
+                label: 'Search',
+                icon: 'search',
+                selected: tab == -1,
+                trailing: Text(shortcut, style: Txt.footnote),
+                onTap: onSearch,
+              ),
+              const SizedBox(height: 12),
+              for (var i = 0; i < _navTabs.length; i++) ...[
+                if (i > 0) const SizedBox(height: 2),
+                Builder(
+                  builder: (rowContext) => _SideRow(
+                    key: Key('tab-${_navTabs[i].$1.toLowerCase()}'),
+                    label: _navTabs[i].$1,
+                    icon: _navTabs[i].$2,
+                    selected: tab == i,
+                    trailing: i == 1 && badge > 0 ? _Badge(badge, key: const Key('tab-badge-Recent')) : null,
+                    onTap: () => onTab(i),
+                    onLongPress: i == 0 ? () => onLibraryHold(rowContext) : null,
+                  ),
+                ),
+              ],
+            ],
+          ),
+        ),
+      ),
+    );
+  }
+}
+
+class _SideRow extends StatelessWidget {
+  const _SideRow({
+    super.key,
+    required this.label,
+    required this.icon,
+    required this.selected,
+    required this.onTap,
+    this.onLongPress,
+    this.trailing,
+  });
+
+  final String label, icon;
+  final bool selected;
+  final VoidCallback onTap;
+  final VoidCallback? onLongPress;
+  final Widget? trailing;
+
+  @override
+  Widget build(BuildContext context) {
+    final color = selected ? Paper.accent : Paper.fg;
+    return Semantics(
+      selected: selected,
+      button: true,
+      child: Pressable(
+        onTap: onTap,
+        onLongPress: onLongPress,
+        highlight: Paper.selected,
+        child: Container(
+          height: 46,
+          padding: const EdgeInsets.only(left: 12, right: 10),
+          decoration: BoxDecoration(color: selected ? Paper.accentTint : null, borderRadius: BorderRadius.circular(14)),
+          child: Row(
+            children: [
+              BtIcon(icon, size: 22, color: color),
+              const SizedBox(width: 12),
+              Expanded(
+                child: Text(
+                  label,
+                  maxLines: 1,
+                  style: Txt.body.copyWith(color: color, fontWeight: selected ? FontWeight.w600 : FontWeight.w500),
+                ),
+              ),
+              ?trailing,
+            ],
+          ),
+        ),
+      ),
+    );
+  }
+}
+
+class _Badge extends StatelessWidget {
+  const _Badge(this.count, {super.key});
+
+  final int count;
+
+  @override
+  Widget build(BuildContext context) => Container(
+    padding: const EdgeInsets.symmetric(horizontal: 7, vertical: 2),
+    decoration: BoxDecoration(color: Paper.accent, borderRadius: BorderRadius.circular(10)),
+    child: Text(
+      count > 99 ? '99+' : '$count',
+      style: Txt.caption.copyWith(color: Paper.onInverse, fontWeight: FontWeight.w600),
+    ),
+  );
+}
+
+/// Figma T9.2 icon rail: logo, show-sidebar and Search buttons at the top, the tabs centred (Material 3 rail).
+class _Rail extends StatelessWidget {
+  const _Rail({
+    required this.tab,
+    required this.badge,
+    required this.onTab,
+    required this.onLibraryHold,
+    required this.onSearch,
+    this.onShow,
+  });
+
+  final int tab, badge;
+  final ValueChanged<int> onTab;
+  final void Function(BuildContext) onLibraryHold;
+  final VoidCallback onSearch;
+  final VoidCallback? onShow;
+
+  Widget _circle(String key, String icon, String label, VoidCallback onTap, {Color? fill}) => Semantics(
+    button: true,
+    label: label,
+    child: Pressable(
+      key: Key(key),
+      onTap: onTap,
+      child: Container(
+        width: 48,
+        height: 48,
+        decoration: BoxDecoration(color: fill, shape: BoxShape.circle),
+        child: Center(child: BtIcon(icon, size: 22)),
+      ),
+    ),
+  );
+
+  @override
+  Widget build(BuildContext context) {
+    return SizedBox(
+      width: 80,
+      child: Glass(
+        radius: 28,
+        child: Padding(
+          padding: const EdgeInsets.symmetric(vertical: 12),
+          child: Column(
+            children: [
+              Padding(
+                padding: const EdgeInsets.only(top: 6, bottom: 10),
+                child: BtIcon('logo-mark', size: 36, color: Paper.accent),
+              ),
+              if (onShow != null) ...[
+                _circle('sidebar-show', 'sidebar-left', 'Show Sidebar', onShow!),
+                const SizedBox(height: 4),
+              ],
+              _circle('tab-search', 'search', 'Search', onSearch, fill: Paper.selected),
+              const Spacer(),
+              for (var i = 0; i < _navTabs.length; i++)
+                Builder(
+                  builder: (cell) => _RailCell(
+                    key: Key('tab-${_navTabs[i].$1.toLowerCase()}'),
+                    label: _navTabs[i].$1,
+                    icon: _navTabs[i].$2,
+                    selected: tab == i,
+                    badge: i == 1 ? badge : 0,
+                    onTap: () => onTab(i),
+                    onLongPress: i == 0 ? () => onLibraryHold(cell) : null,
+                  ),
+                ),
+              const Spacer(),
+              const SizedBox(height: 100), // balances the top buttons so the tabs sit in the middle
+            ],
+          ),
+        ),
+      ),
+    );
+  }
+}
+
+class _RailCell extends StatelessWidget {
+  const _RailCell({
+    super.key,
+    required this.label,
+    required this.icon,
+    required this.selected,
+    required this.badge,
+    required this.onTap,
+    this.onLongPress,
+  });
+
+  final String label, icon;
+  final bool selected;
+  final int badge;
+  final VoidCallback onTap;
+  final VoidCallback? onLongPress;
+
+  @override
+  Widget build(BuildContext context) {
+    final color = selected ? Paper.accent : Paper.fg;
+    return Semantics(
+      selected: selected,
+      button: true,
+      label: label,
+      excludeSemantics: true,
+      child: Pressable(
+        onTap: onTap,
+        onLongPress: onLongPress,
+        child: SizedBox(
+          width: 72,
+          child: Padding(
+            padding: const EdgeInsets.symmetric(vertical: 6),
+            child: Column(
+              children: [
+                Container(
+                  width: 56,
+                  height: 32,
+                  decoration: BoxDecoration(
+                    color: selected ? Paper.selected : null,
+                    borderRadius: BorderRadius.circular(16),
+                  ),
+                  child: Stack(
+                    clipBehavior: Clip.none,
+                    alignment: Alignment.center,
+                    children: [
+                      BtIcon(icon, size: 22, color: color),
+                      if (badge > 0)
+                        Positioned(
+                          left: 34,
+                          top: -2,
+                          child: Container(
+                            key: Key('tab-badge-$label'),
+                            padding: const EdgeInsets.symmetric(horizontal: 5),
+                            decoration: BoxDecoration(color: Paper.accent, borderRadius: BorderRadius.circular(8)),
+                            child: Text(
+                              badge > 99 ? '99+' : '$badge',
+                              style: Txt.caption.copyWith(color: Paper.onInverse),
+                            ),
+                          ),
+                        ),
+                    ],
+                  ),
+                ),
+                const SizedBox(height: 4),
+                Text(label, maxLines: 1, style: Txt.caption.copyWith(color: color)),
+              ],
+            ),
           ),
         ),
       ),

@@ -76,6 +76,14 @@ class _NovelPageState extends State<NovelPage> {
   var _lockScroll = false; // two fingers down: they select, so the list doesn't scroll
   final _listKey = GlobalKey();
   var _tab = 0; // Chapters, Notes, Similar (2.1, 2.16, 2.17)
+
+  /// Side padding of the chapter list: 16 on phones, 20 inside the tablet panel (Figma T2.1).
+  double _hp = 16;
+
+  /// Width the chapter list is laid out in: the screen on phones, the panel on tablets.
+  double get _listWidth =>
+      _listKey.currentContext?.size?.width ??
+      (isTablet(context) ? MediaQuery.sizeOf(context).width - 472 - 24 : MediaQuery.sizeOf(context).width);
   final _scroll = ScrollController(); // the backdrop scrolls away with the header
   List<MarkItem>? _marks; // Notes tab
   List<NovelCard>? _similar; // Similar tab
@@ -807,7 +815,9 @@ class _NovelPageState extends State<NovelPage> {
     _fingers[e.pointer] = e.position;
     // On the fast-scroll bar (2.50): each frame of the drag brings a screenful of new rows, so build only those on
     // screen, without their tap, hold and swipe, until the finger lifts.
-    if (_sel == null && _tab == 0 && e.localPosition.dx > MediaQuery.sizeOf(context).width - 24) {
+    if (_sel == null &&
+        _tab == 0 &&
+        e.localPosition.dx > (_listKey.currentContext?.size?.width ?? MediaQuery.sizeOf(context).width) - 24) {
       setState(() => _scrub = true);
     }
     if (_fingers.length == 2 && _tab == 0 && _chapters.isNotEmpty) {
@@ -1322,8 +1332,9 @@ class _NovelPageState extends State<NovelPage> {
 
   List<Widget> _similarSlivers(EdgeInsets pad) {
     final similar = _similar;
-    final width = MediaQuery.sizeOf(context).width;
-    final cell = (width - 32 - 2 * 12) / 3;
+    final width = _listWidth;
+    final cols = isTablet(context) ? 5 : 3;
+    final cell = (width - 2 * _hp - (cols - 1) * 12) / cols;
     if (similar == null || similar.isEmpty) {
       return [
         SliverToBoxAdapter(
@@ -1348,14 +1359,14 @@ class _NovelPageState extends State<NovelPage> {
     }
     return [
       SliverPadding(
-        padding: const EdgeInsets.fromLTRB(16, 12, 16, 12),
+        padding: EdgeInsets.fromLTRB(_hp, 12, _hp, 12),
         sliver: SliverToBoxAdapter(child: Text('From your sources', style: Txt.headline)),
       ),
       SliverPadding(
-        padding: EdgeInsets.fromLTRB(16, 0, 16, pad.bottom + 40),
+        padding: EdgeInsets.fromLTRB(_hp, 0, _hp, pad.bottom + 40),
         sliver: SliverGrid.builder(
           gridDelegate: SliverGridDelegateWithFixedCrossAxisCount(
-            crossAxisCount: 3,
+            crossAxisCount: cols,
             crossAxisSpacing: 12,
             mainAxisSpacing: 20,
             mainAxisExtent: cell * 1.5 + 66,
@@ -1379,6 +1390,273 @@ class _NovelPageState extends State<NovelPage> {
     final cover = info?.cover ?? widget.cover;
     final reading = _book?.currentChapterIndex;
     final visible = _visible();
+    final tablet = isTablet(context);
+    _hp = tablet ? 20 : 16;
+    final loaded = !(_error != null && _book == null) && !(info == null && _book == null);
+    // Cover, title, actions, synopsis, tags: above the chapters on phones, the left column on tablets (Figma T2.1).
+    final header = <Widget>[
+      _Header(
+        title: info?.title ?? widget.title,
+        cover: cover,
+        coverPath: info?.coverPath ?? _book?.coverPath,
+        author: info?.author ?? _book?.author,
+        status: _status(info?.status),
+        rating: info?.rating,
+        source: widget.source.name,
+        onSource: _sourceMenu,
+        tracked: _tracked,
+        onTracking: _tracking,
+        onCover: () => Navigator.of(context).push(
+          PageRouteBuilder<void>(
+            opaque: false,
+            transitionDuration: Motion.page,
+            reverseTransitionDuration: Motion.page,
+            pageBuilder: (_, _, _) =>
+                CoverViewer(title: info?.title ?? widget.title, path: info?.coverPath ?? _book?.coverPath, url: cover),
+            transitionsBuilder: (_, a, _, child) => fadeIn(a, child),
+          ),
+        ),
+        onRating: info?.rating == null
+            ? null
+            : () => showRatings(context, rating: info!.rating!, count: info.ratingCount, source: widget.source.name),
+        onTitleHold: (r) => _holdMenu(r, author: false),
+        onAuthorHold: (r) => _holdMenu(r, author: true),
+      ),
+      const SizedBox(height: 20),
+      if (_error != null && _book == null)
+        Padding(
+          padding: const EdgeInsets.only(top: 48),
+          child: FailureView(error: _error!, source: widget.source.name, url: widget.url, onRetry: _load),
+        )
+      else if (info == null && _book == null)
+        Padding(
+          padding: EdgeInsets.only(top: 40),
+          child: Center(child: CircularProgressIndicator(color: Paper.accent)),
+        )
+      else ...[
+        Row(
+          children: [
+            Expanded(
+              child: _Primary(
+                key: const Key('novel-read'),
+                label: reading == null ? 'Start Reading' : 'Continue Chapter ${reading + 1}',
+                onTap: _chapters.isEmpty ? null : _read,
+              ),
+            ),
+            const SizedBox(width: 10),
+            ConstrainedBox(
+              // Long shelf names ellipsize; Add to Library always fits.
+              constraints: const BoxConstraints(maxWidth: 200),
+              child: Builder(
+                builder: (b) => SoftButton(
+                  key: const Key('novel-library'),
+                  label: _inLibrary ? _shelfLabel : 'Add to Library',
+                  icon: _inLibrary ? 'tick' : 'add',
+                  on: _inLibrary,
+                  menu: _inLibrary,
+                  onTap: () => _inLibrary ? _shelfMenu(rectOf(b)) : _setInLibrary(true),
+                ),
+              ),
+            ),
+          ],
+        ),
+        if (_error != null)
+          Padding(
+            padding: const EdgeInsets.only(top: 12),
+            child: Row(
+              children: [
+                Expanded(
+                  child: Text(
+                    'Couldn’t reach ${widget.source.name}. Showing saved chapters.',
+                    key: const Key('novel-offline'),
+                    style: Txt.footnote,
+                  ),
+                ),
+                LinkButton(label: 'Try Again', onTap: _load),
+              ],
+            ),
+          ),
+        if ((info?.summary ?? '').isNotEmpty) ...[
+          const SizedBox(height: 16),
+          _Synopsis(text: info!.summary!, expanded: _more, onTap: () => setState(() => _more = !_more)),
+        ],
+        if (info != null && info.genres.isNotEmpty) ...[
+          const SizedBox(height: 12),
+          SingleChildScrollView(
+            scrollDirection: Axis.horizontal,
+            clipBehavior: Clip.none,
+            child: Row(
+              children: [
+                for (final (i, g) in info.genres.indexed) ...[if (i > 0) const SizedBox(width: 8), _Tag(g)],
+              ],
+            ),
+          ),
+        ],
+      ],
+    ];
+    // Chapters / Notes / Similar and the chapter tools.
+    final tools = <Widget>[
+      if (loaded) ...[
+        Segments(
+          labels: [
+            'Chapters',
+            'Notes',
+            if (appPref(key: 'novel.similar') == 'on') 'Similar',
+          ],
+          index: _tab,
+          onChanged: _setTab,
+        ),
+        const SizedBox(height: 8),
+        if (_tab == 0) ...[
+          SizedBox(
+            height: 44,
+            child: _sel != null
+                ? Row(
+                    children: [
+                      LinkButton(
+                        label: visible.every((i) => _sel!.contains(_chapters[i].id)) ? 'Deselect All' : 'Select All',
+                        onTap: () => setState(() {
+                          final ids = visible.map((i) => _chapters[i].id);
+                          ids.every(_sel!.contains) ? _sel!.removeAll(ids) : _sel!.addAll(ids);
+                        }),
+                      ),
+                      Expanded(
+                        child: Text(
+                          '${_sel!.length} Selected',
+                          key: const Key('chapters-selected'),
+                          textAlign: TextAlign.center,
+                          style: Txt.headline,
+                        ),
+                      ),
+                      LinkButton(label: 'Done', onTap: () => setState(() => _sel = null)),
+                    ],
+                  )
+                : _query != null
+                ? Row(
+                    children: [
+                      Expanded(
+                        child: TextField(
+                          key: const Key('chapter-search-field'),
+                          autofocus: true,
+                          style: Txt.body,
+                          cursorColor: Paper.accent,
+                          decoration: InputDecoration(
+                            hintText: 'Search Chapters',
+                            hintStyle: Txt.body.copyWith(color: Paper.fg2),
+                            border: InputBorder.none,
+                            isDense: true,
+                          ),
+                          onChanged: (q) => setState(() => _query = q),
+                        ),
+                      ),
+                      LinkButton(label: 'Cancel', onTap: () => setState(() => _query = null)),
+                    ],
+                  )
+                : Row(
+                    children: [
+                      GestureDetector(
+                        onTap: _goTo, // Go to Chapter (2.43)
+                        child: Text(
+                          // The site's total shows at once; the list fills in behind it.
+                          switch (math.max(_chapters.length, _info?.chapterCount ?? 0)) {
+                            1 => '1 Chapter',
+                            final n => '$n Chapters',
+                          },
+                          key: const Key('novel-chapter-count'),
+                          style: Txt.headline,
+                        ),
+                      ),
+                      if (_missing > 0 && _downloading == 0) ...[
+                        const SizedBox(width: 8),
+                        Text('· $_missing missing', key: const Key('novel-missing'), style: Txt.footnote),
+                      ],
+                      if (_downloading > 0) ...[
+                        const SizedBox(width: 8),
+                        Flexible(
+                          child: Text(
+                            '· $_downloading left',
+                            style: Txt.footnote,
+                            maxLines: 1,
+                            overflow: TextOverflow.ellipsis,
+                          ),
+                        ),
+                      ],
+                      if (_loadingMore || _downloading > 0) ...[
+                        const SizedBox(width: 10),
+                        SizedBox.square(
+                          dimension: 14,
+                          child: CircularProgressIndicator(strokeWidth: 2, color: Paper.fg2),
+                        ),
+                      ],
+                      const Spacer(),
+                      _IconTap(
+                        key: const Key('chapter-search'),
+                        icon: 'search',
+                        label: 'Search Chapters',
+                        onTap: (_) => setState(() => _query = ''),
+                      ),
+                      _IconTap(
+                        key: const Key('chapter-filter'),
+                        icon: 'filter',
+                        label: 'Sort and Filter',
+                        on: _newestFirst || _show != 'all',
+                        onTap: _filterMenu,
+                      ),
+                    ],
+                  ),
+          ),
+          if (_pattern case final p? when _query == null)
+            GestureDetector(
+              key: const Key('novel-pattern'),
+              onTap: () => showPattern(context, p, widget.source.name, _bookId!).then((_) => _refreshBook()),
+              child: Padding(
+                padding: const EdgeInsets.only(bottom: 8),
+                child: Text(patternLine(p), style: Txt.footnote.copyWith(color: Paper.accent)),
+              ),
+            ),
+          if (_error != null && _chapters.isEmpty)
+            Padding(
+              key: const Key('novel-unavailable'),
+              padding: const EdgeInsets.symmetric(vertical: 28),
+              child: Column(
+                children: [
+                  BtIcon('wifi-off', size: 26, color: Paper.fg2),
+                  const SizedBox(height: 10),
+                  Text('${widget.source.name} isn’t working', style: Txt.headline),
+                  const SizedBox(height: 4),
+                  Text('Chapters you’ve downloaded can still be read.', style: Txt.footnote),
+                  const SizedBox(height: 14),
+                  Row(
+                    mainAxisAlignment: MainAxisAlignment.center,
+                    children: [
+                      SoftButton(label: 'Try Again', onTap: _load),
+                      if (_bookId != null) ...[
+                        const SizedBox(width: 10),
+                        SoftButton(
+                          key: const Key('novel-unavailable-move'),
+                          label: 'Move to New Source',
+                          on: true,
+                          onTap: _move,
+                        ),
+                      ],
+                    ],
+                  ),
+                ],
+              ),
+            ),
+          if (visible.isEmpty && _chapters.isNotEmpty)
+            Padding(
+              padding: const EdgeInsets.symmetric(vertical: 24),
+              child: Text(
+                'No Chapters Match',
+                key: const Key('chapters-none'),
+                textAlign: TextAlign.center,
+                style: Txt.footnote,
+              ),
+            ),
+        ],
+      ],
+    ];
     return PopScope(
       canPop: false,
       onPopInvokedWithResult: (did, _) {
@@ -1395,388 +1673,233 @@ class _NovelPageState extends State<NovelPage> {
                 builder: (_, _) => _Backdrop(
                   url: cover,
                   path: info?.coverPath ?? _book?.coverPath,
-                  offset: _scroll.hasClients ? _scroll.offset : 0,
+                  offset: _scroll.hasClients && !tablet ? _scroll.offset : 0,
                 ),
               ),
-            // Fast scroll (2.50): drag the bar at the edge through long chapter lists. Hidden in select mode,
-            // where that edge drags down the checkboxes instead (2.54).
-            Listener(
-              onPointerDown: _fingerDown,
-              onPointerMove: _fingerMove,
-              onPointerUp: _fingerUp,
-              onPointerCancel: _fingerUp,
-              child: Scrollbar(
-                controller: _scroll,
-                interactive: _sel == null,
-                thickness: 6,
-                radius: const Radius.circular(3),
-                notificationPredicate: (n) => _sel == null && defaultScrollNotificationPredicate(n),
-                child: CustomScrollView(
-                  key: _listKey,
+            if (!tablet)
+              // Fast scroll (2.50): drag the bar at the edge through long chapter lists. Hidden in select mode,
+              // where that edge drags down the checkboxes instead (2.54).
+              Listener(
+                onPointerDown: _fingerDown,
+                onPointerMove: _fingerMove,
+                onPointerUp: _fingerUp,
+                onPointerCancel: _fingerUp,
+                child: Scrollbar(
                   controller: _scroll,
-                  physics: _lockScroll ? const NeverScrollableScrollPhysics() : null,
-                  scrollCacheExtent: _scrub ? const ScrollCacheExtent.pixels(0) : null, // none off screen mid-drag
-                  slivers: [
-                    SliverPadding(
-                      padding: EdgeInsets.fromLTRB(16, pad.top + 66, 16, 0),
-                      sliver: SliverList.list(
-                        children: [
-                          _Header(
-                            title: info?.title ?? widget.title,
-                            cover: cover,
-                            coverPath: info?.coverPath ?? _book?.coverPath,
-                            author: info?.author ?? _book?.author,
-                            status: _status(info?.status),
-                            rating: info?.rating,
-                            source: widget.source.name,
-                            onSource: _sourceMenu,
-                            tracked: _tracked,
-                            onTracking: _tracking,
-                            onCover: () => Navigator.of(context).push(
-                              PageRouteBuilder<void>(
-                                opaque: false,
-                                transitionDuration: Motion.page,
-                                reverseTransitionDuration: Motion.page,
-                                pageBuilder: (_, _, _) => CoverViewer(
-                                  title: info?.title ?? widget.title,
-                                  path: info?.coverPath ?? _book?.coverPath,
-                                  url: cover,
-                                ),
-                                transitionsBuilder: (_, a, _, child) => fadeIn(a, child),
-                              ),
-                            ),
-                            onRating: info?.rating == null
-                                ? null
-                                : () => showRatings(
-                                    context,
-                                    rating: info!.rating!,
-                                    count: info.ratingCount,
-                                    source: widget.source.name,
-                                  ),
-                            onTitleHold: (r) => _holdMenu(r, author: false),
-                            onAuthorHold: (r) => _holdMenu(r, author: true),
+                  interactive: _sel == null,
+                  thickness: 6,
+                  radius: const Radius.circular(3),
+                  notificationPredicate: (n) => _sel == null && defaultScrollNotificationPredicate(n),
+                  child: CustomScrollView(
+                    key: _listKey,
+                    controller: _scroll,
+                    physics: _lockScroll ? const NeverScrollableScrollPhysics() : null,
+                    scrollCacheExtent: _scrub ? const ScrollCacheExtent.pixels(0) : null, // none off screen mid-drag
+                    slivers: [
+                      SliverPadding(
+                        padding: EdgeInsets.fromLTRB(_hp, tablet ? 16 : pad.top + 66, _hp, 0),
+                        sliver: SliverList.list(
+                          children: tablet ? tools : [...header, if (loaded) const SizedBox(height: 24), ...tools],
+                        ),
+                      ),
+                      if (_tab == 1 && _book != null)
+                        SliverPadding(
+                          padding: EdgeInsets.fromLTRB(_hp, 0, _hp, pad.bottom + 40),
+                          sliver: SliverToBoxAdapter(
+                            child: _Notes(marks: _marks, chapters: _chapters, onOpen: (i) => _read(i)),
                           ),
-                          const SizedBox(height: 20),
-                          if (_error != null && _book == null)
-                            Padding(
-                              padding: const EdgeInsets.only(top: 48),
-                              child: FailureView(
-                                error: _error!,
-                                source: widget.source.name,
-                                url: widget.url,
-                                onRetry: _load,
-                              ),
-                            )
-                          else if (info == null && _book == null)
-                            Padding(
-                              padding: EdgeInsets.only(top: 40),
-                              child: Center(child: CircularProgressIndicator(color: Paper.accent)),
-                            )
-                          else ...[
-                            Row(
+                        ),
+                      if (_tab == 2 && _book != null) ..._similarSlivers(pad),
+                      if (_tab == 0)
+                        SliverPadding(
+                          key: _listTop,
+                          padding: EdgeInsets.fromLTRB(_hp, 0, _hp, pad.bottom + (_sel != null ? 140 : 40)),
+                          sliver: SliverFixedExtentList.builder(
+                            itemCount: visible.length,
+                            itemExtent: 60,
+                            itemBuilder: (context, n) {
+                              final i = visible[n];
+                              final c = _chapters[i];
+                              final row = _ChapterRow(
+                                key: Key('chapter-$i'),
+                                chapter: c,
+                                numbersOnly: _numbersOnly,
+                                current: i == reading,
+                                checked: _sel?.contains(c.id),
+                                onTap: () => _sel == null ? _read(i) : _toggle(c),
+                                onHold: (r) => _sel == null ? _chapterMenu(c, r) : _selectMenu(n, visible, r),
+                                onRangeStart: (y) => _rangeStart(n, y, add: !_sel!.contains(c.id)),
+                                onRangeMove: _rangeMove,
+                                onRangeEnd: _rangeEnd,
+                                bare: _scrub,
+                              );
+                              if (_sel != null || _scrub) return row;
+                              // Swipe Actions (Figma 2.22): right for Download (or Bookmark once downloaded), left for Read.
+                              return Swipe(
+                                id: 'novel-chapter-${c.id}',
+                                start: c.downloaded
+                                    ? SwipeAction(
+                                        c.bookmarked ? 'Unmark' : 'Bookmark',
+                                        'bookmark',
+                                        () => _bookmark([c], !c.bookmarked),
+                                      )
+                                    : SwipeAction('Download', 'download', () => _download([c]), dark: true),
+                                end: SwipeAction(
+                                  c.isRead ? 'Unread' : 'Read',
+                                  c.isRead ? 'eye' : 'tick',
+                                  () => _mark([c], !c.isRead),
+                                ),
+                                child: row,
+                              );
+                            },
+                          ),
+                        ),
+                      if (_tab == 0 && _restFailed && _sel == null)
+                        SliverToBoxAdapter(
+                          child: Padding(
+                            padding: EdgeInsets.fromLTRB(_hp, 0, _hp, pad.bottom + 40),
+                            child: Row(
+                              key: const Key('novel-rest-failed'),
                               children: [
-                                Expanded(
-                                  child: _Primary(
-                                    key: const Key('novel-read'),
-                                    label: reading == null ? 'Start Reading' : 'Continue Chapter ${reading + 1}',
-                                    onTap: _chapters.isEmpty ? null : _read,
-                                  ),
-                                ),
-                                const SizedBox(width: 10),
-                                ConstrainedBox(
-                                  // Long shelf names ellipsize; Add to Library always fits.
-                                  constraints: const BoxConstraints(maxWidth: 200),
-                                  child: Builder(
-                                    builder: (b) => SoftButton(
-                                      key: const Key('novel-library'),
-                                      label: _inLibrary ? _shelfLabel : 'Add to Library',
-                                      icon: _inLibrary ? 'tick' : 'add',
-                                      on: _inLibrary,
-                                      menu: _inLibrary,
-                                      onTap: () => _inLibrary ? _shelfMenu(rectOf(b)) : _setInLibrary(true),
-                                    ),
-                                  ),
-                                ),
+                                Expanded(child: Text('Couldn’t load the rest of the chapters.', style: Txt.footnote)),
+                                LinkButton(label: 'Try Again', onTap: () => _loadRest(_bookId!, _restFrom)),
                               ],
                             ),
-                            if (_error != null)
-                              Padding(
-                                padding: const EdgeInsets.only(top: 12),
-                                child: Row(
-                                  children: [
-                                    Expanded(
-                                      child: Text(
-                                        'Couldn’t reach ${widget.source.name}. Showing saved chapters.',
-                                        key: const Key('novel-offline'),
-                                        style: Txt.footnote,
-                                      ),
-                                    ),
-                                    LinkButton(label: 'Try Again', onTap: _load),
-                                  ],
-                                ),
-                              ),
-                            if ((info?.summary ?? '').isNotEmpty) ...[
-                              const SizedBox(height: 16),
-                              _Synopsis(
-                                text: info!.summary!,
-                                expanded: _more,
-                                onTap: () => setState(() => _more = !_more),
-                              ),
-                            ],
-                            if (info != null && info.genres.isNotEmpty) ...[
-                              const SizedBox(height: 12),
-                              SingleChildScrollView(
-                                scrollDirection: Axis.horizontal,
-                                clipBehavior: Clip.none,
-                                child: Row(
-                                  children: [
-                                    for (final (i, g) in info.genres.indexed) ...[
-                                      if (i > 0) const SizedBox(width: 8),
-                                      _Tag(g),
-                                    ],
-                                  ],
-                                ),
-                              ),
-                            ],
-                            const SizedBox(height: 24),
-                            Segments(
-                              labels: [
-                                'Chapters',
-                                'Notes',
-                                if (appPref(key: 'novel.similar') == 'on') 'Similar',
-                              ],
-                              index: _tab,
-                              onChanged: _setTab,
-                            ),
-                            const SizedBox(height: 8),
-                            if (_tab == 0) ...[
-                              SizedBox(
-                                height: 44,
-                                child: _sel != null
-                                    ? Row(
-                                        children: [
-                                          LinkButton(
-                                            label: visible.every((i) => _sel!.contains(_chapters[i].id))
-                                                ? 'Deselect All'
-                                                : 'Select All',
-                                            onTap: () => setState(() {
-                                              final ids = visible.map((i) => _chapters[i].id);
-                                              ids.every(_sel!.contains) ? _sel!.removeAll(ids) : _sel!.addAll(ids);
-                                            }),
-                                          ),
-                                          Expanded(
-                                            child: Text(
-                                              '${_sel!.length} Selected',
-                                              key: const Key('chapters-selected'),
-                                              textAlign: TextAlign.center,
-                                              style: Txt.headline,
-                                            ),
-                                          ),
-                                          LinkButton(label: 'Done', onTap: () => setState(() => _sel = null)),
-                                        ],
-                                      )
-                                    : _query != null
-                                    ? Row(
-                                        children: [
-                                          Expanded(
-                                            child: TextField(
-                                              key: const Key('chapter-search-field'),
-                                              autofocus: true,
-                                              style: Txt.body,
-                                              cursorColor: Paper.accent,
-                                              decoration: InputDecoration(
-                                                hintText: 'Search Chapters',
-                                                hintStyle: Txt.body.copyWith(color: Paper.fg2),
-                                                border: InputBorder.none,
-                                                isDense: true,
-                                              ),
-                                              onChanged: (q) => setState(() => _query = q),
-                                            ),
-                                          ),
-                                          LinkButton(label: 'Cancel', onTap: () => setState(() => _query = null)),
-                                        ],
-                                      )
-                                    : Row(
-                                        children: [
-                                          GestureDetector(
-                                            onTap: _goTo, // Go to Chapter (2.43)
-                                            child: Text(
-                                              // The site's total shows at once; the list fills in behind it.
-                                              switch (math.max(_chapters.length, _info?.chapterCount ?? 0)) {
-                                                1 => '1 Chapter',
-                                                final n => '$n Chapters',
-                                              },
-                                              key: const Key('novel-chapter-count'),
-                                              style: Txt.headline,
-                                            ),
-                                          ),
-                                          if (_missing > 0 && _downloading == 0) ...[
-                                            const SizedBox(width: 8),
-                                            Text(
-                                              '· $_missing missing',
-                                              key: const Key('novel-missing'),
-                                              style: Txt.footnote,
-                                            ),
-                                          ],
-                                          if (_downloading > 0) ...[
-                                            const SizedBox(width: 8),
-                                            Flexible(
-                                              child: Text(
-                                                '· $_downloading left',
-                                                style: Txt.footnote,
-                                                maxLines: 1,
-                                                overflow: TextOverflow.ellipsis,
-                                              ),
-                                            ),
-                                          ],
-                                          if (_loadingMore || _downloading > 0) ...[
-                                            const SizedBox(width: 10),
-                                            SizedBox.square(
-                                              dimension: 14,
-                                              child: CircularProgressIndicator(strokeWidth: 2, color: Paper.fg2),
-                                            ),
-                                          ],
-                                          const Spacer(),
-                                          _IconTap(
-                                            key: const Key('chapter-search'),
-                                            icon: 'search',
-                                            label: 'Search Chapters',
-                                            onTap: (_) => setState(() => _query = ''),
-                                          ),
-                                          _IconTap(
-                                            key: const Key('chapter-filter'),
-                                            icon: 'filter',
-                                            label: 'Sort and Filter',
-                                            on: _newestFirst || _show != 'all',
-                                            onTap: _filterMenu,
-                                          ),
-                                        ],
-                                      ),
-                              ),
-                              if (_pattern case final p? when _query == null)
-                                GestureDetector(
-                                  key: const Key('novel-pattern'),
-                                  onTap: () =>
-                                      showPattern(context, p, widget.source.name, _bookId!).then((_) => _refreshBook()),
-                                  child: Padding(
-                                    padding: const EdgeInsets.only(bottom: 8),
-                                    child: Text(patternLine(p), style: Txt.footnote.copyWith(color: Paper.accent)),
-                                  ),
-                                ),
-                              if (_error != null && _chapters.isEmpty)
-                                Padding(
-                                  key: const Key('novel-unavailable'),
-                                  padding: const EdgeInsets.symmetric(vertical: 28),
-                                  child: Column(
-                                    children: [
-                                      BtIcon('wifi-off', size: 26, color: Paper.fg2),
-                                      const SizedBox(height: 10),
-                                      Text('${widget.source.name} isn’t working', style: Txt.headline),
-                                      const SizedBox(height: 4),
-                                      Text('Chapters you’ve downloaded can still be read.', style: Txt.footnote),
-                                      const SizedBox(height: 14),
-                                      Row(
-                                        mainAxisAlignment: MainAxisAlignment.center,
-                                        children: [
-                                          SoftButton(label: 'Try Again', onTap: _load),
-                                          if (_bookId != null) ...[
-                                            const SizedBox(width: 10),
-                                            SoftButton(
-                                              key: const Key('novel-unavailable-move'),
-                                              label: 'Move to New Source',
-                                              on: true,
-                                              onTap: _move,
-                                            ),
-                                          ],
-                                        ],
-                                      ),
-                                    ],
-                                  ),
-                                ),
-                              if (visible.isEmpty && _chapters.isNotEmpty)
-                                Padding(
-                                  padding: const EdgeInsets.symmetric(vertical: 24),
-                                  child: Text(
-                                    'No Chapters Match',
-                                    key: const Key('chapters-none'),
-                                    textAlign: TextAlign.center,
-                                    style: Txt.footnote,
-                                  ),
-                                ),
-                            ],
-                          ],
-                        ],
-                      ),
-                    ),
-                    if (_tab == 1 && _book != null)
-                      SliverPadding(
-                        padding: EdgeInsets.fromLTRB(16, 0, 16, pad.bottom + 40),
-                        sliver: SliverToBoxAdapter(
-                          child: _Notes(marks: _marks, chapters: _chapters, onOpen: (i) => _read(i)),
-                        ),
-                      ),
-                    if (_tab == 2 && _book != null) ..._similarSlivers(pad),
-                    if (_tab == 0)
-                      SliverPadding(
-                        key: _listTop,
-                        padding: EdgeInsets.fromLTRB(16, 0, 16, pad.bottom + (_sel != null ? 140 : 40)),
-                        sliver: SliverFixedExtentList.builder(
-                          itemCount: visible.length,
-                          itemExtent: 60,
-                          itemBuilder: (context, n) {
-                            final i = visible[n];
-                            final c = _chapters[i];
-                            final row = _ChapterRow(
-                              key: Key('chapter-$i'),
-                              chapter: c,
-                              numbersOnly: _numbersOnly,
-                              current: i == reading,
-                              checked: _sel?.contains(c.id),
-                              onTap: () => _sel == null ? _read(i) : _toggle(c),
-                              onHold: (r) => _sel == null ? _chapterMenu(c, r) : _selectMenu(n, visible, r),
-                              onRangeStart: (y) => _rangeStart(n, y, add: !_sel!.contains(c.id)),
-                              onRangeMove: _rangeMove,
-                              onRangeEnd: _rangeEnd,
-                              bare: _scrub,
-                            );
-                            if (_sel != null || _scrub) return row;
-                            // Swipe Actions (Figma 2.22): right for Download (or Bookmark once downloaded), left for Read.
-                            return Swipe(
-                              id: 'novel-chapter-${c.id}',
-                              start: c.downloaded
-                                  ? SwipeAction(
-                                      c.bookmarked ? 'Unmark' : 'Bookmark',
-                                      'bookmark',
-                                      () => _bookmark([c], !c.bookmarked),
-                                    )
-                                  : SwipeAction('Download', 'download', () => _download([c]), dark: true),
-                              end: SwipeAction(
-                                c.isRead ? 'Unread' : 'Read',
-                                c.isRead ? 'eye' : 'tick',
-                                () => _mark([c], !c.isRead),
-                              ),
-                              child: row,
-                            );
-                          },
-                        ),
-                      ),
-                    if (_tab == 0 && _restFailed && _sel == null)
-                      SliverToBoxAdapter(
-                        child: Padding(
-                          padding: EdgeInsets.fromLTRB(16, 0, 16, pad.bottom + 40),
-                          child: Row(
-                            key: const Key('novel-rest-failed'),
-                            children: [
-                              Expanded(child: Text('Couldn’t load the rest of the chapters.', style: Txt.footnote)),
-                              LinkButton(label: 'Try Again', onTap: () => _loadRest(_bookId!, _restFrom)),
-                            ],
                           ),
                         ),
-                      ),
-                  ],
+                    ],
+                  ),
                 ),
               ),
-            ),
+            if (tablet) ...[
+              // Tablet (Figma T2.1): the novel on the left, its chapters in a raised panel on the right.
+              Positioned(
+                left: 24 + pad.left,
+                top: 0,
+                bottom: 0,
+                width: 400,
+                child: ListView(
+                  padding: EdgeInsets.only(top: pad.top + 76, bottom: pad.bottom + 24),
+                  children: header,
+                ),
+              ),
+              Positioned(
+                left: 24 + pad.left + 400 + 24,
+                top: pad.top + 72,
+                right: 24 + pad.right,
+                bottom: 8 + pad.bottom,
+                child: Container(
+                  clipBehavior: Clip.antiAlias,
+                  decoration: BoxDecoration(color: Paper.panel, borderRadius: BorderRadius.circular(28)),
+                  child: MediaQuery.removePadding(
+                    context: context,
+                    removeTop: true,
+                    removeBottom: true,
+                    child:
+                        // Fast scroll (2.50): drag the bar at the edge through long chapter lists. Hidden in select mode,
+                        // where that edge drags down the checkboxes instead (2.54).
+                        Listener(
+                          onPointerDown: _fingerDown,
+                          onPointerMove: _fingerMove,
+                          onPointerUp: _fingerUp,
+                          onPointerCancel: _fingerUp,
+                          child: Scrollbar(
+                            controller: _scroll,
+                            interactive: _sel == null,
+                            thickness: 6,
+                            radius: const Radius.circular(3),
+                            notificationPredicate: (n) => _sel == null && defaultScrollNotificationPredicate(n),
+                            child: CustomScrollView(
+                              key: _listKey,
+                              controller: _scroll,
+                              physics: _lockScroll ? const NeverScrollableScrollPhysics() : null,
+                              scrollCacheExtent: _scrub
+                                  ? const ScrollCacheExtent.pixels(0)
+                                  : null, // none off screen mid-drag
+                              slivers: [
+                                SliverPadding(
+                                  padding: EdgeInsets.fromLTRB(_hp, tablet ? 16 : pad.top + 66, _hp, 0),
+                                  sliver: SliverList.list(
+                                    children: tablet
+                                        ? tools
+                                        : [...header, if (loaded) const SizedBox(height: 24), ...tools],
+                                  ),
+                                ),
+                                if (_tab == 1 && _book != null)
+                                  SliverPadding(
+                                    padding: EdgeInsets.fromLTRB(_hp, 0, _hp, pad.bottom + 40),
+                                    sliver: SliverToBoxAdapter(
+                                      child: _Notes(marks: _marks, chapters: _chapters, onOpen: (i) => _read(i)),
+                                    ),
+                                  ),
+                                if (_tab == 2 && _book != null) ..._similarSlivers(pad),
+                                if (_tab == 0)
+                                  SliverPadding(
+                                    key: _listTop,
+                                    padding: EdgeInsets.fromLTRB(_hp, 0, _hp, pad.bottom + (_sel != null ? 140 : 40)),
+                                    sliver: SliverFixedExtentList.builder(
+                                      itemCount: visible.length,
+                                      itemExtent: 60,
+                                      itemBuilder: (context, n) {
+                                        final i = visible[n];
+                                        final c = _chapters[i];
+                                        final row = _ChapterRow(
+                                          key: Key('chapter-$i'),
+                                          chapter: c,
+                                          numbersOnly: _numbersOnly,
+                                          current: i == reading,
+                                          checked: _sel?.contains(c.id),
+                                          onTap: () => _sel == null ? _read(i) : _toggle(c),
+                                          onHold: (r) => _sel == null ? _chapterMenu(c, r) : _selectMenu(n, visible, r),
+                                          onRangeStart: (y) => _rangeStart(n, y, add: !_sel!.contains(c.id)),
+                                          onRangeMove: _rangeMove,
+                                          onRangeEnd: _rangeEnd,
+                                          bare: _scrub,
+                                        );
+                                        if (_sel != null || _scrub) return row;
+                                        // Swipe Actions (Figma 2.22): right for Download (or Bookmark once downloaded), left for Read.
+                                        return Swipe(
+                                          id: 'novel-chapter-${c.id}',
+                                          start: c.downloaded
+                                              ? SwipeAction(
+                                                  c.bookmarked ? 'Unmark' : 'Bookmark',
+                                                  'bookmark',
+                                                  () => _bookmark([c], !c.bookmarked),
+                                                )
+                                              : SwipeAction('Download', 'download', () => _download([c]), dark: true),
+                                          end: SwipeAction(
+                                            c.isRead ? 'Unread' : 'Read',
+                                            c.isRead ? 'eye' : 'tick',
+                                            () => _mark([c], !c.isRead),
+                                          ),
+                                          child: row,
+                                        );
+                                      },
+                                    ),
+                                  ),
+                                if (_tab == 0 && _restFailed && _sel == null)
+                                  SliverToBoxAdapter(
+                                    child: Padding(
+                                      padding: EdgeInsets.fromLTRB(_hp, 0, _hp, pad.bottom + 40),
+                                      child: Row(
+                                        key: const Key('novel-rest-failed'),
+                                        children: [
+                                          Expanded(
+                                            child: Text('Couldn’t load the rest of the chapters.', style: Txt.footnote),
+                                          ),
+                                          LinkButton(label: 'Try Again', onTap: () => _loadRest(_bookId!, _restFrom)),
+                                        ],
+                                      ),
+                                    ),
+                                  ),
+                              ],
+                            ),
+                          ),
+                        ),
+                  ),
+                ),
+              ),
+            ],
             const Positioned(top: 0, left: 0, right: 0, child: TopFade()),
             Positioned(
               top: pad.top + 6,
@@ -1784,7 +1907,7 @@ class _NovelPageState extends State<NovelPage> {
               child: GlassButton(icon: 'back', label: 'Back', onTap: () => Navigator.of(context).pop(_inLibrary)),
             ),
             if (_sel != null)
-              Positioned(left: 0, right: 0, bottom: 0, height: 150 + pad.bottom, child: const BottomFade()),
+              Positioned(left: tablet ? 448 + pad.left : 0, right: 0, bottom: 0, height: 150 + pad.bottom, child: const BottomFade()),
             if (_drag case final d? when _dragY != null)
               Positioned(
                 top: _dragY! - 26,
@@ -1800,8 +1923,9 @@ class _NovelPageState extends State<NovelPage> {
               ),
             if (_sel != null && _sel!.length > 1)
               Positioned(
-                left: 16,
-                right: 16,
+                // Tablet: under the chapters panel (Figma T2.1).
+                left: tablet ? 24 + pad.left + 400 + 24 + 12 : 16,
+                right: tablet ? 24 + pad.right + 12 : 16,
                 bottom: barBottom(context),
                 child: _RangeBar(
                   label: [
@@ -1818,8 +1942,9 @@ class _NovelPageState extends State<NovelPage> {
               )
             else if (_sel != null)
               Positioned(
-                left: 16,
-                right: 16,
+                // Tablet: under the chapters panel (Figma T2.1).
+                left: tablet ? 24 + pad.left + 400 + 24 + 12 : 16,
+                right: tablet ? 24 + pad.right + 12 : 16,
                 bottom: barBottom(context),
                 child: SelectBar(
                   count: _sel!.length,

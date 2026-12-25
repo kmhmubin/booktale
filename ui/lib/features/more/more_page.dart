@@ -106,133 +106,166 @@ class _MorePageState extends State<MorePage> {
   }
 
   Widget _list(EdgeInsets pad) {
+    final tablet = isTablet(context);
+    final title = Padding(
+      padding: const EdgeInsets.only(left: 4, bottom: 18),
+      child: Text(l10n.more, style: Txt.largeTitle),
+    );
+    final (left, right) = _sections(tablet);
     return ListView(
       key: const Key('more-page'),
-      padding: EdgeInsets.fromLTRB(16, pad.top + 18, 16, pad.bottom + 120),
+      padding: EdgeInsets.fromLTRB(tablet ? 24 : 16, pad.top + 18, tablet ? 24 : 16, pad.bottom + 120),
       children: [
-        Padding(
-          padding: const EdgeInsets.only(left: 4, bottom: 18),
-          child: Text(l10n.more, style: Txt.largeTitle),
-        ),
-        // Figma 7.1: this week at a glance; opens Statistics (7.3).
-        GestureDetector(
-          key: const Key('more-stats'),
-          onTap: () async {
-            await Navigator.of(context).push(MaterialPageRoute<void>(builder: (_) => const StatsPage()));
-            _load();
-          },
-          child: Container(
-            padding: const EdgeInsets.fromLTRB(18, 16, 14, 16),
-            decoration: BoxDecoration(color: Paper.panel, borderRadius: BorderRadius.circular(20)),
-            child: Row(
-              children: [
-                for (final (value, label) in [
-                  (hoursMinutes(_week?.seconds ?? 0), 'this week'),
-                  ('${_week?.chapters ?? 0}', 'chapters'),
-                  ('${_week?.streak ?? 0} day${_week?.streak == 1 ? '' : 's'}', 'in a row'),
-                ])
-                  Expanded(
-                    child: Column(
-                      crossAxisAlignment: CrossAxisAlignment.start,
-                      children: [
-                        Text(value, style: Txt.headline),
-                        Text(label, style: Txt.footnote),
-                      ],
-                    ),
-                  ),
-                BtIcon('chev-right', size: 15, color: Paper.fg2),
-              ],
-            ),
+        title,
+        if (!tablet) ...[...left, ...right],
+        // Tablet (Figma T7.1): two columns, your reading on the left, library and app on the right.
+        if (tablet)
+          Row(
+            crossAxisAlignment: CrossAxisAlignment.start,
+            children: [
+              Expanded(
+                child: Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: left),
+              ),
+              const SizedBox(width: 24),
+              Expanded(
+                child: Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: right),
+              ),
+            ],
           ),
-        ),
-        const SizedBox(height: 16),
-        Panel(
-          indent: 56,
-          radius: 20,
-          children: [
-            IconRow(
-              key: const Key('more-incognito'),
-              icon: 'eye',
-              label: l10n.incognito,
-              detail: _incognito ? l10n.onReadingIsntSavedToHistory : l10n.readingWontBeSavedToHistory,
-              detailColor: _incognito ? Paper.accent : null,
-              trailing: BtSwitch(on: _incognito),
-              onTap: () async {
-                // The switch answers at once; _load (stats, queue, extensions) can take a moment.
-                final on = !_incognito;
-                setState(() {
-                  _incognito = on;
-                  _toggles++;
-                });
-                await setHistoryPaused(on_: on);
-                _load();
-              },
-            ),
-          ],
-        ),
-        pageLabel(l10n.yourReading),
-        Panel(
-          indent: 56,
-          radius: 20,
-          children: [
-            IconRow(
-              key: const Key('more-downloads'),
-              icon: 'download',
-              label: l10n.downloads,
-              badge: _downloading,
-              onTap: () async {
-                await Navigator.of(context).push(MaterialPageRoute<void>(builder: (_) => const DownloadsPage()));
-                _load();
-              },
-            ),
-            IconRow(
-              icon: 'note',
-              label: l10n.notesHighlights,
-              key: const Key('more-notes'),
-              onTap: () => _open(const NotesPage()),
-            ),
-          ],
-        ),
-        pageLabel(l10n.libraryData),
-        Panel(
-          indent: 56,
-          radius: 20,
-          children: [
-            IconRow(icon: 'refresh', label: 'Backup & Sync', onTap: () => _open(const BackupPage())),
-            IconRow(
-              key: const Key('more-extensions'),
-              icon: 'extension',
-              label: l10n.extensions,
-              badge: _extUpdates,
-              onTap: () async {
-                await Navigator.of(context).push(MaterialPageRoute<void>(builder: (_) => const ExtensionsPage()));
-                _load();
-              },
-            ),
-          ],
-        ),
-        const SizedBox(height: 22),
-        Panel(
-          indent: 56,
-          radius: 20,
-          children: [
-            IconRow(
-              key: const Key('more-settings'),
-              icon: 'settings',
-              label: l10n.settings,
-              onTap: () => _open(const SettingsPage()),
-            ),
-            IconRow(
-              key: const Key('more-about'),
-              icon: 'star',
-              label: l10n.about,
-              value: 'v$appVersion',
-              onTap: () => _open(const AboutPage()),
-            ),
-          ],
-        ),
       ],
     );
+  }
+
+  (List<Widget>, List<Widget>) _sections(bool tablet) {
+    final left = [
+      // Figma 7.1: this week at a glance; opens Statistics (7.3).
+      GestureDetector(
+        key: const Key('more-stats'),
+        onTap: () async {
+          await Navigator.of(context).push(MaterialPageRoute<void>(builder: (_) => const StatsPage()));
+          _load();
+        },
+        child: Container(
+          padding: const EdgeInsets.fromLTRB(18, 16, 14, 16),
+          decoration: BoxDecoration(color: Paper.panel, borderRadius: BorderRadius.circular(20)),
+          child: Row(
+            children: [
+              for (final (value, label) in [
+                (hoursMinutes(_week?.seconds ?? 0), 'this week'),
+                ('${_week?.chapters ?? 0}', 'chapters'),
+                ('${_week?.streak ?? 0} day${_week?.streak == 1 ? '' : 's'}', 'in a row'),
+              ])
+                Expanded(
+                  child: Column(
+                    crossAxisAlignment: CrossAxisAlignment.start,
+                    children: [
+                      Text(value, style: Txt.headline),
+                      Text(label, style: Txt.footnote),
+                    ],
+                  ),
+                ),
+              BtIcon('chev-right', size: 15, color: Paper.fg2),
+            ],
+          ),
+        ),
+      ),
+      const SizedBox(height: 16),
+      Panel(
+        indent: 56,
+        radius: 20,
+        children: [
+          IconRow(
+            key: const Key('more-incognito'),
+            icon: 'eye',
+            label: l10n.incognito,
+            detail: _incognito ? l10n.onReadingIsntSavedToHistory : l10n.readingWontBeSavedToHistory,
+            detailColor: _incognito ? Paper.accent : null,
+            trailing: BtSwitch(on: _incognito),
+            onTap: () async {
+              // The switch answers at once; _load (stats, queue, extensions) can take a moment.
+              final on = !_incognito;
+              setState(() {
+                _incognito = on;
+                _toggles++;
+              });
+              await setHistoryPaused(on_: on);
+              _load();
+            },
+          ),
+        ],
+      ),
+      pageLabel(l10n.yourReading),
+      Panel(
+        indent: 56,
+        radius: 20,
+        children: [
+          IconRow(
+            key: const Key('more-downloads'),
+            icon: 'download',
+            label: l10n.downloads,
+            badge: _downloading,
+            onTap: () async {
+              await Navigator.of(context).push(MaterialPageRoute<void>(builder: (_) => const DownloadsPage()));
+              _load();
+            },
+          ),
+          IconRow(
+            icon: 'note',
+            label: l10n.notesHighlights,
+            key: const Key('more-notes'),
+            onTap: () => _open(const NotesPage()),
+          ),
+        ],
+      ),
+    ];
+    final right = [
+      // The right column's first label lines up with the stats card's top (Figma T7.1).
+      if (tablet)
+        Padding(
+          padding: const EdgeInsets.fromLTRB(4, 0, 4, 8),
+          child: Text(l10n.libraryData, style: Txt.footnote),
+        )
+      else
+        pageLabel(l10n.libraryData),
+      Panel(
+        indent: 56,
+        radius: 20,
+        children: [
+          IconRow(icon: 'refresh', label: 'Backup & Sync', onTap: () => _open(const BackupPage())),
+          IconRow(
+            key: const Key('more-extensions'),
+            icon: 'extension',
+            label: l10n.extensions,
+            badge: _extUpdates,
+            onTap: () async {
+              await Navigator.of(context).push(MaterialPageRoute<void>(builder: (_) => const ExtensionsPage()));
+              _load();
+            },
+          ),
+        ],
+      ),
+      const SizedBox(height: 22),
+      Panel(
+        indent: 56,
+        radius: 20,
+        children: [
+          IconRow(
+            key: const Key('more-settings'),
+            icon: 'settings',
+            label: l10n.settings,
+            onTap: () => _open(const SettingsPage()),
+          ),
+          IconRow(
+            key: const Key('more-about'),
+            icon: 'star',
+            label: l10n.about,
+            value: 'v$appVersion',
+            onTap: () => _open(const AboutPage()),
+          ),
+        ],
+      ),
+    ];
+    return (left, right);
   }
 }
 
@@ -271,16 +304,66 @@ class _SettingsPageState extends State<SettingsPage> {
     });
   }
 
-  Future<void> _open(Widget page) async {
+  /// Wide tablet (Figma T7.42): pages open in the detail side, Appearance first.
+  final _detail = GlobalKey<NavigatorState>();
+  String _picked = 'appearance';
+
+  Future<void> _open(Widget page, [String? key]) async {
+    if (wideTablet(context) && key != null) {
+      setState(() => _picked = key);
+      _detail.currentState?.pushAndRemoveUntil(_route(page), (_) => false);
+      _load();
+      return;
+    }
     await Navigator.of(context).push(MaterialPageRoute<void>(builder: (_) => page));
     _load();
   }
+
+  static Route<void> _route(Widget page) =>
+      PageRouteBuilder<void>(pageBuilder: (_, _, _) => page, transitionDuration: Duration.zero);
+
+  bool _on(String key) => wideTablet(context) && _picked == key;
+
+  /// List on the left, the picked page on the right; Android back steps back inside the detail first.
+  Widget _split(Widget list) => PopScope(
+    canPop: false,
+    onPopInvokedWithResult: (didPop, _) {
+      if (didPop) return;
+      final d = _detail.currentState;
+      if (d != null && d.canPop()) {
+        d.pop();
+      } else {
+        Navigator.of(context).pop();
+      }
+    },
+    child: ColoredBox(
+      color: Paper.bg,
+      child: Row(
+        children: [
+          SizedBox(width: 420, child: list),
+          Padding(
+            padding: EdgeInsets.only(top: MediaQuery.paddingOf(context).top + 60, bottom: 12),
+            child: Container(width: 1, color: Paper.sep),
+          ),
+          Expanded(
+            child: SplitDetail(
+              child: Navigator(
+                key: _detail,
+                observers: [_Reload(_load)],
+                onGenerateRoute: (_) => _route(const AppearancePage()),
+              ),
+            ),
+          ),
+        ],
+      ),
+    ),
+  );
 
   @override
   Widget build(BuildContext context) {
     final u = _updates, r = _reader, l = _listen;
     String cap(String s) => s.isEmpty ? s : s[0].toUpperCase() + s.substring(1);
-    return TitlePage(
+    final list = TitlePage(
       key: const Key('settings-page'),
       children: [
         pageTitle(l10n.settings),
@@ -290,25 +373,28 @@ class _SettingsPageState extends State<SettingsPage> {
           radius: 20,
           children: [
             IconRow(
+              selected: _on('appearance'),
               key: const Key('settings-appearance'),
               icon: 'sun',
               label: l10n.appearance,
               value: '${cap(appLook.theme)}${appLook.mode == 'system' ? '' : ' · ${cap(appLook.mode)}'}',
-              onTap: () => _open(const AppearancePage()),
+              onTap: () => _open(const AppearancePage(), 'appearance'),
             ),
             IconRow(
+              selected: _on('language'),
               key: const Key('settings-language'),
               icon: 'globe',
               label: l10n.language,
               value: l10n.english,
-              onTap: () => _open(const LanguagePage()),
+              onTap: () => _open(const LanguagePage(), 'language'),
             ),
             IconRow(
+              selected: _on('notifications'),
               key: const Key('settings-notifications'),
               icon: 'notify',
               label: l10n.notifications,
               value: u == null ? null : (u.notify || u.notifyProblems ? l10n.on : l10n.off),
-              onTap: () => _open(const NotificationsPage()),
+              onTap: () => _open(const NotificationsPage(), 'notifications'),
             ),
           ],
         ),
@@ -322,17 +408,20 @@ class _SettingsPageState extends State<SettingsPage> {
               icon: 'refresh',
               label: l10n.updates,
               value: u == null ? null : intervalLabel(u.intervalHours),
+              selected: _on('updates'),
               onTap: () async {
+                if (wideTablet(context)) return _open(const UpdateSettingsPage(), 'updates');
                 await showUpdateSettings(context);
                 _load();
               },
             ),
             IconRow(
+              selected: _on('download-settings'),
               key: const Key('settings-downloads'),
               icon: 'download',
               label: l10n.downloads,
               value: _downloads == null ? null : (_downloads!.wifiOnly ? l10n.wiFiOnly : l10n.anyNetwork),
-              onTap: () => _open(const DownloadSettingsPage()),
+              onTap: () => _open(const DownloadSettingsPage(), 'download-settings'),
             ),
           ],
         ),
@@ -342,20 +431,22 @@ class _SettingsPageState extends State<SettingsPage> {
           radius: 20,
           children: [
             IconRow(
+              selected: _on('reader-settings'),
               key: const Key('settings-reader'),
               icon: 'book-open',
               label: l10n.reader,
               value: r == null ? null : '${cap(r.theme)} · ${r.font}',
-              onTap: () => _open(const ReaderSettingsPage()),
+              onTap: () => _open(const ReaderSettingsPage(), 'reader-settings'),
             ),
             IconRow(
+              selected: _on('voice'),
               key: const Key('settings-voice'),
               icon: 'headphones',
               label: l10n.voice,
               value: l == null
                   ? null
                   : '${l.voice.isEmpty ? l10n.system : voiceName(l.voice)} · ${speedLabel(l.speed)}',
-              onTap: () => _open(const VoicePage()),
+              onTap: () => _open(const VoicePage(), 'voice'),
             ),
           ],
         ),
@@ -365,24 +456,27 @@ class _SettingsPageState extends State<SettingsPage> {
           radius: 20,
           children: [
             IconRow(
+              selected: _on('tracking'),
               key: const Key('settings-tracking'),
               icon: 'bookmark',
               label: l10n.tracking,
-              onTap: () => _open(const TrackingPage()),
+              onTap: () => _open(const TrackingPage(), 'tracking'),
             ),
             IconRow(
+              selected: _on('ai-helpers'),
               key: const Key('settings-ai'),
               icon: 'sparkles',
               label: l10n.aiHelpers,
               value: aiOn ? l10n.on : l10n.off,
-              onTap: () => _open(const AiHelpersPage()),
+              onTap: () => _open(const AiHelpersPage(), 'ai-helpers'),
             ),
             IconRow(
+              selected: _on('ai-providers'),
               key: const Key('settings-ai-providers'),
               icon: 'key',
               label: l10n.aiProviders,
               value: aiProviders().isEmpty ? null : '${aiProviders().length}',
-              onTap: () => _open(const AiProvidersPage()),
+              onTap: () => _open(const AiProvidersPage(), 'ai-providers'),
             ),
           ],
         ),
@@ -392,18 +486,20 @@ class _SettingsPageState extends State<SettingsPage> {
           radius: 20,
           children: [
             IconRow(
+              selected: _on('app-lock'),
               key: const Key('settings-lock'),
               icon: 'eye',
               label: l10n.appLock,
               value: appLockOn ? l10n.on : l10n.off,
-              onTap: () => _open(const AppLockPage()),
+              onTap: () => _open(const AppLockPage(), 'app-lock'),
             ),
             IconRow(
+              selected: _on('hidden-shelf'),
               key: const Key('settings-hidden-shelf'),
               icon: 'eye-off',
               label: l10n.hiddenShelf,
               value: !hiddenShelfOn() ? l10n.off : (hiddenShelfLocked() ? l10n.locked : l10n.on),
-              onTap: () => _open(const HiddenShelfPage()),
+              onTap: () => _open(const HiddenShelfPage(), 'hidden-shelf'),
             ),
           ],
         ),
@@ -427,7 +523,18 @@ class _SettingsPageState extends State<SettingsPage> {
         ),
       ],
     );
+    return wideTablet(context) ? _split(list) : list;
   }
+}
+
+/// Detail pages change settings the list shows: reload it as they come and go.
+class _Reload extends NavigatorObserver {
+  _Reload(this.reload);
+
+  final VoidCallback reload;
+
+  @override
+  void didPop(Route<dynamic> route, Route<dynamic>? previousRoute) => reload();
 }
 
 /// About (Figma 7.67).
