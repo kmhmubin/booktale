@@ -9,7 +9,7 @@ import 'package:flutter/foundation.dart' show TargetPlatform, defaultTargetPlatf
 import 'package:flutter/services.dart' show LogicalKeyboardKey, MethodChannel;
 import 'package:material_ui/material_ui.dart';
 
-import '../src/rust/api/library.dart' show BookItem;
+import '../src/rust/api/library.dart' show BookItem, appPref, setAppPref;
 import '../theme/components.dart';
 import '../theme/paper.dart';
 import 'browse/browse.dart';
@@ -355,9 +355,13 @@ class _HomeShellState extends State<HomeShell> with WidgetsBindingObserver {
     ),
   );
 
-  /// Sidebar hidden with its button: the icon rail takes its place (Figma T9.2) until shown again.
-  // ponytail: kept for this run only; persist in app_pref if people want it to stick.
-  var _sidebarHidden = false;
+  /// Sidebar hidden with its button: the icon rail takes its place (Figma T9.2) until shown again, across runs.
+  var _sidebarHidden = appPref(key: 'sidebar') == 'hidden';
+
+  void _setSidebar(bool hidden) {
+    setState(() => _sidebarHidden = hidden);
+    setAppPref(key: 'sidebar', value: hidden ? 'hidden' : 'shown');
+  }
 
   /// Tablet: Search shows in the page area with the sidebar still beside it (Figma T6.1).
   var _searching = false;
@@ -370,7 +374,7 @@ class _HomeShellState extends State<HomeShell> with WidgetsBindingObserver {
   /// with the sidebar hidden) in place of the tab bar; pages fill the rest. Search is the top row, Ctrl+F / ⌘F too.
   Widget _tabletBody(BuildContext context, BookItem? mini) {
     final pad = MediaQuery.paddingOf(context);
-    final sidebar = !_sidebarHidden && MediaQuery.sizeOf(context).width >= 1200;
+    final sidebar = !_sidebarHidden && MediaQuery.sizeOf(context).width >= 1100; // Figma T9.1 sidebar; 1100 so an 11" tablet in landscape (Xiaomi Pad 7: 1164 dp) gets it
     final side = pad.left + 8 + (sidebar ? 232 : 80);
     final nav = ValueListenableBuilder(
       valueListenable: recentBadge,
@@ -381,7 +385,7 @@ class _HomeShellState extends State<HomeShell> with WidgetsBindingObserver {
               onTab: _goTab,
               onLibraryHold: _libraryHold,
               onSearch: _openSearch,
-              onHide: () => setState(() => _sidebarHidden = true),
+              onHide: () => _setSidebar(true),
             )
           : _Rail(
               tab: _tab,
@@ -390,7 +394,7 @@ class _HomeShellState extends State<HomeShell> with WidgetsBindingObserver {
               onLibraryHold: _libraryHold,
               onSearch: _openSearch,
               // Too narrow for the sidebar (portrait): the button does nothing there, so it's left out.
-              onShow: MediaQuery.sizeOf(context).width >= 1200 ? () => setState(() => _sidebarHidden = false) : null,
+              onShow: MediaQuery.sizeOf(context).width >= 1100 ? () => _setSidebar(false) : null,
             ),
     );
     return CallbackShortcuts(

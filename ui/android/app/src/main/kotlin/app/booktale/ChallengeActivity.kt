@@ -166,7 +166,7 @@ class ChallengeActivity : Activity() {
 
         sheet.addView(
             text(
-                if (signIn) "This is $name’s own page. Booktale never sees your password, only keeps the sign-in on this phone."
+                if (signIn) "This is $name’s own page. Booktale never sees your password, only keeps the sign-in on this device."
                 else "$name asks visitors to pass a quick check. Complete it, then tap Done.",
                 13f, 400, FG2,
             )

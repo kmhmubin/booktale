@@ -337,7 +337,7 @@ class _TranslateCardState extends State<TranslateCard> {
       if (mounted && to == _to) {
         setState(
           () => _error = e.code == 'language'
-              ? 'This language can’t be translated on the phone.'
+              ? 'This language can’t be translated on the device.'
               : 'Couldn’t translate. The first time needs internet.',
         );
       }
@@ -382,7 +382,7 @@ class _TranslateCardState extends State<TranslateCard> {
           Text(
             _result ??
                 _error ??
-                (_ready.contains(_to) ? 'Translating…' : 'Getting $name for the phone (about 30 MB, once)…'),
+                (_ready.contains(_to) ? 'Translating…' : 'Getting $name for the device (about 30 MB, once)…'),
             key: const Key('translate-text'),
             style: Txt.body.copyWith(fontSize: 15, height: 21 / 15, color: _result == null ? p.fg2 : p.fg),
           ),

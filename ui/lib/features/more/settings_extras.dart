@@ -146,7 +146,7 @@ Future<void> showEraseAll(BuildContext context) async {
       mainAxisSize: MainAxisSize.min,
       crossAxisAlignment: CrossAxisAlignment.start,
       children: [
-        Text('Erase everything on this phone?', style: Txt.section),
+        Text('Erase everything on this device?', style: Txt.section),
         const SizedBox(height: 14),
         Text(
           'Booktale goes back to a fresh install. This can’t be undone.',
@@ -352,7 +352,7 @@ class _AppLockPageState extends State<AppLockPage> {
             ),
         ],
       ),
-      pageNote('Uses your phone’s fingerprint, face or screen lock.'),
+      pageNote('Uses your device’s fingerprint, face or screen lock.'),
     ],
   );
 }
@@ -776,7 +776,7 @@ class _AiProvidersPageState extends State<AiProvidersPage> {
               ),
           ],
         ),
-        pageLabel('On This Phone'),
+        pageLabel('On This Device'),
         Panel(
           indent: 56,
           radius: 20,
@@ -808,7 +808,7 @@ class _AiProvidersPageState extends State<AiProvidersPage> {
             ),
           ],
         ),
-        pageNote('Keys are encrypted on this phone and sent only to their own service.'),
+        pageNote('Keys are encrypted on this device and sent only to their own service.'),
       ],
     );
   }
@@ -1194,8 +1194,8 @@ class PrivacyPage extends StatelessWidget {
         children: [
           for (final (icon, title, text) in const [
             ('user', 'No account', 'You don’t sign up. There’s nothing to sign in to.'),
-            ('folder', 'Everything stays on this phone', 'Your library, progress and notes live here.'),
-            ('refresh', 'Backups are yours', 'Backups are saved on this phone, or where you choose to save them.'),
+            ('folder', 'Everything stays on this device', 'Your library, progress and notes live here.'),
+            ('refresh', 'Backups are yours', 'Backups are saved on this device, or where you choose to save them.'),
             ('extension', 'Sources talk to their websites', 'Extensions only contact the sites they read from.'),
           ])
             Padding(

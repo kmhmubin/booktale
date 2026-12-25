@@ -917,7 +917,7 @@ class _Images extends StatelessWidget {
           ),
         const SizedBox(height: 12),
         _sparkleButton('Create Image', onCreate, key: const Key('ai-create-image')),
-        _note('Made with your image provider · saved on this phone only.'),
+        _note('Made with your image provider · saved on this device only.'),
       ],
     );
   }
@@ -1077,7 +1077,7 @@ Future<void> showCreateImage(BuildContext context, {required AiBook data, AiEntr
                   }
                 }
               }, key: const Key('ai-create-go')),
-            _note('Only this description is sent to AI Horde, never chapter text. Pictures stay on this phone.'),
+            _note('Only this description is sent to AI Horde, never chapter text. Pictures stay on this device.'),
           ],
         ),
       );
@@ -1711,7 +1711,7 @@ class _AiHelpersPageState extends State<AiHelpersPage> {
         pageNote(
           'AI Picks sends the titles and genres of novels in your library. Recap and Characters send the text of '
           'chapters you’ve read, never later ones. Images send only the description you write. Everything goes '
-          'only to the provider you chose, and keys stay sealed on this phone.',
+          'only to the provider you chose, and keys stay sealed on this device.',
         ),
       ],
     );

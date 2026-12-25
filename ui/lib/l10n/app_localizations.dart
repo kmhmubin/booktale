@@ -511,7 +511,7 @@ abstract class AppLocalizations {
   /// No description provided for @phoneStorage.
   ///
   /// In en, this message translates to:
-  /// **'Phone Storage'**
+  /// **'Device Storage'**
   String get phoneStorage;
 
   /// No description provided for @sdCard.
@@ -523,7 +523,7 @@ abstract class AppLocalizations {
   /// No description provided for @noSdCardInThisPhone.
   ///
   /// In en, this message translates to:
-  /// **'No SD card in this phone'**
+  /// **'No SD card in this device'**
   String get noSdCardInThisPhone;
 
   /// No description provided for @couldntMoveDownloadsTheyreStillWhere.
@@ -799,7 +799,7 @@ abstract class AppLocalizations {
   /// No description provided for @followsYourPhone.
   ///
   /// In en, this message translates to:
-  /// **'Follows your phone'**
+  /// **'Follows your device'**
   String get followsYourPhone;
 
   /// No description provided for @smaller.
@@ -2035,7 +2035,7 @@ abstract class AppLocalizations {
   /// No description provided for @makesOneEpubFileYouCan.
   ///
   /// In en, this message translates to:
-  /// **'Makes one .epub file you can open in any reader. Chapters not on your phone are left out.'**
+  /// **'Makes one .epub file you can open in any reader. Chapters not on your device are left out.'**
   String get makesOneEpubFileYouCan;
 
   /// No description provided for @leaveEmptyToShowNothing.
@@ -2383,7 +2383,7 @@ abstract class AppLocalizations {
   /// No description provided for @usesYourPhonesTextToSpeech.
   ///
   /// In en, this message translates to:
-  /// **'Uses your phone’s text-to-speech'**
+  /// **'Uses your device’s text-to-speech'**
   String get usesYourPhonesTextToSpeech;
 
   /// No description provided for @moreVoices.
@@ -2473,7 +2473,7 @@ abstract class AppLocalizations {
   /// No description provided for @voicesRunOnThisDeviceNothing.
   ///
   /// In en, this message translates to:
-  /// **'Voices run on this phone. Nothing you listen to is sent anywhere.'**
+  /// **'Voices run on this device. Nothing you listen to is sent anywhere.'**
   String get voicesRunOnThisDeviceNothing;
 
   /// No description provided for @theChaptersDownloadAgainWhenYou.
@@ -2509,7 +2509,7 @@ abstract class AppLocalizations {
   /// No description provided for @onThisDevice.
   ///
   /// In en, this message translates to:
-  /// **'On This Phone'**
+  /// **'On This Device'**
   String get onThisDevice;
 
   /// No description provided for @retry.

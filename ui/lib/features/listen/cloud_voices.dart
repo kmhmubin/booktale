@@ -101,7 +101,7 @@ class _CloudVoicesPageState extends State<CloudVoicesPage> {
     try {
       final key = await cloudKey(widget.service);
       if (key == null) {
-        throw 'the saved key can’t be opened on this phone. Enter it again in More › AI Providers.';
+        throw 'the saved key can’t be opened on this device. Enter it again in More › AI Providers.';
       }
       final all = await ttsCloudVoices(service: widget.service, key: key);
       if (mounted) setState(() => _voices = all);
@@ -185,7 +185,7 @@ class _CloudVoicesPageState extends State<CloudVoicesPage> {
           pageNote('Uses your ${_info.$2} key from AI Providers.'),
         ],
         pageNote(
-          'Listening again is free: audio is kept on this phone.',
+          'Listening again is free: audio is kept on this device.',
         ),
       ],
     );

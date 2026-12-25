@@ -29,7 +29,7 @@ void main() {
     testWidgets('Reader → ${t.name}', (tester) async {
       Golpo.animate = false;
       final auth = auths[t.id];
-      expect(auth, isNotNull, reason: '${t.name} is not signed in on this phone');
+      expect(auth, isNotNull, reason: '${t.name} is not signed in on this device');
       auth!;
       late int book;
       late TrackerHit pick;

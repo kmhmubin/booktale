@@ -90,7 +90,7 @@ class _VoicePageState extends State<VoicePage> {
           s == null
               ? null
               : voice.isEmpty
-              ? 'Your phone’s default voice'
+              ? 'Your device’s default voice'
               : '${voiceName(voice, _all)} · $kind',
         ),
         pageLabel('Free'),
@@ -101,7 +101,7 @@ class _VoicePageState extends State<VoicePage> {
             IconRow(
               key: const Key('voice-src-device'),
               icon: 'phone',
-              label: 'Phone Voices',
+              label: 'Device Voices',
               detail: 'Built in · works offline',
               value: inUse(!voice.contains(':') && !(device?.network ?? false)),
               onTap: () => _open(DeviceVoicesPage(online: false, language: _language)),
@@ -110,7 +110,7 @@ class _VoicePageState extends State<VoicePage> {
               IconRow(
                 key: const Key('voice-src-online'),
                 icon: 'globe',
-                label: 'Phone Voices Online',
+                label: 'Device Voices Online',
                 detail: 'Clearer · needs internet',
                 value: inUse(device?.network ?? false),
                 onTap: () => _open(DeviceVoicesPage(online: true, language: _language)),
@@ -181,21 +181,21 @@ class _VoicePageState extends State<VoicePage> {
           ),
         pageNote(
           voice.contains(':') && !voice.startsWith('kokoro:') || (device?.network ?? false)
-              ? 'Offline, your phone’s own voice takes over.'
-              : 'Free voices read on this phone. Nothing you read leaves it.',
+              ? 'Offline, your device’s own voice takes over.'
+              : 'Free voices read on this device. Nothing you read leaves it.',
         ),
       ],
     );
   }
 }
 
-/// "Phone voice", "Phone voice · online", "Kokoro", "Gemini"…
+/// "Device voice", "Device voice · online", "Kokoro", "Gemini"…
 String voiceKind(String voice, Voice? device) {
   if (voice.startsWith('kokoro:')) return 'Kokoro';
   for (final (id, label, _) in cloudServices) {
     if (voice.startsWith('$id:')) return label;
   }
-  return device?.network ?? false ? 'Phone voice · online' : 'Phone voice';
+  return device?.network ?? false ? 'Device voice · online' : 'Device voice';
 }
 
 /// One row of a voice list: name and detail, ✓ when chosen, ▷ to hear it. Tapping the row chooses it.
@@ -370,10 +370,10 @@ class _DeviceVoicesPageState extends State<DeviceVoicesPage> {
       action: helpButton(context, 'About Voices', faq: voiceFaq),
       children: [
         pageTitle(
-          widget.online ? 'Phone Voices Online' : 'Phone Voices',
+          widget.online ? 'Device Voices Online' : 'Device Voices',
           widget.online
-              ? 'Clearer versions of your phone’s voices. Free, needs internet.'
-              : 'Your phone’s own voices. Free, and they work offline.',
+              ? 'Clearer versions of your device’s voices. Free, needs internet.'
+              : 'Your device’s own voices. Free, and they work offline.',
         ),
         Panel(
           indent: 16,
@@ -419,14 +419,14 @@ class _DeviceVoicesPageState extends State<DeviceVoicesPage> {
               VoiceRow(
                 key: const Key('voice-system'),
                 label: l10n.systemVoice,
-                detail: 'Whatever your phone is set to',
+                detail: 'Whatever your device is set to',
                 chosen: _voice.isEmpty,
                 onTap: () => _choose(''),
               ),
             ],
           ),
         ],
-        if (widget.online) pageNote('Offline, the same voice reads on from your phone.'),
+        if (widget.online) pageNote('Offline, the same voice reads on from your device.'),
       ],
     );
   }

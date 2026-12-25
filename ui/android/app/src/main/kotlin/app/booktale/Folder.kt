@@ -167,7 +167,7 @@ object Folder {
 
     private fun label(id: String): String {
         val (volume, path) = id.split(':', limit = 2).let { it[0] to it.getOrElse(1) { "" } }
-        return if (volume == "primary") path.ifEmpty { "Phone storage" } else "SD card" + (if (path.isEmpty()) "" else "/$path")
+        return if (volume == "primary") path.ifEmpty { "Device storage" } else "SD card" + (if (path.isEmpty()) "" else "/$path")
     }
 
     /** The system folder picker, opening at Documents. */
@@ -186,7 +186,7 @@ object Folder {
     fun picked(resultCode: Int, data: Intent?): Result<String>? {
         val tree = data?.data?.takeIf { resultCode == Activity.RESULT_OK } ?: return null
         if (tree.authority != AUTHORITY) {
-            return Result.failure(Exception("Pick a folder on this phone or its SD card."))
+            return Result.failure(Exception("Pick a folder on this device or its SD card."))
         }
         return try {
             val flags = Intent.FLAG_GRANT_READ_URI_PERMISSION or Intent.FLAG_GRANT_WRITE_URI_PERMISSION

@@ -19,13 +19,13 @@ const aiFaq = [
   ),
   (
     q: 'What gets sent?',
-    a: 'Only the chapters you’ve already read, and only when you ask for a recap or Who’s Who. It goes straight from this phone to the provider you chose, never to a Booktale server.',
+    a: 'Only the chapters you’ve already read, and only when you ask for a recap or Who’s Who. It goes straight from this device to the provider you chose, never to a Booktale server.',
     link: null,
     url: null,
   ),
   (
     q: 'Is my key safe?',
-    a: 'It’s locked with your phone’s secure storage and only sent to its own service. Anyone with your key could spend your credit, so don’t share it. You can delete a key on the service’s website at any time.',
+    a: 'It’s locked with your device’s secure storage and only sent to its own service. Anyone with your key could spend your credit, so don’t share it. You can delete a key on the service’s website at any time.',
     link: null,
     url: null,
   ),
@@ -89,8 +89,8 @@ final aiSteps = <String, List<SetupStep>>{
     ),
     step('Download a model', 'In a terminal: ollama pull llama3.2'),
     step(
-      'Let your phone reach it',
-      'Set OLLAMA_HOST to 0.0.0.0 and restart Ollama. Your phone and computer must be on the same Wi-Fi.',
+      'Let your device reach it',
+      'Set OLLAMA_HOST to 0.0.0.0 and restart Ollama. Your device and computer must be on the same Wi-Fi.',
     ),
     step('Enter the address', 'Your computer’s local IP and port 11434, like 192.168.1.20:11434.'),
   ],
@@ -112,13 +112,13 @@ const backupFaq = [
   ),
   (
     q: 'Where are backups kept?',
-    a: 'In the Backups folder inside your Booktale folder on this phone. Booktale keeps the last 7, automatic and manual together.',
+    a: 'In the Backups folder inside your Booktale folder on this device. Booktale keeps the last 7, automatic and manual together.',
     link: null,
     url: null,
   ),
   (
-    q: 'How do I move to a new phone?',
-    a: 'Tap Back Up Now, then copy the newest .booktale file from the Backups folder to the new phone. There, open Restore from Backup › From a File.',
+    q: 'How do I move to a new device?',
+    a: 'Tap Back Up Now, then copy the newest .booktale file from the Backups folder to the new device. There, open Restore from Backup › From a File.',
     link: null,
     url: null,
   ),
@@ -159,7 +159,7 @@ const trackingFaq = [
   ),
   (
     q: 'What if I’m offline?',
-    a: 'Changes wait on this phone and are sent the next time you open Booktale online. Booktale never moves a list backwards on its own.',
+    a: 'Changes wait on this device and are sent the next time you open Booktale online. Booktale never moves a list backwards on its own.',
     link: null,
     url: null,
   ),

@@ -221,13 +221,13 @@ class AppLocalizationsEn extends AppLocalizations {
   String get until => 'Until';
 
   @override
-  String get phoneStorage => 'Phone Storage';
+  String get phoneStorage => 'Device Storage';
 
   @override
   String get sdCard => 'SD Card';
 
   @override
-  String get noSdCardInThisPhone => 'No SD card in this phone';
+  String get noSdCardInThisPhone => 'No SD card in this device';
 
   @override
   String get couldntMoveDownloadsTheyreStillWhere =>
@@ -370,7 +370,7 @@ class AppLocalizationsEn extends AppLocalizations {
   String get cancel => 'Cancel';
 
   @override
-  String get followsYourPhone => 'Follows your phone';
+  String get followsYourPhone => 'Follows your device';
 
   @override
   String get smaller => 'Smaller';
@@ -1013,7 +1013,7 @@ class AppLocalizationsEn extends AppLocalizations {
 
   @override
   String get makesOneEpubFileYouCan =>
-      'Makes one .epub file you can open in any reader. Chapters not on your phone are left out.';
+      'Makes one .epub file you can open in any reader. Chapters not on your device are left out.';
 
   @override
   String get leaveEmptyToShowNothing => 'Leave empty to show nothing.';
@@ -1194,7 +1194,7 @@ class AppLocalizationsEn extends AppLocalizations {
   String get readingSpeed => 'Reading Speed';
 
   @override
-  String get usesYourPhonesTextToSpeech => 'Uses your phone’s text-to-speech';
+  String get usesYourPhonesTextToSpeech => 'Uses your device’s text-to-speech';
 
   @override
   String get moreVoices => 'More Voices…';
@@ -1240,7 +1240,7 @@ class AppLocalizationsEn extends AppLocalizations {
 
   @override
   String get voicesRunOnThisDeviceNothing =>
-      'Voices run on this phone. Nothing you listen to is sent anywhere.';
+      'Voices run on this device. Nothing you listen to is sent anywhere.';
 
   @override
   String get theChaptersDownloadAgainWhenYou =>
@@ -1260,7 +1260,7 @@ class AppLocalizationsEn extends AppLocalizations {
   String get pauseAll => 'Pause All';
 
   @override
-  String get onThisDevice => 'On This Phone';
+  String get onThisDevice => 'On This Device';
 
   @override
   String get retry => 'Retry';

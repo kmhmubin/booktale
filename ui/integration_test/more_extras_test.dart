@@ -214,7 +214,7 @@ void main() {
     );
     await tester.tap(find.byKey(const Key('settings-erase')));
     await pump(tester);
-    expect(find.text('Erase everything on this phone?'), findsOneWidget);
+    expect(find.text('Erase everything on this device?'), findsOneWidget);
     await shot();
     await tester.tap(find.byKey(const Key('erase-cancel')));
     await pump(tester, 500);
@@ -398,7 +398,7 @@ void main() {
     await tester.pumpWidget(app(const DownloadSettingsPage()));
     await until(tester, find.byKey(const Key('downloads-save-to')));
     await tap('downloads-save-to');
-    expect(find.text('No SD card in this phone'), findsOneWidget);
+    expect(find.text('No SD card in this device'), findsOneWidget);
     await shot();
     await tap('save-to-card');
     await tap('save-to-phone');

@@ -578,7 +578,7 @@ class _NovelDownloadsPageState extends State<NovelDownloadsPage> {
                   barrierColor: Paper.dim,
                   builder: (context) => BtAlert(
                     title: l10n.deleteAllDownloads2,
-                    message: '${_chapters.length} chapters of ${widget.book.title} leave this phone.',
+                    message: '${_chapters.length} chapters of ${widget.book.title} leave this device.',
                     action: l10n.delete,
                     destructive: true,
                     actionKey: const Key('novel-downloads-delete-confirm'),

@@ -83,7 +83,7 @@ class _NovelPageState extends State<NovelPage> {
   /// Width the chapter list is laid out in: the screen on phones, the panel on tablets.
   double get _listWidth =>
       _listKey.currentContext?.size?.width ??
-      (isTablet(context) ? MediaQuery.sizeOf(context).width - 472 - 24 : MediaQuery.sizeOf(context).width);
+      (wideTablet(context) ? MediaQuery.sizeOf(context).width - 472 - 24 : MediaQuery.sizeOf(context).width);
   final _scroll = ScrollController(); // the backdrop scrolls away with the header
   List<MarkItem>? _marks; // Notes tab
   List<NovelCard>? _similar; // Similar tab
@@ -1391,7 +1391,7 @@ class _NovelPageState extends State<NovelPage> {
     final cover = info?.cover ?? widget.cover;
     final reading = _book?.currentChapterIndex;
     final visible = _visible();
-    final tablet = isTablet(context);
+    final tablet = wideTablet(context); // the split needs landscape room; a portrait tablet reads like a phone
     _hp = tablet ? 20 : 16;
     final loaded = !(_error != null && _book == null) && !(info == null && _book == null);
     // Cover, title, actions, synopsis, tags: above the chapters on phones, the left column on tablets (Figma T2.1).

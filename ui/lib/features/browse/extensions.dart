@@ -719,6 +719,8 @@ class _ReposPageState extends State<ReposPage> {
                   controller: field,
                   autofocus: true,
                   keyboardType: TextInputType.url,
+                  autocorrect: false,
+                  enableSuggestions: false,
                   style: Txt.body,
                   decoration: InputDecoration.collapsed(
                     hintText: 'github.com/owner/repo',

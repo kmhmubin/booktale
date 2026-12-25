@@ -485,39 +485,43 @@ class PinchCoach extends StatelessWidget {
           alignment: Alignment.bottomCenter,
           child: Padding(
             padding: EdgeInsets.fromLTRB(24, 0, 24, MediaQuery.paddingOf(context).bottom + 40),
-            child: Container(
-              key: const Key('pinch-coach'),
-              padding: const EdgeInsets.fromLTRB(24, 24, 24, 20),
-              decoration: BoxDecoration(
-                color: p.raised,
-                borderRadius: BorderRadius.circular(28),
-                boxShadow: Paper.glassShadow,
-              ),
-              child: Column(
-                mainAxisSize: MainAxisSize.min,
-                children: [
-                  SizedBox(
-                    width: 90,
-                    height: 44,
-                    child: CustomPaint(painter: _Fingers(p.accent)),
-                  ),
-                  const SizedBox(height: 14),
-                  Text(l10n.pinchToSeeEveryChapter, style: Txt.headline.copyWith(color: p.fg)),
-                  const SizedBox(height: 6),
-                  Text(
-                    'Pinch in to see more chapters. Tap one to read.',
-                    textAlign: TextAlign.center,
-                    style: Txt.footnote.copyWith(color: p.fg2),
-                  ),
-                  const SizedBox(height: 16),
-                  Container(
-                    height: 40,
-                    padding: const EdgeInsets.symmetric(horizontal: 24),
-                    decoration: BoxDecoration(color: p.accent, borderRadius: BorderRadius.circular(20)),
-                    alignment: Alignment.center,
-                    child: Text(l10n.gotIt, style: Txt.subhead.copyWith(color: p.onAccent)),
-                  ),
-                ],
+            // A tablet keeps the phone card's width rather than the screen's.
+            child: ConstrainedBox(
+              constraints: const BoxConstraints(maxWidth: 480),
+              child: Container(
+                key: const Key('pinch-coach'),
+                padding: const EdgeInsets.fromLTRB(24, 24, 24, 20),
+                decoration: BoxDecoration(
+                  color: p.raised,
+                  borderRadius: BorderRadius.circular(28),
+                  boxShadow: Paper.glassShadow,
+                ),
+                child: Column(
+                  mainAxisSize: MainAxisSize.min,
+                  children: [
+                    SizedBox(
+                      width: 90,
+                      height: 44,
+                      child: CustomPaint(painter: _Fingers(p.accent)),
+                    ),
+                    const SizedBox(height: 14),
+                    Text(l10n.pinchToSeeEveryChapter, style: Txt.headline.copyWith(color: p.fg)),
+                    const SizedBox(height: 6),
+                    Text(
+                      'Pinch in to see more chapters. Tap one to read.',
+                      textAlign: TextAlign.center,
+                      style: Txt.footnote.copyWith(color: p.fg2),
+                    ),
+                    const SizedBox(height: 16),
+                    Container(
+                      height: 40,
+                      padding: const EdgeInsets.symmetric(horizontal: 24),
+                      decoration: BoxDecoration(color: p.accent, borderRadius: BorderRadius.circular(20)),
+                      alignment: Alignment.center,
+                      child: Text(l10n.gotIt, style: Txt.subhead.copyWith(color: p.onAccent)),
+                    ),
+                  ],
+                ),
               ),
             ),
           ),

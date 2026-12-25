@@ -700,11 +700,13 @@ class _SourcePageState extends State<SourcePage> {
   Widget build(BuildContext context) {
     final pad = MediaQuery.paddingOf(context);
     final width = MediaQuery.sizeOf(context).width;
-    final cell = (width - 32 - 2 * 16) / 3;
+    // Three columns on a phone; a tablet fits as many cells of at most 150 as the width allows.
+    final cols = ((width - 32 + 16) / (150 + 16)).ceil();
+    final cell = (width - 32 - (cols - 1) * 16) / cols;
     // Nothing to show yet, or ever: the header loses its subtitle and a state fills the page (5.49, 5.53, 5.54).
     final blank = _novels.isEmpty && (_error != null || !_loading && !_hasNext);
     final grid = SliverGridDelegateWithFixedCrossAxisCount(
-      crossAxisCount: 3,
+      crossAxisCount: cols,
       crossAxisSpacing: 16,
       mainAxisSpacing: 20,
       mainAxisExtent: cell * 1.5 + 50,

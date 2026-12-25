@@ -102,14 +102,14 @@ class _KokoroPageState extends State<KokoroPage> {
 
   Widget _speedNote() {
     final rtf = _rtf;
-    if (_checking) return pageNote('Checking how fast Kokoro runs on this phone…');
+    if (_checking) return pageNote('Checking how fast Kokoro runs on this device…');
     if (rtf == null) return const SizedBox();
-    if (rtf <= 0.8) return pageNote('Kokoro runs smoothly on this phone.');
+    if (rtf <= 0.8) return pageNote('Kokoro runs smoothly on this device.');
     return Padding(
       key: const Key('kokoro-slow'),
       padding: const EdgeInsets.fromLTRB(4, 8, 4, 0),
       child: Text(
-        'Kokoro runs about ${rtf.toStringAsFixed(1)}× too slow here, so it pauses between sentences. Phone Voices are smoother.',
+        'Kokoro runs about ${rtf.toStringAsFixed(1)}× too slow here, so it pauses between sentences. Device Voices are smoother.',
         style: Txt.footnote.copyWith(color: Paper.danger),
       ),
     );
@@ -123,7 +123,7 @@ class _KokoroPageState extends State<KokoroPage> {
       key: const Key('kokoro-page'),
       action: helpButton(context, 'About Kokoro', faq: kokoroFaq),
       children: [
-        pageTitle('Kokoro', 'A natural voice that runs on this phone. Free and private.'),
+        pageTitle('Kokoro', 'A natural voice that runs on this device. Free and private.'),
         if (!_installed) ...[
           Panel(
             indent: 56,

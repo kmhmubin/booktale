@@ -29,7 +29,7 @@ void main() {
     }
     logLine('Booktale started LAST');
     final log = await recentLog(maxLines: 1000);
-    expect(log, contains('My Secret Diary.epub'), reason: 'the log on the phone keeps the name');
+    expect(log, contains('My Secret Diary.epub'), reason: 'the log on the device keeps the name');
 
     final body = reportUrl('It crashed', '0.1 (12)', log).queryParameters['body']!;
     final url = reportUrl('It crashed', '0.1 (12)', log).toString();

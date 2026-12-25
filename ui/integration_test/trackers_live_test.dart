@@ -32,7 +32,7 @@ void main() {
   for (final t in allTrackers.where((t) => !t.paused)) {
     testWidgets('${t.name} live round trip', (tester) => tester.runAsync(() async {
       final auth = auths[t.id];
-      expect(auth, isNotNull, reason: '${t.name} is not signed in on this phone');
+      expect(auth, isNotNull, reason: '${t.name} is not signed in on this device');
       auth!;
       // A fresh novel per service, nothing read yet (its own text: identical files import as one book).
       final body = text.replaceAll('Text of', '${t.id} test, text of');

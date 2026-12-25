@@ -106,63 +106,69 @@ class _Step extends StatelessWidget {
       backgroundColor: Paper.bg,
       body: Stack(
         children: [
-          Column(
-            crossAxisAlignment: CrossAxisAlignment.stretch,
-            children: [
-              Expanded(
-                child: ListView(
-                  padding: EdgeInsets.fromLTRB(16, pad.top + (centre ? 110 : 56), 16, 16),
-                  children: [
-                    if (art != null) Center(child: art),
-                    const SizedBox(height: 22),
-                    Text(
-                      title,
-                      textAlign: TextAlign.center,
-                      style: Txt.largeTitle.copyWith(color: p.fg, fontSize: 30, height: 36 / 30),
+          // Tablet (Figma T0.1, T0.2): the same step in a centred column the width of the button.
+          Center(
+            child: ConstrainedBox(
+              constraints: BoxConstraints(maxWidth: isTablet(context) ? 400 : double.infinity),
+              child: Column(
+                crossAxisAlignment: CrossAxisAlignment.stretch,
+                children: [
+                  Expanded(
+                    child: ListView(
+                      padding: EdgeInsets.fromLTRB(16, pad.top + (centre ? 110 : 56), 16, 16),
+                      children: [
+                        if (art != null) Center(child: art),
+                        const SizedBox(height: 22),
+                        Text(
+                          title,
+                          textAlign: TextAlign.center,
+                          style: Txt.largeTitle.copyWith(color: p.fg, fontSize: 30, height: 36 / 30),
+                        ),
+                        if (text != null) ...[
+                          const SizedBox(height: 8),
+                          Padding(
+                            padding: const EdgeInsets.symmetric(horizontal: 12),
+                            child: Text(
+                              text!,
+                              textAlign: TextAlign.center,
+                              style: Txt.body.copyWith(color: p.fg2, fontSize: 15, height: 20 / 15),
+                            ),
+                          ),
+                        ],
+                        const SizedBox(height: 24),
+                        ...body,
+                      ],
                     ),
-                    if (text != null) ...[
-                      const SizedBox(height: 8),
-                      Padding(
-                        padding: const EdgeInsets.symmetric(horizontal: 12),
-                        child: Text(
-                          text!,
-                          textAlign: TextAlign.center,
-                          style: Txt.body.copyWith(color: p.fg2, fontSize: 15, height: 20 / 15),
-                        ),
-                      ),
-                    ],
-                    const SizedBox(height: 24),
-                    ...body,
-                  ],
-                ),
+                  ),
+                  Padding(
+                    padding: EdgeInsets.fromLTRB(16, 0, 16, pad.bottom + 16),
+                    child: Column(
+                      crossAxisAlignment: CrossAxisAlignment.stretch,
+                      children: [
+                        if (note != null)
+                          Padding(
+                            padding: const EdgeInsets.only(bottom: 16),
+                            child: Text(
+                              note!,
+                              textAlign: TextAlign.center,
+                              style: Txt.caption.copyWith(fontWeight: FontWeight.w400, fontVariations: const [FontVariation.weight(400)]),
+                            ),
+                          ),
+                        if (link != null)
+                          Center(
+                            child: Padding(
+                              padding: const EdgeInsets.only(bottom: 12),
+                              child: _TextLink(key: const Key('ob-link'), label: link!, onTap: onLink, quiet: !accentLink),
+                            ),
+                          ),
+                        if (action != null)
+                          PillButton(key: const Key('ob-next'), label: action!, height: 52, onTap: onAction),
+                      ],
+                    ),
+                  ),
+                ],
               ),
-              Padding(
-                padding: EdgeInsets.fromLTRB(16, 0, 16, pad.bottom + 16),
-                child: Column(
-                  crossAxisAlignment: CrossAxisAlignment.stretch,
-                  children: [
-                    if (note != null)
-                      Padding(
-                        padding: const EdgeInsets.only(bottom: 16),
-                        child: Text(
-                          note!,
-                          textAlign: TextAlign.center,
-                          style: Txt.caption.copyWith(fontWeight: FontWeight.w400, fontVariations: const [FontVariation.weight(400)]),
-                        ),
-                      ),
-                    if (link != null)
-                      Center(
-                        child: Padding(
-                          padding: const EdgeInsets.only(bottom: 12),
-                          child: _TextLink(key: const Key('ob-link'), label: link!, onTap: onLink, quiet: !accentLink),
-                        ),
-                      ),
-                    if (action != null)
-                      PillButton(key: const Key('ob-next'), label: action!, height: 52, onTap: onAction),
-                  ],
-                ),
-              ),
-            ],
+            ),
           ),
           if (back)
             Positioned(
@@ -314,7 +320,7 @@ class _Welcome extends StatelessWidget {
                 'Novels from community sources and your own EPUB files, in one calm library.',
               ),
               point('wifi-off', 'Read anywhere', 'Download chapters and keep reading on a plane or the train.'),
-              point('user', 'Yours alone', 'No account and no ads. Your library stays on your phone.'),
+              point('user', 'Yours alone', 'No account and no ads. Your library stays on your device.'),
             ],
           ),
         ),
@@ -421,7 +427,7 @@ class _Start extends StatelessWidget {
       ),
       const SizedBox(height: 6),
       Text(
-        'Your files are read on this phone. Nothing is uploaded.',
+        'Your files are read on this device. Nothing is uploaded.',
         textAlign: TextAlign.center,
         style: Txt.caption.copyWith(fontWeight: FontWeight.w400, fontVariations: const [FontVariation.weight(400)]),
       ),
@@ -902,7 +908,7 @@ class _RestoreState extends State<_Restore> {
         key: const Key('ob-drive'),
         icon: 'cloud-download',
         title: 'From Google Drive',
-        text: 'If your old phone backed up to Drive',
+        text: 'If your old device backed up to Drive',
         onTap: () => _fromCloud(context, 'drive'),
       ),
       if (dropbox)
@@ -910,7 +916,7 @@ class _RestoreState extends State<_Restore> {
           key: const Key('ob-dropbox'),
           icon: 'cloud-download',
           title: 'From Dropbox',
-          text: 'If your old phone synced with Dropbox',
+          text: 'If your old device synced with Dropbox',
           onTap: () => _fromCloud(context, 'dropbox'),
         ),
       _Choice(
@@ -1282,6 +1288,8 @@ class _ListByLinkState extends State<_ListByLink> {
             controller: _field,
             enabled: _repo == null,
             keyboardType: TextInputType.url,
+            autocorrect: false,
+            enableSuggestions: false,
             style: Txt.body,
             onSubmitted: (_) => _add(),
             decoration: InputDecoration.collapsed(
@@ -1641,9 +1649,9 @@ class _KeepSafeState extends State<_KeepSafe> {
       art: Golpo('Backed Up', size: 100),
       title: 'Keep Your Library Safe',
       text:
-          'There’s no Booktale account, so a backup is the only way to get your library back on a new phone.',
+          'There’s no Booktale account, so a backup is the only way to get your library back on a new device.',
       body: [
-        option('ob-backup-daily', 'clock', 'Back Up Every Day', 'On this phone · keeps the last 7 · recommended', true),
+        option('ob-backup-daily', 'clock', 'Back Up Every Day', 'On this device · keeps the last 7 · recommended', true),
         GestureDetector(
           onTap: () => setState(() => _drive = !_drive),
           child: option(

@@ -526,7 +526,7 @@ class _DownloadSettingsPageState extends State<DownloadSettingsPage> {
     final f = _folder;
     if (f == null) return 'Inside the App';
     final place = f.replaceFirst(RegExp(r'/?Booktale$'), '');
-    return place.isEmpty ? 'Phone storage' : place;
+    return place.isEmpty ? 'Device storage' : place;
   }
 
   Future<void> _folderMenu(Rect anchor) async {
@@ -585,7 +585,7 @@ class _DownloadSettingsPageState extends State<DownloadSettingsPage> {
       await setContentDir(dir: pick ? card : null);
       if (!mounted) return;
       setState(() => _onCard = pick);
-      Toast.show(context, pick ? 'Downloads are on the SD card' : 'Downloads are on the phone', icon: 'check-circle');
+      Toast.show(context, pick ? 'Downloads are on the SD card' : 'Downloads are on the device', icon: 'check-circle');
     } catch (_) {
       if (mounted) Toast.show(context, l10n.couldntMoveDownloadsTheyreStillWhere);
     }

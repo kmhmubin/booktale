@@ -1649,7 +1649,9 @@ class _GridPage extends StatelessWidget {
   Widget build(BuildContext context) {
     final pad = MediaQuery.paddingOf(context);
     final width = MediaQuery.sizeOf(context).width;
-    final cell = (width - 32 - 2 * 16) / 3;
+    // Three columns on a phone; a tablet fits as many cells of at most 150 as the width allows.
+    final cols = ((width - 32 + 16) / (150 + 16)).ceil();
+    final cell = (width - 32 - (cols - 1) * 16) / cols;
     return Scaffold(
       backgroundColor: Paper.bg,
       body: Stack(
@@ -1677,7 +1679,7 @@ class _GridPage extends StatelessWidget {
                 padding: const EdgeInsets.symmetric(horizontal: 16),
                 sliver: SliverGrid.builder(
                   gridDelegate: SliverGridDelegateWithFixedCrossAxisCount(
-                    crossAxisCount: 3,
+                    crossAxisCount: cols,
                     crossAxisSpacing: 16,
                     mainAxisSpacing: 20,
                     mainAxisExtent: cell * 1.5 + 50,

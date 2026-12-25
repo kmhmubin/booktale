@@ -330,8 +330,8 @@ Future<void> showRestoreSheet(BuildContext context) async {
         const SizedBox(height: 12),
         pageNote(
           backups.isEmpty
-              ? 'No backups on this phone yet.'
-              : 'Keeps the last 7 backups on this phone.',
+              ? 'No backups on this device yet.'
+              : 'Keeps the last 7 backups on this device.',
         ),
       ],
     ),
@@ -346,7 +346,7 @@ Future<void> _restore(BuildContext context, String path, String name) async {
     barrierColor: Paper.dim,
     builder: (context) => BtAlert(
       title: 'Replace Your Library?',
-      message: 'Restoring $name replaces the novels, progress and notes on this phone.',
+      message: 'Restoring $name replaces the novels, progress and notes on this device.',
       action: 'Restore',
       actionKey: const Key('restore-replace'),
       onAction: () => Navigator.of(context).pop(true),

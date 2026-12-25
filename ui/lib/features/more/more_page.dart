@@ -347,10 +347,17 @@ class _SettingsPageState extends State<SettingsPage> {
           ),
           Expanded(
             child: SplitDetail(
-              child: Navigator(
-                key: _detail,
-                observers: [_Reload(_load)],
-                onGenerateRoute: (_) => _route(const AppearancePage()),
+              // The picked page stays open while it changes settings: refresh the list's values after each touch.
+              // ponytail: fixed 300 ms for the page's save to land; a change stream from each page if one is slower.
+              child: Listener(
+                onPointerUp: (_) => Future.delayed(const Duration(milliseconds: 300), () {
+                  if (mounted) _load();
+                }),
+                child: Navigator(
+                  key: _detail,
+                  observers: [_Reload(_load)],
+                  onGenerateRoute: (_) => _route(const AppearancePage()),
+                ),
               ),
             ),
           ),

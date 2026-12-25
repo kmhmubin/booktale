@@ -102,7 +102,7 @@ class Sync {
   }
 
   static Future<String> device() async =>
-      await _drive.invokeMethod<String>('device').catchError((_) => null) ?? 'This phone';
+      await _drive.invokeMethod<String>('device').catchError((_) => null) ?? 'This device';
 
   /// Sync now with [provider] (default: the one in use); also turns sync on. Returns why it failed, or null. A
   /// refused credential is dropped and asked for once more before giving up, so an expired one never shows.

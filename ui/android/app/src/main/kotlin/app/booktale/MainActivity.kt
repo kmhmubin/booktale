@@ -294,15 +294,22 @@ class MainActivity : FlutterFragmentActivity() {
                         val usage = getSystemService(android.app.usage.UsageStatsManager::class.java)
                         val restricted = (Build.VERSION.SDK_INT >= 28 && am.isBackgroundRestricted) ||
                             (Build.VERSION.SDK_INT >= 30 && usage.appStandbyBucket >= android.app.usage.UsageStatsManager.STANDBY_BUCKET_RESTRICTED)
-                        result.success(restricted && !power.isIgnoringBatteryOptimizations(packageName))
+                        result.success((restricted && !power.isIgnoringBatteryOptimizations(packageName)) || autostartOff())
                     }
                     // Figma 0.21: battery limits still apply, so background checks may be paused.
                     "batteryLimited" -> {
                         val power = getSystemService(android.os.PowerManager::class.java)
-                        result.success(!power.isIgnoringBatteryOptimizations(packageName))
+                        result.success(!power.isIgnoringBatteryOptimizations(packageName) || autostartOff())
                     }
                     // Figma 4.29 Allow in Android Settings: the system "run in background" prompt.
                     "allowBackground" -> {
+                        // Xiaomi: once the battery exemption is in place, Autostart is what still stops the check.
+                        val power = getSystemService(android.os.PowerManager::class.java)
+                        if (power.isIgnoringBatteryOptimizations(packageName) && autostartOff()) {
+                            openAutostart()
+                            result.success(null)
+                            return@setMethodCallHandler
+                        }
                         val ask = Intent(Settings.ACTION_REQUEST_IGNORE_BATTERY_OPTIMIZATIONS)
                             .setData(android.net.Uri.parse("package:$packageName"))
                         try {
@@ -561,6 +568,34 @@ class MainActivity : FlutterFragmentActivity() {
     }
 
     /** The Open Recent action doesn't auto-cancel like a tap on the notification does. */
+    private val xiaomi = Build.MANUFACTURER.lowercase() in setOf("xiaomi", "redmi", "poco")
+
+    /// Xiaomi (MIUI, HyperOS) keeps a closed app from starting, WorkManager's checks included, until the user turns
+    /// on Autostart; Android itself shows no trace of it. The switch is app op 10008, read through the hidden
+    /// checkOpNoThrow(int, int, String). False off Xiaomi, or if the op can't be read.
+    private fun autostartOff(): Boolean {
+        if (!xiaomi) return false
+        return runCatching {
+            val ops = getSystemService(android.app.AppOpsManager::class.java)
+            val check = android.app.AppOpsManager::class.java.getMethod(
+                "checkOpNoThrow", Int::class.javaPrimitiveType, Int::class.javaPrimitiveType, String::class.java,
+            )
+            check.invoke(ops, 10008, applicationInfo.uid, packageName) as Int != android.app.AppOpsManager.MODE_ALLOWED
+        }.getOrDefault(false)
+    }
+
+    /// Xiaomi's Autostart list, else this app's settings page (Autostart is a row there on HyperOS).
+    private fun openAutostart() {
+        val list = Intent().setClassName("com.miui.securitycenter", "com.miui.permcenter.autostart.AutoStartManagementActivity")
+        try {
+            startActivity(list)
+            // The list opens at the top, not at this app: say what to switch on (a system toast shows over Settings).
+            android.widget.Toast.makeText(this, "Turn on Booktale here so it can check for new chapters", android.widget.Toast.LENGTH_LONG).show()
+        } catch (_: Exception) {
+            startActivity(Intent(Settings.ACTION_APPLICATION_DETAILS_SETTINGS, android.net.Uri.parse("package:$packageName")))
+        }
+    }
+
     private fun cancelNews() = androidx.core.app.NotificationManagerCompat.from(this).run {
         cancel(UpdateWorker.ID)
         cancel(UpdateWorker.PROBLEMS_ID)

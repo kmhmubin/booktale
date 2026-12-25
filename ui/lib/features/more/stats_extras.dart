@@ -521,7 +521,7 @@ class _RecapPageState extends State<RecapPage> {
           ),
         ),
         const SizedBox(height: 16),
-        Text('Made on your phone from your own reading. Nothing is uploaded.', style: Txt.footnote),
+        Text('Made on your device from your own reading. Nothing is uploaded.', style: Txt.footnote),
       ],
     );
   }

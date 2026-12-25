@@ -1440,7 +1440,7 @@ void main() {
     await tester.pumpAndSettle();
     final text = StringBuffer('Chapter 1\n\n');
     for (var i = 0; i < 120; i++) {
-      text.write('Paragraph $i of the long walk, with enough words to fill a line or two on a phone.\n\n');
+      text.write('Paragraph $i of the long walk, with enough words to fill a line or two on a device.\n\n');
     }
     await importBook(fileName: 'Long Walk.txt', bytes: Uint8List.fromList(utf8.encode(text.toString())));
     final s = await readerSettings();

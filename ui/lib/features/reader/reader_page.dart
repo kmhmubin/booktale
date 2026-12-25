@@ -1706,7 +1706,7 @@ class _ReaderPageState extends State<ReaderPage> with SingleTickerProviderStateM
     // Pages mode on a landscape tablet: a two-page spread, each page a readable column with a gutter between.
     final spread = settings.paged && wideTablet(context) && width > MediaQuery.sizeOf(context).height;
     const gutter = 80.0;
-    final column = spread ? min(520.0, (width - 2 * max(text.side, 40.0) - gutter) / 2) : 0.0;
+    final column = spread ? min(520.0, (width - 2 * max(text.side, 56.0) - gutter) / 2) : 0.0;
     final side = spread
         ? (width - 2 * column - gutter) / 2
         : max(text.side, (width - 600) / 2); // readable column on tablets (Figma T3: 600)

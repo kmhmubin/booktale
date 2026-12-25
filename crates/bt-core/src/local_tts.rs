@@ -203,7 +203,7 @@ fn install(root: &Path, url: &str) -> Result<PathBuf, String> {
         let f = fs::File::open(&archive).map_err(|e| e.to_string())?;
         tar::Archive::new(bzip2::read::BzDecoder::new(io::BufReader::new(f)))
             .unpack(&part)
-            .map_err(|e| format!("Couldn’t unpack the voice ({e}). Is the phone full?"))?;
+            .map_err(|e| format!("Couldn’t unpack the voice ({e}). Is the device full?"))?;
         let dest = models.join(KOKORO);
         let _ = fs::remove_dir_all(&dest);
         fs::rename(part.join(KOKORO), &dest).map_err(|e| e.to_string())?;

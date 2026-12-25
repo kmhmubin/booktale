@@ -86,7 +86,7 @@ void main() {
     return f.path;
   }
 
-  testWidgets('A new phone needs onboarding; Set Up Later closes it for good', (tester) async {
+  testWidgets('A new device needs onboarding; Set Up Later closes it for good', (tester) async {
     expect(await needsOnboarding(), isTrue);
     final closed = await start(tester);
     await tap(tester, 'ob-link');

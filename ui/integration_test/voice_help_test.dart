@@ -39,13 +39,13 @@ void main() {
     await t.pumpAndSettle();
     final sheet = find.byKey(const Key('help-faq'));
     expect(sheet, findsOneWidget);
-    expect(find.textContaining('Phone Voices are built into your phone'), findsNothing);
+    expect(find.textContaining('Device Voices are built into your device'), findsNothing);
     await t.tap(find.descendant(of: sheet, matching: find.byKey(const Key('faq-0'))));
     await t.pumpAndSettle();
-    expect(find.textContaining('Phone Voices are built into your phone'), findsOneWidget);
+    expect(find.textContaining('Device Voices are built into your device'), findsOneWidget);
     await t.tap(find.descendant(of: sheet, matching: find.byKey(const Key('faq-2'))));
     await t.pumpAndSettle();
-    expect(find.textContaining('Phone Voices are built into your phone'), findsNothing);
+    expect(find.textContaining('Device Voices are built into your device'), findsNothing);
     expect(find.textContaining('covers about half a chapter a month'), findsOneWidget);
     await t.binding.handlePopRoute();
     await t.pumpAndSettle();

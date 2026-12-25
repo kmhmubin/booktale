@@ -421,15 +421,20 @@ pub fn repo_link(url: String) -> String {
 /// repository" (5.58).
 pub fn repo_add(link: String) -> Result<RepoRow, String> {
     let url = index_url(&link).ok_or("not a link")?;
-    let mut s = state()?;
-    if let Some(r) = s.repos.iter().find(|r| r.url == url) {
-        return Ok(repo_row(r));
-    }
     // The official link is signature-checked and trusted like the one debug builds start with.
     let official = is_official(&url);
     let url = if official { OFFICIAL.to_owned() } else { url };
-    if let Some(r) = s.repos.iter().find(|r| r.url == url) {
-        return Ok(repo_row(r));
+    let mut s = state()?;
+    if let Some(r) = s.repos.iter_mut().find(|r| r.url == url) {
+        // A profile build starts with the official list from its bundled snapshot, which carries no plugins
+        // (release Rust): adding it by link fetches the real list.
+        if !(official && r.index.as_ref().is_none_or(|i| i.plugins.is_empty())) {
+            return Ok(repo_row(r));
+        }
+        r.index = Some(load_index(&url, true)?);
+        let row = repo_row(r);
+        save(&s)?;
+        return Ok(row);
     }
     let index = load_index(&url, official)?;
     let r = Repo { url, trusted: official, official, index: Some(index) };
