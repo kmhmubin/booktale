@@ -78,6 +78,8 @@ pub enum SourceProblem {
     Broken,
     /// The site answered "not found" (404, 410): the novel or chapter was taken down or moved.
     Gone,
+    /// The novel's source isn't installed, or is off until reviewed. Only in Update Problems.
+    Removed,
 }
 
 #[derive(Debug)]

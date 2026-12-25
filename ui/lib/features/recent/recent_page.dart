@@ -1523,6 +1523,7 @@ class _ProblemsBanner extends StatelessWidget {
       SourceProblem.notResponding => '${first.sourceName} isn’t answering',
       SourceProblem.gone =>
         n == 1 ? '${first.book.title} isn’t on ${first.sourceName} any more' : 'No longer on ${first.sourceName}',
+      SourceProblem.removed => '${first.sourceName} isn’t installed',
       _ => '${first.sourceName} changed its page',
     };
     return GestureDetector(

@@ -1,6 +1,8 @@
 //! Update checks and the Recent tab (spec §9.8, Figma 4.1, 4.19). Fetching is the caller's job; this is the
 //! bookkeeping: which novels to check, which chapters are new, and what Recent > New and History list.
 
+use std::collections::HashSet;
+
 use rusqlite::params;
 
 use crate::settings::UpdatePrefs;
@@ -166,8 +168,23 @@ impl Store {
         Ok(())
     }
 
-    /// Failing library novels that are not hidden, oldest problem first.
-    pub fn update_problems(&self) -> Result<Vec<UpdateProblem>> {
+    /// Library novels that can't update and are not hidden: first those whose source isn't among the `installed`
+    /// ones ("removed", by source), then failed checks, oldest problem first.
+    pub fn update_problems(&self, installed: &HashSet<String>) -> Result<Vec<UpdateProblem>> {
+        let mut out = Vec::new();
+        {
+            let mut st = self.conn.prepare(&format!(
+                "SELECT b.id, b.source_id FROM books b WHERE {SHOWN} AND b.source_id IS NOT NULL
+                 ORDER BY b.source_id, b.title COLLATE NOCASE"
+            ))?;
+            let mut rows = st.query([])?;
+            while let Some(r) = rows.next()? {
+                if !installed.contains(&r.get::<_, String>(1)?) {
+                    out.push(UpdateProblem { book_id: r.get(0)?, problem: "removed".into(), url: None, since: 0 });
+                }
+            }
+        }
+        let removed: HashSet<i64> = out.iter().map(|p| p.book_id).collect();
         let mut st = self.conn.prepare(&format!(
             "SELECT p.book_id, p.problem, p.url, p.since FROM update_problems p JOIN books b ON b.id = p.book_id
              WHERE {SHOWN} ORDER BY p.since, b.title COLLATE NOCASE"
@@ -175,7 +192,13 @@ impl Store {
         let rows = st.query_map([], |r| {
             Ok(UpdateProblem { book_id: r.get(0)?, problem: r.get(1)?, url: r.get(2)?, since: r.get(3)? })
         })?;
-        Ok(rows.collect::<rusqlite::Result<_>>()?)
+        for p in rows {
+            let p = p?;
+            if !removed.contains(&p.book_id) {
+                out.push(p);
+            }
+        }
+        Ok(out)
     }
 
     /// Remove from History (Figma 4.22–4.24), or every book when `book_id` is None (Clear History, 4.26). Returns
@@ -289,6 +312,8 @@ pub fn pattern(times: &[i64], now: i64, tz: i64) -> Option<Pattern> {
 
 #[cfg(test)]
 mod tests {
+    use std::collections::HashSet;
+
     use super::{DAY, pattern};
     use crate::remote::RemoteNovel;
     use crate::settings::UpdatePrefs;
@@ -375,16 +400,21 @@ mod tests {
         store.set_recent_hidden(id, None).unwrap();
         assert_eq!(store.new_chapters(0).unwrap().len(), 2, "Undo");
 
+        let on: HashSet<String> = [store.book(id).unwrap().unwrap().source_id.unwrap()].into();
         store.set_update_problem(id, "notResponding", None).unwrap();
-        let since = store.update_problems().unwrap()[0].since;
+        let since = store.update_problems(&on).unwrap()[0].since;
         store.set_update_problem(id, "notResponding", None).unwrap();
-        assert_eq!(store.update_problems().unwrap()[0].since, since, "same problem keeps its start");
+        assert_eq!(store.update_problems(&on).unwrap()[0].since, since, "same problem keeps its start");
         store.clear_update_problem(id).unwrap();
-        assert!(store.update_problems().unwrap().is_empty());
+        assert!(store.update_problems(&on).unwrap().is_empty());
         store.set_update_problem(id, "broken", None).unwrap();
+
+        let gone = store.update_problems(&HashSet::new()).unwrap();
+        assert_eq!((gone.len(), gone[0].problem.as_str()), (1, "removed"), "no source: that is the problem, once");
 
         store.set_hidden(&[id], true).unwrap();
         assert!(store.new_chapters(0).unwrap().is_empty(), "hidden books never show");
-        assert!(store.update_problems().unwrap().is_empty(), "hidden books never show");
+        assert!(store.update_problems(&on).unwrap().is_empty(), "hidden books never show");
+        assert!(store.update_problems(&HashSet::new()).unwrap().is_empty(), "also without a source");
     }
 }

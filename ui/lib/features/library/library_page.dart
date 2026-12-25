@@ -15,9 +15,8 @@ import '../../theme/golpo.dart';
 import '../../theme/paper.dart';
 import '../../src/rust/api/sources.dart';
 import '../../src/rust/api/updates.dart' show UpdateProblemItem, updateProblems;
-import '../browse/move_many.dart' show openMoveMany;
 import '../browse/move_source.dart' show showMoveSource;
-import '../recent/problems_page.dart' show moveWhy;
+import '../recent/problems_page.dart' show ProblemsPage, moveProblems;
 import '../browse/novel_page.dart';
 import '../browse/novel_settings.dart' show EditNovelPage;
 import '../reader/reader_page.dart';
@@ -200,10 +199,24 @@ class _LibraryPageState extends State<LibraryPage> {
 
   /// Fix (Figma 1.44): move every novel of the failing source (1.45).
   Future<void> _fixBroken() async {
-    final from = (await sourcesList()).where((s) => s.id == _broken.first.book.sourceId).firstOrNull;
-    if (from == null || !mounted) return;
-    await openMoveMany(context, from: from, books: [for (final p in _broken) p.book], why: moveWhy(_broken));
+    await moveProblems(context, _broken);
     await _refresh();
+  }
+
+  Future<void> _openProblems() async {
+    await Navigator.of(context).push(MaterialPageRoute<void>(builder: (_) => const ProblemsPage()));
+    await _refresh();
+  }
+
+  /// A closed banner stays closed until that source fails for a different number of novels.
+  static const _closedKey = 'library.banner.closed';
+  static String _bannerId(List<UpdateProblemItem> p) => '${p.first.book.sourceId}:${p.length}';
+
+  Future<void> _closeBroken() async {
+    final closed = (appPref(key: _closedKey) ?? '').split(',');
+    await setAppPref(key: _closedKey, value: {...closed.where((c) => c.isNotEmpty), _bannerId(_broken)}.join(','));
+    await _refresh();
+    if (mounted) Toast.show(context, 'Still in More › Update Problems', icon: 'alert');
   }
 
   bool get _hidden => widget.hiddenShelf.value;
@@ -259,6 +272,8 @@ class _LibraryPageState extends State<LibraryPage> {
       if (p.problem == SourceProblem.check || p.problem == SourceProblem.offline) continue;
       (bySource[p.book.sourceId ?? ''] ??= []).add(p);
     }
+    final closed = (appPref(key: _closedKey) ?? '').split(',');
+    bySource.removeWhere((_, p) => closed.contains(_bannerId(p)));
     final broken = bySource.values.fold(const <UpdateProblemItem>[], (a, b) => b.length > a.length ? b : a);
     if (mounted) {
       setState(() {
@@ -825,7 +840,7 @@ class _LibraryPageState extends State<LibraryPage> {
               left: 12,
               right: 12,
               bottom: aboveBar(context),
-              child: _BrokenBanner(problems: _broken, onFix: _fixBroken),
+              child: _BrokenBanner(problems: _broken, onFix: _fixBroken, onOpen: _openProblems, onClose: _closeBroken),
             ),
           if (_hidden && _sel == null)
             Positioned(
@@ -863,10 +878,10 @@ class _Check extends StatelessWidget {
 
 /// Figma 1.44: a source fails for some library novels; Fix moves them.
 class _BrokenBanner extends StatelessWidget {
-  const _BrokenBanner({required this.problems, required this.onFix});
+  const _BrokenBanner({required this.problems, required this.onFix, required this.onOpen, required this.onClose});
 
   final List<UpdateProblemItem> problems;
-  final VoidCallback onFix;
+  final VoidCallback onFix, onOpen, onClose;
 
   @override
   Widget build(BuildContext context) {
@@ -875,24 +890,55 @@ class _BrokenBanner extends StatelessWidget {
       radius: 20,
       color: Paper.raised,
       child: Padding(
-        padding: const EdgeInsets.fromLTRB(16, 10, 10, 10),
+        padding: const EdgeInsets.fromLTRB(16, 10, 4, 10),
         child: Row(
           children: [
-            BtIcon('alert', size: 20, color: Paper.danger),
-            const SizedBox(width: 12),
             Expanded(
-              child: Column(
-                crossAxisAlignment: CrossAxisAlignment.start,
-                children: [
-                  Text('${problems.first.sourceName} isn’t working', style: Txt.headline, maxLines: 1),
-                  Text(
-                    n == 1 ? '1 novel can’t get new chapters' : '$n novels can’t get new chapters',
-                    style: Txt.footnote,
-                  ),
-                ],
+              child: GestureDetector(
+                key: const Key('broken-open'),
+                behavior: HitTestBehavior.opaque,
+                onTap: onOpen,
+                child: Row(
+                  children: [
+                    BtIcon('alert', size: 20, color: Paper.danger),
+                    const SizedBox(width: 12),
+                    Expanded(
+                      child: Column(
+                        crossAxisAlignment: CrossAxisAlignment.start,
+                        children: [
+                          Text(
+                            n == 1 ? '1 novel can’t update' : '$n novels can’t update',
+                            style: Txt.headline,
+                            maxLines: 1,
+                            overflow: TextOverflow.ellipsis,
+                          ),
+                          Text(
+                            problems.first.problem == SourceProblem.removed
+                                ? '${problems.first.sourceName} isn’t installed'
+                                : '${problems.first.sourceName} isn’t working',
+                            style: Txt.footnote,
+                            maxLines: 1,
+                            overflow: TextOverflow.ellipsis,
+                          ),
+                        ],
+                      ),
+                    ),
+                  ],
+                ),
               ),
             ),
+            const SizedBox(width: 8),
             PillButton(key: const Key('broken-fix'), label: 'Fix', onTap: onFix, height: 36, padding: 16),
+            Semantics(
+              button: true,
+              label: 'Close',
+              child: GestureDetector(
+                key: const Key('broken-close'),
+                behavior: HitTestBehavior.opaque,
+                onTap: onClose,
+                child: SizedBox.square(dimension: 44, child: Center(child: BtIcon('close', size: 16, color: Paper.fg2))),
+              ),
+            ),
           ],
         ),
       ),

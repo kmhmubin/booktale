@@ -178,19 +178,27 @@ Widget _sheetLabel(String text, {bool first = false}) => Padding(
   child: Text(text, style: Txt.footnote),
 );
 
-/// Nav-bar ? for a [TitlePage]: opens [showHelp].
+/// Nav-bar ? for a [TitlePage]: opens [showHelp]. [quiet] drops the glass, for a page with a main button beside it.
 Widget helpButton(
   BuildContext context,
   String title, {
   List<SetupStep> steps = const [],
   String stepsLabel = 'Get a Key',
   List<Faq> faq = const [],
-}) => GlassButton(
-  key: const Key('help'),
-  icon: 'help',
-  label: 'Help',
-  onTap: () => showHelp(context, title, steps: steps, stepsLabel: stepsLabel, faq: faq),
-);
+  bool quiet = false,
+}) {
+  void open() => showHelp(context, title, steps: steps, stepsLabel: stepsLabel, faq: faq);
+  if (!quiet) return GlassButton(key: const Key('help'), icon: 'help', label: 'Help', onTap: open);
+  return Semantics(
+    button: true,
+    label: 'Help',
+    child: Pressable(
+      key: const Key('help'),
+      onTap: open,
+      child: SizedBox.square(dimension: 44, child: Center(child: BtIcon('help', color: Paper.fg2))),
+    ),
+  );
+}
 
 /// Inline link under a field, for the question the field raises ("Don't have a key?"): opens [showHelp].
 Widget helpLink(

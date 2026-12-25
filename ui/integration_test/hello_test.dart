@@ -1102,7 +1102,7 @@ void main() {
     expect((await sourcesList()).map((s) => s.id), contains('novelbin'));
 
     // Repositories (5.55): the official one is trusted; a bad link says so (5.58).
-    await tester.tap(find.text('Repositories'));
+    await tester.tap(find.byKey(const Key('ext-repos')));
     await tester.pumpAndSettle();
     expect(find.textContaining('Official'), findsOneWidget);
     await tester.tap(find.byKey(const Key('repo-add')));

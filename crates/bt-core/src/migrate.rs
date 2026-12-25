@@ -206,6 +206,10 @@ impl Store {
         // Novel Settings and the per-novel notify choice.
         let prefs = self.novel_prefs(from)?;
         self.set_novel_prefs(to, &prefs)?;
+        let rules = self.novel_rules(from)?;
+        if !rules.is_empty() {
+            self.set_novel_rules(to, &rules)?;
+        }
         let mut up = self.update_prefs()?;
         if up.muted.contains(&from) {
             up.muted.retain(|&b| b != from);
@@ -314,6 +318,8 @@ mod tests {
         store.save_chapter_text(ac[1].id, vec![(false, "x".into())]).unwrap();
         store.save_progress(a, ac[1].id, 3, 0, 0.5).unwrap();
         store.set_novel_prefs(a, &NovelPrefs { numbers_only: true, ..Default::default() }).unwrap();
+        let rule = crate::replace::Rule { find: "Lin".into(), replace: "Rin".into() };
+        store.set_novel_rules(a, std::slice::from_ref(&rule)).unwrap();
 
         store.edit_book(a, "N", None, None, &["Fantasy".into(), "System".into()]).unwrap();
         assert_eq!(store.library_tags().unwrap()[0], ("Fantasy".into(), vec![a]));
@@ -327,6 +333,7 @@ mod tests {
         assert!(store.book_shelf_ids(a).unwrap().is_empty());
         assert_eq!(store.progress(b).unwrap().unwrap().chapter_id, bc[1].id);
         assert!(store.novel_prefs(b).unwrap().numbers_only);
+        assert_eq!(store.novel_rules(b).unwrap(), [rule]);
         let lib: Vec<i64> = store.books(crate::library::Visibility::ExcludeHidden, None).unwrap().iter().map(|x| x.id).collect();
         assert_eq!(lib, [b]);
         assert!(!store.chapters(a).unwrap()[1].downloaded, "old text deleted");

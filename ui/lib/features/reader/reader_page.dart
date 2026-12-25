@@ -24,6 +24,7 @@ import '../../theme/components.dart';
 import '../../theme/paper.dart';
 import 'appearance.dart';
 import 'chapter_image.dart';
+import 'find_replace.dart';
 import 'fonts.dart';
 import '../more/stats_extras.dart' show MilestonePage, milestones;
 import '../more/streak_page.dart' show DayCompletePage;
@@ -2310,6 +2311,12 @@ class _ReaderPageState extends State<ReaderPage> with SingleTickerProviderStateM
           icon: 'search',
           onTap: () => Navigator.of(context).pop('search'),
         ),
+        MenuRow(
+          key: const Key('menu-replace'),
+          label: l10n.findReplace,
+          icon: 'pen',
+          onTap: () => Navigator.of(context).pop('replace'),
+        ),
         // Online chapters only: own files have no page to share, reload or open.
         if (url != null) ...[
           const MenuGap(),
@@ -2354,6 +2361,16 @@ class _ReaderPageState extends State<ReaderPage> with SingleTickerProviderStateM
       );
     }
     if (pick == 'search' && anchor.mounted) return _openSearch(anchor);
+    if (pick == 'replace' && mounted) {
+      final changed = await FindReplacePage.open(context, bookId: widget.book.id, title: widget.book.title);
+      if (!changed || !mounted) return;
+      final t = _top;
+      setState(() => _search = null); // its matches point into the old text
+      if (_listening) await listening.reload();
+      await _open(t?.chapter ?? c, t?.block ?? 0);
+      await _loadHl();
+      return;
+    }
     if (pick == 'share') {
       return _screen
           .invokeMethod<void>('share', '${widget.book.title} · ${_chapters[c].title}\n$url')

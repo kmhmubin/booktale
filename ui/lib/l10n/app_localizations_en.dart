@@ -558,6 +558,45 @@ class AppLocalizationsEn extends AppLocalizations {
   String get searchInChapter => 'Search in Chapter';
 
   @override
+  String get findReplace => 'Find & Replace';
+
+  @override
+  String get findReplaceAbout =>
+      'Fix a name or typo in every chapter of this novel';
+
+  @override
+  String get findReplaceEmpty =>
+      'No rules yet. Add one to change a word or name wherever it appears.';
+
+  @override
+  String get findReplaceNote =>
+      'Matches exact text, including capital letters. The saved chapters aren’t changed, so deleting a rule brings the original back.';
+
+  @override
+  String get addRule => 'Add Rule';
+
+  @override
+  String get editRule => 'Edit Rule';
+
+  @override
+  String get deleteRule => 'Delete Rule';
+
+  @override
+  String get ruleDeleted => 'Rule deleted';
+
+  @override
+  String get findLabel => 'Find';
+
+  @override
+  String get replaceWithLabel => 'Replace with';
+
+  @override
+  String get leaveEmptyToRemove => 'Leave empty to remove the text';
+
+  @override
+  String get removedText => 'Removed';
+
+  @override
   String get shareChapter => 'Share Chapter';
 
   @override

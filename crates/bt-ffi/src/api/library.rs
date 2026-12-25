@@ -24,15 +24,27 @@ pub(crate) fn with<T>(f: impl FnOnce(&mut Store) -> bt_core::storage::Result<T>)
 /// Open the library unless this process already has it (background worker next to a running app).
 #[cfg_attr(not(target_os = "android"), allow(dead_code))] // jni_updates only
 pub(crate) fn ensure_open(data_dir: String) -> Result<(), String> {
-    if STORE.lock().unwrap_or_else(|p| p.into_inner()).is_some() {
-        return Ok(());
+    // Held while opening: a library opened in between must not be replaced by this one.
+    let mut guard = STORE.lock().unwrap_or_else(|p| p.into_inner());
+    if guard.is_none() {
+        *guard = Some(open_store(data_dir)?);
+        drop(guard);
+        forget_prefs();
     }
-    library_open(data_dir).map(|_| ())
+    Ok(())
 }
 
 /// Open the library in the app data directory. Returns the path of a damaged database
 /// that was moved aside, so the UI can tell the user.
 pub fn library_open(data_dir: String) -> Result<Option<String>, String> {
+    let store = open_store(data_dir)?;
+    let quarantined = store.quarantined.as_ref().map(|p| p.display().to_string());
+    *STORE.lock().unwrap_or_else(|p| p.into_inner()) = Some(store);
+    forget_prefs();
+    Ok(quarantined)
+}
+
+fn open_store(data_dir: String) -> Result<Store, String> {
     let mut store = Store::open(data_dir).map_err(|e| e.to_string())?;
     store.set_folder(super::folder::picked());
     store.prune_logs();
@@ -40,10 +52,7 @@ pub fn library_open(data_dir: String) -> Result<Option<String>, String> {
     for (host, (cookie, ua)) in store.clearances().map_err(|e| e.to_string())? {
         bt_core::net::set_clearance(&host, &cookie, &ua);
     }
-    let quarantined = store.quarantined.as_ref().map(|p| p.display().to_string());
-    *STORE.lock().unwrap_or_else(|p| p.into_inner()) = Some(store);
-    forget_prefs();
-    Ok(quarantined)
+    Ok(store)
 }
 
 /// Import an EPUB or TXT file's bytes; `file_name` is the fallback title. Returns the book id.
@@ -329,8 +338,9 @@ pub fn export_epub(book_id: i64, chapter_ids: Vec<i64>, cover: bool, notes: bool
 
 pub fn chapter_blocks(chapter_id: i64) -> Result<Vec<Block>, String> {
     download_chapter(chapter_id)?;
-    with(|s| Ok((s.chapter_blocks(chapter_id)?, s.chapter_title(chapter_id)?))).map(|(blocks, title)| {
+    with(|s| Ok((s.chapter_blocks(chapter_id)?, s.chapter_title(chapter_id)?, s.chapter_rules(chapter_id)?))).map(|(mut blocks, title, rules)| {
         let bloat = bt_core::bloat::flags(&blocks, &title);
+        rules.apply(&mut blocks);
         blocks
             .into_iter()
             .zip(bloat)
@@ -352,7 +362,10 @@ pub fn chapter_previews(chapter_ids: Vec<i64>) -> Result<Vec<String>, String> {
         Ok(chapter_ids
             .iter()
             .map(|&id| {
-                let blocks = s.chapter_blocks(id).unwrap_or_default();
+                let mut blocks = s.chapter_blocks(id).unwrap_or_default();
+                if let Ok(rules) = s.chapter_rules(id) {
+                    rules.apply(&mut blocks);
+                }
                 let text = blocks
                     .iter()
                     .filter_map(|b| match b {
@@ -570,7 +583,10 @@ pub fn add_mark(
     text: String,
     media: String,
 ) -> Result<i64, String> {
-    with(|s| s.add_mark(book_id, chapter_id, paragraph_index, start, end, colour, &note, &text, &media))
+    with(|s| {
+        let (start, end) = s.saved_range(chapter_id, paragraph_index, start, end)?;
+        s.add_mark(book_id, chapter_id, paragraph_index, start, end, colour, &note, &text, &media)
+    })
 }
 
 pub fn update_mark(id: i64, colour: u8, note: String) -> Result<(), String> {
@@ -583,6 +599,21 @@ pub fn delete_mark(id: i64) -> Result<(), String> {
 
 pub fn restore_mark(id: i64) -> Result<(), String> {
     with(|s| s.restore_mark(id))
+}
+
+/// Find & Replace: one rule of a novel (exact text, case-sensitive; an empty `replace` removes it).
+pub struct ReplaceRule {
+    pub find: String,
+    pub replace: String,
+}
+
+pub fn novel_rules(book_id: i64) -> Result<Vec<ReplaceRule>, String> {
+    with(|s| s.novel_rules(book_id)).map(|l| l.into_iter().map(|r| ReplaceRule { find: r.find, replace: r.replace }).collect())
+}
+
+pub fn set_novel_rules(book_id: i64, rules: Vec<ReplaceRule>) -> Result<(), String> {
+    let rules: Vec<_> = rules.into_iter().map(|r| bt_core::replace::Rule { find: r.find, replace: r.replace }).collect();
+    with(|s| s.set_novel_rules(book_id, &rules))
 }
 
 /// A novel with highlights (Figma 7.22 Notes & Highlights).
@@ -632,7 +663,7 @@ pub fn erase_all_data() -> Result<(), String> {
 
 /// Reading order.
 pub fn book_marks(book_id: i64) -> Result<Vec<MarkItem>, String> {
-    with(|s| s.marks(book_id)).map(|list| {
+    with(|s| s.shown_marks(book_id)).map(|list| {
         list.into_iter()
             .map(|m| MarkItem {
                 id: m.id,

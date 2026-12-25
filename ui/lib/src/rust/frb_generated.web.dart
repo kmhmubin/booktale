@@ -397,6 +397,9 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
   );
 
   @protected
+  List<ReplaceRule> dco_decode_list_replace_rule(dynamic raw);
+
+  @protected
   List<RepoRow> dco_decode_list_repo_row(dynamic raw);
 
   @protected
@@ -599,6 +602,9 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
 
   @protected
   (int, int) dco_decode_record_u_32_u_32(dynamic raw);
+
+  @protected
+  ReplaceRule dco_decode_replace_rule(dynamic raw);
 
   @protected
   RepoRow dco_decode_repo_row(dynamic raw);
@@ -1094,6 +1100,9 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
   );
 
   @protected
+  List<ReplaceRule> sse_decode_list_replace_rule(SseDeserializer deserializer);
+
+  @protected
   List<RepoRow> sse_decode_list_repo_row(SseDeserializer deserializer);
 
   @protected
@@ -1328,6 +1337,9 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
 
   @protected
   (int, int) sse_decode_record_u_32_u_32(SseDeserializer deserializer);
+
+  @protected
+  ReplaceRule sse_decode_replace_rule(SseDeserializer deserializer);
 
   @protected
   RepoRow sse_decode_repo_row(SseDeserializer deserializer);
@@ -1989,6 +2001,12 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
   );
 
   @protected
+  void sse_encode_list_replace_rule(
+    List<ReplaceRule> self,
+    SseSerializer serializer,
+  );
+
+  @protected
   void sse_encode_list_repo_row(List<RepoRow> self, SseSerializer serializer);
 
   @protected
@@ -2293,6 +2311,9 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
 
   @protected
   void sse_encode_record_u_32_u_32((int, int) self, SseSerializer serializer);
+
+  @protected
+  void sse_encode_replace_rule(ReplaceRule self, SseSerializer serializer);
 
   @protected
   void sse_encode_repo_row(RepoRow self, SseSerializer serializer);

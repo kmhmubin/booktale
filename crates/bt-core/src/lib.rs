@@ -24,6 +24,7 @@ pub mod net;
 pub mod picture;
 pub mod recommend;
 pub mod remote;
+pub mod replace;
 pub mod search;
 pub mod settings;
 pub mod migrate;

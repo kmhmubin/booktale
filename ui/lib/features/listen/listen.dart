@@ -111,6 +111,14 @@ class Listening extends ChangeNotifier {
     await channel.invokeMethod<void>('restart');
   }
 
+  /// The text changed (Find & Replace): queue it again from the paragraph being read.
+  Future<void> reload() async {
+    final (b, s) = (book, state);
+    if (b == null || s == null) return;
+    await ttsStart(bookId: b.id, chapterId: s.chapterId, block: s.block);
+    await channel.invokeMethod<void>('restart');
+  }
+
   Future<void> setSpeed(double x) async {
     speed = x;
     notifyListeners();

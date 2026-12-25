@@ -1,4 +1,4 @@
-import 'package:flutter/foundation.dart' show kDebugMode;
+import 'package:flutter/foundation.dart' show kDebugMode, setEquals;
 import 'package:material_ui/material_ui.dart';
 
 import '../../src/rust/api/extensions.dart';
@@ -7,6 +7,7 @@ import '../../theme/components.dart';
 import '../../theme/paper.dart';
 import '../library/shelves.dart' show showShelfNameDialog;
 import 'browse.dart' show SourceLogo, SourcePage, openInBrowser;
+import '../library/library_page.dart' show libraryChanged;
 import '../more/settings_help.dart';
 import '../../theme/faq.dart';
 
@@ -34,29 +35,6 @@ Future<void> browseSource(BuildContext context, String id) async {
   await Navigator.of(context).push(MaterialPageRoute<void>(builder: (_) => SourcePage(source: s)));
 }
 
-/// Glass capsule with a text label (Figma "Repositories").
-class _GlassPill extends StatelessWidget {
-  const _GlassPill({required this.label, required this.onTap});
-
-  final String label;
-  final VoidCallback onTap;
-
-  @override
-  Widget build(BuildContext context) => GestureDetector(
-    onTap: onTap,
-    child: Glass(
-      radius: 22,
-      child: SizedBox(
-        height: 44,
-        child: Padding(
-          padding: const EdgeInsets.symmetric(horizontal: 18),
-          child: Center(child: Text(label, style: Txt.button)),
-        ),
-      ),
-    ),
-  );
-}
-
 /// Extensions (Figma 5.27): Updates, Installed, Available; language chips and search.
 class ExtensionsPage extends StatefulWidget {
   const ExtensionsPage({super.key});
@@ -80,7 +58,14 @@ class _ExtensionsPageState extends State<ExtensionsPage> {
 
   Future<void> _reload() async {
     final v = await extensionsView();
-    if (mounted) setState(() => _view = v);
+    if (!mounted) return;
+    Set<String> on(ExtensionsView? v) => {
+      for (final r in [...?v?.updates, ...?v?.installed])
+        if (!r.needsReview) r.id,
+    };
+    // Library's banner and For You depend on which sources there are.
+    if (_view != null && !setEquals(on(_view), on(v))) libraryChanged.value++;
+    setState(() => _view = v);
   }
 
   List<ExtensionRow> _filter(List<ExtensionRow> rows) => [
@@ -228,9 +213,11 @@ class _ExtensionsPageState extends State<ExtensionsPage> {
       action: Row(
         mainAxisSize: MainAxisSize.min,
         children: [
-          helpButton(context, 'About Extensions', faq: extensionsFaq),
-          const SizedBox(width: 8),
-          _GlassPill(
+          helpButton(context, 'About Extensions', faq: extensionsFaq, quiet: true),
+          const SizedBox(width: 4),
+          GlassButton(
+            key: const Key('ext-repos'),
+            icon: 'layers',
             label: 'Repositories',
             onTap: () async {
               await Navigator.of(context).push(MaterialPageRoute<void>(builder: (_) => const ReposPage()));

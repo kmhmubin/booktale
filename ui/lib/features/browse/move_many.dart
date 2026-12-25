@@ -58,10 +58,11 @@ class _Job extends ChangeNotifier {
     for (final it in items) {
       it.checking = true;
       notifyListeners();
-      final r = await Future.wait(targets.map((s) => _find(s, it.book.title, opt.words)));
+      final others = targets.where((s) => s.id != it.book.sourceId).toList(); // a mixed batch: not where it already is
+      final r = await Future.wait(others.map((s) => _find(s, it.book.title, opt.words)));
       for (final (i, m) in r.indexed) {
         // Only matches with newer chapters (1.45b): more than you have.
-        it.found[targets[i].id] = m != null && opt.newer && m.chapters <= it.book.totalChapters ? null : m;
+        it.found[others[i].id] = m != null && opt.newer && m.chapters <= it.book.totalChapters ? null : m;
       }
       // Best match: the most chapters; a tie goes to the source earlier in Move Options' order.
       // Let me choose each one: no pick until you choose.
@@ -573,13 +574,15 @@ class _JobPageState extends State<_JobPage> {
     final stay = job.items.length - done;
     _job = null;
     if (!mounted) return;
-    final nav = Navigator.of(context);
-    nav.popUntil((r) => r.isFirst);
     final what = keepAll ? 'added' : 'moved';
+    // Before leaving: the navigator's own context has no overlay above it.
     Toast.show(
-      nav.context,
+      context,
       '${done == 1 ? '1 novel' : '$done novels'} $what${stay > 0 ? ' · $stay still on ${job.from.name}' : ''}',
-      icon: 'tick', done: true);
+      icon: 'tick',
+      done: true,
+    );
+    Navigator.of(context).popUntil((r) => r.isFirst);
   }
 
   List<Widget> _review() {
@@ -658,7 +661,11 @@ class _JobPageState extends State<_JobPage> {
               ),
           ],
         ),
-        pageNote('These stay on ${job.from.name} and keep working if it comes back.'),
+        pageNote(
+          job.from.id.isEmpty
+              ? 'These stay where they are.'
+              : 'These stay on ${job.from.name} and keep working if it comes back.',
+        ),
       ],
       const SizedBox(height: 24),
       PillButton(

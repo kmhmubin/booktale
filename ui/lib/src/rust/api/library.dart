@@ -287,6 +287,17 @@ Future<void> deleteMark({required PlatformInt64 id}) =>
 Future<void> restoreMark({required PlatformInt64 id}) =>
     RustLib.instance.api.crateApiLibraryRestoreMark(id: id);
 
+Future<List<ReplaceRule>> novelRules({required PlatformInt64 bookId}) =>
+    RustLib.instance.api.crateApiLibraryNovelRules(bookId: bookId);
+
+Future<void> setNovelRules({
+  required PlatformInt64 bookId,
+  required List<ReplaceRule> rules,
+}) => RustLib.instance.api.crateApiLibrarySetNovelRules(
+  bookId: bookId,
+  rules: rules,
+);
+
 /// Novels with highlights, most recently marked first.
 Future<List<MarkedBook>> markedBooks() =>
     RustLib.instance.api.crateApiLibraryMarkedBooks();
@@ -784,6 +795,25 @@ class ReadingPosition {
           chapterId == other.chapterId &&
           paragraphIndex == other.paragraphIndex &&
           fraction == other.fraction;
+}
+
+/// Find & Replace: one rule of a novel (exact text, case-sensitive; an empty `replace` removes it).
+class ReplaceRule {
+  final String find;
+  final String replace;
+
+  const ReplaceRule({required this.find, required this.replace});
+
+  @override
+  int get hashCode => find.hashCode ^ replace.hashCode;
+
+  @override
+  bool operator ==(Object other) =>
+      identical(this, other) ||
+      other is ReplaceRule &&
+          runtimeType == other.runtimeType &&
+          find == other.find &&
+          replace == other.replace;
 }
 
 /// A search match (Figma 3.19): `block` indexes the chapter's reader blocks; `start..end` (UTF-16) is the

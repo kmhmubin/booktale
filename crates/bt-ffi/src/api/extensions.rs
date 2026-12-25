@@ -188,6 +188,17 @@ pub struct ExtensionsView {
     pub available: Vec<ExtensionRow>,
 }
 
+/// Installed and on (Figma 5.27).
+pub(crate) fn installed_on(id: &str) -> Result<bool, String> {
+    Ok(state()?.installed.get(id).is_some_and(|i| i.trusted))
+}
+
+/// A source's name, also when it isn't installed but a repository lists it; else its id.
+pub(crate) fn name_of(s: &State, id: &str) -> String {
+    let listed = || s.repos.iter().filter_map(|r| r.index.as_ref()).flat_map(|i| &i.plugins).find(|e| e.id == id);
+    s.installed.get(id).map(|i| &i.entry).or_else(listed).map_or_else(|| id.to_owned(), |e| e.name.clone())
+}
+
 fn repo_name(s: &State, url: &str) -> String {
     s.repos.iter().find(|r| r.url == url).and_then(|r| r.index.as_ref()).map_or_else(|| url.to_owned(), |i| i.name.clone())
 }

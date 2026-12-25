@@ -106,6 +106,10 @@ pub fn update_counts(settings: UpdateSettings) -> Result<(u32, u32), String> {
 /// chapters. Returns how many are new (0 the first time: that check only sets the baseline). A failure is kept
 /// for Update Problems until a check works again; being offline is not the site's problem and is not kept.
 pub fn update_book(book_id: i64) -> Result<u32, SourceFailure> {
+    let source = with(|s| s.book(book_id))?.and_then(|b| b.source_id);
+    if let Some(id) = source.filter(|id| !super::extensions::installed_on(id).unwrap_or(true)) {
+        return Err(SourceFailure::from(format!("source {id} is not installed"))); // nothing to record: it shows as removed
+    }
     let result = fetch_updates(book_id);
     match &result {
         Ok(_) => with(|s| s.clear_update_problem(book_id))?,
@@ -124,6 +128,7 @@ fn problem_name(p: SourceProblem) -> &'static str {
         SourceProblem::NotResponding => "notResponding",
         SourceProblem::Broken => "broken",
         SourceProblem::Gone => "gone",
+        SourceProblem::Removed => "removed",
     }
 }
 
@@ -133,6 +138,7 @@ fn problem_kind(name: &str) -> SourceProblem {
         "offline" => SourceProblem::Offline,
         "notResponding" => SourceProblem::NotResponding,
         "gone" => SourceProblem::Gone,
+        "removed" => SourceProblem::Removed,
         _ => SourceProblem::Broken,
     }
 }
@@ -149,9 +155,11 @@ pub struct UpdateProblemItem {
 
 /// Update Problems (Figma 4.31), oldest first; the app groups them by problem (and source).
 pub fn update_problems() -> Result<Vec<UpdateProblemItem>, String> {
+    let ext = super::extensions::state()?;
+    let on = ext.installed.iter().filter(|(_, i)| i.trusted).map(|(id, _)| id.clone()).collect();
     let (problems, root) = with(|s| {
         let mut out = Vec::new();
-        for p in s.update_problems()? {
+        for p in s.update_problems(&on)? {
             if let Some(b) = s.book(p.book_id)? {
                 out.push((p, b));
             }
@@ -165,7 +173,7 @@ pub fn update_problems() -> Result<Vec<UpdateProblemItem>, String> {
             let id = b.source_id.clone().unwrap_or_default();
             let source_name = names
                 .entry(id.clone())
-                .or_insert_with(|| super::sources::source(&id).map(|s| s.name).unwrap_or(id.clone()))
+                .or_insert_with(|| super::extensions::name_of(&ext, &id))
                 .clone();
             UpdateProblemItem { book: item(b, &root), problem: problem_kind(&p.problem), source_name, url: p.url, since: p.since }
         })

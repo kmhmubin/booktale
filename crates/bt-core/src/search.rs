@@ -41,11 +41,13 @@ impl Store {
                 .collect::<rusqlite::Result<_>>()?
         };
         let hide = self.reader_settings()?.hide_bloat;
+        let rules = self.rules(book_id)?;
         let mut hits = Vec::new();
         for (id, index) in chapters {
-            let blocks = self.chapter_blocks(id)?;
+            let mut blocks = self.chapter_blocks(id)?;
             // What the reader hides can't be jumped to.
             let hidden = if hide { crate::bloat::flags(&blocks, &self.chapter_title(id)?) } else { Vec::new() };
+            rules.apply(&mut blocks);
             for (b, block) in blocks.into_iter().enumerate() {
                 if hidden.get(b) == Some(&true) {
                     continue;

@@ -625,6 +625,9 @@ enum SourceProblem {
 
   /// The site answered "not found" (404, 410): the novel or chapter was taken down or moved.
   gone,
+
+  /// The novel's source isn't installed, or is off until reviewed. Only in Update Problems.
+  removed,
 }
 
 /// A saved novel For You learns from (Figma 5.3): library novels and online ones only opened.

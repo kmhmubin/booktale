@@ -12,7 +12,9 @@ import '../../theme/components.dart';
 import '../../theme/paper.dart';
 import '../library/library_page.dart' show BookCover, libraryChanged;
 import '../library/metadata_fetch.dart' show MetadataSearchPage;
+import '../listen/listen.dart' show listening;
 import '../more/settings_pages.dart' show SwitchRow;
+import '../reader/find_replace.dart';
 
 /// Edit Novel (Figma 2.42): cover, title, author, tags, description. Changes stay in the library; updates from
 /// the source never overwrite them. Pops true when something changed.
@@ -615,6 +617,21 @@ class _NovelSettingsPageState extends State<NovelSettingsPage> {
                 () => _set(_copy(own: true)),
                 detail: l10n.changesInTheReaderStayWith,
                 key: const Key('ns-reader-own'),
+              ),
+            ],
+          ),
+          const SizedBox(height: 10),
+          Panel(
+            indent: 16,
+            children: [
+              OptionRow(
+                key: const Key('ns-replace'),
+                label: l10n.findReplace,
+                trailing: BtIcon('chev-right', size: 16, color: Paper.fg2),
+                onTap: () async {
+                  final changed = await FindReplacePage.open(context, bookId: widget.bookId, title: widget.title);
+                  if (changed && listening.book?.id == widget.bookId) await listening.reload();
+                },
               ),
             ],
           ),

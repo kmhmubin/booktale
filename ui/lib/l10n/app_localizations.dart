@@ -1162,6 +1162,78 @@ abstract class AppLocalizations {
   /// **'Search in Chapter'**
   String get searchInChapter;
 
+  /// No description provided for @findReplace.
+  ///
+  /// In en, this message translates to:
+  /// **'Find & Replace'**
+  String get findReplace;
+
+  /// No description provided for @findReplaceAbout.
+  ///
+  /// In en, this message translates to:
+  /// **'Fix a name or typo in every chapter of this novel'**
+  String get findReplaceAbout;
+
+  /// No description provided for @findReplaceEmpty.
+  ///
+  /// In en, this message translates to:
+  /// **'No rules yet. Add one to change a word or name wherever it appears.'**
+  String get findReplaceEmpty;
+
+  /// No description provided for @findReplaceNote.
+  ///
+  /// In en, this message translates to:
+  /// **'Matches exact text, including capital letters. The saved chapters aren’t changed, so deleting a rule brings the original back.'**
+  String get findReplaceNote;
+
+  /// No description provided for @addRule.
+  ///
+  /// In en, this message translates to:
+  /// **'Add Rule'**
+  String get addRule;
+
+  /// No description provided for @editRule.
+  ///
+  /// In en, this message translates to:
+  /// **'Edit Rule'**
+  String get editRule;
+
+  /// No description provided for @deleteRule.
+  ///
+  /// In en, this message translates to:
+  /// **'Delete Rule'**
+  String get deleteRule;
+
+  /// No description provided for @ruleDeleted.
+  ///
+  /// In en, this message translates to:
+  /// **'Rule deleted'**
+  String get ruleDeleted;
+
+  /// No description provided for @findLabel.
+  ///
+  /// In en, this message translates to:
+  /// **'Find'**
+  String get findLabel;
+
+  /// No description provided for @replaceWithLabel.
+  ///
+  /// In en, this message translates to:
+  /// **'Replace with'**
+  String get replaceWithLabel;
+
+  /// No description provided for @leaveEmptyToRemove.
+  ///
+  /// In en, this message translates to:
+  /// **'Leave empty to remove the text'**
+  String get leaveEmptyToRemove;
+
+  /// No description provided for @removedText.
+  ///
+  /// In en, this message translates to:
+  /// **'Removed'**
+  String get removedText;
+
   /// No description provided for @shareChapter.
   ///
   /// In en, this message translates to:

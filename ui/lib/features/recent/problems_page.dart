@@ -8,7 +8,8 @@ import '../browse/browse.dart' show verifySite;
 
 import 'package:flutter_rust_bridge/flutter_rust_bridge_for_generated.dart' show Int64List;
 
-import '../../src/rust/api/library.dart' show removeBooks;
+import '../../src/rust/api/library.dart' show BookItem, removeBooks, restoreBooks;
+import '../browse/extensions.dart' show ExtensionsPage;
 import '../browse/move_many.dart' show openMoveMany;
 import '../browse/move_source.dart' show showMoveSource;
 import '../library/library_page.dart' show BookCover, libraryChanged, openBook;
@@ -37,37 +38,40 @@ class _ProblemsPageState extends State<ProblemsPage> {
   void _toggle(UpdateProblemItem p) =>
       setState(() => _sel!.contains(p.book.id) ? _sel!.remove(p.book.id) : _sel!.add(p.book.id));
 
-  /// Move to New Source (2.12), one novel after another.
+  /// Move to New Source (2.12); several find matches for all of them at once (Figma 1.45).
   Future<void> _move(List<UpdateProblemItem> items) async {
-    final sources = await sourcesList();
-    // Several from one source: find matches for all of them at once (Figma 1.45).
-    final from = sources.where((s) => s.id == items.first.book.sourceId).firstOrNull;
-    if (items.length > 1 && from != null && items.every((p) => p.book.sourceId == from.id)) {
-      if (!mounted) return;
-      await openMoveMany(context, from: from, books: [for (final p in items) p.book], why: moveWhy(items));
-      return _reload();
-    }
-    for (final p in items) {
-      final current = sources.where((s) => s.id == p.book.sourceId).firstOrNull;
-      if (current == null || !mounted) continue;
-      final moved = await showMoveSource(
+    if (items.length > 1) {
+      await moveProblems(context, items);
+    } else {
+      final p = items.single;
+      await showMoveSource(
         context,
         bookId: p.book.id,
         title: p.book.title,
-        current: current,
+        current: _sourceOf(p),
         chapters: p.book.totalChapters,
         reading: p.book.currentChapterIndex ?? 0,
       );
-      if (moved == null) break; // closed: stop asking
     }
     await _reload();
   }
 
   Future<void> _remove(List<UpdateProblemItem> items) async {
-    await removeBooks(bookIds: Int64List.fromList([for (final p in items) p.book.id]));
+    final ids = Int64List.fromList([for (final p in items) p.book.id]);
+    await removeBooks(bookIds: ids);
     libraryChanged.value++;
     await _reload();
-    if (mounted) Toast.show(context, 'Removed ${items.length} novel${items.length == 1 ? '' : 's'}', icon: 'delete');
+    if (!mounted) return;
+    Toast.show(
+      context,
+      'Removed ${items.length} novel${items.length == 1 ? '' : 's'}',
+      icon: 'delete',
+      undo: () async {
+        await restoreBooks(bookIds: ids);
+        libraryChanged.value++;
+        await _reload();
+      },
+    );
   }
 
   Future<void> _selectAct(String a) async {
@@ -107,10 +111,13 @@ class _ProblemsPageState extends State<ProblemsPage> {
     SourceProblem.notResponding => '${p.sourceName} isn’t answering',
     SourceProblem.check => 'Site check needed',
     SourceProblem.gone => 'No longer on ${p.sourceName}',
+    SourceProblem.removed => '${p.sourceName} isn’t installed',
     _ => 'Chapter list couldn’t be read',
   };
 
-  Future<void> _retry(List<UpdateProblemItem> items) async {
+  Future<void> _retry(List<UpdateProblemItem> picked) async {
+    // Without its source a novel can't be checked.
+    final items = picked.where((p) => p.problem != SourceProblem.removed).toList();
     if (items.isEmpty || _checking.isNotEmpty) return;
     final before = _problems!.length;
     setState(() => _checking.addAll(items.map((p) => p.book.id)));
@@ -175,7 +182,7 @@ class _ProblemsPageState extends State<ProblemsPage> {
                   child: Text(
                     n == 0
                         ? 'Every novel updated. Nothing to fix.'
-                        : '$n novel${n == 1 ? '' : 's'} didn’t update. Everything you’ve downloaded still opens.',
+                        : '$n novel${n == 1 ? '' : 's'} can’t get new chapters. Everything you’ve downloaded still opens.',
                     style: Txt.subhead.copyWith(color: Paper.fg2),
                   ),
                 ),
@@ -201,14 +208,15 @@ class _ProblemsPageState extends State<ProblemsPage> {
                               : () => switch (items.first.problem) {
                                   SourceProblem.check => _verify(items),
                                   SourceProblem.notResponding when _sel != null => _move(items),
-                                  SourceProblem.gone => _move(items), // the page is gone: retrying won't help
+                                  // The page or the source is gone: retrying won't help.
+                                  SourceProblem.gone || SourceProblem.removed => _move(items),
                                   _ => _retry(items),
                                 },
                           child: Text(
                             switch (items.first.problem) {
                               SourceProblem.check => 'Verify',
                               SourceProblem.notResponding when _sel != null => 'Move All',
-                              SourceProblem.gone => items.length == 1 ? 'Move' : 'Move All',
+                              SourceProblem.gone || SourceProblem.removed => items.length == 1 ? 'Move' : 'Move All',
                               _ => 'Try Again',
                             },
                             style: Txt.subhead.copyWith(
@@ -247,9 +255,30 @@ class _ProblemsPageState extends State<ProblemsPage> {
                         child: Text('And ${items.length - 3} more', style: Txt.footnote),
                       ),
                     ),
+                  if (items.first.problem == SourceProblem.removed && _sel == null)
+                    GestureDetector(
+                      key: Key('problems-install-$title'),
+                      behavior: HitTestBehavior.opaque,
+                      onTap: () async {
+                        await Navigator.of(context).push(MaterialPageRoute<void>(builder: (_) => const ExtensionsPage()));
+                        await _reload();
+                      },
+                      child: Padding(
+                        padding: const EdgeInsets.fromLTRB(2, 10, 2, 4),
+                        child: Text.rich(
+                          TextSpan(
+                            text: 'Still works? ',
+                            children: [
+                              TextSpan(text: 'Install it in Extensions', style: TextStyle(color: Paper.accent)),
+                            ],
+                          ),
+                          style: Txt.footnote,
+                        ),
+                      ),
+                    ),
                   const SizedBox(height: 22),
                 ],
-                if (n > 0 && _sel == null) ...[
+                if (_sel == null && (problems ?? const []).any((p) => p.problem != SourceProblem.removed)) ...[
                   Opacity(
                     opacity: busy ? 0.5 : 1,
                     child: PillButton(
@@ -267,13 +296,13 @@ class _ProblemsPageState extends State<ProblemsPage> {
                 ],
               ],
             ),
-            if (_sel == null)
+            if (_sel == null && !SplitDetail.rootOf(context))
               Positioned(
                 top: pad.top + 6,
                 left: 16,
                 child: GlassButton(icon: 'back', label: 'Back', onTap: () => Navigator.of(context).pop()),
-              )
-            else ...[
+              ),
+            if (_sel != null) ...[
               Positioned(
                 top: pad.top + 16,
                 left: 18,
@@ -332,6 +361,23 @@ String sinceDay(int secs) {
   };
 }
 
+/// The source a novel can't update from; one that isn't installed has only its name.
+SourceInfo _sourceOf(UpdateProblemItem p) =>
+    SourceInfo(id: p.book.sourceId ?? '', name: p.sourceName, baseUrl: '', lang: '', filters: const [], pinned: false);
+
+/// Find new sources for [items] together, whichever sources they come from.
+Future<void> moveProblems(BuildContext context, List<UpdateProblemItem> items) {
+  final one = items.every((p) => p.book.sourceId == items.first.book.sourceId);
+  return openMoveMany(
+    context,
+    from: one
+        ? _sourceOf(items.first)
+        : const SourceInfo(id: '', name: 'their old sources', baseUrl: '', lang: '', filters: [], pinned: false),
+    books: <BookItem>[for (final p in items) p.book],
+    why: one ? moveWhy(items) : 'They come from different sources. Choose where these novels should read from.',
+  );
+}
+
 /// The line under Move N Novels (Figma 1.45) for one source's problems.
 String moveWhy(List<UpdateProblemItem> items) {
   final p = items.first;
@@ -339,6 +385,7 @@ String moveWhy(List<UpdateProblemItem> items) {
     SourceProblem.notResponding =>
       '${p.sourceName} hasn’t answered since ${sinceDay(items.map((i) => i.since).reduce((a, b) => a < b ? a : b))}.',
     SourceProblem.gone => 'These novels are gone from ${p.sourceName}.',
+    SourceProblem.removed => '${p.sourceName} isn’t installed any more.',
     _ => '${p.sourceName} changed its pages.',
   };
   return '$what Choose where ${items.length == 1 ? 'this novel' : 'these novels'} should read from.';
@@ -368,6 +415,7 @@ class _ProblemRow extends StatelessWidget {
       SourceProblem.check => 'asks for a quick check',
       SourceProblem.notResponding => 'since ${sinceDay(problem.since)}',
       SourceProblem.gone => 'page removed',
+      SourceProblem.removed => 'can’t be checked',
       _ => 'changed its page',
     };
   }

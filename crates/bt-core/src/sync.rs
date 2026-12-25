@@ -11,7 +11,7 @@
 //! Merging is commutative, associative and idempotent: devices end up the same whatever order files are read in
 //! and however often. Records are keyed by stable keys (`book_key`, chapter index, shelf name), never row ids.
 //! Synced: library, hidden, shelves, reading position, read and bookmarked chapters, highlights and notes,
-//! bookmarks. Not synced: settings, reading statistics, downloaded text, covers, voice-note audio.
+//! bookmarks, find & replace rules. Not synced: settings, reading statistics, downloaded text, covers, voice-note audio.
 
 use std::collections::{BTreeMap, BTreeSet, HashMap, HashSet};
 
@@ -483,6 +483,21 @@ fn scan(tx: &Transaction, state: &BTreeMap<String, Row>, reader: bool, me: &str)
         }
     }
     {
+        // Find & replace: a novel's whole list, newest edit wins; a cleared list stays as [].
+        let mut st = tx.prepare(
+            "SELECT b.book_key, s.value, s.updated_at FROM settings s JOIN books b ON s.key = 'rules.' || b.id",
+        )?;
+        let mut rows = st.query([])?;
+        while let Some(r) = rows.next()? {
+            let k: String = r.get(0)?;
+            if books.contains_key(&k)
+                && let Ok(v) = serde_json::from_str::<Value>(&r.get::<_, String>(1)?)
+            {
+                out.insert(key(&["rules", &k]), (v, Some(r.get::<_, i64>(2)? * 1000)));
+            }
+        }
+    }
+    {
         // Statistics (7.3). Reading time adds up across devices, so each device sends only what it recorded, under
         // its own id (`time␟book␟device␟day` → {hour: seconds}), and stats sum every device's rows.
         let mut st = tx.prepare(
@@ -547,7 +562,7 @@ fn scan(tx: &Transaction, state: &BTreeMap<String, Row>, reader: bool, me: &str)
 
 /// Write pending rows into the library, shelves before memberships. A row whose novel isn't here stays pending.
 fn apply_pending(tx: &Transaction, state: &mut BTreeMap<String, Row>) -> Result<u32> {
-    const ORDER: [&str; 11] = ["book", "shelf", "on", "read", "cbm", "prog", "mark", "bmk", "time", "cday", READER];
+    const ORDER: [&str; 12] = ["book", "shelf", "on", "read", "cbm", "prog", "mark", "bmk", "rules", "time", "cday", READER];
     let mut n = 0;
     for kind_ in ORDER {
         let keys: Vec<String> = state.iter().filter(|(k, r)| r.pending && kind(k) == kind_).map(|(k, _)| k.clone()).collect();
@@ -761,6 +776,13 @@ fn apply(tx: &Transaction, k: &str, e: &Entry) -> Result<bool> {
                     params![id, ch, num(3), i("start"), s("text").unwrap_or_default(), num(4), secs, del],
                 )?;
             }
+        }
+        "rules" => {
+            tx.execute(
+                "INSERT INTO settings(key, value, updated_at) VALUES('rules.' || ?1, ?2, ?3)
+                 ON CONFLICT(key) DO UPDATE SET value = excluded.value, updated_at = excluded.updated_at",
+                params![id, v.to_string(), secs],
+            )?;
         }
         "time" => {
             for (hour, s) in v.as_object().into_iter().flatten() {
@@ -984,6 +1006,31 @@ mod tests {
         look(&a, "black", 400);
         sync(&[("a", &a), ("b", &b)], &mut files);
         assert_eq!(b.reader_settings().unwrap().theme, "quiet");
+    }
+
+    #[test]
+    fn find_and_replace_rules_travel_newest_wins_and_clearing_too() {
+        let ((_d1, a), (_d2, b)) = (device(), device());
+        let mut files = HashMap::new();
+        let ia = a.save_remote(&novel("n1", 3)).unwrap();
+        a.restore_books(&[ia]).unwrap();
+        let set = |s: &Store, id: i64, to: &str, at: i64| {
+            let r = crate::replace::Rule { find: "Lin".into(), replace: to.into() };
+            s.set_novel_rules(id, if to.is_empty() { &[] } else { std::slice::from_ref(&r) }).unwrap();
+            s.conn.execute("UPDATE settings SET updated_at = ?1 WHERE key LIKE 'rules.%'", [at]).unwrap();
+        };
+        let get = |s: &Store, id: i64| s.novel_rules(id).unwrap().first().map(|r| r.replace.clone());
+        set(&a, ia, "Rin", 100);
+        sync(&[("a", &a), ("b", &b)], &mut files);
+        let ib = b.books(crate::library::Visibility::ExcludeHidden, None).unwrap()[0].id;
+        assert_eq!(get(&b, ib).as_deref(), Some("Rin"));
+        set(&b, ib, "Leo", 300);
+        set(&a, ia, "Max", 200);
+        sync(&[("a", &a), ("b", &b), ("a", &a), ("b", &b)], &mut files);
+        assert_eq!((get(&a, ia).as_deref(), get(&b, ib).as_deref()), (Some("Leo"), Some("Leo")));
+        set(&a, ia, "", 400);
+        sync(&[("a", &a), ("b", &b), ("a", &a)], &mut files);
+        assert_eq!((get(&a, ia), get(&b, ib)), (None, None));
     }
 
     #[test]

@@ -19,6 +19,7 @@ import '../browse/extensions.dart';
 import '../library/hidden_shelf.dart';
 import '../listen/listen.dart';
 import '../listen/voice_page.dart';
+import '../recent/problems_page.dart' show ProblemsPage;
 import '../recent/update_settings.dart';
 import 'downloads_page.dart';
 import 'notes_page.dart';
@@ -55,6 +56,7 @@ class _MorePageState extends State<MorePage> {
   bool _incognito = false;
   var _toggles = 0; // a load that started before a tap mustn't undo it
   int _extUpdates = 0;
+  int _problems = 0; // novels in Update Problems
   int _downloading = 0;
   StatsView? _week;
 
@@ -78,11 +80,13 @@ class _MorePageState extends State<MorePage> {
       range: StatsRange.week,
       offsetMinutes: tzOffset,
     ).then<StatsView?>((v) => v, onError: (_) => null);
+    final problems = await updateProblems().then((p) => p.length, onError: (_) => 0);
     final ext = await extensionsView().then<ExtensionsView?>((v) => v, onError: (_) => null);
     if (!mounted) return;
     setState(() {
       if (toggles == _toggles) _incognito = paused;
       _extUpdates = ext?.updates.length ?? 0;
+      _problems = problems;
       _downloading = queue.length;
       _week = week;
     });
@@ -263,6 +267,14 @@ class _MorePageState extends State<MorePage> {
             badge: _extUpdates,
             selected: _on('extensions'),
             onTap: () => _open(const ExtensionsPage(), 'extensions'),
+          ),
+          IconRow(
+            key: const Key('more-problems'),
+            icon: 'alert',
+            label: l10n.updateProblems,
+            badge: _problems,
+            selected: _on('problems'),
+            onTap: () => _open(const ProblemsPage(), 'problems'),
           ),
         ],
       ),
