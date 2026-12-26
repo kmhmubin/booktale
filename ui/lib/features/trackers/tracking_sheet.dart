@@ -6,6 +6,7 @@ import 'package:material_ui/material_ui.dart';
 import '../../src/rust/api/library.dart' show appPref;
 import '../../src/rust/api/trackers.dart';
 import '../../theme/components.dart';
+import '../../theme/loading_cat.dart';
 import '../../theme/paper.dart';
 import '../more/settings_pages.dart' show SwitchRow;
 import '../browse/browse.dart' show openInBrowser;
@@ -988,7 +989,7 @@ class _LinkSheetState extends State<_LinkSheet> {
           child: hits == null
               ? const Padding(
                   padding: EdgeInsets.all(32),
-                  child: Center(child: LoadingDot()),
+                  child: Center(child: LoadingCat()),
                 )
               : hits.isEmpty
               ? Padding(

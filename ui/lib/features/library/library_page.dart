@@ -12,6 +12,7 @@ import '../../spike/spikes_page.dart';
 import '../../src/rust/api/library.dart';
 import '../../src/rust/api/net.dart' show fetchImage;
 import '../../theme/components.dart';
+import '../../theme/loading_cat.dart';
 import '../../theme/golpo.dart';
 import '../../theme/paper.dart';
 import '../../src/rust/api/sources.dart';
@@ -788,10 +789,7 @@ class _LibraryPageState extends State<LibraryPage> {
                 if (_importing)
                   Padding(
                     padding: EdgeInsets.only(right: 12),
-                    child: SizedBox.square(
-                      dimension: 20,
-                      child: CircularProgressIndicator(strokeWidth: 2, color: Paper.accent),
-                    ),
+                    child: LoadingCat.small(width: 34, color: Paper.accent),
                   ),
                 if (_sel != null)
                   GestureDetector(

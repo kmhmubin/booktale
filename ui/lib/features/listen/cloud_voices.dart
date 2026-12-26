@@ -5,6 +5,7 @@ import 'package:material_ui/material_ui.dart';
 import '../../src/rust/api/library.dart';
 import '../../src/rust/api/tts.dart';
 import '../../theme/components.dart';
+import '../../theme/loading_cat.dart';
 import '../../theme/faq.dart';
 import '../../theme/paper.dart';
 import '../more/settings_extras.dart' show aiKey, aiProviders, needKey;
@@ -128,7 +129,7 @@ class _CloudVoicesPageState extends State<CloudVoicesPage> {
       children: [
         pageTitle(_info.$2, _info.$3),
         if (voices == null) ...[
-          if (_busy) const Padding(padding: EdgeInsets.all(24), child: Center(child: CircularProgressIndicator())),
+          if (_busy) const Padding(padding: EdgeInsets.all(24), child: Center(child: LoadingCat())),
           if (_error != null)
             Padding(
               padding: const EdgeInsets.only(left: 4, top: 8),

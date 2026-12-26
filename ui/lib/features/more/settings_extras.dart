@@ -18,6 +18,7 @@ import '../../src/rust/api/sources.dart' show SourceFailure, SourceProblem;
 import '../../src/rust/api/tts.dart';
 import '../../src/rust/api/updates.dart' show refreshDetails, refreshTargets;
 import '../../theme/components.dart';
+import '../../theme/loading_cat.dart';
 import '../../theme/golpo.dart';
 import '../../theme/paper.dart';
 import '../../theme/look.dart' show appLook;
@@ -1113,10 +1114,7 @@ class _AddProviderPageState extends State<AddProviderPage> {
               mainAxisAlignment: MainAxisAlignment.center,
               children: [
                 if (_checking) ...[
-                  SizedBox.square(
-                    dimension: 16,
-                    child: CircularProgressIndicator(strokeWidth: 1.5, color: Paper.onInverse),
-                  ),
+                  LoadingCat.small(color: Paper.onInverse),
                   const SizedBox(width: 8),
                 ],
                 Text(_checking ? 'Checking…' : 'Check and Save', style: Txt.button.copyWith(color: Paper.onInverse)),

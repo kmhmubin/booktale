@@ -4,6 +4,7 @@ import 'package:booktale/features/more/downloads_page.dart' show WaveProgress;
 import 'package:booktale/src/rust/api/library.dart';
 import 'package:booktale/src/rust/frb_generated.dart';
 import 'package:booktale/theme/components.dart';
+import 'package:booktale/theme/loading_cat.dart';
 import 'package:booktale/theme/golpo.dart';
 import 'package:booktale/theme/look.dart';
 import 'package:booktale/theme/paper.dart';
@@ -92,14 +93,14 @@ void main() {
     return done;
   }
 
-  /// Whether a loading dot and a moving download wave keep ticking.
+  /// Whether a loading cat and a moving download wave keep ticking.
   Future<bool> looping(WidgetTester tester) async {
     await tester.pumpWidget(
       MaterialApp(
         key: UniqueKey(),
         theme: Paper.theme(),
         builder: (context, child) => MediaQuery(data: appLook.media(MediaQuery.of(context)), child: child!),
-        home: const Scaffold(body: Column(children: [LoadingDot(), WaveProgress(value: 0.4)])),
+        home: const Scaffold(body: Column(children: [LoadingCat(), WaveProgress(value: 0.4)])),
       ),
     );
     await tester.pump(const Duration(milliseconds: 50));

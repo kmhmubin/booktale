@@ -7,6 +7,7 @@ import 'package:material_ui/material_ui.dart';
 import '../../src/rust/api/library.dart' show appPref, setAppPref;
 import '../../src/rust/api/sources.dart';
 import '../../theme/components.dart';
+import '../../theme/loading_cat.dart';
 import '../../theme/golpo.dart';
 import '../../theme/paper.dart';
 import '../../src/rust/api/ai.dart' show AiCandidate, aiDiscover, aiPicks;
@@ -744,11 +745,7 @@ class ForYouViewState extends State<ForYouView> {
   Widget _refreshing() => Row(
     key: const Key('foryou-refreshing'),
     children: [
-      Container(
-        width: 7,
-        height: 7,
-        decoration: BoxDecoration(color: Paper.accent, shape: BoxShape.circle),
-      ),
+      LoadingCat.small(color: Paper.accent),
       const SizedBox(width: 8),
       Text('Refreshing picks…', style: Txt.footnote),
     ],
@@ -1146,13 +1143,7 @@ class ForYouViewState extends State<ForYouView> {
               )
             : StateView(
                 key: const Key('foryou-finding'),
-                art: Container(
-                  width: 72,
-                  height: 72,
-                  alignment: Alignment.center,
-                  decoration: BoxDecoration(color: Paper.accentTint, shape: BoxShape.circle),
-                  child: const LoadingDot(),
-                ),
+                art: const LoadingCat(width: 168),
                 title: 'Finding Novels for You',
                 text: '${_progress ?? 'Looking through your sources…'}\nThis takes a minute, only the first time.',
               ),
@@ -1385,12 +1376,7 @@ class _Banner extends StatelessWidget {
     child: Row(
       children: [
         if (dot)
-          Container(
-            width: 9,
-            height: 9,
-            margin: const EdgeInsets.only(left: 4, right: 4),
-            decoration: BoxDecoration(color: Paper.accent, shape: BoxShape.circle),
-          )
+          LoadingCat.small(color: Paper.accent)
         else if (icon != null)
           BtIcon(icon!, size: 22, color: icon == 'wifi-off' ? Paper.fg2 : Paper.accent),
         const SizedBox(width: 12),
@@ -1976,7 +1962,7 @@ class _GenrePageState extends State<GenrePage> {
         ],
       ),
       footer: _loading
-          ? const LoadingDot()
+          ? const LoadingCat()
           : _error != null && shown.isEmpty
           ? StateView(
               art: const StateIcon('wifi-off'),

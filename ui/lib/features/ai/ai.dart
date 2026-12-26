@@ -6,6 +6,7 @@ import 'package:material_ui/material_ui.dart';
 import '../../src/rust/api/library.dart' show appPref, setAppPref;
 import '../../src/rust/api/sources.dart' show novelSetCover;
 import '../../theme/components.dart';
+import '../../theme/loading_cat.dart';
 import '../../theme/golpo.dart';
 import '../../theme/paper.dart';
 import '../../src/rust/api/ai.dart'
@@ -1043,7 +1044,7 @@ Future<void> showCreateImage(BuildContext context, {required AiBook data, AiEntr
                 child: Row(
                   mainAxisSize: MainAxisSize.min,
                   children: [
-                    const LoadingDot(),
+                    LoadingCat.small(color: Paper.accent),
                     const SizedBox(width: 10),
                     Text('Painting… a minute or two when AI Horde is busy', style: Txt.footnote),
                   ],

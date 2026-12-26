@@ -7,6 +7,7 @@ import 'package:material_ui/material_ui.dart';
 import '../../src/rust/api/library.dart';
 import '../../src/rust/api/updates.dart';
 import '../../theme/components.dart';
+import '../../theme/loading_cat.dart';
 import '../../theme/golpo.dart';
 import '../more/downloads_page.dart' show startDownloads;
 import '../../src/rust/api/downloads.dart' show downloadQueue, QueueRow;
@@ -686,12 +687,10 @@ class RecentPageState extends State<RecentPage> {
     final picked = _split(context) && _tab == 0 && _sel == null && (news?.isNotEmpty ?? false)
         ? news!.firstWhere((g) => g.book.id == _pickedId(news))
         : null;
-    final listView = RefreshIndicator(
+    final listView = CatRefresh(
       // Pull to check (4.2); History has nothing to check.
-      notificationPredicate: (n) => _tab == 0 && _targets > 0 && n.depth == 0,
-      color: Paper.accent,
-      backgroundColor: Paper.panel,
-      edgeOffset: pad.top,
+      enabled: _tab == 0 && _targets > 0,
+      top: pad.top + 12,
       onRefresh: () {
         Haptic.tick(); // the pull caught
         return _check();
@@ -712,11 +711,7 @@ class RecentPageState extends State<RecentPage> {
               child: Row(
                 children: [
                   if (_progress != null) ...[
-                    Container(
-                      width: 7,
-                      height: 7,
-                      decoration: BoxDecoration(color: Paper.accent, shape: BoxShape.circle),
-                    ),
+                    LoadingCat.small(color: Paper.accent),
                     const SizedBox(width: 8),
                   ],
                   Text(
@@ -1440,14 +1435,16 @@ class _Status extends StatelessWidget {
       children: [
         if (icon != null)
           BtIcon(icon, size: 15, color: color)
+        else if (q.percent == null)
+          LoadingCat.small(width: 22, color: Paper.accent)
         else
           SizedBox.square(
             dimension: 13,
             child: CircularProgressIndicator(
-              value: q.percent == null ? null : q.percent! / 100,
+              value: q.percent! / 100,
               strokeWidth: 1.6,
               color: Paper.accent,
-              backgroundColor: q.percent == null ? null : Paper.sep,
+              backgroundColor: Paper.sep,
             ),
           ),
         const SizedBox(width: 6),

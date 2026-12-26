@@ -6,6 +6,7 @@ import 'package:material_ui/material_ui.dart';
 
 import '../../src/rust/api/library.dart';
 import '../../theme/components.dart';
+import '../../theme/loading_cat.dart';
 import '../../theme/paper.dart';
 import 'fonts.dart';
 
@@ -837,9 +838,9 @@ class _AppearanceSheetState extends State<_AppearanceSheet> {
       if (f.note != null) Text(f.note!, style: Txt.footnote.copyWith(color: p.fg2)),
       const SizedBox(width: 12),
       SizedBox(
-        width: 18,
+        width: busy ? 26 : 18,
         child: busy
-            ? SizedBox.square(dimension: 16, child: CircularProgressIndicator(strokeWidth: 2, color: p.fg2))
+            ? LoadingCat.small(color: p.fg2)
             : f.name == _s.font
             ? BtIcon('tick', size: 16, color: p.fg)
             : ready

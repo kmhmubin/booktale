@@ -9,6 +9,7 @@ import '../../src/rust/api/library.dart';
 import '../../src/rust/api/sources.dart';
 import '../../src/rust/api/stats.dart' show statsImport;
 import '../../theme/components.dart';
+import '../../theme/loading_cat.dart';
 import '../../theme/paper.dart';
 import '../library/library_page.dart' show BookCover;
 
@@ -669,13 +670,7 @@ class ImportShelf extends StatelessWidget {
                       decoration: BoxDecoration(color: Paper.accent, shape: BoxShape.circle),
                       child: Center(child: BtIcon('tick', size: 12, color: Paper.bg)),
                     )
-                  : SizedBox.square(
-                      dimension: 20,
-                      child: Padding(
-                        padding: const EdgeInsets.all(2),
-                        child: CircularProgressIndicator(strokeWidth: 1.6, color: Paper.accent),
-                      ),
-                    ),
+                  : SizedBox(height: 20, child: LoadingCat.small(color: Paper.accent)),
             ),
             const SizedBox(width: 10),
             Expanded(

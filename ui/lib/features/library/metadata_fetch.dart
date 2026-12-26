@@ -5,6 +5,7 @@ import 'package:material_ui/material_ui.dart';
 import '../../l10n/l10n.dart';
 import '../../src/rust/api/metadata.dart';
 import '../../theme/components.dart';
+import '../../theme/loading_cat.dart';
 import '../../theme/paper.dart';
 import 'library_page.dart' show TextCover;
 
@@ -143,7 +144,7 @@ class _MetadataSearchPageState extends State<MetadataSearchPage> {
         if (_searching || _opening)
           const Padding(
             padding: EdgeInsets.symmetric(vertical: 24),
-            child: Center(child: LoadingDot()),
+            child: Center(child: LoadingCat()),
           )
         else if (r != null) ...[
           if (r.candidates.isNotEmpty)
@@ -374,7 +375,7 @@ class _MetadataReviewPageState extends State<MetadataReviewPage> {
           ),
           const SizedBox(height: 20),
           if (_applying)
-            const Center(child: LoadingDot(key: Key('metadata-apply')))
+            const Center(child: LoadingCat(key: Key('metadata-apply')))
           else
             Opacity(
               opacity: any ? 1 : 0.4,

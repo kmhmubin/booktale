@@ -8,6 +8,7 @@ import '../../src/rust/api/ai.dart' show aiChapterSoFar;
 import '../../src/rust/api/library.dart' show appPref, setAppPref;
 import '../more/settings_extras.dart' show aiActive;
 import '../../theme/components.dart';
+import '../../theme/loading_cat.dart';
 import '../../theme/paper.dart';
 import '../ai/ai.dart';
 import '../browse/browse.dart' show openInBrowser;
@@ -96,7 +97,7 @@ Future<void> showReaderRecap(
           else if (tab == 0 && soFar == null)
             const Padding(
               padding: EdgeInsets.symmetric(vertical: 24),
-              child: Center(child: LoadingDot()),
+              child: Center(child: LoadingCat()),
             )
           else if (lines.isEmpty)
             Text(
@@ -250,7 +251,7 @@ class _LookUpCardState extends State<LookUpCard> {
               if (snap.connectionState != ConnectionState.done)
                 Padding(
                   padding: const EdgeInsets.symmetric(vertical: 6),
-                  child: SizedBox.square(dimension: 16, child: CircularProgressIndicator(strokeWidth: 2, color: p.fg2)),
+                  child: LoadingCat.small(color: p.fg2),
                 )
               else
                 Text(

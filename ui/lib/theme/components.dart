@@ -482,41 +482,6 @@ class StateIcon extends StatelessWidget {
   );
 }
 
-/// The small pulsing dot under a list while the next page loads (Figma 5.45).
-class LoadingDot extends StatefulWidget {
-  const LoadingDot({super.key});
-
-  @override
-  State<LoadingDot> createState() => _LoadingDotState();
-}
-
-class _LoadingDotState extends State<LoadingDot> with SingleTickerProviderStateMixin {
-  late final _c = AnimationController(vsync: this, duration: const Duration(milliseconds: 700));
-
-  @override
-  void didChangeDependencies() {
-    super.didChangeDependencies();
-    // Reduce Motion or E-ink: the dot holds still.
-    MediaQuery.disableAnimationsOf(context) ? (_c..stop()).value = 1 : _c.repeat(reverse: true);
-  }
-
-  @override
-  void dispose() {
-    _c.dispose();
-    super.dispose();
-  }
-
-  @override
-  Widget build(BuildContext context) => FadeTransition(
-    opacity: Tween(begin: 0.35, end: 1.0).animate(_c),
-    child: Container(
-      width: 16,
-      height: 16,
-      decoration: BoxDecoration(color: Paper.accent, shape: BoxShape.circle),
-    ),
-  );
-}
-
 /// Small grey heading inside a menu ("Shelves", "Sort", "Reading from …").
 class MenuLabel extends StatelessWidget {
   const MenuLabel(this.text, {super.key});

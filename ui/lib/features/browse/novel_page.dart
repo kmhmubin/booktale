@@ -13,6 +13,7 @@ import '../../src/rust/api/sources.dart';
 import '../../src/rust/api/updates.dart'
     show ChapterPattern, NovelSettings, chapterPattern, novelSettings, setNovelNotify;
 import '../../theme/components.dart';
+import '../../theme/loading_cat.dart';
 import '../../theme/paper.dart';
 import '../library/library_page.dart' show BookCover, libraryChanged;
 import '../library/shelves.dart' show showNewShelfDialog;
@@ -1356,7 +1357,7 @@ class _NovelPageState extends State<NovelPage> {
                       ],
                     )
                   : similar == null
-                  ? CircularProgressIndicator(color: Paper.accent)
+                  ? const LoadingCat()
                   : Text('No Similar Novels Yet', style: Txt.footnote),
             ),
           ),
@@ -1437,7 +1438,7 @@ class _NovelPageState extends State<NovelPage> {
       else if (info == null && _book == null)
         Padding(
           padding: EdgeInsets.only(top: 40),
-          child: Center(child: CircularProgressIndicator(color: Paper.accent)),
+          child: Center(child: LoadingCat()),
         )
       else ...[
         Row(
@@ -1589,10 +1590,7 @@ class _NovelPageState extends State<NovelPage> {
                       ],
                       if (_loadingMore || _downloading > 0) ...[
                         const SizedBox(width: 10),
-                        SizedBox.square(
-                          dimension: 14,
-                          child: CircularProgressIndicator(strokeWidth: 2, color: Paper.fg2),
-                        ),
+                        LoadingCat.small(color: Paper.fg2),
                       ],
                       const Spacer(),
                       _IconTap(
@@ -2466,7 +2464,7 @@ class _Notes extends StatelessWidget {
     if (marks == null) {
       return Padding(
         padding: EdgeInsets.only(top: 40),
-        child: Center(child: CircularProgressIndicator(color: Paper.accent)),
+        child: Center(child: LoadingCat()),
       );
     }
     if (marks.isEmpty) {

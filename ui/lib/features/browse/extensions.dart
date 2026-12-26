@@ -4,6 +4,7 @@ import 'package:material_ui/material_ui.dart';
 import '../../src/rust/api/extensions.dart';
 import '../../src/rust/api/sources.dart' show setSourceWebsite, sourceWebsite, sourcesList;
 import '../../theme/components.dart';
+import '../../theme/loading_cat.dart';
 import '../../theme/paper.dart';
 import '../library/shelves.dart' show showShelfNameDialog;
 import 'browse.dart' show AdultLabel, SourceLogo, SourcePage, openInBrowser;
@@ -133,7 +134,7 @@ class _ExtensionsPageState extends State<ExtensionsPage> {
     Widget? trailing;
     if (busy) {
       detail = 'Installing…';
-      trailing = const LoadingDot();
+      trailing = LoadingCat.small(color: Paper.accent);
     } else if (kind == 'update') {
       detail = 'v${r.version} → v${r.updateTo}${r.changes != null ? ' · ${r.changes}' : ''}';
       trailing = _updating ? null : TintButton(label: 'Update', onTap: _updateAll);
@@ -270,7 +271,7 @@ class _ExtensionsPageState extends State<ExtensionsPage> {
         if (v == null)
           const Padding(
             padding: EdgeInsets.only(top: 80),
-            child: Center(child: LoadingDot()),
+            child: Center(child: LoadingCat()),
           ),
         if (updates.isNotEmpty) ...[
           pageLabel(

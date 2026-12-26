@@ -22,6 +22,7 @@ import '../listen/listen.dart';
 import '../listen/now_playing.dart';
 import '../library/library_page.dart' show BookCover;
 import '../../theme/components.dart';
+import '../../theme/loading_cat.dart';
 import '../../theme/paper.dart';
 import 'appearance.dart';
 import 'chapter_image.dart';
@@ -1737,7 +1738,7 @@ class _ReaderPageState extends State<ReaderPage> with SingleTickerProviderStateM
       return Scaffold(
         backgroundColor: Paper.bg,
         body: error == null
-            ? Center(child: CircularProgressIndicator(color: Paper.accent))
+            ? const Center(child: LoadingCat(width: 132))
             : Center(
               child: Padding(
                 padding: const EdgeInsets.all(32),

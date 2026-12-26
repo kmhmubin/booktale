@@ -8,6 +8,7 @@ import '../../src/rust/api/library.dart';
 import '../../src/rust/api/sources.dart';
 import '../../src/rust/api/updates.dart';
 import '../../theme/components.dart';
+import '../../theme/loading_cat.dart';
 import '../../theme/paper.dart';
 import '../browse/browse.dart';
 import '../browse/novel_page.dart';
@@ -598,7 +599,7 @@ class _SearchPageState extends State<SearchPage> {
           height: 40,
           child: Align(
             alignment: Alignment.centerLeft,
-            child: SizedBox(width: 20, height: 20, child: CircularProgressIndicator(strokeWidth: 2, color: Paper.fg2)),
+            child: LoadingCat.small(width: 34, color: Paper.fg2),
           ),
         ),
       ];

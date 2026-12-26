@@ -3,6 +3,7 @@ import '../../l10n/l10n.dart';
 
 import '../../src/rust/api/sources.dart';
 import '../../theme/components.dart';
+import '../../theme/loading_cat.dart';
 import '../../theme/paper.dart';
 import '../library/library_page.dart' show BookCover, libraryChanged;
 import '../more/downloads_page.dart' show kickDownloads;
@@ -149,10 +150,7 @@ Future<(SourceInfo, String)?> showMoveSource(
                     ),
                     _ => row(
                       Center(
-                        child: SizedBox.square(
-                          dimension: 16,
-                          child: CircularProgressIndicator(strokeWidth: 2, color: Paper.fg2),
-                        ),
+                        child: LoadingCat.small(color: Paper.fg2),
                       ),
                       s.name,
                       l10n.searching,

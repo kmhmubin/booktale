@@ -10,6 +10,7 @@ import 'package:material_ui/material_ui.dart';
 
 import '../../src/rust/api/sources.dart';
 import '../../theme/components.dart';
+import '../../theme/loading_cat.dart';
 import '../../theme/golpo.dart';
 import '../search/search_page.dart' show SearchPage;
 import '../../theme/paper.dart';
@@ -900,7 +901,7 @@ class _SourcePageState extends State<SourcePage> {
                               ],
                             )
                           : _loading && _novels.isNotEmpty
-                          ? const LoadingDot()
+                          ? const LoadingCat()
                           : const SizedBox.shrink(),
                     ),
                   ),

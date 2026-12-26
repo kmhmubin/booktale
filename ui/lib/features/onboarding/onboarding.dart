@@ -10,6 +10,7 @@ import '../../src/rust/api/extensions.dart';
 import '../../src/rust/api/library.dart';
 import '../../src/rust/api/sources.dart';
 import '../../theme/components.dart';
+import '../../theme/loading_cat.dart';
 import '../../theme/golpo.dart';
 import '../../theme/paper.dart';
 import '../browse/for_you.dart' show contentOn, mainGenres, setContent, setTaste, tastePicks, webGenres;
@@ -261,7 +262,7 @@ class _Progress extends StatelessWidget {
           ),
           if (state > 0) BtIcon('tick', size: 18, color: Paper.accent),
           if (state == 0)
-            SizedBox.square(dimension: 18, child: CircularProgressIndicator(strokeWidth: 1.6, color: Paper.accent)),
+            LoadingCat.small(color: Paper.accent),
         ],
       ),
     );
@@ -671,10 +672,7 @@ class _NeedSourcesState extends State<_NeedSources> {
                 trailing: _installed.contains(e.id)
                     ? BtIcon('tick', size: 18, color: Paper.accent)
                     : _busy.contains(e.id)
-                    ? SizedBox.square(
-                        dimension: 16,
-                        child: CircularProgressIndicator(strokeWidth: 1.6, color: Paper.accent),
-                      )
+                    ? LoadingCat.small(color: Paper.accent)
                     : _TextLink(label: 'Install', onTap: () => _install(e)),
               ),
           ],
@@ -1389,7 +1387,7 @@ class _PickSourcesState extends State<_PickSources> {
       title: 'Pick a Few Sources',
       text: 'From ${widget.repo.name}. You can add more any time in Browse › Sources.',
       body: [
-        if (rows == null) const Center(child: LoadingDot()),
+        if (rows == null) const Center(child: LoadingCat()),
         if (rows != null && rows.isNotEmpty)
           Panel(
             radius: 20,
