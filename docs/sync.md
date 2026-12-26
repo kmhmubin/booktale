@@ -69,7 +69,9 @@ out of the repo so each build registers its own app.
 3. Settings › OAuth 2 › Redirect URIs: add `db-<app key>://1/connect`. Allow public clients (PKCE) stays on.
 4. Put the key in `ui/android/local.properties` as `dropbox.appKey=<app key>` (or `DROPBOX_APP_KEY` in the
    environment) and rebuild. "Use Dropbox Instead" (7.34) and "From Dropbox" (0.10) appear only then.
-5. Before more than 500 people use it, apply for production status in the Dropbox app console.
+5. Settings › Development users › **Enable additional users**, or only your own account can sign in (up to 500).
+6. Apply for production status soon after release. Dropbox reviews it once 50 people have linked the app; without
+   approval within two weeks of that, new people can't link it. The app's name can't change after approval.
 
 The refresh token is sealed by the Android Keystore (like AI keys); a backup restored on another phone can't open
 it, so that phone signs in to Dropbox again. Sign-in opens in a Custom Tab over the app; Dropbox's redirect comes
