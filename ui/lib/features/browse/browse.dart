@@ -333,9 +333,19 @@ class SourceLogo extends StatelessWidget {
   // ponytail: kept for the app's life; a few KB per source.
   static final _cache = <String, Future<Uint8List?>>{};
 
+  /// Three logos at a time: a long list would take every worker, and opening a source or chapter would wait for it.
+  static final _lanes = List<Future<void>>.filled(3, Future.value());
+
+  static Future<Uint8List?> _load(String id) {
+    final lane = _cache.length % _lanes.length;
+    final logo = _lanes[lane].then((_) => sourceIcon(id: id)).catchError((_) => null);
+    _lanes[lane] = logo;
+    return logo;
+  }
+
   @override
   Widget build(BuildContext context) => FutureBuilder(
-    future: _cache[id] ??= sourceIcon(id: id).catchError((_) => null),
+    future: _cache[id] ??= _load(id),
     builder: (context, snap) => switch (snap.data) {
       final png? => ClipRRect(
         borderRadius: BorderRadius.circular(size / 4),
@@ -433,7 +443,7 @@ class FeedGrid extends SliverGridDelegateWithFixedCrossAxisCount {
   final int count;
 
   @override
-  bool shouldRelayout(FeedGrid old) => old.count != count || super.shouldRelayout(old);
+  bool shouldRelayout(FeedGrid oldDelegate) => oldDelegate.count != count || super.shouldRelayout(oldDelegate);
 }
 
 /// Browse a source (Figma 5.37): popular novels, or search results (5.48), in a cover grid.

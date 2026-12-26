@@ -83,7 +83,7 @@ class _NovelPageState extends State<NovelPage> {
 
   /// Width the chapter list is laid out in: the screen on phones, the panel on tablets.
   double get _listWidth =>
-      _listKey.currentContext?.size?.width ??
+      (_listKey.currentContext?.findRenderObject() as RenderBox?)?.size.width ??
       (wideTablet(context) ? MediaQuery.sizeOf(context).width - 472 - 24 : MediaQuery.sizeOf(context).width);
   final _scroll = ScrollController(); // the backdrop scrolls away with the header
   List<MarkItem>? _marks; // Notes tab

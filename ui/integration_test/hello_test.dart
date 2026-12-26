@@ -45,6 +45,7 @@ void main() {
     // The New Chapters ask (Figma 0.20) has its own test (onboarding_test).
     await setAppPref(key: 'ask.newChapters', value: 'done');
     await setAppPref(key: 'browse.tab', value: 'sources'); // these tests browse sources, not For You
+    await setAppPref(key: 'reader.pinchCoach', value: '1'); // its hint would cover the page
     await setAppPref(key: 'novel.similar', value: 'on'); // Similar is off by default (Figma 7.45)
   });
 
@@ -93,7 +94,12 @@ void main() {
     await tester.pumpAndSettle();
     await tester.tap(find.byKey(const Key('customize')));
     await tester.pumpAndSettle();
+    await tester.ensureVisible(find.text('Loose').first);
+    await tester.pumpAndSettle();
     await tester.tap(find.text('Loose').first); // Line Spacing
+    await tester.pumpAndSettle();
+    await tester.ensureVisible(find.byKey(const Key('customize-reset')));
+    await tester.pumpAndSettle();
     await tester.tap(find.byKey(const Key('customize-reset')));
     await tester.pumpAndSettle();
     await eventually(() async => (await readerSettings()).textScale, 1.0);
@@ -733,21 +739,23 @@ void main() {
     // Rows mid-screen, clear of the select toolbar.
     await Scrollable.ensureVisible(tester.element(find.byKey(const Key('chapter-1'))), alignment: 0.3);
     await tester.pumpAndSettle();
-    await tester.tap(find.byKey(const Key('chapter-1')));
+    await tester.tap(find.byKey(const Key('chapter-0')));
     // Hold another row › Select Up to Here (2.57).
     await tester.longPress(find.byKey(const Key('chapter-3')));
     await tester.pumpAndSettle();
     await tester.tap(find.byKey(const Key('select-up-to-here')));
     await tester.pumpAndSettle();
+    expect(find.text('4 Selected'), findsOneWidget);
+    // Not row 3: the harness never lifts the finger that long-pressed it, so that row's tap stays busy.
+    await tester.tap(find.byKey(const Key('chapter-0')));
+    await tester.pumpAndSettle();
     expect(find.text('3 Selected'), findsOneWidget);
-    await tester.tap(find.byKey(const Key('chapter-3'))); // 1 and 2 stay, picked only by the range
-    await tester.pump();
-    expect(find.byKey(const Key('range-pill-read')), findsOneWidget); // two chapters: the range bar (2.55)
+    expect(find.byKey(const Key('range-pill-read')), findsOneWidget); // a run of chapters: the range bar (2.55)
     await tester.tap(find.byKey(const Key('range-pill-read')));
-    await until(find.text('2 marked as read'));
+    await until(find.text('3 marked as read'));
     Toast.hide();
     var now = await bookChapters(bookId: id);
-    expect([for (final c in now.take(4)) c.isRead], [false, true, true, false]);
+    expect([for (final c in now.take(5)) c.isRead], [false, true, true, true, false]);
 
     await tester.longPress(find.byKey(const Key('chapter-1')));
     await tester.pumpAndSettle();
@@ -1033,13 +1041,9 @@ void main() {
       'English',
     );
     expect(find.textContaining(RegExp(r'^(Sofia|Iris|Grace|Leo|Miles|Clara|Daniel|Fiona|Voice \d+)$')), findsWidgets);
-    final preview = find.byWidgetPredicate(
-      (w) => w.key is ValueKey<String> && (w.key! as ValueKey<String>).value.startsWith('voice-preview-'),
-    );
-    await tester.scrollUntilVisible(preview.first, -300, scrollable: find.byType(Scrollable).last);
+    final preview = find.byWidgetPredicate((w) => w is Semantics && (w.properties.label ?? '').startsWith('Hear '));
     await tester.tap(preview.first);
     await tester.pump(const Duration(seconds: 1));
-    await tester.ensureVisible(find.byKey(const Key('voice-language')));
     await tester.pumpAndSettle();
     await Future<void>.delayed(Duration(seconds: const bool.fromEnvironment('SHOTS') ? 4 : 0));
     await tester.tap(find.byKey(const Key('voice-language')));
@@ -1110,6 +1114,8 @@ void main() {
     expect(find.byKey(Key('ext-install-${siteB.id}')), findsOneWidget);
 
     // Install (from its repository, hash checked) → "is ready" toast (5.28).
+    await Scrollable.ensureVisible(tester.element(find.byKey(Key('ext-install-${siteB.id}'))), alignment: 0.4);
+    await tester.pumpAndSettle();
     await tester.tap(find.byKey(Key('ext-install-${siteB.id}')));
     await tester.pumpAndSettle();
     expect(find.text('${siteB.name} is ready'), findsOneWidget);
@@ -1370,7 +1376,7 @@ void main() {
     await tester.pumpAndSettle();
     expect(find.byKey(const Key('stats-page')), findsOneWidget);
     expect(tester.widget<Text>(find.byKey(const Key('stats-today'))).data, '25');
-    expect(find.text('Start a streak'), findsOneWidget, reason: '25 of 30 minutes: not met yet');
+    expect(find.text('No streak yet'), findsOneWidget, reason: '25 of 30 minutes: not met yet');
 
     // Lower the goal to 15 minutes: today counts, a 1-day streak.
     await tester.tap(find.byKey(const Key('stats-adjust-goal')));
@@ -1404,7 +1410,7 @@ void main() {
       scrollable: find.byType(Scrollable).last,
     );
     expect(find.byKey(const Key('award-bookworm')), findsOneWidget);
-    await tester.pageBack();
+    await tester.binding.handlePopRoute();
     await tester.pumpAndSettle();
     await setStatsPrefs(prefs: (await statsPrefs()).copy(goalMinutes: 30));
   });
