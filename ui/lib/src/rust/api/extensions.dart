@@ -7,14 +7,14 @@ import '../frb_generated.dart';
 
 import 'package:flutter_rust_bridge/flutter_rust_bridge_for_generated.dart';
 
-// These functions are ignored because they are not marked as `pub`: `fetch`, `installed_on`, `is_official`, `key`, `latest`, `load_index`, `moved_official`, `name_of`, `plugin_code`, `repo_name`, `repo_row`, `resolve`, `save`, `short`, `snapshot`, `state`
+// These functions are ignored because they are not marked as `pub`: `bundled_repo`, `fetch`, `installed_on`, `latest`, `load_index`, `name_of`, `plugin_code`, `rebundle`, `repo_name`, `repo_row`, `resolve`, `save`, `short`, `snapshot`, `state`
 
-/// Debug and profile builds start with the bundled test sources; release builds start with none. Call before
-/// anything reads extensions. A library that already has sources keeps them.
+/// Debug builds start with the bundled test sources, if they were built with any; other builds start with none.
+/// Call before anything reads extensions. A library that already has sources keeps them.
 void setTestSources({required bool on_}) =>
     RustLib.instance.api.crateApiExtensionsSetTestSources(on_: on_);
 
-/// A source's logo (PNG bytes): bundled for official plugins, else fetched from its repository. None when the
+/// A source's logo (PNG bytes): bundled for test sources, else fetched from its repository. None when the
 /// repository lists none; the app shows the name's first letter then.
 Future<Uint8List?> sourceIcon({required String id}) =>
     RustLib.instance.api.crateApiExtensionsSourceIcon(id: id);
@@ -70,7 +70,7 @@ Future<String> repoLink({required String url}) =>
 Future<RepoRow> repoAdd({required String link}) =>
     RustLib.instance.api.crateApiExtensionsRepoAdd(link: link);
 
-/// Trust Repository (Figma 5.59): its extensions install and update like official ones.
+/// Trust Repository (Figma 5.59): its extensions install and update without a review.
 Future<void> repoTrust({required String url}) =>
     RustLib.instance.api.crateApiExtensionsRepoTrust(url: url);
 
@@ -244,6 +244,8 @@ class RepoRow {
   final String name;
   final int count;
   final bool trusted;
+
+  /// The bundled test sources (debug builds only), not a repository the reader added.
   final bool official;
 
   const RepoRow({

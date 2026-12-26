@@ -1,6 +1,6 @@
 //! Extensions (spec §9.1, Figma 5.27–5.36, 5.55–5.59): repositories publish `index.json` listing source plugins;
-//! the official one is signed (`index.json.sig`, Ed25519 over the exact bytes). Every plugin's bytes must match
-//! its `sha256`. Installed plugins and repositories are kept in settings group `extensions`.
+//! an index may be signed (`index.json.sig`, Ed25519 over the exact bytes). Every plugin's bytes must match its
+//! `sha256`. Installed plugins and repositories are kept in settings group `extensions`.
 
 use std::collections::BTreeMap;
 
@@ -73,7 +73,7 @@ pub struct Repo {
     /// Index URL.
     pub url: String,
     pub trusted: bool,
-    /// Signed by Booktale's key.
+    /// The bundled test sources of a debug build, not a repository the reader added.
     pub official: bool,
     /// Last index fetched.
     pub index: Option<Index>,
@@ -200,11 +200,11 @@ mod tests {
         assert_eq!(index_url("https://x.org/repo/").as_deref(), Some("https://x.org/repo/index.json"));
         assert_eq!(index_url("https://x.org/a/index.json").as_deref(), Some("https://x.org/a/index.json"));
         assert_eq!(index_url("github.com/rin"), None);
-        let raw = Some("https://raw.githubusercontent.com/kmhmubin/booktale/main/plugins/index.json");
-        assert_eq!(index_url("https://github.com/kmhmubin/booktale/tree/main/plugins").as_deref(), raw);
-        assert_eq!(index_url("github.com/kmhmubin/booktale/blob/main/plugins/index.json").as_deref(), raw);
+        let raw = Some("https://raw.githubusercontent.com/rin/shelf/main/plugins/index.json");
+        assert_eq!(index_url("https://github.com/rin/shelf/tree/main/plugins").as_deref(), raw);
+        assert_eq!(index_url("github.com/rin/shelf/blob/main/plugins/index.json").as_deref(), raw);
         assert_eq!(index_url(raw.unwrap()).as_deref(), raw);
-        assert_eq!(index_url("https://raw.githubusercontent.com/kmhmubin/booktale/main/plugins").as_deref(), raw);
+        assert_eq!(index_url("https://raw.githubusercontent.com/rin/shelf/main/plugins").as_deref(), raw);
         assert_eq!(
             index_url("github.com/rin/novel-ext/tree/dev").as_deref(),
             Some("https://raw.githubusercontent.com/rin/novel-ext/dev/index.json")

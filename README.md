@@ -54,6 +54,28 @@ ignores. Without it the APK is signed with the debug key: never share that one.
 cd ui && flutter build apk --release --target-platform android-arm64
 ```
 
+## Sources
+
+Booktale provides no sources, has no repository of its own and isn't affiliated with any that others make. Readers
+add repositories by link. [docs/sources.md](docs/sources.md) describes how a source plugin works.
+
+Debug builds pick up a plugins checkout at `plugins/` (a folder or a link, ignored by git) as test sources, and its
+`tests/sites.rs` runs with `cargo test`. Without one, everything builds the same with no sources.
+
+## Credits
+
+- [Mihon](https://github.com/mihonapp/mihon) (Apache-2.0): Booktale's trackers are modelled on Mihon's.
+- Xreader (MIT): the AI Horde picture flow.
+- [Kokoro](https://huggingface.co/hexgrad/Kokoro-82M) (Apache-2.0) voices, run by
+  [sherpa-onnx](https://github.com/k2-fsa/sherpa-onnx) (Apache-2.0) with espeak-ng (GPL-3.0).
+- [Inter](https://github.com/rsms/inter) and [Newsreader](https://github.com/productiontype/Newsreader) (OFL-1.1)
+  fonts, [Hugeicons](https://hugeicons.com) (MIT) icons.
+- [MangaBaka](https://mangabaka.org) series data ([CC BY-NC-SA 4.0](https://mangabaka.org/about/data-license)).
+- Flutter, Rust and the packages listed in the app under More › About › Licenses.
+
+Full notices are in [NOTICE](NOTICE). After changing Rust dependencies, run `python3 tools/licenses.py`.
+
 ## License
 
-`MIT OR Apache-2.0`.
+[Apache-2.0](LICENSE). Until the Kokoro engine moves to a version without espeak-ng, an APK built from this code also
+contains GPL-3.0 code, so don't publish one yet.

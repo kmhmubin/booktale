@@ -24,3 +24,6 @@ service-account*.json
 vault.enc
 *.sqlite
 *.sqlite-*
+
+# Optional: a source plugins checkout (folder or link) for debug builds and their tests
+/plugins

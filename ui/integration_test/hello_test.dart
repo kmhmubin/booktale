@@ -1077,7 +1077,7 @@ void main() {
     await tester.pumpAndSettle();
     await tester.tap(find.byKey(const Key('browse-extensions')));
     await tester.pumpAndSettle();
-    // Bundled official snapshot: every source installed.
+    // Bundled test sources: every one installed.
     for (final id in ['freewebnovel', 'novelbin', 'royalroad']) {
       expect(find.byKey(Key('ext-$id')), findsOneWidget);
     }
@@ -1101,10 +1101,10 @@ void main() {
     Toast.hide();
     expect((await sourcesList()).map((s) => s.id), contains('novelbin'));
 
-    // Repositories (5.55): the official one is trusted; a bad link says so (5.58).
+    // Repositories (5.55): the built-in list is trusted; a bad link says so (5.58).
     await tester.tap(find.byKey(const Key('ext-repos')));
     await tester.pumpAndSettle();
-    expect(find.textContaining('Official'), findsOneWidget);
+    expect(find.textContaining('Built in'), findsOneWidget);
     await tester.tap(find.byKey(const Key('repo-add')));
     await tester.pumpAndSettle();
     await tester.enterText(find.byKey(const Key('repo-add-field')), 'not a link');

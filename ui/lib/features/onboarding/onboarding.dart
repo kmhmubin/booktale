@@ -1171,7 +1171,7 @@ class _ClosingState extends State<_Closing> {
 // ---------------------------------------------------------------- 0D Start Fresh.
 
 /// Where Do Novels Come From (0.14). Booktale provides no sources: lists come from the community, by link.
-/// Debug and profile builds also offer their bundled test sources.
+/// Debug builds also offer their bundled test sources, if any.
 class _Sources extends StatefulWidget {
   const _Sources({required this.done});
 

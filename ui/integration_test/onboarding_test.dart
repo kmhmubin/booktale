@@ -193,7 +193,7 @@ void main() {
     expect((await backupState()).auto, isFalse, reason: 'Not Now turns daily backup off');
   });
 
-  testWidgets('Add a Source List: a wrong link says so; a GitHub page link finds the list (0.15)', (tester) async {
+  testWidgets('Add a Source List: a wrong link says so (0.15)', (tester) async {
     await start(tester);
     await tap(tester, 'ob-fresh');
     expect(find.text('Add a Source List'), findsOneWidget);
@@ -201,20 +201,6 @@ void main() {
     await tester.enterText(find.byKey(const Key('ob-link-field')), 'not a link');
     await tap(tester, 'ob-next', 1500);
     expect(find.textContaining('No source list at that link'), findsOneWidget);
-
-    // A GitHub file page, the way people share it; HEAD keeps it apart from the bundled test list.
-    await tester.enterText(
-      find.byKey(const Key('ob-link-field')),
-      'https://github.com/kmhmubin/booktale/blob/HEAD/plugins/index.json',
-    );
-    await tap(tester, 'ob-next', 300);
-    await until(tester, find.byKey(const Key('ob-link-preview')));
-    expect(find.textContaining('3 sources'), findsOneWidget);
-    expect(find.textContaining('not Booktale'), findsOneWidget);
-    await tap(tester, 'ob-next', 300);
-    for (final id in ['freewebnovel', 'novelbin', 'royalroad']) {
-      await until(tester, find.byKey(Key('ob-source-$id')));
-    }
   });
 
   testWidgets('Restore My Booktale Library from a file (0.10, 0.13, 0.13b)', (tester) async {

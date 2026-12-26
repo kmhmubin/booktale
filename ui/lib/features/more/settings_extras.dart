@@ -2,6 +2,7 @@ import 'dart:async';
 import 'dart:convert';
 import 'dart:io';
 
+import 'package:flutter/foundation.dart' show LicenseEntry, LicenseEntryWithLineBreaks;
 import 'package:flutter/services.dart';
 import 'package:flutter_svg/flutter_svg.dart';
 import 'package:material_ui/material_ui.dart';
@@ -1264,6 +1265,15 @@ class PrivacyPage extends StatelessWidget {
   );
 }
 
+/// What Flutter's own list leaves out: Booktale's notices, the fonts and the Rust crates (tools/licenses.py).
+Stream<LicenseEntry> bundledLicenses(AssetBundle bundle) async* {
+  final all = await bundle.loadString('assets/licenses.txt', cache: false);
+  for (final entry in all.split('\n${'-' * 80}\n')) {
+    final gap = entry.indexOf('\n\n');
+    yield LicenseEntryWithLineBreaks(entry.substring(0, gap).split('\n'), entry.substring(gap + 2));
+  }
+}
+
 /// Open-Source Licenses (Figma 7.71): the main parts, then every package's full text.
 class LicensesPage extends StatelessWidget {
   const LicensesPage({super.key, required this.version});
@@ -1285,6 +1295,9 @@ class LicensesPage extends StatelessWidget {
               ('Flutter', 'BSD-3-Clause'),
               ('Rust', 'MIT / Apache-2.0'),
               ('flutter_rust_bridge', 'MIT'),
+              ('Mihon (trackers)', 'Apache-2.0'),
+              ('sherpa-onnx', 'Apache-2.0'),
+              ('espeak-ng', 'GPL-3.0'),
               ('Hugeicons', 'MIT'),
               ('SQLite', 'Public Domain'),
               ('Inter, Newsreader', 'OFL-1.1'),
@@ -1298,7 +1311,7 @@ class LicensesPage extends StatelessWidget {
             ),
           ],
         ),
-        pageNote('Booktale is licensed under GPL-3.0.'),
+        pageNote('Booktale is licensed under Apache-2.0.'),
       ],
     );
   }

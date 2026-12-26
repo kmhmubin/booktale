@@ -9,7 +9,7 @@ screens.
 
 ```
 plugins/<id>.js          JS: selectors + URL builders (defineHtmlSource), ~30–60 lines per site
-                         (submodule: github.com/kmhmubin/booktale-extensions)
+                         (your own checkout, not part of this repository)
 bt-sources               Rust: QuickJS sandbox, bt.* host API, typed results, typed errors
 bt-core                  Rust: net (pacing, cookies, challenge detection), storage (books, chapters, cache)
 bt-ffi api/sources.rs    Rust → Dart: one function per screen need, typed errors
@@ -101,8 +101,9 @@ per host, replay from Rust; hosts where replay fails go through `WebFetcher`.
 ## 6. Adding a source (target checklist)
 
 1. `plugins/<id>.js` with `defineHtmlSource`.
-2. Save a list, search, novel, chapter-list and chapter page under `crates/bt-sources/tests/fixtures/<id>/`.
-3. Copy `freewebnovel_fixtures` in `bt-sources/src/source.rs`: it serves the saved pages by URL
+2. Save a list, search, novel, chapter-list and chapter page under `plugins/tests/fixtures/<id>/`
+   (never in this repository).
+3. Copy `freewebnovel_fixtures` in `plugins/tests/sites.rs`: it serves the saved pages by URL
    (`Source::offline`) and checks the contract (titles, covers, paging, status, count, similar, text).
 4. Live check (not built): `booktale-cli test-source <id>`.
 5. No Rust or Flutter change. If one is needed, the contract is missing a field: add it here first.
@@ -149,39 +150,27 @@ per host, replay from Rust; hosts where replay fails go through `WebFetcher`.
 
 9. **Third source: Royal Road (done 2026-12-12):** `plugins/royalroad.js`. Scripts get a Cloudflare check, so
    the app passes it with Verify Site; fixtures were saved from a normal browser visit, trimmed by hand
-   (`tests/fixtures/royalroad`). Full chapter list from the novel page's `window.chapters` JSON; Similar from
+   (`plugins/tests/fixtures/royalroad`). Full chapter list from the novel page's `window.chapters` JSON; Similar from
    `/fictions/similar?fictionId=` (JSON); the anti-copy paragraph each chapter hides with a `display: none`
    class is stripped. Contract additions: `similar` and `content` may be functions.
 
-10. **Plugin repo + Extensions (done 2026-12-12):** the official repository is `plugins/` in this repo:
-    `booktale-cli plugins-index plugins <key>` writes `index.json` (id, name, lang, version, url, sha256,
-    base_url, allowed_domains) and `index.json.sig` (hex Ed25519 over the exact bytes). The signing seed lives
-    outside the repo (`~/.config/booktale/plugin-signing.key`); the app pins the public key
-    (`bt-ffi api/extensions.rs`). The app ships the same index + plugins as a snapshot, so sources work offline
-    and the first install needs no network; the live index is fetched from
-    `raw.githubusercontent.com/kmhmubin/booktale/main/plugins/index.json` once pushed. Every plugin's bytes
-    must match its `sha256`. Other repositories (5.57) join Not Trusted; their extensions, and any update that
-    reaches a new domain, stay off until reviewed (5.36, 5.59). State: settings group `extensions`
-    (installed code + cached indexes). Screens 5.22 entry points, 5.27–5.36, 5.55–5.59. Later: editable
-    Website/Language in Source Settings, per-repo icons.
-    Publishing: bump `version` in the plugin, rerun `plugins-index`, commit both, push.
-    **No sources by default (2026-12-19):** Booktale provides no sources, for copyright safety. Release builds
-    start with no sources and no repository (`set_test_sources(false)` from `main.dart` when `kReleaseMode`);
-    readers add community lists by link (onboarding 0.15, Extensions › Repositories). Debug and profile builds
-    keep `plugins/` as bundled **test sources** until the app is polished. Links that resolve to a list:
-    `github.com/owner/repo` (root `index.json`), `github.com/owner/repo/tree/<branch>/<folder>`,
-    `.../blob/<branch>/<folder>/index.json`, or any URL to a folder or `index.json`. Ours as a community link:
-    `https://github.com/kmhmubin/booktale/tree/main/plugins`.
-    **Own repository (2026-12-24):** the plugins moved to `github.com/kmhmubin/booktale-extensions` (index at
-    its root), checked out here as the `plugins/` submodule (`git submodule update --init`). The official link
-    is now `raw.githubusercontent.com/kmhmubin/booktale-extensions/HEAD/index.json`; saved state pointing at the
-    old one moves over. Adding the official link by hand (onboarding or Repositories) gets the signature check
-    and starts trusted. Only debug builds compile the snapshot in (`cfg(debug_assertions)`); release and
-    profile builds carry no plugin code. A plugin that needs host functions newer than the app's `PLUGIN_API`
-    (bt-core `extensions.rs`) sets `api: N`; older apps drop it from every index. Testing a plugin before it's
-    signed: `tools/serve.sh` in the extensions repo plus Extensions › Repositories › Add Developer Repository
-    (debug builds, `http://127.0.0.1:8000` over `adb reverse`). The fixture tests stay here in `bt-sources`:
-    they test this app's host API against the real plugins; bump the submodule, then run them.
+10. **Repositories + Extensions (done 2026-12-12; no official one since 2026-12-26):** Booktale has no repository
+    and provides no sources. Release and profile builds start empty and carry no plugin code; readers add
+    repositories by link (onboarding 0.15, Extensions › Repositories). A repository is a folder with `index.json`
+    (id, name, lang, version, url, sha256, base_url, allowed_domains), written by
+    `booktale-cli plugins-index <dir> <key>`; every plugin's bytes must match its `sha256`. Repositories join Not
+    Trusted; their extensions, and any update that reaches a new domain, stay off until reviewed (5.36, 5.59).
+    State: settings group `extensions` (installed code + cached indexes).
+    Links that resolve to a list: `github.com/owner/repo` (root `index.json`),
+    `github.com/owner/repo/tree/<branch>/<folder>`, `.../blob/<branch>/<folder>/index.json`, or any URL to a folder
+    or `index.json`. Publishing: bump `version` in the plugin, rerun `plugins-index`, commit both, push.
+    **Test sources:** a plugins checkout at `plugins/` (a folder or a link, ignored by git) is compiled into debug
+    builds only (`bt-ffi/build.rs`), all installed. Its `tests/sites.rs`, when there, runs with bt-sources' tests:
+    real plugins against saved pages. Both are optional.
+    A plugin that needs host functions newer than the app's `PLUGIN_API` (bt-core `extensions.rs`) sets `api: N`;
+    older apps drop it from every index. Testing a plugin before it's published: `tools/serve.sh` in the plugins
+    checkout plus Extensions › Repositories › Add Developer Repository (debug builds, `http://127.0.0.1:8000` over
+    `adb reverse`).
     **Plugin API 2 (2026-12-26),** for WTR-LAB, Fiction Zone and WuxiaWorld: `bt.http.send(url, { method,
     headers, body, binary })` for API requests (a JSON body, or byte lists both ways for gRPC-web),
     `bt.http.cookie(url, name)` for a token a site keeps in a cookie after Sign In (own hosts only),

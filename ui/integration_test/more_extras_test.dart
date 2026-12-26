@@ -586,7 +586,7 @@ void main() {
 
     await tester.pumpWidget(app(const LicensesPage(version: '0.1')));
     await pump(tester);
-    expect(find.text('Booktale is licensed under GPL-3.0.'), findsOneWidget);
+    expect(find.text('Booktale is licensed under Apache-2.0.'), findsOneWidget);
 
     await tester.pumpWidget(app(const ErrorScreen(details: 'boom')));
     await pump(tester);

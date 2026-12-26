@@ -188,7 +188,7 @@ const extensionsFaq = [
   ),
   (
     q: 'Where do extensions come from?',
-    a: 'From repositories, lists of extensions run by the community. Booktale comes with the official one. Add others under Repositories.',
+    a: 'From repositories, lists of extensions run by the community. Booktale comes with none and doesn’t make, check or host them. Add ones you trust under Repositories.',
     link: null,
     url: null,
   ),

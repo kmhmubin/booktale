@@ -655,137 +655,6 @@ mod tests {
         assert!(!host_allowed("notfake.example", &["fake.example".into()]));
     }
 
-    /// FreeWebNovel against pages saved on 2026-12-11: the plugin contract, offline.
-    #[test]
-    fn freewebnovel_fixtures() {
-        let page = |f: &str| std::fs::read_to_string(format!("{}/tests/fixtures/freewebnovel/{f}", env!("CARGO_MANIFEST_DIR"))).unwrap();
-        let novel = "https://freewebnovel.com/novel/shadow-slave";
-        let mut s = Source::load(include_str!("../../../plugins/freewebnovel.js")).unwrap();
-        s.offline = HashMap::from([
-            ("https://freewebnovel.com/sort/most-popular".into(), page("list.html")),
-            ("https://freewebnovel.com/search?keyword=shadow".into(), page("search.html")),
-            ("https://freewebnovel.com/genre/Fantasy".into(), page("genre.html")),
-            (novel.into(), page("novel.html")),
-            (format!("{novel}?ajax=chapters&page=1&pageSize=200"), page("page2.json")),
-            (format!("{novel}?ajax=chapters&page=2&pageSize=200"), page("page2.json")),
-            (format!("{novel}/chapter-1"), page("chapter.html")),
-        ]);
-
-        let list = s.popular(1).unwrap();
-        assert_eq!(list.novels.len(), 20);
-        let first = &list.novels[0];
-        assert_eq!((first.title.as_str(), first.url.as_str()), ("Shadow Slave", novel));
-        assert_eq!((first.chapters, first.genre.as_deref()), (Some(3266), Some("Action")));
-        assert!(first.cover.as_deref().unwrap().ends_with("/1991s.jpg"));
-        assert!(list.has_next);
-        let filters = s.filters().unwrap();
-        assert_eq!(filters.iter().map(|f| f.id.as_str()).collect::<Vec<_>>(), ["sort", "status", "genre"]);
-        assert!(filters[2].optional && filters[2].options.iter().any(|o| o.id == "Martial+Arts" && o.label == "Martial Arts"));
-        let fantasy = HashMap::from([("genre".to_owned(), vec!["Fantasy".to_owned()])]);
-        let genre = s.browse(1, &fantasy).unwrap();
-        assert!(genre.novels.len() == 20 && genre.has_next);
-        assert_eq!(s.browse(1, &HashMap::new()).unwrap(), list, "no picks = Popular");
-        let found = s.search("shadow", 1).unwrap();
-        assert!(found.novels.len() == 20 && found.has_next);
-
-        let t = Instant::now();
-        let d = s.novel(novel).unwrap();
-        eprintln!("novel() parsed in {:?}", t.elapsed());
-        assert_eq!((d.title.as_str(), d.author.as_deref(), d.status.as_deref()), ("Shadow Slave", Some("Guiltythree"), Some("Ongoing")));
-        assert!(d.summary.unwrap().starts_with("Growing up in poverty"));
-        assert!(d.genres.contains(&"Fantasy".to_owned()));
-        assert_eq!((d.chapter_count, d.chapters.len(), d.more_chapters), (Some(3266), 200, true));
-        assert_eq!((d.rating, d.rating_count), (Some(4.6), Some(5977)));
-        assert!(d.similar.len() >= 5, "related novels");
-        assert!(d.similar.iter().all(|n| n.url != novel && n.cover.as_deref().is_some_and(|c| !c.ends_with("ss.jpg"))));
-
-        assert_eq!(s.chapter_page(novel, 2).unwrap().chapters.len(), 200);
-        assert!(s.chapter(&format!("{novel}/chapter-1")).unwrap().len() > 20);
-    }
-
-    /// Fenrir Realm hides decoy rows and zero-width marks in its chapter HTML.
-    #[test]
-    fn fenrir_drops_decoys() {
-        let html = "<style>.x{clip:rect(0,0,0,0)}</style><div class=\\\"x\\\" aria-hidden=\\\"true\\\">JUNK</div><p>Real \\u200bo\\udb40\\udd01ne</p>\
-            <div class=\\\"x\\\" aria-hidden=\\\"true\\\"><p>JUNK2</p></div><p>Real two</p>";
-        let mut s = Source::load(include_str!("../../../plugins/fenrirrealm.js")).unwrap();
-        s.offline = HashMap::from([(
-            "https://fenrirealm.com/api/new/v2/series/x/chapters/1".into(),
-            format!(r#"{{"content_format":"html","content":"{html}"}}"#),
-        )]);
-        let text: Vec<String> = s.chapter("https://fenrirealm.com/series/x/1").unwrap().into_iter().map(|(_, t)| t).collect();
-        assert_eq!(text, ["Real one", "Real two"]);
-    }
-
-    /// NovelBin (novelbin.cc) against pages saved on 2026-12-24.
-    #[test]
-    fn novelbin_fixtures() {
-        let page = |f: &str| std::fs::read_to_string(format!("{}/tests/fixtures/novelbin/{f}", env!("CARGO_MANIFEST_DIR"))).unwrap();
-        let novel = "https://novelbin.cc/book/martial-ascent-to-divinity/";
-        let chapter = "https://novelbin.cc/book/martial-ascent-to-divinity/chapter-1";
-        let mut s = Source::load(include_str!("../../../plugins/novelbin.js")).unwrap();
-        s.offline = HashMap::from([
-            ("https://novelbin.cc/allvisit/".into(), page("list.html")),
-            ("https://novelbin.cc/search?keyword=slave".into(), page("search.html")),
-            (novel.into(), page("novel.html")),
-            (chapter.into(), page("chapter.html")),
-        ]);
-
-        let list = s.popular(1).unwrap();
-        assert_eq!(list.novels.len(), 20);
-        assert!(list.has_next && list.novels.iter().all(|n| n.url.starts_with("https://novelbin.cc/book/")));
-        assert_eq!(s.browse(1, &HashMap::new()).unwrap(), list, "no picks = Popular");
-        let found = s.search("slave", 1).unwrap();
-        assert!(found.novels.iter().any(|n| n.title.starts_with("Slave Harem in the Labyrinth")));
-
-        let d = s.novel(novel).unwrap();
-        assert_eq!((d.title.as_str(), d.author.as_deref()), ("Martial Ascent to Divinity", Some("Eternal Fire")));
-        assert_eq!(d.cover.as_deref(), Some("https://novelbin.cc/files/image/martial-ascent-to-divinity.jpg"));
-        assert_eq!(d.chapters.len(), 839, "30 listed, the rest numbered");
-        assert_eq!(d.chapters[0].url, chapter);
-        assert_eq!(d.chapters[838].url, "https://novelbin.cc/book/martial-ascent-to-divinity/chapter-839");
-
-        assert!(s.chapter(chapter).unwrap().len() > 10);
-    }
-
-    #[test]
-    fn royalroad_fixtures() {
-        let page = |f: &str| std::fs::read_to_string(format!("{}/tests/fixtures/royalroad/{f}", env!("CARGO_MANIFEST_DIR"))).unwrap();
-        let novel = "https://www.royalroad.com/fiction/21220/mother-of-learning";
-        let chapter = format!("{novel}/chapter/301778/1-good-morning-brother");
-        let mut s = Source::load(include_str!("../../../plugins/royalroad.js")).unwrap();
-        s.offline = HashMap::from([
-            ("https://www.royalroad.com/fictions/best-rated".into(), page("list.html")),
-            ("https://www.royalroad.com/fictions/search?title=mother&globalFilters=true".into(), page("search.html")),
-            (novel.into(), page("novel.html")),
-            ("https://www.royalroad.com/fictions/similar?fictionId=21220".into(), page("similar.json")),
-            (chapter.clone(), page("chapter.html")),
-        ]);
-
-        let list = s.popular(1).unwrap();
-        assert_eq!(list.novels.len(), 6);
-        let first = &list.novels[0];
-        assert_eq!((first.title.as_str(), first.url.as_str(), first.chapters), ("Mother of Learning", novel, Some(109)));
-        assert!(first.cover.as_deref().unwrap().contains("royalroadcdn.com/public/covers-full/21220"));
-        assert!(list.has_next);
-        assert!(s.search("mother", 1).unwrap().novels.iter().all(|n| n.title.contains("Mother")));
-
-        let d = s.novel(novel).unwrap();
-        assert_eq!((d.title.as_str(), d.author.as_deref(), d.status.as_deref()), ("Mother of Learning", Some("nobody103"), Some("Completed")));
-        assert!(d.summary.unwrap().contains("Zorian is a teenage mage"));
-        assert_eq!(d.genres, ["Time Loop", "Adventure", "Fantasy", "Mystery", "Magic"]);
-        assert_eq!((d.rating, d.rating_count), (Some(4.8), None));
-        assert!(d.cover.is_some());
-        assert_eq!((d.chapters.len(), d.more_chapters), (8, false));
-        assert_eq!((d.chapters[0].title.as_str(), d.chapters[0].url.as_str()), ("1. Good Morning Brother", chapter.as_str()));
-        assert_eq!(d.similar.len(), 3);
-        assert_eq!(d.similar[0].url, "https://www.royalroad.com/fiction/30737/the-humble-life-of-a-skill-trainer");
-
-        let text = s.chapter(&chapter).unwrap();
-        assert!(text.iter().any(|(_, t)| t.contains("Good Morning Brother")));
-        assert!(!text.iter().any(|(_, t)| t.contains("copied without consent")), "hidden anti-copy line stripped");
-    }
-
     #[test]
     fn a_summary_from_json_loses_its_html() {
         let s = Source::load(
@@ -810,3 +679,8 @@ mod tests {
         assert!(matches!(Source::load("1 + 1"), Err(SourceError::Plugin(_))));
     }
 }
+
+/// Tests of real plugins against saved pages: they live with the plugins, outside this repository.
+#[cfg(all(test, site_tests))]
+#[path = "../../../plugins/tests/sites.rs"]
+mod sites;

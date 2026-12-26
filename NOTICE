@@ -1,0 +1,42 @@
+Booktale
+Copyright 2026 Booktale contributors
+
+Licensed under the Apache License, Version 2.0 (see LICENSE).
+
+This product includes work from other projects:
+
+Mihon (https://github.com/mihonapp/mihon), Apache License 2.0
+  Copyright 2015 Javier Tomás
+  Copyright 2024 Mihon Open Source Project
+  The trackers (crates/bt-core/src/trackers, ui/lib/features/trackers) are modelled on Mihon's and were rewritten
+  in Rust and Dart; the MangaBaka tracker is ported from it.
+
+Xreader, MIT License
+  Copyright (c) 2026 Hyperjoker2511
+  The AI Horde request flow (crates/bt-core/src/horde.rs) follows Xreader's.
+
+Cargokit (ui/rust_builder/cargokit), MIT or Apache License 2.0, changed for this project
+  Copyright 2022 Matej Knopp
+
+Inter, SIL Open Font License 1.1 (ui/assets/fonts/OFL-Inter.txt)
+  Copyright 2016 The Inter Project Authors
+
+Newsreader, SIL Open Font License 1.1 (ui/assets/fonts/OFL-Newsreader.txt)
+  Copyright 2020 The Newsreader Project Authors
+
+Hugeicons (https://hugeicons.com), MIT License
+  The interface icons.
+
+sherpa-onnx (https://github.com/k2-fsa/sherpa-onnx), Apache License 2.0, with ONNX Runtime, MIT License
+  Fetched when the Android app is built, not part of this repository. Version 1.13.8 also contains espeak-ng,
+  GPL-3.0-or-later.
+
+Android builds also use AndroidX and Media3 (Apache License 2.0) and Google's ML Kit and Play services, which are
+under Google's own terms.
+
+The Kokoro voice (Apache License 2.0) is downloaded by the reader and not included.
+
+Series data in tracking comes from the service the reader signs in to. MangaBaka's data is CC BY-NC-SA 4.0
+(https://mangabaka.org/about/data-license).
+
+Names and logos of the tracking services belong to their owners.

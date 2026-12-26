@@ -741,8 +741,8 @@ class _ReposPageState extends State<ReposPage> {
     if (r != null && !r.trusted && mounted) await _review(r);
   }
 
-  /// Debug builds: the plugins a laptop serves over adb (`tools/serve.sh` in booktale-extensions), to test them
-  /// before they're signed.
+  /// Debug builds: the plugins a laptop serves over adb (`tools/serve.sh` in a plugins checkout), to test them
+  /// before they're published.
   Future<void> _addDev() async {
     try {
       final r = await repoAdd(link: 'http://127.0.0.1:8000/index.json');
@@ -788,7 +788,7 @@ class _ReposPageState extends State<ReposPage> {
                   Text(r.trusted ? r.name : link, style: Txt.body, maxLines: 1, overflow: TextOverflow.ellipsis),
                   Text(
                     '${r.count} extension${r.count == 1 ? '' : 's'}${r.official
-                        ? ' · Official'
+                        ? ' · Built in'
                         : r.trusted
                         ? ''
                         : ' · Not verified'}',
@@ -917,7 +917,7 @@ class _RepoDetailPageState extends State<RepoDetailPage> {
     final r = widget.repo;
     return TitlePage(
       children: [
-        pageTitle(r.name, '${r.count} extension${r.count == 1 ? '' : 's'} · ${r.official ? 'Official' : 'Trusted'}'),
+        pageTitle(r.name, '${r.count} extension${r.count == 1 ? '' : 's'} · ${r.official ? 'Built in' : 'Trusted'}'),
         Group(
           children: [
             OptionRow(

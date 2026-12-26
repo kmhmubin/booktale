@@ -1,4 +1,4 @@
-import 'package:flutter/foundation.dart' show kReleaseMode;
+import 'package:flutter/foundation.dart' show LicenseRegistry, kReleaseMode;
 
 import 'l10n/l10n.dart';
 
@@ -8,7 +8,7 @@ import 'package:path_provider/path_provider.dart';
 
 import 'features/listen/cloud_voices.dart' show dropRemovedServices;
 import 'features/more/booktale_folder.dart' show bringLocalBooks, startLogging;
-import 'features/more/settings_extras.dart' show AppLockGate, ErrorScreen, syncAppIcon;
+import 'features/more/settings_extras.dart' show AppLockGate, ErrorScreen, bundledLicenses, syncAppIcon;
 import 'features/onboarding/onboarding.dart';
 import 'features/shell.dart';
 import 'features/more/more_page.dart' show appVersion;
@@ -25,7 +25,8 @@ Future<void> main() async {
   await SystemChrome.setEnabledSystemUIMode(SystemUiMode.edgeToEdge);
   SystemChrome.setSystemUIOverlayStyle(barStyle);
   await RustLib.init();
-  // Booktale provides no sources: release builds start with none; debug and profile keep the test ones.
+  LicenseRegistry.addLicense(() => bundledLicenses(rootBundle));
+  // Booktale provides no sources: only debug builds made with a plugins checkout have test ones.
   setTestSources(on_: !kReleaseMode);
   final quarantined = await libraryOpen(dataDir: (await getApplicationSupportDirectory()).path);
   startLogging();
