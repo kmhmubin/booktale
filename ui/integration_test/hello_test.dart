@@ -821,10 +821,11 @@ void main() {
     await menu('novel-menu-edit');
     await tester.tap(find.byKey(const Key('edit-title')));
     await tester.pumpAndSettle();
-    await tester.enterText(find.byKey(const Key('shelf-name')), 'My Own Title');
-    await tester.tap(find.byKey(const Key('shelf-name-save')));
+    await tester.enterText(find.byKey(const Key('edit-title-field')), 'My Own Title');
+    await tester.pump();
+    await tester.tap(find.byKey(const Key('edit-title-done')));
     await tester.pumpAndSettle();
-    expect(find.byKey(const Key('edit-reset')), findsOneWidget);
+    await until(find.byKey(const Key('edit-reset')));
     await tester.binding.handlePopRoute();
     await tester.pumpAndSettle();
     await tester.scrollUntilVisible(
@@ -841,6 +842,8 @@ void main() {
     await tester.ensureVisible(find.byKey(const Key('edit-reset')));
     await tester.pumpAndSettle();
     await tester.tap(find.byKey(const Key('edit-reset')));
+    await tester.pumpAndSettle();
+    await tester.tap(find.byKey(const Key('edit-reset-confirm')));
     await until(
       find.byWidgetPredicate((w) => w.key == const Key('novel-title') && (w as Text).data == title),
       tries: 60,
@@ -848,6 +851,12 @@ void main() {
 
     // Novel Settings (2.51): chapter numbers only; Reset to Defaults.
     await menu('novel-menu-settings');
+    await tester.scrollUntilVisible(
+      find.byKey(const Key('ns-numbers')),
+      200,
+      scrollable: find.descendant(of: find.byKey(const Key('novel-settings')), matching: find.byType(Scrollable)).first,
+    );
+    await tester.pumpAndSettle();
     await tester.tap(find.byKey(const Key('ns-numbers')));
     await tester.pumpAndSettle();
     expect((await novelSettings(bookId: id)).numbersOnly, isTrue);
@@ -887,6 +896,20 @@ void main() {
       await tester.pump(const Duration(milliseconds: 500));
     }
     // ponytail: cover menu (5.50) checked by hand; after a hold the test device drops taps on the grid, the phone doesn't.
+
+    // A chapter counts as read, and enters History, after 10 s in it.
+    await tester.scrollUntilVisible(
+      find.byKey(const Key('novel-read')),
+      -300,
+      scrollable: find.byType(Scrollable).first,
+    );
+    await tester.tap(find.byKey(const Key('novel-read')));
+    await until(find.byKey(const Key('reader-time-left')));
+    for (var i = 0; i < 24; i++) {
+      await tester.pump(const Duration(milliseconds: 500));
+    }
+    await tester.binding.handlePopRoute();
+    await until(find.byKey(const Key('novel-library')));
 
     // Recent (Figma 4.1–4.8, 4.19): opening the tab checks the library; a first check only sets the baseline, so
     // nothing is new yet. History lists the novel read above.
