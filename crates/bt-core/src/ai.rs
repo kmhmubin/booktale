@@ -316,7 +316,7 @@ pub fn discover_prompt(profile: &str, exclude: &[String], count: usize) -> (Stri
     let user = format!(
         "{profile}\n\nAlready known to them (don't suggest): {skip}\n\n\
          Suggest {count} real, well-known web novels or light novels (translated Chinese/Korean/Japanese, or English \
-         originals like Royal Road) that this reader would love. Use the exact English title readers search for. Only \
+         originals) that this reader would love. Use the exact English title readers search for. Only \
          suggest novels you are sure exist. For each, one sentence (max 20 words) on why it fits this reader. \
          Answer as JSON: {{\"novels\":[{{\"title\":\"…\",\"author\":\"…\",\"reason\":\"…\"}}]}}"
     );
@@ -438,13 +438,13 @@ mod tests {
     }
 
     fn cand(id: &str, title: &str) -> AiCandidate {
-        AiCandidate { id: id.into(), title: title.into(), genres: "Fantasy".into(), source: "NovelBin".into() }
+        AiCandidate { id: id.into(), title: title.into(), genres: "Fantasy".into(), source: "Source".into() }
     }
 
     #[test]
     fn picks_prompt_lists_ids() {
         let (_, user) = picks_prompt("Read: X", &[cand("1", "A")], 8);
-        assert!(user.contains("1 | A | Fantasy | NovelBin"));
+        assert!(user.contains("1 | A | Fantasy | Source"));
         assert!(user.contains("Use only ids from the list"));
         assert!(user.starts_with("Read: X"));
     }

@@ -23,7 +23,7 @@ void main() {
 
   testWidgets('Report a Problem attaches app logs', (tester) async {
     logLine("Local: My Secret Diary.epub isn't a readable EPUB or TXT");
-    logLine('Error: ClientException: failed https://novelbin.me/novel/some-private-title/chapter-9');
+    logLine('Error: ClientException: failed https://site.example/novel/some-private-title/chapter-9');
     for (var i = 0; i < 400; i++) {
       logLine('Error: filler line $i ${'x' * 40}');
     }
@@ -45,10 +45,10 @@ void main() {
     final small = reportUrl(
       'x',
       '1',
-      "10:00:00 Local: Diary.epub isn't a readable EPUB or TXT\n10:00:01 Error: https://novelbin.me/a/b",
+      "10:00:00 Local: Diary.epub isn't a readable EPUB or TXT\n10:00:01 Error: https://site.example/a/b",
     ).queryParameters['body']!;
     expect(small, contains("Local: a file isn't a readable EPUB or TXT"));
-    expect(small, contains('https://novelbin.me/…'));
+    expect(small, contains('https://site.example/…'));
     // Switch off: only what happened.
     expect(reportUrl('Only this', '1', null).queryParameters['body'], 'Only this');
 

@@ -775,7 +775,7 @@ class _ReposPageState extends State<ReposPage> {
               size: 30,
               tint: true,
               child: BtIcon(
-                r.trusted ? (r.official ? 'tick' : 'folder') : 'alert',
+                r.trusted ? 'folder' : 'alert',
                 size: 16,
                 color: r.trusted ? Paper.accent : Paper.danger,
               ),
@@ -788,11 +788,7 @@ class _ReposPageState extends State<ReposPage> {
                 children: [
                   Text(r.trusted ? r.name : link, style: Txt.body, maxLines: 1, overflow: TextOverflow.ellipsis),
                   Text(
-                    '${r.count} extension${r.count == 1 ? '' : 's'}${r.official
-                        ? ' · Built in'
-                        : r.trusted
-                        ? ''
-                        : ' · Not verified'}',
+                    '${r.count} extension${r.count == 1 ? '' : 's'}${r.trusted ? '' : ' · Not verified'}',
                     style: Txt.caption.copyWith(
                       fontWeight: FontWeight.w400, fontVariations: const [FontVariation.weight(400)],
                       color: r.trusted ? Paper.fg2 : Paper.danger,
@@ -918,7 +914,7 @@ class _RepoDetailPageState extends State<RepoDetailPage> {
     final r = widget.repo;
     return TitlePage(
       children: [
-        pageTitle(r.name, '${r.count} extension${r.count == 1 ? '' : 's'} · ${r.official ? 'Built in' : 'Trusted'}'),
+        pageTitle(r.name, '${r.count} extension${r.count == 1 ? '' : 's'} · Trusted'),
         Group(
           children: [
             OptionRow(
@@ -945,22 +941,20 @@ class _RepoDetailPageState extends State<RepoDetailPage> {
               ),
           ],
         ),
-        if (!r.official) ...[
-          const SizedBox(height: 16),
-          Group(
-            children: [
-              OptionRow(
-                label: 'Remove Repository',
-                color: Paper.danger,
-                onTap: () async {
-                  await repoRemove(url: r.url);
-                  if (context.mounted) Navigator.of(context).pop();
-                },
-              ),
-            ],
-          ),
-          pageNote('Installed extensions stay, but won’t get updates from this repository.'),
-        ],
+        const SizedBox(height: 16),
+        Group(
+          children: [
+            OptionRow(
+              label: 'Remove Repository',
+              color: Paper.danger,
+              onTap: () async {
+                await repoRemove(url: r.url);
+                if (context.mounted) Navigator.of(context).pop();
+              },
+            ),
+          ],
+        ),
+        pageNote('Installed extensions stay, but won’t get updates from this repository.'),
       ],
     );
   }

@@ -73,7 +73,8 @@ pub struct Repo {
     /// Index URL.
     pub url: String,
     pub trusted: bool,
-    /// The bundled test sources of a debug build, not a repository the reader added.
+    /// Set only in libraries from early versions, for the repository those came with; the app drops it.
+    #[serde(default)]
     pub official: bool,
     /// Last index fetched.
     pub index: Option<Index>,
@@ -82,8 +83,6 @@ pub struct Repo {
 #[derive(Debug, Clone, Default, PartialEq, Serialize, Deserialize)]
 #[serde(default)]
 pub struct State {
-    /// Set once the first state is written; before that the app's bundled snapshot applies.
-    pub started: bool,
     pub installed: BTreeMap<String, Installed>,
     pub repos: Vec<Repo>,
 }

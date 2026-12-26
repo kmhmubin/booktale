@@ -5,6 +5,7 @@ import 'dart:ui' as ui;
 
 import 'package:booktale/features/browse/extensions.dart' show SourceSettingsPage;
 import 'package:booktale/features/more/backup_page.dart';
+import 'package:booktale/features/more/booktale_folder.dart' show folderWhere;
 import 'package:booktale/features/more/import_backup.dart';
 import 'package:booktale/features/more/more_page.dart';
 import 'package:booktale/features/more/notes_page.dart';
@@ -25,6 +26,8 @@ import 'package:flutter_test/flutter_test.dart';
 import 'package:integration_test/integration_test.dart';
 import 'package:material_ui/material_ui.dart';
 
+import 'sites.dart';
+
 /// Section 7 extras: Notes & Highlights (7.22–7.29), stats extras (7.7–7.14), Settings rows (7.43–7.66),
 /// Backup import (7.39), About (7.68–7.73).
 void main() {
@@ -32,6 +35,7 @@ void main() {
   setUpAll(() async {
     await RustLib.init();
     await libraryOpen(dataDir: (await Directory.systemTemp.createTemp('bt-more')).path);
+    await addSites([siteA.id]);
   });
 
   Future<void> shot() => Future<void>.delayed(Duration(seconds: const bool.fromEnvironment('SHOTS') ? 4 : 0));
@@ -182,7 +186,7 @@ void main() {
     expect(Paper.t, Tokens.nightInk);
     await tester.pumpWidget(app(const AppearancePage()));
     await pump(tester);
-    expect(find.byKey(const Key('theme-nightink')), findsOneWidget);
+    expect(tester.widget<Text>(find.byKey(const Key('appearance-theme-name'))).data, 'Night Ink');
     expect(find.byKey(const Key('theme-golden')), findsNothing, reason: 'needs a 30-day streak');
     await shot();
     await appLook.set(theme: 'paper');
@@ -394,15 +398,18 @@ void main() {
     await tap('notify-backup');
     await const NotifyPrefs().save();
 
-    // Downloads › Save to: this test phone has no SD card, so the card row says so and stays put.
-    await tester.pumpWidget(app(const DownloadSettingsPage()));
-    await until(tester, find.byKey(const Key('downloads-save-to')));
-    await tap('downloads-save-to');
-    expect(find.text('No SD card in this device'), findsOneWidget);
-    await shot();
-    await tap('save-to-card');
-    await tap('save-to-phone');
-    expect(await contentDir(), isNull);
+    // Downloads › Save to: this test phone has no SD card, so the card row says so and stays put. The row isn't
+    // there once the reader picked a Booktale folder.
+    if (await folderWhere() == null) {
+      await tester.pumpWidget(app(const DownloadSettingsPage()));
+      await until(tester, find.byKey(const Key('downloads-save-to')));
+      await tap('downloads-save-to');
+      expect(find.text('No SD card in this device'), findsOneWidget);
+      await shot();
+      await tap('save-to-card');
+      await tap('save-to-phone');
+      expect(await contentDir(), isNull);
+    }
 
     // Appearance: Reduce Motion, Pure black, and the novel page switches.
     await tester.pumpWidget(app(const AppearancePage()));
@@ -437,7 +444,7 @@ void main() {
     Future<BookItem> book(String title) async =>
         (await libraryBooks(hidden: false)).firstWhere((b) => b.title.contains(title));
 
-    // LNReader: a FreeWebNovel novel (its plugin is "FWN.com") kept as a path relative to the site, two chapters
+    // LNReader: a novel kept as a path relative to the site, two chapters
     // read, the second bookmarked.
     final zip = File('${dir.path}/lnreader_backup_2026-12-19.zip')
       ..writeAsBytesSync(
@@ -454,7 +461,7 @@ void main() {
           'NovelAndChapters/5.json': jsonEncode({
             'id': 5,
             'path': 'novel/martial-peak',
-            'pluginId': 'FWN.com',
+            'pluginId': siteA.alias,
             'name': 'Martial Peak',
             'inLibrary': true,
             'chapters': [
@@ -481,16 +488,16 @@ void main() {
       for (final x in (await tester.runAsync(() => bookShelfIds(bookId: mol.id)))!) x.toInt(),
     ], contains(favourites.id.toInt()));
 
-    // QuickNovel: a completed FreeWebNovel novel read to chapter 3, values stored as JSON text.
+    // QuickNovel: a completed novel read to chapter 3, values stored as JSON text.
     final qn = File('${dir.path}/QN_Backup_2026-12-19')
       ..writeAsStringSync(
         jsonEncode({
           'datastore': {
             '_String': {
               'result_bookmarked/1': jsonEncode({
-                'source': 'https://freewebnovel.com/novel/shadow-slave',
+                'source': siteA.novel,
                 'name': 'Shadow Slave',
-                'apiName': 'FreeWebNovel',
+                'apiName': siteA.name,
                 'id': 1,
               }),
               'result_bookmarked_state/1': '3',
@@ -520,8 +527,8 @@ void main() {
     final moved = AppBackup.parse(
       jsonEncode({
         'library': [
-          {'url': 'https://gone.example/novel/mp', 'apiName': 'FreeWebNovel', 'name': 'MARTIAL PEAK'},
-          {'url': 'https://gone.example/novel/ss', 'apiName': 'FreeWebNovel', 'name': 'Shadow Slave (Web Novel)'},
+          {'url': 'https://gone.example/novel/mp', 'apiName': siteA.name, 'name': 'MARTIAL PEAK'},
+          {'url': 'https://gone.example/novel/ss', 'apiName': siteA.name, 'name': 'Shadow Slave (Web Novel)'},
         ],
       }),
     );
@@ -541,10 +548,10 @@ void main() {
     expect(await tester.runAsync(() => joinMatches(moved, r.checks)), 1);
 
     // A source that moved (5.30): its requests go to the new address; empty goes back.
-    await expectLater(setSourceWebsite(id: 'freewebnovel', url: 'not a site'), throwsA(anything));
-    await setSourceWebsite(id: 'freewebnovel', url: 'freewebnovel.com/');
-    expect(sourceWebsite(id: 'freewebnovel'), 'https://freewebnovel.com');
-    final detail = (await tester.runAsync(() => extensionDetail(id: 'freewebnovel')))!;
+    await expectLater(setSourceWebsite(id: siteA.id, url: 'not a site'), throwsA(anything));
+    await setSourceWebsite(id: siteA.id, url: '${Uri.parse(siteA.url).host}/');
+    expect(sourceWebsite(id: siteA.id), siteA.url);
+    final detail = (await tester.runAsync(() => extensionDetail(id: siteA.id)))!;
     await tester.pumpWidget(app(SourceSettingsPage(detail: detail)));
     await pump(tester);
     await tester.tap(find.byKey(const Key('source-website')));
@@ -554,7 +561,7 @@ void main() {
     await tester.enterText(find.byKey(const Key('shelf-name')), '');
     await tester.tap(find.byKey(const Key('shelf-name-save')));
     await pump(tester);
-    expect(sourceWebsite(id: 'freewebnovel'), isNull);
+    expect(sourceWebsite(id: siteA.id), isNull);
   });
 
   testWidgets('Backup import sheet, About sheets, crash screen', (tester) async {
@@ -574,7 +581,7 @@ void main() {
     await pump(tester);
     await tester.tap(find.text('What’s New'));
     await pump(tester);
-    expect(find.text('Have any chapter read aloud.'), findsOneWidget);
+    expect(find.text('Listening Counts'), findsOneWidget);
     await shot();
     await tester.tapAt(const Offset(20, 20));
     await pump(tester, 500);

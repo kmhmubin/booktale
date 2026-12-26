@@ -394,7 +394,7 @@ mod tests {
 
     fn novel(chapters: usize) -> RemoteNovel {
         RemoteNovel {
-            source_id: "freewebnovel".into(),
+            source_id: "site".into(),
             url: "https://x.example/novel/a".into(),
             title: "A".into(),
             author: Some("Ann".into()),
@@ -485,12 +485,12 @@ mod tests {
         assert_eq!((b.total_chapters, b.cover_url.as_deref()), (3, Some("https://x.example/a.jpg")));
 
         let urls = vec!["https://x.example/novel/a".to_string(), "https://x.example/novel/b".to_string()];
-        assert_eq!(store.remote_books("freewebnovel", &urls).unwrap().get(&urls[0]), Some(&(id, false)));
+        assert_eq!(store.remote_books("site", &urls).unwrap().get(&urls[0]), Some(&(id, false)));
         store.restore_books(&[id]).unwrap();
         assert_eq!(store.books(Visibility::ExcludeHidden, None).unwrap().len(), 1);
 
         let ch = store.chapters(id).unwrap();
-        assert_eq!(store.chapter_source(ch[0].id).unwrap(), Some(("freewebnovel".into(), "https://x.example/a/1".into())));
+        assert_eq!(store.chapter_source(ch[0].id).unwrap(), Some(("site".into(), "https://x.example/a/1".into())));
         assert!(!ch[0].downloaded);
         store.save_chapter_text(ch[0].id, vec![(true, "Chapter 1".into()), (false, "Once upon a time.".into())]).unwrap();
         assert!(store.chapters(id).unwrap()[0].downloaded, "fetched text counts as downloaded");

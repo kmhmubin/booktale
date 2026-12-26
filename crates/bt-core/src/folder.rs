@@ -34,7 +34,7 @@ pub struct Entry {
     pub dir: bool,
 }
 
-/// A folder files are opened in by relative path (`Downloads/Royal Road/Mother of Learning/0001 Prologue.zst`).
+/// A folder files are opened in by relative path (`Downloads/<source>/Mother of Learning/0001 Prologue.zst`).
 pub trait Folder: Send + Sync {
     fn open(&self, rel: &str, mode: Mode) -> io::Result<File>;
     /// A file, or a folder with everything in it. Already gone is fine.

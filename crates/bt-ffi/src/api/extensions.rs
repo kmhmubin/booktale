@@ -1,82 +1,23 @@
 //! Extensions and repositories (Figma 5.27–5.36, 5.55–5.59; spec §9.1).
 //!
-//! Booktale provides no sources and has no repository of its own: a release build starts with none, carries no
-//! plugin code, and readers add repositories by link. Debug builds made with a plugins checkout at `plugins/`
-//! (optional, see build.rs) start with those installed, so sources can be tested before any network fetch
-//! ([set_test_sources]). Plugins from repositories the user hasn't trusted, and updates that reach new domains,
-//! stay off until reviewed.
+//! Booktale provides no sources and has no repository of its own: every build starts with none and carries no
+//! plugin code; readers add repositories by link. Plugins from repositories the user hasn't trusted, and updates
+//! that reach new domains, stay off until reviewed.
 
 use bt_core::extensions::{Entry, Index, Installed, PLUGIN_API, Repo, State, index_url, newer, parse_index, sha256_hex, widens};
 use bt_core::net::{DEFAULT_USER_AGENT, Url, get_bytes};
 
 use super::library::with;
 
-/// Stands in for a repository link on the bundled test sources (`Repo::official`); never fetched.
-const BUNDLED: &str = "https://bundled.invalid/index.json";
-
-// ponytail: release and profile builds carry no plugin code.
-#[cfg(debug_assertions)]
-include!(concat!(env!("OUT_DIR"), "/snapshot.rs"));
-#[cfg(not(debug_assertions))]
-const SNAPSHOT_INDEX: &str = "";
-#[cfg(not(debug_assertions))]
-const SNAPSHOT: &[(&str, &str)] = &[];
-#[cfg(not(debug_assertions))]
-const SNAPSHOT_ICONS: &[(&str, &[u8])] = &[];
-
-static TEST_SOURCES: std::sync::atomic::AtomicBool = std::sync::atomic::AtomicBool::new(true);
-
-/// Debug builds start with the bundled test sources, if they were built with any; other builds start with none.
-/// Call before anything reads extensions. A library that already has sources keeps them.
-#[flutter_rust_bridge::frb(sync)]
-pub fn set_test_sources(on: bool) {
-    TEST_SOURCES.store(on, std::sync::atomic::Ordering::Relaxed);
-}
-
-/// The bundled test sources' list; None when this build has none.
-fn snapshot() -> Option<Index> {
-    (!SNAPSHOT_INDEX.is_empty()).then(|| serde_json::from_str(SNAPSHOT_INDEX).expect("bundled index parses"))
-}
-
-/// Saved state; before the first change, the bundled test sources, all installed.
+/// Saved state, without the repository early versions came with. What was installed from it stays.
 pub(crate) fn state() -> Result<State, String> {
-    let s = with(|s| s.extensions())?;
-    let snap = snapshot().filter(|_| TEST_SOURCES.load(std::sync::atomic::Ordering::Relaxed));
-    if s.started {
-        return Ok(rebundle(s, snap));
-    }
-    let Some(index) = snap else {
-        return Ok(State { started: true, installed: Default::default(), repos: Vec::new() });
-    };
-    let installed = index
-        .plugins
-        .iter()
-        .filter_map(|e| {
-            let code = SNAPSHOT.iter().find(|(f, _)| *f == e.url)?.1;
-            Some((e.id.clone(), Installed { entry: e.clone(), repo: BUNDLED.into(), code: code.into(), trusted: true }))
-        })
-        .collect();
-    Ok(State { started: true, installed, repos: vec![bundled_repo(index)] })
-}
-
-fn bundled_repo(index: Index) -> Repo {
-    Repo { url: BUNDLED.into(), trusted: true, official: true, index: Some(index) }
-}
-
-/// Saved state under this build's bundled list. Its versions show as updates; a build without one drops the entry
-/// (also the online repository early versions came with). Installed extensions stay either way.
-fn rebundle(mut s: State, snap: Option<Index>) -> State {
-    let old: Vec<String> = s.repos.iter().filter(|r| r.official).map(|r| r.url.clone()).collect();
+    let mut s = with(|s| s.extensions())?;
     s.repos.retain(|r| !r.official);
-    if let Some(index) = snap {
-        s.installed.values_mut().filter(|i| old.contains(&i.repo)).for_each(|i| i.repo = BUNDLED.into());
-        s.repos.insert(0, bundled_repo(index));
-    }
-    s
+    Ok(s)
 }
 
-/// A source's logo (PNG bytes): bundled for test sources, else fetched from its repository. None when the
-/// repository lists none; the app shows the name's first letter then.
+/// A source's logo (PNG bytes) from its repository. None when the repository lists none; the app shows the name's
+/// first letter then.
 pub fn source_icon(id: String) -> Option<Vec<u8>> {
     let s = state().ok()?;
     // Installed entries saved before logos existed have none: fall back to any listing.
@@ -88,11 +29,6 @@ pub fn source_icon(id: String) -> Option<Vec<u8>> {
         .into_iter()
         .chain(listings.filter(|(_, e)| e.id == id))
         .find_map(|(r, e)| Some((r, e.icon.as_deref()?)))?;
-    if repo == BUNDLED
-        && let Some((_, png)) = SNAPSHOT_ICONS.iter().find(|(i, _)| *i == id)
-    {
-        return Some(png.to_vec());
-    }
     fetch(&resolve(repo, icon).ok()?).ok()
 }
 
@@ -116,13 +52,9 @@ fn load_index(url: &str) -> Result<Index, String> {
     Ok(index)
 }
 
-/// The plugin's code: from the snapshot when it is the bundled version, else downloaded; checked against its hash.
+/// The plugin's code, checked against its hash.
 fn plugin_code(repo: &str, e: &Entry) -> Result<String, String> {
-    let bundled = SNAPSHOT.iter().find(|(f, c)| repo == BUNDLED && *f == e.url && sha256_hex(c.as_bytes()) == e.sha256);
-    let code = match bundled {
-        Some((_, c)) => c.as_bytes().to_vec(),
-        None => fetch(&resolve(repo, &e.url)?)?,
-    };
+    let code = fetch(&resolve(repo, &e.url)?)?;
     if sha256_hex(&code) != e.sha256 {
         return Err(format!("{} doesn't match its repository listing", e.name));
     }
@@ -141,7 +73,7 @@ pub struct ExtensionRow {
     pub needs_review: bool,
     /// Mostly adult fiction: the 18+ label.
     pub nsfw: bool,
-    /// Repository name ("Booktale").
+    /// Repository name.
     pub repo: String,
 }
 
@@ -222,7 +154,7 @@ pub fn extensions_view() -> Result<ExtensionsView, String> {
 pub fn extensions_refresh() -> Result<u32, String> {
     let mut s = state()?;
     let mut failed = 0;
-    for r in s.repos.iter_mut().filter(|r| !r.official) {
+    for r in &mut s.repos {
         match load_index(&r.url) {
             Ok(i) => r.index = Some(i),
             Err(_) => failed += 1,
@@ -360,8 +292,6 @@ pub struct RepoRow {
     pub name: String,
     pub count: u32,
     pub trusted: bool,
-    /// The bundled test sources (debug builds only), not a repository the reader added.
-    pub official: bool,
 }
 
 fn repo_row(r: &Repo) -> RepoRow {
@@ -370,7 +300,6 @@ fn repo_row(r: &Repo) -> RepoRow {
         count: r.index.as_ref().map_or(0, |i| i.plugins.len() as u32),
         url: r.url.clone(),
         trusted: r.trusted,
-        official: r.official,
     }
 }
 
@@ -421,7 +350,7 @@ pub fn repo_trust(url: String) -> Result<(), String> {
 /// Remove Repository (Figma 5.56, 5.59). Installed extensions stay, without updates from it.
 pub fn repo_remove(url: String) -> Result<(), String> {
     let mut s = state()?;
-    s.repos.retain(|r| r.url != url || r.official);
+    s.repos.retain(|r| r.url != url);
     save(&s)
 }
 
@@ -474,45 +403,28 @@ mod tests {
         let installed = |from: &str| -> std::collections::BTreeMap<String, Installed> {
             [(id.clone(), Installed { entry: entry("1.0.0"), repo: from.into(), code: String::new(), trusted: true })].into()
         };
-        let s = State { started: true, installed: installed("own"), repos: vec![repo("own", false, "1.0.1"), repo("other", false, "9.0.0")] };
+        let s = State { installed: installed("own"), repos: vec![repo("own", false, "1.0.1"), repo("other", false, "9.0.0")] };
         assert_eq!(latest(&s, &id).map(|(u, e)| (u, e.version.as_str())), Some(("own", "1.0.1")));
-        let s = State { started: true, installed: installed("own"), repos: vec![repo("own", false, "1.0.1"), repo("trusted", true, "2.0.0")] };
+        let s = State { installed: installed("own"), repos: vec![repo("own", false, "1.0.1"), repo("trusted", true, "2.0.0")] };
         assert_eq!(latest(&s, &id).map(|(u, _)| u), Some("trusted"));
-        let s = State { started: true, installed: Default::default(), repos: vec![repo("other", false, "9.0.0")] };
+        let s = State { installed: Default::default(), repos: vec![repo("other", false, "9.0.0")] };
         assert!(latest(&s, &id).is_none(), "not installed: an untrusted listing is no update source");
     }
 
-    /// Libraries from early versions carry an online repository marked official: a build with test sources takes
-    /// it over, one without drops it, and what's installed stays.
+    /// A new library has no sources and no repository; one from an early version loses the repository it came
+    /// with and keeps what it installed.
     #[test]
-    fn a_saved_official_repository_goes_away() {
-        let old = "https://old.test/index.json";
-        let own = Repo { url: "https://own.test/index.json".into(), trusted: true, official: false, index: None };
-        let s = State {
-            started: true,
-            installed: [("x".to_owned(), Installed { entry: sample(), repo: old.into(), code: "code".into(), trusted: true })].into(),
-            repos: vec![Repo { url: old.into(), trusted: true, official: true, index: None }, own.clone()],
-        };
-        let none = rebundle(s.clone(), None);
-        assert_eq!(none.repos, [own.clone()]);
-        assert_eq!(none.installed, s.installed);
-        let some = rebundle(s, Some(Index { name: "Test".into(), plugins: vec![sample()] }));
-        assert_eq!(some.repos.iter().map(|r| r.url.as_str()).collect::<Vec<_>>(), [BUNDLED, own.url.as_str()]);
-        assert_eq!((some.installed["x"].repo.as_str(), some.installed["x"].code.as_str()), (BUNDLED, "code"));
-    }
-
-    /// A release build starts with no sources and no repository; a debug build with every bundled source, if any.
-    #[test]
-    fn release_builds_start_without_sources() {
+    fn no_sources_and_no_repository_of_our_own() {
         let dir = std::env::temp_dir().join(format!("bt-ext-{}", std::process::id()));
         super::super::library::library_open(dir.display().to_string()).unwrap();
-        set_test_sources(false);
         let s = state().unwrap();
         assert!(s.installed.is_empty() && s.repos.is_empty());
-        set_test_sources(true);
+        let own = Repo { url: "https://own.test/index.json".into(), trusted: true, official: false, index: None };
+        let old = Repo { url: "https://old.test/index.json".into(), official: true, ..own.clone() };
+        let x = Installed { entry: sample(), repo: old.url.clone(), code: "code".into(), trusted: true };
+        save(&State { installed: [("x".to_owned(), x.clone())].into(), repos: vec![old, own.clone()] }).unwrap();
         let s = state().unwrap();
-        assert_eq!(s.installed.len(), snapshot().map_or(0, |i| i.plugins.len()));
-        assert_eq!(s.repos.iter().any(|r| r.official), snapshot().is_some());
+        assert_eq!((s.repos, &s.installed["x"]), (vec![own], &x));
         let _ = std::fs::remove_dir_all(dir);
     }
 }

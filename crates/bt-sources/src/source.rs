@@ -317,7 +317,7 @@ fn page_count() -> usize {
     24
 }
 
-/// One page of a JSON array too big for the sandbox (Cyrisia's whole catalogue, 13 MB): `{"total", "items"}`.
+/// One page of a JSON array too big for the sandbox (a 13 MB catalogue): `{"total", "items"}`.
 /// Rows are read one at a time, so only the page reaches the plugin.
 fn json_page(body: &str, o: &PageOpts) -> Result<String, String> {
     let rows: Vec<&serde_json::value::RawValue> = serde_json::from_str(body).map_err(|e| format!("not a JSON list: {e}"))?;
@@ -603,9 +603,9 @@ mod tests {
 
     #[test]
     fn bare_allowed_domains_count() {
-        let hosts = allowed_hosts(&["https://www.wuxiaworld.com".into(), "api2.wuxiaworld.com".into()]);
-        assert_eq!(hosts, ["www.wuxiaworld.com", "api2.wuxiaworld.com"]);
-        assert!(host_allowed("api2.wuxiaworld.com", &hosts));
+        let hosts = allowed_hosts(&["https://www.site.example".into(), "api2.site.example".into()]);
+        assert_eq!(hosts, ["www.site.example", "api2.site.example"]);
+        assert!(host_allowed("api2.site.example", &hosts));
         assert!(!host_allowed("evil.com", &hosts));
     }
 

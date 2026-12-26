@@ -12,7 +12,9 @@ import 'package:flutter_test/flutter_test.dart';
 import 'package:integration_test/integration_test.dart';
 import 'package:material_ui/material_ui.dart';
 
-/// Onboarding (Figma 0.1–0.21): every path from Welcome to the shell. The import loads FreeWebNovel live.
+import 'sites.dart';
+
+/// Onboarding (Figma 0.1–0.21): every path from Welcome to the shell. The import loads a site live.
 void main() {
   IntegrationTestWidgetsFlutterBinding.ensureInitialized();
   late Directory dir;
@@ -98,6 +100,7 @@ void main() {
   testWidgets('Bring From Another App: each app’s how first, a wrong file, then a Kothagolp backup (0.3–0.9, 0.19)', (
     tester,
   ) async {
+    await addSites([siteA.id]);
     final closed = await start(tester);
 
     // 0.4 comes before the picker: which file, and how to make it. Not Now opens nothing.
@@ -142,8 +145,8 @@ void main() {
       jsonEncode({
         'library': [
           {
-            'url': 'https://freewebnovel.com/novel/shadow-slave',
-            'apiName': 'FreeWebNovel',
+            'url': siteA.novel,
+            'apiName': siteA.name,
             'readingStatus': 'READING',
             'lastReadChapterIndex': 2,
           },
@@ -156,6 +159,7 @@ void main() {
     await tap(tester, 'ob-bring');
     await tap(tester, 'ob-where-ok', 50);
     await until(tester, find.byKey(const Key('ob-welcome-back')), seconds: 90);
+    await pump(tester, 400); // it slides in; a tap on the way is lost
     expect(find.textContaining('1 novel, 1 source'), findsOneWidget);
     final books = await libraryBooks(hidden: false);
     expect(books.map((b) => b.title), contains('Shadow Slave'));
@@ -173,8 +177,13 @@ void main() {
     final closed = await start(tester);
     await tap(tester, 'ob-fresh');
     expect(find.byKey(const Key('ob-sources')), findsOneWidget);
-    await tap(tester, 'ob-community');
-    await until(tester, find.byKey(const Key('ob-source-freewebnovel')));
+    // 0.15: paste the repository's link, look at it, trust it.
+    await tap(tester, 'ob-by-link');
+    await tester.enterText(find.byKey(const Key('ob-link-field')), siteRepo);
+    await tap(tester, 'ob-next');
+    await until(tester, find.byKey(const Key('ob-link-preview')));
+    await tap(tester, 'ob-next');
+    await until(tester, find.byKey(Key('ob-source-${siteA.id}')));
     expect(find.textContaining('Continue With'), findsOneWidget, reason: 'installed sources start on');
     await tap(tester, 'ob-next', 800);
 

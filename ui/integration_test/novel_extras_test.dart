@@ -15,14 +15,17 @@ import 'package:flutter_test/flutter_test.dart';
 import 'package:integration_test/integration_test.dart';
 import 'package:material_ui/material_ui.dart';
 
+import 'sites.dart';
+
 /// Novel page extras: rating (2.15), title/author hold (2.6, 2.7), Cover Viewer (2.8), Export as EPUB (2.48, 2.49),
-/// AI Off (2.1b) and the AI screens (2.27–2.41). The novel page part loads FreeWebNovel live.
+/// AI Off (2.1b) and the AI screens (2.27–2.41). The novel page part loads a site live.
 void main() {
   IntegrationTestWidgetsFlutterBinding.ensureInitialized();
   setUpAll(() async {
     Golpo.animate = false; // the screens below settle; Golpo's idle loop never would
     await RustLib.init();
     await libraryOpen(dataDir: (await Directory.systemTemp.createTemp('bt-extras')).path);
+    await addSites([siteA.id]);
   });
 
   /// --dart-define=SHOTS=true holds each screen so `adb exec-out screencap` can catch it.
@@ -43,12 +46,12 @@ void main() {
 
   Widget app(Widget home) => MaterialApp(key: UniqueKey(), theme: Paper.theme(), home: home);
 
-  const url = 'https://freewebnovel.com/novel/shadow-slave';
+  final url = siteA.novel;
 
   testWidgets('Novel page: rating, hold menus, cover, export, AI off and on', (tester) async {
-    final source = (await sourcesList()).firstWhere((s) => s.id == 'freewebnovel');
+    final source = (await sourcesList()).firstWhere((s) => s.id == siteA.id);
     final info = await sourceNovel(sourceId: source.id, url: url);
-    expect(info.rating, isNotNull, reason: 'FreeWebNovel shows a score');
+    expect(info.rating, isNotNull, reason: 'the site shows a score');
     // Two chapters on the phone, for Export.
     final chapters = await bookChapters(bookId: info.bookId);
     for (final c in chapters.take(2)) {
@@ -73,7 +76,7 @@ void main() {
     await pump(tester);
     expect(find.byKey(const Key('ratings')), findsOneWidget);
     expect(find.text('out of 5'), findsOneWidget);
-    expect(find.textContaining('ratings on FreeWebNovel'), findsOneWidget);
+    expect(find.textContaining('ratings on ${siteA.name}'), findsOneWidget);
     await shot();
     Navigator.of(tester.element(find.byKey(const Key('ratings')))).pop();
     await pump(tester, 400);

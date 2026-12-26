@@ -15,6 +15,8 @@ import 'package:flutter_test/flutter_test.dart';
 import 'package:integration_test/integration_test.dart';
 import 'package:material_ui/material_ui.dart';
 
+import 'sites.dart';
+
 /// Novels whose source isn't installed: Library banner, More › Update Problems, and moving them together (live sites).
 void main() {
   IntegrationTestWidgetsFlutterBinding.ensureInitialized();
@@ -23,12 +25,13 @@ void main() {
     Golpo.animate = false;
     await RustLib.init();
     await libraryOpen(dataDir: (await Directory.systemTemp.createTemp('bt-dead')).path);
+    await addSites([siteA.id, siteC.id, siteD.id]);
     // This test uninstalls sources: never on a real library.
     if ((await libraryBooks(hidden: false)).isNotEmpty) throw StateError('not the empty test library');
     await setAppPref(key: 'whats-new-seen', value: appVersion);
-    ids.add((await sourceNovel(sourceId: 'freewebnovel', url: 'https://freewebnovel.com/novel/shadow-slave')).bookId);
-    final other = (await sourceNovels(sourceId: 'novelcool', query: null, picked: const [], page: 1)).novels[1];
-    ids.add((await sourceNovel(sourceId: 'novelcool', url: other.url)).bookId);
+    ids.add((await sourceNovel(sourceId: siteA.id, url: siteA.novel)).bookId);
+    final other = (await sourceNovels(sourceId: siteC.id, query: null, picked: const [], page: 1)).novels[1];
+    ids.add((await sourceNovel(sourceId: siteC.id, url: other.url)).bookId);
     await restoreBooks(bookIds: Int64List.fromList(ids));
   });
 
@@ -62,13 +65,13 @@ void main() {
 
   testWidgets('Dead sources: banner, page, move together', (tester) async {
     expect(await updateProblems(), isEmpty);
-    for (final id in ['freewebnovel', 'novelcool']) {
+    for (final id in [siteA.id, siteC.id]) {
       await extensionUninstall(id: id);
     }
     await expectLater(updateBook(bookId: ids.first), throwsA(isA<SourceFailure>()));
     final dead = await updateProblems();
     expect(dead.map((p) => p.problem).toSet(), {SourceProblem.removed});
-    expect(dead.map((p) => p.sourceName).toSet(), {'FreeWebNovel', 'NovelCool'});
+    expect(dead.map((p) => p.sourceName).toSet(), {siteA.name, siteC.name});
 
     await tester.pumpWidget(BooktaleApp(key: UniqueKey()));
     await wait(tester, key('broken-open'));
@@ -84,21 +87,21 @@ void main() {
     await shot('ds-select');
     await tester.tap(find.descendant(of: find.byType(SelectBar), matching: find.text('Move')));
     await tester.pumpAndSettle();
-    await wait(tester, key('move-many-libread'));
+    await wait(tester, key('move-many-${siteD.id}'));
     expect(find.textContaining('different sources'), findsOneWidget);
-    await tap(tester, key('move-many-libread'));
+    await tap(tester, key('move-many-${siteD.id}'));
     await tap(tester, key('find-matches'));
     await wait(tester, key('move-many-go'), seconds: 60);
     await shot('ds-review');
     await tap(tester, key('move-many-go'));
     await wait(tester, find.textContaining('moved'), seconds: 60);
     expect((await updateProblems()).map((p) => p.book.id), isNot(contains(ids.first)));
-    expect((await libraryBooks(hidden: false)).map((b) => b.sourceId), contains('libread'));
+    expect((await libraryBooks(hidden: false)).map((b) => b.sourceId), contains(siteD.id));
     Toast.hide();
   });
 
   testWidgets('Banner closes, More keeps the count', (tester) async {
-    await extensionUninstall(id: 'libread');
+    await extensionUninstall(id: siteD.id);
     final n = (await updateProblems()).length;
     expect(n, 2);
     await tester.pumpWidget(BooktaleApp(key: UniqueKey()));
@@ -122,6 +125,7 @@ void main() {
   });
 
   testWidgets('Extensions header', (tester) async {
+    await extensionInstall(id: siteD.id); // the tests before took them all away
     await tester.pumpWidget(const MaterialApp(home: ExtensionsPage()));
     await wait(tester, find.text('Installed'));
     await shot('ds-extensions');

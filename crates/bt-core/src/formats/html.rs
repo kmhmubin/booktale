@@ -133,7 +133,7 @@ mod tests {
 
     #[test]
     fn damaged_text_is_repaired() {
-        // FuckNovelPia: a double-encoded BOM before the text (24 Dec 2026).
+        // One site sends a double-encoded BOM before the text (24 Dec 2026).
         assert!(html_paragraphs("<div>\u{EF}\u{BB}\u{BF}\n<p>\u{FEFF}Hi\u{200B}!</p></div>") == [(false, "Hi!".to_string())]);
         assert_eq!(
             html_paragraphs("<p>â€œCafÃ© time,â€\u{9D} she said.</p><p>“Fine” — Ã is a letter</p><p>ক্‍ষ 👩‍💻</p>"),

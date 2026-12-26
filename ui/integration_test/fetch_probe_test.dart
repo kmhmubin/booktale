@@ -3,6 +3,8 @@ import 'package:booktale/src/rust/frb_generated.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:integration_test/integration_test.dart';
 
+import 'sites.dart';
+
 /// Challenge ladder step 1 from the phone: plain Rust fetch (rustls + bundled roots on Android).
 void main() {
   IntegrationTestWidgetsFlutterBinding.ensureInitialized();
@@ -11,9 +13,7 @@ void main() {
   testWidgets('plain fetch from the device', (t) async {
     for (final url in [
       'https://example.com/',
-      'https://www.scribblehub.com/',
-      'https://www.wuxiabox.com/',
-      'https://www.royalroad.com/',
+      for (final s in checkedSites.split(',')) if (s.isNotEmpty) s,
     ]) {
       final r = await t.runAsync(() => fetchProbe(url: url, cookie: null, userAgent: null));
       // ignore: avoid_print

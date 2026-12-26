@@ -20,8 +20,10 @@ import 'package:flutter_test/flutter_test.dart';
 import 'package:integration_test/integration_test.dart';
 import 'package:material_ui/material_ui.dart';
 
+import 'sites.dart';
+
 /// Reading features carried over from Kothagolp: hidden titles and credits, spacing, Night Warmth, Screen Rotation,
-/// voice pitch, Refresh Novel Details (live FreeWebNovel).
+/// voice pitch, Refresh Novel Details (live).
 void main() {
   IntegrationTestWidgetsFlutterBinding.ensureInitialized();
   late final int book;
@@ -29,6 +31,7 @@ void main() {
     Golpo.animate = false;
     await RustLib.init();
     await libraryOpen(dataDir: (await Directory.systemTemp.createTemp('bt-ports')).path);
+    await addSites([siteA.id]);
     await setAppPref(key: 'whats-new-seen', value: appVersion); // its sheet would cover the first screen
     final text = StringBuffer('Chapter 1: The Bell\n\nThe Bell\n\nTranslator: Ann\n\n');
     for (var i = 0; i < 40; i++) {
@@ -173,7 +176,7 @@ void main() {
   });
 
   testWidgets('Refresh Novel Details: loads again, keeps edits', (tester) async {
-    final info = await sourceNovel(sourceId: 'freewebnovel', url: 'https://freewebnovel.com/novel/shadow-slave');
+    final info = await sourceNovel(sourceId: siteA.id, url: siteA.novel);
     expect(await refreshTargets(), isEmpty, reason: 'only library novels');
     await restoreBooks(bookIds: Int64List.fromList([info.bookId]));
     expect((await refreshTargets()).map((t) => t.bookId), [info.bookId]);

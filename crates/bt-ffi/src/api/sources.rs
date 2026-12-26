@@ -34,7 +34,7 @@ pub fn source_website(id: String) -> Option<String> {
     super::library::app_pref(format!("source.{id}.website")).filter(|w| !w.is_empty())
 }
 
-/// Send the source's requests to a new website (`novelbin.com` or `https://…`); empty goes back to the
+/// Send the source's requests to a new website (`new-site.com` or `https://…`); empty goes back to the
 /// plugin's own. Saved novels keep working: only where requests go changes.
 // ponytail: covers the library already saved stay on the old address until the novel is refreshed.
 pub fn set_source_website(id: String, url: String) -> Result<(), String> {
@@ -80,7 +80,7 @@ pub enum SourceProblem {
     Gone,
     /// The novel's source isn't installed, or is off until reviewed. Only in Update Problems.
     Removed,
-    /// The page needs the reader signed in to the site (WTR-LAB past chapter 10, paid chapters): Sign In, then retry.
+    /// The page needs the reader signed in to the site (later or paid chapters): Sign In, then retry.
     SignIn,
 }
 

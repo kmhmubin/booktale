@@ -5,7 +5,7 @@ use std::time::{Duration, Instant};
 
 use rquickjs::{CatchResultExt, Coerced, Context, Runtime};
 
-/// Per-runtime memory cap (spec §9.1). Was 32 MB: NovelCool's Martial Lord page (4.5 MB, 5,461 chapters) ran out
+/// Per-runtime memory cap (spec §9.1). Was 32 MB: one long novel's page (4.5 MB, 5,461 chapters) ran out
 /// and failed as "Couldn't Read" (24 Dec 2026); it needs 48. 64 leaves room for a novel twice that size. Each
 /// call gets a fresh runtime, so the memory is held only while a page is parsed.
 pub const MEMORY_LIMIT_BYTES: usize = 64 * 1024 * 1024;

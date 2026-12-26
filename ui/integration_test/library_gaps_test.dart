@@ -7,8 +7,8 @@ import 'package:booktale/features/browse/move_options.dart';
 import 'package:booktale/features/browse/move_source.dart';
 import 'package:booktale/features/library/find_chapters.dart';
 import 'package:booktale/features/library/hidden_shelf.dart';
+import 'package:booktale/features/more/more_page.dart' show appVersion;
 import 'package:booktale/main.dart';
-import 'package:booktale/src/rust/api/extensions.dart';
 import 'package:booktale/src/rust/api/library.dart';
 import 'package:booktale/src/rust/api/sources.dart';
 import 'package:booktale/src/rust/frb_generated.dart';
@@ -19,6 +19,8 @@ import 'package:flutter_test/flutter_test.dart';
 import 'package:integration_test/integration_test.dart';
 import 'package:material_ui/material_ui.dart';
 
+import 'sites.dart';
+
 /// Library gaps: empty shelf (1.11), Hidden Shelf settings (1.42), Move N Novels (1.45), Find Chapters (1.52).
 void main() {
   IntegrationTestWidgetsFlutterBinding.ensureInitialized();
@@ -26,6 +28,8 @@ void main() {
     Golpo.animate = false; // the screens below settle; Golpo's idle loop never would
     await RustLib.init();
     await libraryOpen(dataDir: (await Directory.systemTemp.createTemp('bt-gaps')).path);
+    await addSites([siteB.id]);
+    await setAppPref(key: 'whats-new-seen', value: appVersion); // its sheet would cover the first screen
   });
 
   /// --dart-define=SHOTS=true holds each screen so `adb exec-out screencap` can catch it.
@@ -156,7 +160,7 @@ void main() {
   testWidgets('Move Options: order, not searched, after moving (Figma 1.45b)', (tester) async {
     SourceInfo src(String id, String name) =>
         SourceInfo(id: id, name: name, baseUrl: '', lang: 'en', filters: const [], pinned: false, nsfw: false, byAuthor: false);
-    final sources = [src('rr', 'Royal Road'), src('ww', 'Wuxia World'), src('sh', 'Scribble Hub')];
+    final sources = [src('rr', 'Red Road'), src('ww', 'Wide World'), src('sh', 'Story House')];
     await tester.pumpWidget(
       host((c) => Navigator.of(c).push(MaterialPageRoute<void>(builder: (_) => MoveOptionsPage(sources: sources)))),
     );
@@ -166,7 +170,7 @@ void main() {
     expect(find.text('Move Options'), findsOneWidget);
     await shot();
 
-    await tester.tap(find.text('Scribble Hub')); // stop searching it
+    await tester.tap(find.text('Story House')); // stop searching it
     await pump(tester);
     expect(find.text('Not searched · tap to add'), findsOneWidget);
     await tester.drag(find.byType(ListView).first, const Offset(0, -500));
@@ -181,8 +185,7 @@ void main() {
   });
 
   testWidgets('Search Manually rows show the author (Figma 1.47d)', (tester) async {
-    setTestSources(on_: true);
-    final nb = (await sourcesList()).firstWhere((s) => s.id == 'novelbin');
+    final nb = (await sourcesList()).firstWhere((s) => s.id == siteB.id);
     await tester.pumpWidget(
       host(
         (c) => Navigator.of(c).push(
@@ -201,7 +204,7 @@ void main() {
       await tester.pump();
     }
     await pump(tester);
-    expect(find.text('Guiltythree'), findsWidgets); // live novelbin.me search; no chapter count there, so no ·
+    expect(find.textContaining('Guiltythree'), findsWidgets); // live search
     await shot();
   });
 

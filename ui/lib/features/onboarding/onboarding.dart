@@ -1169,28 +1169,10 @@ class _ClosingState extends State<_Closing> {
 // ---------------------------------------------------------------- 0D Start Fresh.
 
 /// Where Do Novels Come From (0.14). Booktale provides no sources: lists come from the community, by link.
-/// Debug builds also offer their bundled test sources, if any.
-class _Sources extends StatefulWidget {
+class _Sources extends StatelessWidget {
   const _Sources({required this.done});
 
   final _Done done;
-
-  @override
-  State<_Sources> createState() => _SourcesState();
-}
-
-class _SourcesState extends State<_Sources> {
-  RepoRow? _test;
-
-  @override
-  void initState() {
-    super.initState();
-    reposList()
-        .then((r) {
-          if (mounted) setState(() => _test = r.where((x) => x.official).firstOrNull);
-        })
-        .catchError((_) {});
-  }
 
   @override
   Widget build(BuildContext context) => _Step(
@@ -1205,16 +1187,8 @@ class _SourcesState extends State<_Sources> {
         icon: 'globe',
         title: 'Add a Source List',
         text: 'Paste a link to a list someone shared',
-        onTap: () => _go(context, _ListByLink(done: widget.done)),
+        onTap: () => _go(context, _ListByLink(done: done)),
       ),
-      if (_test case final r?)
-        _Choice(
-          key: const Key('ob-community'),
-          icon: 'extension',
-          title: 'Test Sources',
-          text: 'Debug builds only · ${r.count} sources',
-          onTap: () => _go(context, _PickSources(repo: r, done: widget.done)),
-        ),
       const SizedBox(height: 6),
       Text(
         'Booktale doesn’t make, check or host community sources.',
@@ -1223,7 +1197,7 @@ class _SourcesState extends State<_Sources> {
       ),
     ],
     link: 'Not Now',
-    onLink: () => _go(context, _Taste(done: widget.done)),
+    onLink: () => _go(context, _Taste(done: done)),
   );
 }
 
@@ -1308,9 +1282,9 @@ class _ListByLinkState extends State<_ListByLink> {
             children: [
               IconRow(
                 key: const Key('ob-link-preview'),
-                icon: r.official ? 'tick' : 'alert',
+                icon: 'alert',
                 label: '${r.name} · ${r.count} source${r.count == 1 ? '' : 's'}',
-                detail: 'Run by its owner, not Booktale. Add only lists you trust.',
+                detail: 'Run by its owner, not by Booktale',
                 trailing: const SizedBox(),
               ),
             ],
@@ -1318,7 +1292,7 @@ class _ListByLinkState extends State<_ListByLink> {
         ],
         const SizedBox(height: 14),
         Text(
-          'A source only reads the website it’s made for. It can’t see your library, notes or files.',
+          'Add only lists you trust. A source only reads the website it’s made for. It can’t see your library, notes or files.',
           textAlign: TextAlign.center,
           style: Txt.caption.copyWith(fontWeight: FontWeight.w400, fontVariations: const [FontVariation.weight(400)]),
         ),

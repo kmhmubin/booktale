@@ -14,13 +14,16 @@ import 'package:flutter_test/flutter_test.dart';
 import 'package:integration_test/integration_test.dart';
 import 'package:material_ui/material_ui.dart';
 
-/// For You (Figma 5.1–5.21). Picks load from FreeWebNovel and NovelBin live.
+import 'sites.dart';
+
+/// For You (Figma 5.1–5.21). Picks load live from two sites.
 void main() {
   IntegrationTestWidgetsFlutterBinding.ensureInitialized();
   setUpAll(() async {
     Golpo.animate = false; // the screens below settle; Golpo's idle loop never would
     await RustLib.init();
     await libraryOpen(dataDir: (await Directory.systemTemp.createTemp('bt-foryou')).path);
+    await addSites([siteA.id, siteB.id]);
   });
 
   Future<void> pump(WidgetTester tester, [int ms = 150]) async {
@@ -49,7 +52,7 @@ void main() {
     await until(tester, find.byKey(const Key('foryou-start')));
 
     // One library novel with genres and related novels teaches For You.
-    final info = await sourceNovel(sourceId: 'freewebnovel', url: 'https://freewebnovel.com/novel/shadow-slave');
+    final info = await sourceNovel(sourceId: siteA.id, url: siteA.novel);
     await restoreBooks(bookIds: Int64List.fromList([info.bookId]));
     libraryChanged.value++;
     await until(tester, find.byKey(const Key('foryou-top')), seconds: 120);
@@ -147,6 +150,9 @@ void main() {
     expect(find.text('The AI is busy right now. Try again in a minute.'), findsOneWidget);
     // Answers: the row of picks, chosen only from what For You found.
     busy = false;
+    // Clear of the title bar over the top of the list.
+    await Scrollable.ensureVisible(tester.element(find.byKey(const Key('ai-picks-error'))), alignment: 0.5);
+    await pump(tester);
     await tester.tap(find.descendant(of: find.byKey(const Key('ai-picks-error')), matching: find.text('Try Again')));
     await until(tester, find.byKey(const Key('row-ai')));
     expect(asked, contains('Reader profile'));

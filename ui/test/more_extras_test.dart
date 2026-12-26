@@ -26,8 +26,8 @@ void main() {
     final b = AppBackup.parse('''{
       "version": 2,
       "library": [
-        {"url": "u1", "name": "A", "apiName": "RoyalRoad", "readingStatus": "READING", "lastReadChapterIndex": 4},
-        {"url": "u2", "name": "B", "apiName": "RoyalRoad", "readingStatus": "COMPLETED", "deletedAt": 5}
+        {"url": "u1", "name": "A", "apiName": "SiteOne", "readingStatus": "READING", "lastReadChapterIndex": 4},
+        {"url": "u2", "name": "B", "apiName": "SiteOne", "readingStatus": "COMPLETED", "deletedAt": 5}
       ],
       "bookmarks": [{"novelUrl": "u1", "chapterUrl": "c1", "textSnippet": "a line"}, {"novelUrl": "u1", "chapterUrl": "c2"}],
       "readChapters": [{"chapterUrl": "c1", "novelUrl": "u1", "readAt": 1}, {"chapterUrl": "c2", "novelUrl": "u1", "readAt": 1, "unreadAt": 2}]
@@ -41,7 +41,7 @@ void main() {
 
   test('Novery backups read like Kothagolp ones, told apart by file name', () {
     const novery =
-        '{"version": 1, "library": [{"url": "https://novelbin.com/b/x", "name": "X", "apiName": "NovelBin"}]}';
+        '{"version": 1, "library": [{"url": "https://site-two.example/b/x", "name": "X", "apiName": "SiteTwo"}]}';
     expect(AppBackup.parse(novery, name: 'novery_backup_2026-12-19_1200.novery').app, 'Novery');
     expect(AppBackup.parse(novery, name: 'kothagolp_backup_2026-12-19_1200.kothagolp').app, 'Kothagolp');
   });
@@ -53,13 +53,13 @@ void main() {
         'datastore': {
           '_String': {
             'result_bookmarked/7': v({
-              'source': 'https://www.royalroad.com/fiction/1',
+              'source': 'https://www.site-one.example/fiction/1',
               'name': 'A',
-              'apiName': 'Royal Road',
+              'apiName': 'Site One',
               'id': 7,
             }),
             'result_bookmarked_state/7': '5',
-            'downloads_data/9': v({'source': 'https://novelping.com/b/b', 'name': 'B', 'apiName': 'NovelBin'}),
+            'downloads_data/9': v({'source': 'https://old.example/b/b', 'name': 'B', 'apiName': 'SiteTwo'}),
             'reader_epub_position/A': '3',
             'reader_epub_position_read/A/0': '100',
             'reader_epub_position_read/A/2': '200',
@@ -103,7 +103,7 @@ void main() {
           jsonEncode({
             'id': 10,
             'path': 'fiction/123',
-            'pluginId': 'royalroad',
+            'pluginId': 'siteone',
             'name': 'A',
             'inLibrary': true,
             'chapters': [
@@ -115,7 +115,7 @@ void main() {
           jsonEncode({
             'id': 11,
             'path': 'novel/b',
-            'pluginId': 'FWN.com',
+            'pluginId': sourceAliases.keys.first,
             'name': 'B',
             'inLibrary': true,
             'chapters': [],
@@ -139,12 +139,12 @@ void main() {
     expect(b.bookmarks, [
       {'novelUrl': 'fiction/123', 'chapterIndex': 1},
     ]);
-    expect(sourceKey(b.novels.last['apiName'] as String), 'freewebnovel');
+    expect(sourceKey(b.novels.last['apiName'] as String), sourceAliases.values.first);
   });
 
   test('a novel on a moved site lands on our copy of it', () {
-    expect(onSite('https://novelping.com/b/slug', 'https://novelbin.me'), 'https://novelbin.me/b/slug');
-    expect(onSite('fiction/123', 'https://www.royalroad.com/'), 'https://www.royalroad.com/fiction/123');
-    expect(onSite('/novel/x?p=1', 'https://freewebnovel.com'), 'https://freewebnovel.com/novel/x?p=1');
+    expect(onSite('https://old.example/b/slug', 'https://new.example'), 'https://new.example/b/slug');
+    expect(onSite('fiction/123', 'https://www.site-one.example/'), 'https://www.site-one.example/fiction/123');
+    expect(onSite('/novel/x?p=1', 'https://site.example'), 'https://site.example/novel/x?p=1');
   });
 }

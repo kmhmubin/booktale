@@ -297,7 +297,7 @@ mod tests {
     fn novel(store: &Store, url: &str, n: usize) -> (i64, Vec<i64>) {
         let id = store
             .save_remote(&RemoteNovel {
-                source_id: "freewebnovel".into(),
+                source_id: "site".into(),
                 url: url.into(),
                 title: url.into(),
                 author: None,

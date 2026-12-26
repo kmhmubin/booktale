@@ -265,7 +265,7 @@ fn test_source(path: &str) -> Result<(), Box<dyn std::error::Error>> {
     }
     let ch = novel.chapters.first().ok_or("novel: no chapters")?;
 
-    // A site that keeps chapters for its members (Fiction Zone) can't be read signed out: list and novel passed.
+    // A site that keeps chapters for its members can't be read signed out: list and novel passed.
     let paras = match src.chapter(&ch.url) {
         Err(bt_sources::SourceError::SignInRequired(why)) => {
             println!("  chapter   {}: needs sign-in ({why})", ch.title);

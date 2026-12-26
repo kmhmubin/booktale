@@ -1,4 +1,4 @@
-import 'package:flutter/foundation.dart' show LicenseRegistry, kReleaseMode;
+import 'package:flutter/foundation.dart' show LicenseRegistry;
 
 import 'l10n/l10n.dart';
 
@@ -12,7 +12,6 @@ import 'features/more/settings_extras.dart' show AppLockGate, ErrorScreen, bundl
 import 'features/onboarding/onboarding.dart';
 import 'features/shell.dart';
 import 'features/more/more_page.dart' show appVersion;
-import 'src/rust/api/extensions.dart' show setTestSources;
 import 'src/rust/api/library.dart';
 import 'src/rust/frb_generated.dart';
 import 'theme/components.dart';
@@ -26,9 +25,18 @@ Future<void> main() async {
   SystemChrome.setSystemUIOverlayStyle(barStyle);
   await RustLib.init();
   LicenseRegistry.addLicense(() => bundledLicenses(rootBundle));
-  // Booktale provides no sources: only debug builds made with a plugins checkout have test ones.
-  setTestSources(on_: !kReleaseMode);
-  final quarantined = await libraryOpen(dataDir: (await getApplicationSupportDirectory()).path);
+  await _start();
+}
+
+Future<void> _start() async {
+  final String? quarantined;
+  try {
+    quarantined = await libraryOpen(dataDir: (await getApplicationSupportDirectory()).path);
+  } catch (e) {
+    // The library couldn't be opened now (a full device, say): it is untouched, so say so and try again.
+    runApp(MaterialApp(key: UniqueKey(), theme: Paper.theme(), home: ErrorScreen(details: '$e', onRestart: _start)));
+    return;
+  }
   startLogging();
   bringLocalBooks();
   await dropRemovedServices();

@@ -14,7 +14,7 @@ import 'package:flutter_rust_bridge/flutter_rust_bridge_for_generated.dart';
 String? sourceWebsite({required String id}) =>
     RustLib.instance.api.crateApiSourcesSourceWebsite(id: id);
 
-/// Send the source's requests to a new website (`novelbin.com` or `https://…`); empty goes back to the
+/// Send the source's requests to a new website (`new-site.com` or `https://…`); empty goes back to the
 /// plugin's own. Saved novels keep working: only where requests go changes.
 Future<void> setSourceWebsite({required String id, required String url}) =>
     RustLib.instance.api.crateApiSourcesSetSourceWebsite(id: id, url: url);
@@ -656,7 +656,7 @@ enum SourceProblem {
   /// The novel's source isn't installed, or is off until reviewed. Only in Update Problems.
   removed,
 
-  /// The page needs the reader signed in to the site (WTR-LAB past chapter 10, paid chapters): Sign In, then retry.
+  /// The page needs the reader signed in to the site (later or paid chapters): Sign In, then retry.
   signIn,
 }
 

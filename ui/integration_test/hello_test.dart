@@ -25,6 +25,8 @@ import 'package:flutter_test/flutter_test.dart';
 import 'package:integration_test/integration_test.dart';
 import 'package:material_ui/material_ui.dart';
 
+import 'sites.dart';
+
 void main() {
   IntegrationTestWidgetsFlutterBinding.ensureInitialized();
   // A failed test can hang the runner before it reports; print failures as they happen.
@@ -38,6 +40,7 @@ void main() {
     Golpo.animate = false; // the screens below settle; Golpo's idle loop never would
     await RustLib.init();
     await libraryOpen(dataDir: (await Directory.systemTemp.createTemp('bt-it')).path);
+    await addSites([siteA.id, siteB.id, siteC.id]);
     await setAppPref(key: 'whats-new-seen', value: appVersion); // its sheet would cover the first screen
     // The New Chapters ask (Figma 0.20) has its own test (onboarding_test).
     await setAppPref(key: 'ask.newChapters', value: 'done');
@@ -86,6 +89,8 @@ void main() {
     expect(find.text('110%'), findsOneWidget);
     await eventually(() async => (await readerSettings()).theme, 'night');
     expect((await readerSettings()).textScale, 1.1);
+    await tester.ensureVisible(find.byKey(const Key('customize')));
+    await tester.pumpAndSettle();
     await tester.tap(find.byKey(const Key('customize')));
     await tester.pumpAndSettle();
     await tester.tap(find.text('Loose').first); // Line Spacing
@@ -511,8 +516,8 @@ void main() {
     await Future<void>.delayed(const Duration(milliseconds: 300));
     await tester.pumpAndSettle();
     await tester.tap(find.text('Browse'));
-    await until(find.byKey(const Key('source-freewebnovel')));
-    await tester.tap(find.byKey(const Key('source-freewebnovel')));
+    await until(find.byKey(Key('source-${siteA.id}')));
+    await tester.tap(find.byKey(Key('source-${siteA.id}')));
     // Loading (Figma 5.38): grey covers until the first page arrives.
     await tester.pump(const Duration(milliseconds: 400));
     expect(find.byKey(const Key('source-skeleton')), findsOneWidget);
@@ -529,7 +534,7 @@ void main() {
     await until(find.byKey(const Key('novel-0')));
 
     // Sort & Filter (Figma 5.41–5.43): a genre applies live, the header names it, the badge counts it; sort no
-    // longer applies (FreeWebNovel has no sort inside a genre). Reset goes back to Popular.
+    // longer applies (this site has no sort inside a genre). Reset goes back to Popular.
     final popularFirst = tester.widget<NovelCell>(find.byKey(const Key('novel-0'))).novel.url;
     await tester.tap(find.byKey(const Key('source-filter')));
     await tester.pumpAndSettle();
@@ -575,7 +580,7 @@ void main() {
     await tester.tap(find.byKey(const Key('source-menu-pin')));
     await until(find.text('Pinned to Sources'));
     Toast.hide();
-    final fwn = (await sourcesList()).singleWhere((s) => s.id == 'freewebnovel');
+    final fwn = (await sourcesList()).singleWhere((s) => s.id == siteA.id);
     expect((fwn.pinned, fwn.lastUsed != null), (true, true));
     final novelUrl = tester.widget<NovelCell>(find.byKey(const Key('novel-0'))).novel.url;
     final title = tester
@@ -623,7 +628,7 @@ void main() {
     // Source Menu (Figma 2.11) opens with the source named.
     await tester.tap(find.byKey(const Key('novel-source')));
     await tester.pumpAndSettle();
-    expect(find.text('Reading from FreeWebNovel'), findsOneWidget);
+    expect(find.text('Reading from ${siteA.name}'), findsOneWidget);
     expect(find.byKey(const Key('source-open')), findsOneWidget);
     // Move to New Source (2.12): the current source is listed with the place.
     await tester.tap(find.byKey(const Key('source-move')));
@@ -660,7 +665,7 @@ void main() {
     await tester.tap(find.descendant(of: find.byType(LibraryPage), matching: find.text(title)).last);
     await until(find.byType(NovelPage));
     await until(find.byKey(const Key('chapter-0')), tries: 6);
-    expect(find.text('Continue Chapter 1'), findsOneWidget);
+    expect(find.text('Start Reading'), findsOneWidget); // a look of a few seconds isn't reading yet
     expect(find.byKey(const Key('reader-time-left')), findsNothing);
 
     // Chapter tools (Figma 2.18, 2.19, 2.23): search, sort, download.
@@ -1014,6 +1019,11 @@ void main() {
     expect((await listenSettings()).readTitles, isTrue);
     await tester.tap(find.byKey(const Key('voice-read-titles')));
     await tester.pumpAndSettle();
+    // Device Voices is a page of its own.
+    await tester.scrollUntilVisible(find.byKey(const Key('voice-src-device')), -300, scrollable: find.byType(Scrollable).last);
+    await tester.tap(find.byKey(const Key('voice-src-device')));
+    await tester.pumpAndSettle();
+    await tester.pump(const Duration(seconds: 1));
     // Google's voices have names, others are numbered within their language; a ▷ preview each; the Language row
     // lists the phone's.
     expect(
@@ -1038,6 +1048,8 @@ void main() {
     await tester.tap(find.byKey(const Key('voice-lang-English')));
     await tester.pumpAndSettle();
     await tester.binding.handlePopRoute();
+    await tester.pumpAndSettle();
+    await tester.binding.handlePopRoute(); // from Device Voices to Voice, then off it
     await tester.pumpAndSettle();
 
     // Chapters (3.38c) and Read Along (3.38b).
@@ -1077,34 +1089,37 @@ void main() {
     await tester.pumpAndSettle();
     await tester.tap(find.byKey(const Key('browse-extensions')));
     await tester.pumpAndSettle();
-    // Bundled test sources: every one installed.
-    for (final id in ['freewebnovel', 'novelbin', 'royalroad']) {
+    // The added repository's, installed in setUpAll.
+    for (final id in [siteA.id, siteB.id, siteC.id]) {
       expect(find.byKey(Key('ext-$id')), findsOneWidget);
     }
 
     // Extension Detail (5.29) → Uninstall (5.33): gone from Sources, listed under Available.
-    await tester.tap(find.byKey(const Key('ext-novelbin')));
+    await tester.tap(find.byKey(Key('ext-${siteB.id}')));
+    for (var i = 0; i < 20 && find.byKey(const Key('ext-uninstall')).evaluate().isEmpty; i++) {
+      await tester.pump(const Duration(milliseconds: 100)); // its details load
+    }
     await tester.pumpAndSettle();
     expect(find.text('Source Settings'), findsOneWidget);
     await tester.tap(find.byKey(const Key('ext-uninstall')));
     await tester.pumpAndSettle();
-    expect(find.text('Uninstall NovelBin?'), findsOneWidget);
+    expect(find.text('Uninstall ${siteB.name}?'), findsOneWidget);
     await tester.tap(find.byKey(const Key('sheet-primary')));
     await tester.pumpAndSettle();
-    expect((await sourcesList()).map((s) => s.id), isNot(contains('novelbin')));
-    expect(find.byKey(const Key('ext-install-novelbin')), findsOneWidget);
+    expect((await sourcesList()).map((s) => s.id), isNot(contains(siteB.id)));
+    expect(find.byKey(Key('ext-install-${siteB.id}')), findsOneWidget);
 
-    // Install (from the bundled copy, hash checked) → "is ready" toast (5.28).
-    await tester.tap(find.byKey(const Key('ext-install-novelbin')));
+    // Install (from its repository, hash checked) → "is ready" toast (5.28).
+    await tester.tap(find.byKey(Key('ext-install-${siteB.id}')));
     await tester.pumpAndSettle();
-    expect(find.text('NovelBin is ready'), findsOneWidget);
+    expect(find.text('${siteB.name} is ready'), findsOneWidget);
     Toast.hide();
-    expect((await sourcesList()).map((s) => s.id), contains('novelbin'));
+    expect((await sourcesList()).map((s) => s.id), contains(siteB.id));
 
-    // Repositories (5.55): the built-in list is trusted; a bad link says so (5.58).
+    // Repositories (5.55): the added one is trusted; a bad link says so (5.58).
     await tester.tap(find.byKey(const Key('ext-repos')));
     await tester.pumpAndSettle();
-    expect(find.textContaining('Built in'), findsOneWidget);
+    expect(find.textContaining('Not verified'), findsNothing);
     await tester.tap(find.byKey(const Key('repo-add')));
     await tester.pumpAndSettle();
     await tester.enterText(find.byKey(const Key('repo-add-field')), 'not a link');
@@ -1221,6 +1236,8 @@ void main() {
     await tester.drag(find.byKey(const Key('search-recent-lantern')), const Offset(-500, 0));
     await tester.pumpAndSettle();
     expect(await searchRecents(), isEmpty);
+    await tester.pump(const Duration(milliseconds: 500));
+    await tester.pump();
     expect(find.byKey(const Key('search-recent-lantern')), findsNothing);
     await tester.tap(find.byKey(const Key('search-close')));
     await tester.pumpAndSettle();

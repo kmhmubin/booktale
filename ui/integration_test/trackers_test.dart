@@ -15,15 +15,18 @@ import 'package:flutter_test/flutter_test.dart';
 import 'package:integration_test/integration_test.dart';
 import 'package:material_ui/material_ui.dart';
 
+import 'sites.dart';
+
 /// Tracking: Settings (7.55, 7.57, 7.58), the novel's chips and sheet (2.24, 2.24d, 2.24g, 2.24k), the toast
 /// (3.57) with Undo, and Move Options' Tracking row (1.45b). No real sign-in: links are put in directly.
-/// The novel page loads FreeWebNovel live.
+/// The novel page loads a site live.
 void main() {
   IntegrationTestWidgetsFlutterBinding.ensureInitialized();
   setUpAll(() async {
     Golpo.animate = false;
     await RustLib.init();
     await libraryOpen(dataDir: (await Directory.systemTemp.createTemp('bt-track')).path);
+    await addSites([siteA.id]);
   });
 
   Future<void> shot() => Future<void>.delayed(Duration(seconds: const bool.fromEnvironment('SHOTS') ? 4 : 0));
@@ -90,8 +93,8 @@ void main() {
     await shot();
 
     // A novel linked on two services.
-    final source = (await sourcesList()).firstWhere((s) => s.id == 'freewebnovel');
-    const url = 'https://freewebnovel.com/novel/shadow-slave';
+    final source = (await sourcesList()).firstWhere((s) => s.id == siteA.id);
+    final url = siteA.novel;
     final info = await sourceNovel(sourceId: source.id, url: url);
     final book = info.bookId;
     final before = await trackedServices(bookId: book);

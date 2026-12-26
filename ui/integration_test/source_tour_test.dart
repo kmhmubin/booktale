@@ -13,10 +13,12 @@ import 'package:flutter_test/flutter_test.dart';
 import 'package:integration_test/integration_test.dart';
 import 'package:material_ui/material_ui.dart';
 
-/// Every bundled source on the phone, live, one after another and once: its list (scrolled at a reader's pace),
-/// a novel page and a chapter, through the same calls and pages the app uses. A line `TOUR` per source; the run
+import 'sites.dart';
+
+/// Every source of the repository (sites.dart) on the phone, live, one after another and once: its list (scrolled at a reader's pace),
+/// a novel page, two chapters and a search, through the same calls and pages the app uses. A line `TOUR` per source; the run
 /// passes with sites down, so read the lines. Not a stress test: a site gets a handful of requests.
-/// `--dart-define=ONLY=royalroad,novelbin` limits it.
+/// `--dart-define=ONLY=<id>,<id>` limits it.
 void main() {
   IntegrationTestWidgetsFlutterBinding.ensureInitialized().framePolicy = LiveTestWidgetsFlutterBindingFramePolicy.fullyLive;
   const only = String.fromEnvironment('ONLY');
@@ -24,6 +26,7 @@ void main() {
     Golpo.animate = false;
     await RustLib.init();
     await libraryOpen(dataDir: (await Directory.systemTemp.createTemp('bt-tour')).path);
+    await addSites(only.isEmpty ? null : only.split(','));
     if ((await libraryBooks(hidden: false)).isNotEmpty) throw StateError('not the empty test library');
     for (final k in ['reader.pagesCoach', 'reader.pinchCoach']) {
       await setAppPref(key: k, value: '1');
@@ -99,12 +102,24 @@ void main() {
         await shot('tour-${s.id}-chapter');
         if (find.byKey(const Key('reader-sign-in')).evaluate().isNotEmpty) {
           out.add('chapter needs sign-in');
-        } else if (text.evaluate().isEmpty) {
-          throw 'chapter: no text';
+        } else if (stop.evaluate().isNotEmpty) {
+          throw 'chapter: could not load';
         } else {
           final words = (await chapterBlocks(chapterId: chapters.first.id)).fold(0, (n, b) => n + b.text.split(' ').length);
+          // A light novel volume opens on its illustrations: words, though no paragraph on the first screen.
+          if (text.evaluate().isEmpty && words < 200) throw 'chapter: no text';
           out.add('chapter ${clock.elapsedMilliseconds} ms, $words words');
+          if (chapters.length > 1) {
+            final second = (await solving(() => chapterBlocks(chapterId: chapters[1].id), source: s.name)).length;
+            if (second == 0) throw 'chapter 2: no text';
+            out.add('chapter 2 ok');
+          }
         }
+
+        // Its own novel's title, cut to what any site's search takes.
+        final query = first.title.split(RegExp(r'[^\p{L}\p{N}]+', unicode: true)).where((w) => w.isNotEmpty).take(3).join(' ');
+        final hits = (await solving(() => sourceNovels(sourceId: s.id, query: query, picked: const [], page: 1), source: s.name)).novels;
+        out.add('search "$query" ${hits.length} hits${hits.any((h) => h.title == first.title) ? '' : ', NOT ITS OWN'}');
         // ignore: avoid_print
         print('TOUR OK ${s.id}: ${out.join(' · ')}');
       } catch (e) {

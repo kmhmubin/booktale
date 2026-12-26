@@ -7,15 +7,10 @@ import '../frb_generated.dart';
 
 import 'package:flutter_rust_bridge/flutter_rust_bridge_for_generated.dart';
 
-// These functions are ignored because they are not marked as `pub`: `bundled_repo`, `fetch`, `installed_on`, `latest`, `load_index`, `name_of`, `plugin_code`, `rebundle`, `repo_name`, `repo_row`, `resolve`, `save`, `short`, `snapshot`, `state`
+// These functions are ignored because they are not marked as `pub`: `fetch`, `installed_on`, `latest`, `load_index`, `name_of`, `plugin_code`, `repo_name`, `repo_row`, `resolve`, `save`, `short`, `state`
 
-/// Debug builds start with the bundled test sources, if they were built with any; other builds start with none.
-/// Call before anything reads extensions. A library that already has sources keeps them.
-void setTestSources({required bool on_}) =>
-    RustLib.instance.api.crateApiExtensionsSetTestSources(on_: on_);
-
-/// A source's logo (PNG bytes): bundled for test sources, else fetched from its repository. None when the
-/// repository lists none; the app shows the name's first letter then.
+/// A source's logo (PNG bytes) from its repository. None when the repository lists none; the app shows the name's
+/// first letter then.
 Future<Uint8List?> sourceIcon({required String id}) =>
     RustLib.instance.api.crateApiExtensionsSourceIcon(id: id);
 
@@ -171,7 +166,7 @@ class ExtensionRow {
   /// Mostly adult fiction: the 18+ label.
   final bool nsfw;
 
-  /// Repository name ("Booktale").
+  /// Repository name.
   final String repo;
 
   const ExtensionRow({
@@ -245,24 +240,16 @@ class RepoRow {
   final int count;
   final bool trusted;
 
-  /// The bundled test sources (debug builds only), not a repository the reader added.
-  final bool official;
-
   const RepoRow({
     required this.url,
     required this.name,
     required this.count,
     required this.trusted,
-    required this.official,
   });
 
   @override
   int get hashCode =>
-      url.hashCode ^
-      name.hashCode ^
-      count.hashCode ^
-      trusted.hashCode ^
-      official.hashCode;
+      url.hashCode ^ name.hashCode ^ count.hashCode ^ trusted.hashCode;
 
   @override
   bool operator ==(Object other) =>
@@ -272,6 +259,5 @@ class RepoRow {
           url == other.url &&
           name == other.name &&
           count == other.count &&
-          trusted == other.trusted &&
-          official == other.official;
+          trusted == other.trusted;
 }

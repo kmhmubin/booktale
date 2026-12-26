@@ -17,7 +17,7 @@ import java.util.UUID
 /**
  * Challenge ladder step 4 (spec §9.1): requests run as `fetch()` inside a hidden WebView sitting on
  * the site's origin, so TLS, HTTP/2, cookies and User-Agent are the real browser's. Needed for hosts
- * that bind Cloudflare clearance to the browser fingerprint (ScribbleHub). Destroyed after idling.
+ * that bind Cloudflare clearance to the browser fingerprint. Destroyed after idling.
  */
 // ponytail: one WebView, one origin, callers take turns; a per-host pool if sources need it concurrently.
 object WebFetcher {

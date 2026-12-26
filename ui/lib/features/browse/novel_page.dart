@@ -1245,7 +1245,7 @@ class _NovelPageState extends State<NovelPage> {
   }
 
   /// Source Menu (Figma 2.11). ponytail: Move to New Source… and Find on Other Sources (2.12–2.14) need a second
-  /// source to search; with FreeWebNovel the only one, the menu offers Open in Browser.
+  /// source to search; with only one, the menu offers Open in Browser.
   Future<void> _sourceMenu(Rect anchor) async {
     final v = await showPopover<String>(
       context,

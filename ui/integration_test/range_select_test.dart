@@ -11,13 +11,16 @@ import 'package:flutter_test/flutter_test.dart';
 import 'package:integration_test/integration_test.dart';
 import 'package:material_ui/material_ui.dart';
 
-/// Range select on the novel page (Figma 2.53–2.57). Loads FreeWebNovel live.
+import 'sites.dart';
+
+/// Range select on the novel page (Figma 2.53–2.57). Loads a site live.
 void main() {
   IntegrationTestWidgetsFlutterBinding.ensureInitialized();
   setUpAll(() async {
     Golpo.animate = false;
     await RustLib.init();
     await libraryOpen(dataDir: (await Directory.systemTemp.createTemp('bt-range')).path);
+    await addSites([siteA.id]);
   });
 
   Future<void> until(WidgetTester tester, Finder f, {int seconds = 30}) async {
@@ -28,10 +31,10 @@ void main() {
     expect(f, findsWidgets);
   }
 
-  const url = 'https://freewebnovel.com/novel/shadow-slave';
+  final url = siteA.novel;
 
   testWidgets('Range select: hold menu, checkbox drag, range bar, toast, two fingers', (tester) async {
-    final source = (await sourcesList()).firstWhere((s) => s.id == 'freewebnovel');
+    final source = (await sourcesList()).firstWhere((s) => s.id == siteA.id);
     final info = await sourceNovel(sourceId: source.id, url: url);
     await tester.pumpWidget(
       MaterialApp(

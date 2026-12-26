@@ -10,7 +10,7 @@ import '../src/rust/api/net.dart';
 class ChallengeSpike extends StatefulWidget {
   const ChallengeSpike({super.key});
 
-  static const sites = ['https://www.scribblehub.com/', 'https://www.wuxiabox.com/'];
+  static const sites = ['https://example.com/'];
 
   @override
   State<ChallengeSpike> createState() => _ChallengeSpikeState();

@@ -57,10 +57,11 @@ cd ui && flutter build apk --release --target-platform android-arm64
 ## Sources
 
 Booktale provides no sources, has no repository of its own and isn't affiliated with any that others make. Readers
-add repositories by link. [docs/sources.md](docs/sources.md) describes how a source plugin works.
+add repositories by link.
 
-Debug builds pick up a plugins checkout at `plugins/` (a folder or a link, ignored by git) as test sources, and its
-`tests/sites.rs` runs with `cargo test`. Without one, everything builds the same with no sources.
+No build carries sources, debug ones included. A plugins checkout at `plugins/` (a folder or a link, ignored by git)
+is only for tests: its `tests/sites.rs` runs with `cargo test`, and `tests/sites.json` tells the device tests which
+repository to add and which sites to open (`ui/integration_test/sites.dart`).
 
 ## Credits
 

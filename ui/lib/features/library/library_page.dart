@@ -1055,7 +1055,7 @@ class _BookRow extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final current = book.currentChapterIndex;
-    // "Chapter 508 · Royal Road" (Figma 1.4); own books say how far along they are instead.
+    // "Chapter 508 · <source>" (Figma 1.4); own books say how far along they are instead.
     final source = _sourceNames[book.sourceId];
     final detail = current == null
         ? '${book.totalChapters} ${book.totalChapters == 1 ? 'chapter' : 'chapters'}${source == null ? '' : ' · $source'}'

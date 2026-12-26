@@ -124,7 +124,7 @@ def seed(a: argparse.Namespace) -> None:
             (files / "seedcovers").mkdir(parents=True, exist_ok=True)
             im.save(files / cover, quality=75)
             read = random.random() < 0.4
-            add_book(b, f"stress:{b}", title, random.choice(["freewebnovel", "royalroad", None]), n,
+            add_book(b, f"stress:{b}", title, random.choice(["site-one", "site-two", None]), n,
                      now - random.randint(0, 10**7) if read else None, cover)
             upto = random.randint(0, n) if read else -1
             for k in range(n):
@@ -143,7 +143,7 @@ def seed(a: argparse.Namespace) -> None:
     zh = "修炼 剑气 天地 灵根 宗门 长老 弟子 丹药 境界 突破 秘境 妖兽 雷劫 神识 法宝".split()
     if a.chapters:
         n, b, mid = a.chapters, BIG_NOVEL, a.chapters // 2
-        add_book(b, "stress:novel", f"万古神帝 ({n} chapters)", "freewebnovel", n, now)
+        add_book(b, "stress:novel", f"万古神帝 ({n} chapters)", "site-one", n, now)
         downloaded = set(range(300)) | set(range(mid - 100, mid + 100)) | set(range(n - 50, n))
         rows, first = [], next_chapter
         for k in range(n):
