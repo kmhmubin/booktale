@@ -29,7 +29,7 @@ import '../trackers/trackers.dart';
 import 'downloads_page.dart' show sizeOf;
 import 'settings_pages.dart' show SwitchRow;
 import 'settings_help.dart';
-import '../listen/kokoro_page.dart' show KokoroPage;
+import '../listen/local_voice_page.dart';
 import '../listen/listen.dart' show listening;
 import '../listen/voice_help.dart' show serviceHelp;
 import '../../theme/faq.dart';
@@ -867,17 +867,18 @@ class _AiProvidersPageState extends State<AiProvidersPage> {
           indent: 56,
           radius: 20,
           children: [
-            IconRow(
-              key: const Key('ai-provider-kokoro'),
-              icon: 'sparkles',
-              label: 'Kokoro',
-              detail: 'Voices · free, works offline',
-              value: ttsKokoroSize() > BigInt.zero ? 'Downloaded' : 'Download',
-              onTap: () async {
-                await Navigator.of(context).push(MaterialPageRoute<void>(builder: (_) => const KokoroPage()));
-                if (mounted) setState(() {});
-              },
-            ),
+            for (final m in localModels)
+              IconRow(
+                key: Key('ai-provider-${m.id}'),
+                icon: 'sparkles',
+                label: m.name,
+                detail: 'Voices · free, works offline',
+                value: localInstalled(m.id) ? 'Downloaded' : 'Download',
+                onTap: () async {
+                  await Navigator.of(context).push(MaterialPageRoute<void>(builder: (_) => LocalVoicePage(m)));
+                  if (mounted) setState(() {});
+                },
+              ),
           ],
         ),
         pageLabel('Free'),
@@ -1297,7 +1298,8 @@ class LicensesPage extends StatelessWidget {
               ('flutter_rust_bridge', 'MIT'),
               ('Mihon (trackers)', 'Apache-2.0'),
               ('sherpa-onnx', 'Apache-2.0'),
-              ('espeak-ng', 'GPL-3.0'),
+              ('Supertonic voices', 'OpenRAIL-M'),
+              ('Kokoro voices', 'Apache-2.0'),
               ('Hugeicons', 'MIT'),
               ('SQLite', 'Public Domain'),
               ('Inter, Newsreader', 'OFL-1.1'),

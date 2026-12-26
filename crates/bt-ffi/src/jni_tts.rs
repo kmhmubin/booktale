@@ -79,12 +79,43 @@ pub extern "system" fn Java_app_booktale_RustTts_pref<'caller>(
     .resolve::<jni::errors::ThrowRuntimeExAndDefault>()
 }
 
-/// Folder of the downloaded Kokoro model, or "" (TtsService loads it with sherpa-onnx).
+/// How LocalVoice.kt says one sentence with a downloaded model: see `api::tts::local_plan`.
 #[unsafe(no_mangle)]
-pub extern "system" fn Java_app_booktale_RustTts_kokoroDir<'caller>(
+pub extern "system" fn Java_app_booktale_RustTts_localPlan<'caller>(
     mut env: EnvUnowned<'caller>,
     _class: JClass<'caller>,
+    voice: JString<'caller>,
+    text: JString<'caller>,
+    lang: JString<'caller>,
 ) -> JString<'caller> {
-    env.with_env(|env| JString::from_str(env, crate::api::tts::kokoro_dir()))
-        .resolve::<jni::errors::ThrowRuntimeExAndDefault>()
+    env.with_env(|env| {
+        let out = crate::api::tts::local_plan(&voice.try_to_string(env)?, &text.try_to_string(env)?, &lang.try_to_string(env)?);
+        JString::from_str(env, out)
+    })
+    .resolve::<jni::errors::ThrowRuntimeExAndDefault>()
+}
+
+/// Keep the calling thread, and every thread it starts, on the fast CPU cores; returns how many there are, 0 when
+/// the cores are all alike or can't be told apart. Speech is made in step, so one slow core holds the others back:
+/// on a Unisoc T612 two fast cores beat all eight (0.97 against 1.26 s per second of speech).
+#[unsafe(no_mangle)]
+pub extern "system" fn Java_app_booktale_RustTts_fastCores<'caller>(
+    _env: EnvUnowned<'caller>,
+    _class: JClass<'caller>,
+) -> jint {
+    let speed: Vec<u32> = (0..libc::CPU_SETSIZE as usize)
+        .map_while(|i| std::fs::read_to_string(format!("/sys/devices/system/cpu/cpu{i}/cpu_capacity")).ok()?.trim().parse().ok())
+        .collect();
+    let top = speed.iter().copied().max().unwrap_or(0);
+    let fast: Vec<usize> = (0..speed.len()).filter(|i| speed[*i] * 10 >= top * 6).collect();
+    if fast.len() == speed.len() {
+        return 0;
+    }
+    // SAFETY: cpu_set_t is plain bits, the indexes are below CPU_SETSIZE, and 0 means the calling thread.
+    let ok = unsafe {
+        let mut set: libc::cpu_set_t = std::mem::zeroed();
+        fast.iter().for_each(|i| libc::CPU_SET(*i, &mut set));
+        libc::sched_setaffinity(0, size_of::<libc::cpu_set_t>(), &set) == 0
+    };
+    if ok { fast.len() as jint } else { 0 }
 }

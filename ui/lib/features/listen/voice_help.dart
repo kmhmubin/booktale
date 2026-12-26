@@ -9,7 +9,7 @@ const voiceFaq = <Faq>[
     q: 'What are the kinds of voices?',
     a:
         'Device Voices are built into your device: free, offline, private. Device Voices Online are Google’s clearer '
-        'versions of them: free, but they need internet. Kokoro is a natural-sounding voice you download once and '
+        'versions of them: free, but they need internet. Supertonic and Kokoro are natural voices you download once and '
         'then use offline. Gemini and ElevenLabs are online services with the most natural voices; they need a key of '
         'your own.',
     link: null,
@@ -18,7 +18,7 @@ const voiceFaq = <Faq>[
   (
     q: 'Which voice should I pick?',
     a:
-        'Free and private: Device Voices, or Kokoro if your device is fast enough (its page checks). Clearer at no cost: '
+        'Free and private: Supertonic, which sounds natural and keeps up on most devices, or Device Voices on the slowest ones. Clearer at no cost: '
         'Device Voices Online. Natural narration, paid: Gemini (cheaper) or ElevenLabs (the best). You can switch any time; your place stays the same.',
     link: null,
     url: null,
@@ -26,7 +26,7 @@ const voiceFaq = <Faq>[
   (
     q: 'How much can I listen to for free?',
     a:
-        'Device Voices, Device Voices Online and Kokoro: as much as you like. Gemini’s free tier allows about 10 sentences a '
+        'Device Voices, Device Voices Online, Supertonic and Kokoro: as much as you like. Gemini’s free tier allows about 10 sentences a '
         'day. ElevenLabs’ free plan (10,000 credits) covers about half a chapter a month. Chapters '
         'you play again cost nothing.',
     link: null,
@@ -51,7 +51,7 @@ const voiceFaq = <Faq>[
   (
     q: 'What is sent, and is my key safe?',
     a:
-        'Device Voices and Kokoro send nothing. Online voices get only the sentences being read aloud. Your key is '
+        'Device Voices, Supertonic and Kokoro send nothing. Online voices get only the sentences being read aloud. Your key is '
         'locked by your device’s secure storage and is only ever sent to its service. Backups don’t carry it: on a '
         'new device, enter it again.',
     link: null,
@@ -69,7 +69,7 @@ const voiceFaq = <Faq>[
     q: 'Why aren’t Microsoft Edge’s free voices here?',
     a:
         'Edge’s read-aloud voices were never meant for other apps, and in October 2026 Microsoft locked them to the '
-        'Edge browser. Kokoro and Gemini give natural voices instead.',
+        'Edge browser. Supertonic, Kokoro and Gemini give natural voices instead.',
     link: null,
     url: null,
   ),
@@ -77,9 +77,46 @@ const voiceFaq = <Faq>[
     q: 'My language isn’t in the list.',
     a:
         'In Device Voices, pick it with Language at the top. If your device has no voice for it, add one in your '
-        'device’s Settings › Text-to-speech. Kokoro speaks English only; Gemini and ElevenLabs voices speak many languages.',
+        'device’s Settings › Text-to-speech. Supertonic speaks 31 languages; Kokoro speaks English only. Gemini and ElevenLabs voices speak many languages.',
     link: null,
     url: null,
+  ),
+];
+
+const supertonicFaq = <Faq>[
+  (
+    q: 'What is Supertonic?',
+    a:
+        'A voice model by Supertone, made to run on phones. After one download it’s free, works offline and nothing '
+        'you read leaves the device. The speech is AI-generated.',
+    link: 'Supertonic on Hugging Face',
+    url: 'https://huggingface.co/Supertone/supertonic-3',
+  ),
+  (
+    q: 'What does Quality change?',
+    a:
+        'Best sounds the most natural but takes the longest to make. Fast keeps slower devices from pausing between '
+        'sentences, and can slur a short word now and then. Automatic uses the best quality your device can keep up '
+        'with at your reading speed.',
+    link: null,
+    url: null,
+  ),
+  (
+    q: 'Which languages does it speak?',
+    a:
+        'English, Spanish, Portuguese, French, German, Italian, Dutch, Russian, Ukrainian, Polish, Turkish, Arabic, '
+        'Hindi, Indonesian, Vietnamese, Japanese, Korean and 14 more European languages. Books in other languages, '
+        'such as Chinese, are read by your device’s own voice.',
+    link: null,
+    url: null,
+  ),
+  (
+    q: 'Are there rules for using it?',
+    a:
+        'Yes. Its licence, OpenRAIL-M, forbids harmful uses: deceiving or harassing people, for example, or passing the '
+        'speech off as a real recording. The full text is in More › About › Licenses.',
+    link: 'Read the licence',
+    url: 'https://huggingface.co/Supertone/supertonic-3/blob/main/LICENSE',
   ),
 ];
 
@@ -95,16 +132,15 @@ const kokoroFaq = <Faq>[
   (
     q: 'Why does it pause between sentences?',
     a:
-        'Kokoro makes speech with your device’s processor. On entry-level devices that takes longer than reading it '
-        'aloud, so it can’t keep up. Booktale times it after the download and tells you; Device Voices are smoother on '
-        'those devices.',
+        'Kokoro makes speech with your device’s processor, and on many devices that takes longer than reading it '
+        'aloud. Booktale times it after the download and tells you. Supertonic is several times faster.',
     link: null,
     url: null,
   ),
   (
     q: 'How big is it?',
     a:
-        'The download is about 320 MB and takes about 350 MB on the device. You can remove it from this page at any '
+        'The download is about 350 MB and takes about 375 MB on the device. You can remove it from this page at any '
         'time.',
     link: null,
     url: null,
@@ -144,7 +180,7 @@ final serviceHelp = <String, ServiceHelp>{
       faq(
         'Is what I read private?',
         'On the free tier, Google may use the text and audio to improve its products. If that matters for a book, '
-            'use Device Voices or Kokoro, or turn on billing in AI Studio: paid use isn’t used that way.',
+            'use Device Voices or Supertonic, or turn on billing in AI Studio: paid use isn’t used that way.',
         link: 'Gemini API terms',
         url: 'https://aistudio.google.com/docs/terms',
       ),

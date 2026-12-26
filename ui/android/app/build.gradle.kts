@@ -98,17 +98,17 @@ flutter {
     source = "../.."
 }
 
-// sherpa-onnx (Apache-2.0) runs the Kokoro voice on the phone. Pinned to 1.13.x: 2.0 dropped espeak-ng, which
-// Kokoro needs to say words outside a fixed lexicon (names in novels). Its AAR isn't on Maven Central, and at 42 MB
-// it stays out of git: fetched once from the official GitHub release and checked against the published SHA-256.
-val sherpaAar = file("libs/sherpa-onnx-static-link-onnxruntime-1.13.8.aar")
+// sherpa-onnx (Apache-2.0) runs the downloaded voices on the phone. Stay on 2.x: 1.x contains espeak-ng (GPL). Its AAR
+// isn't on Maven Central, and at 42 MB it stays out of git: fetched once from the official GitHub release and checked
+// against the published SHA-256.
+val sherpaAar = file("libs/sherpa-onnx-static-link-onnxruntime-2.0.4.aar")
 if (!sherpaAar.exists()) {
     sherpaAar.parentFile.mkdirs()
-    val url = "https://github.com/k2-fsa/sherpa-onnx/releases/download/v1.13.8/${sherpaAar.name}"
+    val url = "https://github.com/k2-fsa/sherpa-onnx/releases/download/v2.0.4/${sherpaAar.name}"
     val tmp = File(sherpaAar.path + ".part")
     URI(url).toURL().openStream().use { input -> tmp.outputStream().use { input.copyTo(it) } }
     val sha = MessageDigest.getInstance("SHA-256").digest(tmp.readBytes()).joinToString("") { "%02x".format(it) }
-    check(sha == "b22c3fc1b6a45666d28892bb2f7694beeb77a8362d7ebd77c1a5431ec9435471") { "sherpa-onnx AAR checksum mismatch: $sha" }
+    check(sha == "0a8a733aeec4da28f0a22375606ee1c7d8b9c7125babd707a9a0d4e3a3975087") { "sherpa-onnx AAR checksum mismatch: $sha" }
     tmp.renameTo(sherpaAar)
 }
 

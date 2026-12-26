@@ -255,6 +255,7 @@ dependencies = [
  "bt-sources",
  "flutter_rust_bridge",
  "jni",
+ "libc",
  "serde",
  "serde_json",
  "zip",

@@ -146,17 +146,17 @@ void main() {
         await libraryOpen(dataDir: (await getApplicationSupportDirectory()).path);
       });
       // --dart-define=KOKORO_PUSH=1: wait for the model to be pushed over adb instead of downloading it.
-      for (var i = 0; const bool.fromEnvironment('KOKORO_PUSH') && i < 120 && ttsKokoroSize() == BigInt.zero; i++) {
+      for (var i = 0; const bool.fromEnvironment('KOKORO_PUSH') && i < 120 && ttsLocalSize(model: 'kokoro') == BigInt.zero; i++) {
         await wait(t, 2000);
       }
       await wait(t, 3000); // let the copy finish
-      if (ttsKokoroSize() == BigInt.zero) {
+      if (ttsLocalSize(model: 'kokoro') == BigInt.zero) {
         final sw = Stopwatch()..start();
-        await t.runAsync(() => ttsKokoroInstall()); // the real download: 103 MB, checked, unpacked
+        await t.runAsync(() => ttsLocalInstall(model: 'kokoro')); // the real download: 103 MB, checked, unpacked
         // ignore: avoid_print
-        print('TTSSTRESS kokoro install ${sw.elapsed.inSeconds} s, ${ttsKokoroSize()} bytes');
+        print('TTSSTRESS kokoro install ${sw.elapsed.inSeconds} s, ${ttsLocalSize(model: 'kokoro')} bytes');
       }
-      expect(ttsKokoroSize(), greaterThan(BigInt.from(100000000)));
+      expect(ttsLocalSize(model: 'kokoro'), greaterThan(BigInt.from(100000000)));
       ttsLoad(text: alice);
       await channel.invokeMethod('start');
       await channel.invokeMethod('voice', 'kokoro:1');

@@ -32,7 +32,7 @@ import java.util.concurrent.Executors
  */
 // Online voices ("gemini:…" WAV, "eleven:…" Opus) come from Rust as cached files; a sentence the service
 // can't deliver is spoken by the device voice instead, and the cloud rests for CLOUD_COOLDOWN_MS (spec §9.3).
-// Kokoro ("kokoro:<n>") runs on the phone through sherpa-onnx on the same ordered worker; a failed sentence also
+// Downloaded voices (LocalVoice.kt) run on the phone on the same ordered worker; a failed sentence also
 // falls back to the device voice. Android's own network voices ("…-network") go through TextToSpeech; when one
 // fails (offline), that sentence is redone in its on-device twin and the network voice rests for the cooldown too.
 class TtsService : MediaSessionService() {
@@ -126,6 +126,7 @@ class TtsService : MediaSessionService() {
                     stopSelf()
                 } else {
                     underruns++
+                    android.util.Log.i("TtsService", "ran dry ($underruns)")
                     underrunAt = SystemClock.elapsedRealtime()
                 }
             }
@@ -217,7 +218,7 @@ class TtsService : MediaSessionService() {
         tts.shutdown()
         cloud.shutdownNow()
         gemini.shutdownNow()
-        Thread { Kokoro.release() }.start() // waits for a sentence in progress
+        Thread { LocalVoice.release() }.start() // waits for a sentence in progress
         super.onDestroy()
     }
 
@@ -232,7 +233,7 @@ class TtsService : MediaSessionService() {
         }.start()
     }
 
-    /** The player shifts the pitch, so device, Kokoro and online voices all follow, from the sentence playing. */
+    /** The player shifts the pitch, so device, downloaded and online voices all follow, from the sentence playing. */
     private fun setPitch(pitch: Float) {
         player.playbackParameters = androidx.media3.common.PlaybackParameters(player.playbackParameters.speed, pitch)
     }
@@ -363,10 +364,11 @@ class TtsService : MediaSessionService() {
         }
     }
 
-    /** Keep [AHEAD] x speed segments synthesized or in synthesis beyond the one playing. */
+    /** Keep [AHEAD] (or [LOCAL_AHEAD]) x speed segments synthesized or in synthesis beyond the one playing. */
     private fun fill() {
         if (!ttsReady || resetting) return
-        val ahead = (AHEAD * maxOf(1f, player.playbackParameters.speed)).toInt()
+        // A downloaded voice costs nothing to run ahead, and on slow phones the spare sentences cover a long one.
+        val ahead = ((if (LocalVoice.isLocal(voiceName)) LOCAL_AHEAD else AHEAD) * maxOf(1f, player.playbackParameters.speed)).toInt()
         while (!finished && inFlight + ready.size + player.mediaItemCount - player.currentMediaItemIndex - 1 < ahead) {
             val next = RustTts.nextSegment()
             if (next.isEmpty()) {
@@ -391,15 +393,16 @@ class TtsService : MediaSessionService() {
             maxChars = maxOf(maxChars, text.length)
             inFlight++
             val key = cloudKey
-            val kokoro = Kokoro.isKokoro(voiceName)
-            if (kokoro || RustTts.isCloud(voiceName) && key != null && SystemClock.elapsedRealtime() >= cloudDownUntil) {
+            val local = LocalVoice.isLocal(voiceName)
+            if (local || RustTts.isCloud(voiceName) && key != null && SystemClock.elapsedRealtime() >= cloudDownUntil) {
                 val (voice, gen) = voiceName to generation
                 val out = File(dir, "$id.wav")
+                val speed = player.playbackParameters.speed // read here: the player belongs to the main thread
                 synthStart[id] = SystemClock.elapsedRealtime()
                 (if (voice.startsWith("gemini:")) gemini else cloud).execute {
                     if (gen != generation) return@execute // restarted meanwhile: don't spend the request
-                    val r = if (kokoro) {
-                        Kokoro.synth(voice, text, out).ifEmpty { out.path }
+                    val r = if (local) {
+                        LocalVoice.synth(voice, text, lang, speed, out).ifEmpty { out.path }
                     } else {
                         // An earlier sentence just failed: don't knock again until the cooldown ends.
                         val c = if (SystemClock.elapsedRealtime() < cloudDownUntil) "" else RustTts.synth(voice, key!!, text)
@@ -412,7 +415,7 @@ class TtsService : MediaSessionService() {
                         if (r.isEmpty()) {
                             deviceSynth(id, text)
                         } else if (r.startsWith("!")) { // this sentence in the device voice (cloud rests a minute)
-                            errors += "${if (kokoro) "kokoro" else "cloud"}: ${r.drop(1)}"
+                            errors += "${if (local) "downloaded voice" else "cloud"}: ${r.drop(1)}"
                             android.util.Log.w("TtsService", errors.last())
                             deviceSynth(id, text)
                         } else {
@@ -527,6 +530,7 @@ class TtsService : MediaSessionService() {
     companion object {
         const val ACTION_START = "app.booktale.tts.START"
         private const val AHEAD = 3
+        private const val LOCAL_AHEAD = 8
         private const val COUNTDOWN_MS = 3000L
         private const val WAV_HEADER_BYTES = 44L
         private const val PRIME_CHARS = 150

@@ -9,6 +9,7 @@ import '../../src/rust/api/library.dart';
 import '../../src/rust/api/tts.dart';
 import 'cloud_voices.dart' show cloudVoiceName;
 import '../../src/rust/api/sources.dart' show sourcesList;
+import 'local_voice_page.dart';
 
 /// Read-aloud for the whole app (Phase 3): Rust queues the text, the Android service speaks it. Screens watch
 /// [listening]; it polls while a book is being read aloud.
@@ -167,9 +168,9 @@ class Listening extends ChangeNotifier {
   /// The voices from the last [voices] call.
   List<Voice> known = const [];
 
-  /// Seconds Kokoro needs per second of speech on this phone (> 1: it can't keep up); -1 if it failed.
-  Future<double> kokoroSpeed() async =>
-      (await channel.invokeMethod<double>('kokoroSpeed').catchError((_) => null)) ?? -1;
+  /// Seconds of work per second of speech for a downloaded voice (LocalVoice.kt measure); '' if it failed.
+  Future<String> localSpeed(String model) async =>
+      (await channel.invokeMethod<String>('localSpeed', model).catchError((_) => null)) ?? '';
 
   /// Say a line in [name]'s voice (Voice page ▷). Doesn't touch what's being read aloud.
   Future<void> preview(String name) => channel.invokeMethod<void>('preview', name).catchError((_) {});
@@ -251,8 +252,8 @@ const _googleNames = {
 
 String voiceName(String name, [List<Voice>? all]) {
   if (name.isEmpty) return l10n.systemVoice;
-  if (name.startsWith('kokoro:')) {
-    return ttsKokoroVoices().where((v) => v.id == name).firstOrNull?.name ?? 'Kokoro';
+  if (localModelOf(name) case final m?) {
+    return ttsLocalVoices(model: m.id).where((v) => v.id == name).firstOrNull?.name ?? m.name;
   }
   if (ttsIsCloud(voice: name)) return cloudVoiceName(name) ?? name.split(':').last;
   final parts = name.split('-');

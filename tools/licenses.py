@@ -38,6 +38,7 @@ for p in (packages[i] for i in seen):
         names[f.read_text(errors="replace").strip()].add(p["name"])
 
 entries = [(["Booktale"], (ROOT / "NOTICE").read_text()), (["Booktale", "Mihon", "sherpa-onnx"], (ROOT / "LICENSE").read_text())]
+entries += [(["Supertonic voices"], (ROOT / "licenses/supertonic-openrail-m.txt").read_text())]
 entries += [([f], (ROOT / f"ui/assets/fonts/OFL-{f}.txt").read_text()) for f in ("Inter", "Newsreader")]
 entries += sorted(((sorted(v), k) for k, v in names.items()), key=lambda e: e[0])
 out = ROOT / "ui/assets/licenses.txt"

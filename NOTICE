@@ -28,13 +28,18 @@ Hugeicons (https://hugeicons.com), MIT License
   The interface icons.
 
 sherpa-onnx (https://github.com/k2-fsa/sherpa-onnx), Apache License 2.0, with ONNX Runtime, MIT License
-  Fetched when the Android app is built, not part of this repository. Version 1.13.8 also contains espeak-ng,
-  GPL-3.0-or-later.
+  Fetched when the Android app is built, not part of this repository. Version 2 and later contain no
+  espeak-ng (GPL); don't go back to 1.x.
 
 Android builds also use AndroidX and Media3 (Apache License 2.0) and Google's ML Kit and Play services, which are
 under Google's own terms.
 
-The Kokoro voice (Apache License 2.0) is downloaded by the reader and not included.
+Downloaded by the reader and not included:
+  Supertonic 3 voices by Supertone (https://huggingface.co/Supertone/supertonic-3), OpenRAIL-M. Use is restricted:
+  see licenses/supertonic-openrail-m.txt, Attachment A. Their speech is machine generated.
+  Kokoro voices by hexgrad (https://huggingface.co/hexgrad/Kokoro-82M), with Misaki's dictionaries, Apache License 2.0
+  Pronunciation models by PeterReid (https://huggingface.co/PeterReid/graphemes_to_phonemes_en_us and _en_gb),
+  Apache License 2.0
 
 Series data in tracking comes from the service the reader signs in to. MangaBaka's data is CC BY-NC-SA 4.0
 (https://mangabaka.org/about/data-license).

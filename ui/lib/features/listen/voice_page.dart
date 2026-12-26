@@ -7,8 +7,8 @@ import '../../theme/faq.dart';
 import '../../theme/paper.dart';
 import '../more/settings_pages.dart' show SwitchRow;
 import 'cloud_voices.dart';
-import 'kokoro_page.dart';
 import 'listen.dart';
+import 'local_voice_page.dart';
 import 'voice_help.dart';
 
 /// Voice (Figma 7.53, reworked 22 Dec): what you hear now, then where voices come from — free ones first, then
@@ -144,14 +144,17 @@ class _VoicePageState extends State<VoicePage> {
                 value: inUse(device?.network ?? false),
                 onTap: () => _open(DeviceVoicesPage(online: true, language: _language)),
               ),
-            IconRow(
-              key: const Key('voice-src-kokoro'),
-              icon: 'sparkles',
-              label: 'Kokoro',
-              detail: ttsKokoroSize() > BigInt.zero ? 'Natural · downloaded' : 'Natural · one download',
-              value: inUse(voice.startsWith('kokoro:')),
-              onTap: () => _open(const KokoroPage()),
-            ),
+            for (final m in localModels)
+              IconRow(
+                key: Key('voice-src-${m.id}'),
+                icon: 'sparkles',
+                label: m.name,
+                detail:
+                    '${m.id == 'supertonic' ? 'Natural' : 'Natural, slower'} · '
+                    '${localInstalled(m.id) ? 'downloaded' : 'one download'}',
+                value: inUse(localModelOf(voice) == m),
+                onTap: () => _open(LocalVoicePage(m)),
+              ),
           ],
         ),
         pageLabel('Online Voices'),
@@ -220,7 +223,7 @@ class _VoicePageState extends State<VoicePage> {
             ],
           ),
         pageNote(
-          voice.contains(':') && !voice.startsWith('kokoro:') || (device?.network ?? false)
+          voice.contains(':') && localModelOf(voice) == null || (device?.network ?? false)
               ? 'Offline, your device’s own voice takes over.'
               : 'Free voices read on this device. Nothing you read leaves it.',
         ),
@@ -229,9 +232,9 @@ class _VoicePageState extends State<VoicePage> {
   }
 }
 
-/// "Device voice", "Device voice · online", "Kokoro", "Gemini"…
+/// "Device voice", "Device voice · online", "Supertonic", "Gemini"…
 String voiceKind(String voice, Voice? device) {
-  if (voice.startsWith('kokoro:')) return 'Kokoro';
+  if (localModelOf(voice) case final m?) return m.name;
   for (final (id, label, _) in cloudServices) {
     if (voice.startsWith('$id:')) return label;
   }

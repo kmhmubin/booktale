@@ -111,12 +111,12 @@ class MainActivity : FlutterFragmentActivity() {
         previewTts?.shutdown()
         previewPlayer?.release()
         previewPlayer = null
-        if (RustTts.isCloud(name) || Kokoro.isKokoro(name)) {
+        if (RustTts.isCloud(name) || LocalVoice.isLocal(name)) {
             Thread {
                 val t0 = android.os.SystemClock.elapsedRealtime()
-                val path = if (Kokoro.isKokoro(name)) {
-                    val out = File(cacheDir, "kokoro-preview.wav")
-                    Kokoro.synth(name, previewLine("en"), out).ifEmpty { out.path }
+                val path = if (LocalVoice.isLocal(name)) {
+                    val out = File(cacheDir, "local-preview.wav")
+                    LocalVoice.synth(name, previewLine("en"), "en", 1f, out).ifEmpty { out.path }
                 } else {
                     val key = RustTts.cloudKey(name) ?: "!no key saved".also { android.util.Log.i("Preview", "$name: $it") }.let { return@Thread }
                     RustTts.synth(name, key, previewLine(name.substringAfter(':').substringBefore('-')))
@@ -204,17 +204,9 @@ class MainActivity : FlutterFragmentActivity() {
                         preview(call.arguments as String)
                         result.success(null)
                     }
-                    // How many seconds Kokoro takes per second of speech on this phone (> 1 = it can't keep up).
-                    "kokoroSpeed" -> Thread {
-                        val out = File(cacheDir, "kokoro-speed.wav")
-                        val line = "The old lighthouse keeper climbed the stairs slowly, counting each step as he went."
-                        Kokoro.synth("kokoro:0", "Warming up.", out) // the first run loads the model
-                        val t0 = android.os.SystemClock.elapsedRealtime()
-                        val r = Kokoro.synth("kokoro:0", line, out)
-                        val ms = android.os.SystemClock.elapsedRealtime() - t0
-                        val secs = if (r.isEmpty()) (out.length() - 44) / 2.0 / 24000 else 0.0 // 16-bit mono 24 kHz
-                        out.delete()
-                        runOnUiThread { result.success(if (secs > 0) ms / 1000.0 / secs else -1.0) }
+                    "localSpeed" -> Thread {
+                        val speed = LocalVoice.measure(call.arguments as String)
+                        runOnUiThread { result.success(speed) }
                     }.start()
                     "stats" -> result.success(TtsService.instance?.stats())
                     "stop" -> {

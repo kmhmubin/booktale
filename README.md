@@ -66,8 +66,10 @@ Debug builds pick up a plugins checkout at `plugins/` (a folder or a link, ignor
 
 - [Mihon](https://github.com/mihonapp/mihon) (Apache-2.0): Booktale's trackers are modelled on Mihon's.
 - Xreader (MIT): the AI Horde picture flow.
-- [Kokoro](https://huggingface.co/hexgrad/Kokoro-82M) (Apache-2.0) voices, run by
-  [sherpa-onnx](https://github.com/k2-fsa/sherpa-onnx) (Apache-2.0) with espeak-ng (GPL-3.0).
+- [Supertonic 3](https://huggingface.co/Supertone/supertonic-3) (OpenRAIL-M, with use restrictions) and
+  [Kokoro](https://huggingface.co/hexgrad/Kokoro-82M) (Apache-2.0) voices, downloaded by the reader and run by
+  [sherpa-onnx](https://github.com/k2-fsa/sherpa-onnx) (Apache-2.0).
+  [Name pronunciation](https://huggingface.co/PeterReid/graphemes_to_phonemes_en_us) by PeterReid (Apache-2.0).
 - [Inter](https://github.com/rsms/inter) and [Newsreader](https://github.com/productiontype/Newsreader) (OFL-1.1)
   fonts, [Hugeicons](https://hugeicons.com) (MIT) icons.
 - [MangaBaka](https://mangabaka.org) series data ([CC BY-NC-SA 4.0](https://mangabaka.org/about/data-license)).
@@ -77,5 +79,4 @@ Full notices are in [NOTICE](NOTICE). After changing Rust dependencies, run `pyt
 
 ## License
 
-[Apache-2.0](LICENSE). Until the Kokoro engine moves to a version without espeak-ng, an APK built from this code also
-contains GPL-3.0 code, so don't publish one yet.
+[Apache-2.0](LICENSE).

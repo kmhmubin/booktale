@@ -258,9 +258,6 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
   PlatformInt64 dco_decode_isize(dynamic raw);
 
   @protected
-  KokoroProgress dco_decode_kokoro_progress(dynamic raw);
-
-  @protected
   LibraryMatch dco_decode_library_match(dynamic raw);
 
   @protected
@@ -441,6 +438,9 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
 
   @protected
   LocalBookDetails dco_decode_local_book_details(dynamic raw);
+
+  @protected
+  LocalProgress dco_decode_local_progress(dynamic raw);
 
   @protected
   LocalResult dco_decode_local_result(dynamic raw);
@@ -943,9 +943,6 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
   PlatformInt64 sse_decode_isize(SseDeserializer deserializer);
 
   @protected
-  KokoroProgress sse_decode_kokoro_progress(SseDeserializer deserializer);
-
-  @protected
   LibraryMatch sse_decode_library_match(SseDeserializer deserializer);
 
   @protected
@@ -1150,6 +1147,9 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
 
   @protected
   LocalBookDetails sse_decode_local_book_details(SseDeserializer deserializer);
+
+  @protected
+  LocalProgress sse_decode_local_progress(SseDeserializer deserializer);
 
   @protected
   LocalResult sse_decode_local_result(SseDeserializer deserializer);
@@ -1768,12 +1768,6 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
   void sse_encode_isize(PlatformInt64 self, SseSerializer serializer);
 
   @protected
-  void sse_encode_kokoro_progress(
-    KokoroProgress self,
-    SseSerializer serializer,
-  );
-
-  @protected
   void sse_encode_library_match(LibraryMatch self, SseSerializer serializer);
 
   @protected
@@ -2084,6 +2078,9 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
     LocalBookDetails self,
     SseSerializer serializer,
   );
+
+  @protected
+  void sse_encode_local_progress(LocalProgress self, SseSerializer serializer);
 
   @protected
   void sse_encode_local_result(LocalResult self, SseSerializer serializer);

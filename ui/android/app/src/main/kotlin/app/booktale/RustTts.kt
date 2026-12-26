@@ -22,8 +22,11 @@ object RustTts {
     /** One segment in an online voice ("gemini:…", "eleven:…"): audio file path, or "!reason". Network: off main. */
     @JvmStatic external fun synth(voice: String, key: String, text: String): String
 
-    /** Folder of the downloaded Kokoro model, or "" (bt-core local_tts.rs). */
-    @JvmStatic external fun kokoroDir(): String
+    /** How to say [text] with a downloaded model (bt-core local_tts.rs): "folder\nspeaker\nextra", or "!reason". */
+    @JvmStatic external fun localPlan(voice: String, text: String, lang: String): String
+
+    /** Keep this thread and those it starts on the fast CPU cores; returns how many, 0 if they're all alike. */
+    @JvmStatic external fun fastCores(): Int
 
     /** An app setting ("" when unset). */
     @JvmStatic external fun pref(key: String): String

@@ -1,6 +1,7 @@
 import 'dart:convert';
 import 'dart:io';
 
+import 'package:booktale/features/more/more_page.dart' show appVersion;
 import 'package:booktale/features/browse/extensions.dart';
 import 'package:booktale/features/listen/cloud_voices.dart' show migrateVoiceKeys;
 import 'package:booktale/features/more/backup_page.dart';
@@ -21,6 +22,7 @@ void main() {
     await RustLib.init();
     await libraryOpen(dataDir: (await Directory.systemTemp.createTemp('bt-help')).path);
     await setAppPref(key: 'ask.newChapters', value: 'done');
+    await setAppPref(key: 'whats-new-seen', value: appVersion); // its sheet would cover the first test
   });
 
   testWidgets('Voice help and online voice setup guides', (t) async {
@@ -71,6 +73,12 @@ void main() {
       (w) => w.key is ValueKey<String> && (w.key as ValueKey<String>).value.endsWith('-network'),
     );
     expect(online, findsWidgets);
+    await t.binding.handlePopRoute();
+    await t.pumpAndSettle();
+    await t.tap(find.byKey(const Key('voice-src-supertonic')));
+    await t.pumpAndSettle();
+    expect(find.byKey(const Key('supertonic-download')), findsOneWidget);
+    expect(find.byKey(const Key('voice-supertonic:0')), findsOneWidget);
     await t.binding.handlePopRoute();
     await t.pumpAndSettle();
     await t.tap(find.byKey(const Key('voice-src-kokoro')));

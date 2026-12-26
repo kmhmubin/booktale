@@ -332,70 +332,69 @@ pub(crate) fn synth(voice: &str, key: &str, text: &str) -> String {
     }
 }
 
-// --- On-device neural voice: Kokoro via sherpa-onnx ("kokoro:<speaker>" in ListenSettings.voice). ---
+// --- Downloaded neural voices via sherpa-onnx ("supertonic:<n>", "kokoro:<n>" in ListenSettings.voice). ---
+// `model` is "supertonic" or "kokoro".
 
-/// Kokoro's voices (whether or not the model is downloaded yet).
+/// A model's voices (whether or not it's downloaded yet).
 #[flutter_rust_bridge::frb(sync)]
-pub fn tts_kokoro_voices() -> Vec<CloudVoice> {
-    use bt_core::local_tts::KOKORO_VOICES;
-    KOKORO_VOICES
+pub fn tts_local_voices(model: String) -> Vec<CloudVoice> {
+    let voices = bt_core::local_tts::model(&model).map(|m| m.voices).unwrap_or_default();
+    voices
         .iter()
         .enumerate()
-        .map(|(i, (name, lang, detail))| CloudVoice {
-            id: format!("kokoro:{i}"),
-            name: (*name).into(),
-            lang: (*lang).into(),
-            detail: (*detail).into(),
+        .map(|(i, v)| CloudVoice {
+            id: format!("{model}:{i}"),
+            name: v.name.into(),
+            lang: v.lang.into(),
+            detail: v.detail.into(),
         })
         .collect()
 }
 
 /// Bytes the downloaded model takes; 0 = not downloaded.
 #[flutter_rust_bridge::frb(sync)]
-pub fn tts_kokoro_size() -> u64 {
-    with(|s| Ok(s.path(""))).map(|r| bt_core::local_tts::kokoro_size(&r)).unwrap_or(0)
+pub fn tts_local_size(model: String) -> u64 {
+    with(|s| Ok(s.path(""))).and_then(|r| Ok(bt_core::local_tts::model(&model)?.size(&r))).unwrap_or(0)
 }
 
 /// Download size before it starts.
 #[flutter_rust_bridge::frb(sync)]
-pub fn tts_kokoro_download_bytes() -> u64 {
-    bt_core::local_tts::KOKORO_BYTES
+pub fn tts_local_download_bytes(model: String) -> u64 {
+    bt_core::local_tts::model(&model).map(|m| m.bytes).unwrap_or(0)
 }
 
-/// Download and unpack the model (about a minute on good Wi-Fi). Poll [tts_kokoro_progress] meanwhile.
-pub fn tts_kokoro_install() -> Result<(), String> {
+/// Download and unpack the model (about a minute on good Wi-Fi). Poll [tts_local_progress] meanwhile.
+pub fn tts_local_install(model: String) -> Result<(), String> {
     let root = with(|s| Ok(s.path("")))?;
-    bt_core::local_tts::kokoro_install(&root).map(|_| ())
+    bt_core::local_tts::model(&model)?.install(&root).map(|_| ())
 }
 
-pub struct KokoroProgress {
+pub struct LocalProgress {
     pub done: u64,
     pub total: u64,
     pub busy: bool,
 }
 
 #[flutter_rust_bridge::frb(sync)]
-pub fn tts_kokoro_progress() -> KokoroProgress {
-    let (done, total, busy) = bt_core::local_tts::progress();
-    KokoroProgress { done, total, busy }
+pub fn tts_local_progress(model: String) -> LocalProgress {
+    let (done, total, busy) = bt_core::local_tts::model(&model).map(|m| m.progress()).unwrap_or_default();
+    LocalProgress { done, total, busy }
 }
 
 #[flutter_rust_bridge::frb(sync)]
-pub fn tts_kokoro_cancel() {
+pub fn tts_local_cancel() {
     bt_core::local_tts::cancel();
 }
 
-pub fn tts_kokoro_remove() -> Result<(), String> {
+pub fn tts_local_remove(model: String) -> Result<(), String> {
     let root = with(|s| Ok(s.path("")))?;
-    bt_core::local_tts::kokoro_remove(&root).map_err(|e| e.to_string())
+    bt_core::local_tts::model(&model)?.remove(&root).map_err(|e| e.to_string())
 }
 
-/// The installed model folder for TtsService (JNI), or "".
+/// What LocalVoice.kt runs for one sentence (JNI): "folder\nspeaker\nextra", or "!reason".
 #[cfg_attr(not(target_os = "android"), allow(dead_code))]
-pub(crate) fn kokoro_dir() -> String {
+pub(crate) fn local_plan(voice: &str, text: &str, lang: &str) -> String {
     with(|s| Ok(s.path("")))
-        .ok()
-        .and_then(|r| bt_core::local_tts::kokoro_dir(&r))
-        .map(|d| d.display().to_string())
-        .unwrap_or_default()
+        .and_then(|r| bt_core::local_tts::plan(&r, voice, text, lang))
+        .unwrap_or_else(|e| format!("!{e}"))
 }

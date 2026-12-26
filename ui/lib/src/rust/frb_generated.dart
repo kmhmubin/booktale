@@ -85,7 +85,7 @@ class RustLib extends BaseEntrypoint<RustLibApi, RustLibApiImpl, RustLibWire> {
   String get codegenVersion => '2.13.0';
 
   @override
-  int get rustContentHash => 1639930025;
+  int get rustContentHash => 339673730;
 
   static const kDefaultExternalLibraryLoaderConfig =
       ExternalLibraryLoaderConfig(
@@ -887,23 +887,23 @@ abstract class RustLibApi extends BaseApi {
 
   bool crateApiTtsTtsIsCloud({required String voice});
 
-  void crateApiTtsTtsKokoroCancel();
-
-  BigInt crateApiTtsTtsKokoroDownloadBytes();
-
-  Future<void> crateApiTtsTtsKokoroInstall();
-
-  KokoroProgress crateApiTtsTtsKokoroProgress();
-
-  Future<void> crateApiTtsTtsKokoroRemove();
-
-  BigInt crateApiTtsTtsKokoroSize();
-
-  List<CloudVoice> crateApiTtsTtsKokoroVoices();
-
   int crateApiTtsTtsLoad({required String text});
 
   Uint32List crateApiTtsTtsLoadBlocks({required List<String> blocks});
+
+  void crateApiTtsTtsLocalCancel();
+
+  BigInt crateApiTtsTtsLocalDownloadBytes({required String model});
+
+  Future<void> crateApiTtsTtsLocalInstall({required String model});
+
+  LocalProgress crateApiTtsTtsLocalProgress({required String model});
+
+  Future<void> crateApiTtsTtsLocalRemove({required String model});
+
+  BigInt crateApiTtsTtsLocalSize({required String model});
+
+  List<CloudVoice> crateApiTtsTtsLocalVoices({required String model});
 
   Future<void> crateApiTtsTtsPlayChapter({required PlatformInt64 chapterId});
 
@@ -7656,190 +7656,6 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
       const TaskConstMeta(debugName: "tts_is_cloud", argNames: ["voice"]);
 
   @override
-  void crateApiTtsTtsKokoroCancel() {
-    return handler.executeSync(
-      SyncTask(
-        callFfi: () {
-          final serializer = SseSerializer(generalizedFrbRustBinding);
-          return pdeCallFfi(
-            generalizedFrbRustBinding,
-            serializer,
-            funcId: 214,
-          )!;
-        },
-        codec: SseCodec(
-          decodeSuccessData: sse_decode_unit,
-          decodeErrorData: null,
-        ),
-        constMeta: kCrateApiTtsTtsKokoroCancelConstMeta,
-        argValues: [],
-        apiImpl: this,
-      ),
-    );
-  }
-
-  TaskConstMeta get kCrateApiTtsTtsKokoroCancelConstMeta =>
-      const TaskConstMeta(debugName: "tts_kokoro_cancel", argNames: []);
-
-  @override
-  BigInt crateApiTtsTtsKokoroDownloadBytes() {
-    return handler.executeSync(
-      SyncTask(
-        callFfi: () {
-          final serializer = SseSerializer(generalizedFrbRustBinding);
-          return pdeCallFfi(
-            generalizedFrbRustBinding,
-            serializer,
-            funcId: 215,
-          )!;
-        },
-        codec: SseCodec(
-          decodeSuccessData: sse_decode_u_64,
-          decodeErrorData: null,
-        ),
-        constMeta: kCrateApiTtsTtsKokoroDownloadBytesConstMeta,
-        argValues: [],
-        apiImpl: this,
-      ),
-    );
-  }
-
-  TaskConstMeta get kCrateApiTtsTtsKokoroDownloadBytesConstMeta =>
-      const TaskConstMeta(debugName: "tts_kokoro_download_bytes", argNames: []);
-
-  @override
-  Future<void> crateApiTtsTtsKokoroInstall() {
-    return handler.executeNormal(
-      NormalTask(
-        callFfi: (port_) {
-          final serializer = SseSerializer(generalizedFrbRustBinding);
-          pdeCallFfi(
-            generalizedFrbRustBinding,
-            serializer,
-            funcId: 216,
-            port: port_,
-          );
-        },
-        codec: SseCodec(
-          decodeSuccessData: sse_decode_unit,
-          decodeErrorData: sse_decode_String,
-        ),
-        constMeta: kCrateApiTtsTtsKokoroInstallConstMeta,
-        argValues: [],
-        apiImpl: this,
-      ),
-    );
-  }
-
-  TaskConstMeta get kCrateApiTtsTtsKokoroInstallConstMeta =>
-      const TaskConstMeta(debugName: "tts_kokoro_install", argNames: []);
-
-  @override
-  KokoroProgress crateApiTtsTtsKokoroProgress() {
-    return handler.executeSync(
-      SyncTask(
-        callFfi: () {
-          final serializer = SseSerializer(generalizedFrbRustBinding);
-          return pdeCallFfi(
-            generalizedFrbRustBinding,
-            serializer,
-            funcId: 217,
-          )!;
-        },
-        codec: SseCodec(
-          decodeSuccessData: sse_decode_kokoro_progress,
-          decodeErrorData: null,
-        ),
-        constMeta: kCrateApiTtsTtsKokoroProgressConstMeta,
-        argValues: [],
-        apiImpl: this,
-      ),
-    );
-  }
-
-  TaskConstMeta get kCrateApiTtsTtsKokoroProgressConstMeta =>
-      const TaskConstMeta(debugName: "tts_kokoro_progress", argNames: []);
-
-  @override
-  Future<void> crateApiTtsTtsKokoroRemove() {
-    return handler.executeNormal(
-      NormalTask(
-        callFfi: (port_) {
-          final serializer = SseSerializer(generalizedFrbRustBinding);
-          pdeCallFfi(
-            generalizedFrbRustBinding,
-            serializer,
-            funcId: 218,
-            port: port_,
-          );
-        },
-        codec: SseCodec(
-          decodeSuccessData: sse_decode_unit,
-          decodeErrorData: sse_decode_String,
-        ),
-        constMeta: kCrateApiTtsTtsKokoroRemoveConstMeta,
-        argValues: [],
-        apiImpl: this,
-      ),
-    );
-  }
-
-  TaskConstMeta get kCrateApiTtsTtsKokoroRemoveConstMeta =>
-      const TaskConstMeta(debugName: "tts_kokoro_remove", argNames: []);
-
-  @override
-  BigInt crateApiTtsTtsKokoroSize() {
-    return handler.executeSync(
-      SyncTask(
-        callFfi: () {
-          final serializer = SseSerializer(generalizedFrbRustBinding);
-          return pdeCallFfi(
-            generalizedFrbRustBinding,
-            serializer,
-            funcId: 219,
-          )!;
-        },
-        codec: SseCodec(
-          decodeSuccessData: sse_decode_u_64,
-          decodeErrorData: null,
-        ),
-        constMeta: kCrateApiTtsTtsKokoroSizeConstMeta,
-        argValues: [],
-        apiImpl: this,
-      ),
-    );
-  }
-
-  TaskConstMeta get kCrateApiTtsTtsKokoroSizeConstMeta =>
-      const TaskConstMeta(debugName: "tts_kokoro_size", argNames: []);
-
-  @override
-  List<CloudVoice> crateApiTtsTtsKokoroVoices() {
-    return handler.executeSync(
-      SyncTask(
-        callFfi: () {
-          final serializer = SseSerializer(generalizedFrbRustBinding);
-          return pdeCallFfi(
-            generalizedFrbRustBinding,
-            serializer,
-            funcId: 220,
-          )!;
-        },
-        codec: SseCodec(
-          decodeSuccessData: sse_decode_list_cloud_voice,
-          decodeErrorData: null,
-        ),
-        constMeta: kCrateApiTtsTtsKokoroVoicesConstMeta,
-        argValues: [],
-        apiImpl: this,
-      ),
-    );
-  }
-
-  TaskConstMeta get kCrateApiTtsTtsKokoroVoicesConstMeta =>
-      const TaskConstMeta(debugName: "tts_kokoro_voices", argNames: []);
-
-  @override
   int crateApiTtsTtsLoad({required String text}) {
     return handler.executeSync(
       SyncTask(
@@ -7849,7 +7665,7 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
           return pdeCallFfi(
             generalizedFrbRustBinding,
             serializer,
-            funcId: 221,
+            funcId: 214,
           )!;
         },
         codec: SseCodec(
@@ -7876,7 +7692,7 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
           return pdeCallFfi(
             generalizedFrbRustBinding,
             serializer,
-            funcId: 222,
+            funcId: 215,
           )!;
         },
         codec: SseCodec(
@@ -7892,6 +7708,199 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
 
   TaskConstMeta get kCrateApiTtsTtsLoadBlocksConstMeta =>
       const TaskConstMeta(debugName: "tts_load_blocks", argNames: ["blocks"]);
+
+  @override
+  void crateApiTtsTtsLocalCancel() {
+    return handler.executeSync(
+      SyncTask(
+        callFfi: () {
+          final serializer = SseSerializer(generalizedFrbRustBinding);
+          return pdeCallFfi(
+            generalizedFrbRustBinding,
+            serializer,
+            funcId: 216,
+          )!;
+        },
+        codec: SseCodec(
+          decodeSuccessData: sse_decode_unit,
+          decodeErrorData: null,
+        ),
+        constMeta: kCrateApiTtsTtsLocalCancelConstMeta,
+        argValues: [],
+        apiImpl: this,
+      ),
+    );
+  }
+
+  TaskConstMeta get kCrateApiTtsTtsLocalCancelConstMeta =>
+      const TaskConstMeta(debugName: "tts_local_cancel", argNames: []);
+
+  @override
+  BigInt crateApiTtsTtsLocalDownloadBytes({required String model}) {
+    return handler.executeSync(
+      SyncTask(
+        callFfi: () {
+          final serializer = SseSerializer(generalizedFrbRustBinding);
+          sse_encode_String(model, serializer);
+          return pdeCallFfi(
+            generalizedFrbRustBinding,
+            serializer,
+            funcId: 217,
+          )!;
+        },
+        codec: SseCodec(
+          decodeSuccessData: sse_decode_u_64,
+          decodeErrorData: null,
+        ),
+        constMeta: kCrateApiTtsTtsLocalDownloadBytesConstMeta,
+        argValues: [model],
+        apiImpl: this,
+      ),
+    );
+  }
+
+  TaskConstMeta get kCrateApiTtsTtsLocalDownloadBytesConstMeta =>
+      const TaskConstMeta(
+        debugName: "tts_local_download_bytes",
+        argNames: ["model"],
+      );
+
+  @override
+  Future<void> crateApiTtsTtsLocalInstall({required String model}) {
+    return handler.executeNormal(
+      NormalTask(
+        callFfi: (port_) {
+          final serializer = SseSerializer(generalizedFrbRustBinding);
+          sse_encode_String(model, serializer);
+          pdeCallFfi(
+            generalizedFrbRustBinding,
+            serializer,
+            funcId: 218,
+            port: port_,
+          );
+        },
+        codec: SseCodec(
+          decodeSuccessData: sse_decode_unit,
+          decodeErrorData: sse_decode_String,
+        ),
+        constMeta: kCrateApiTtsTtsLocalInstallConstMeta,
+        argValues: [model],
+        apiImpl: this,
+      ),
+    );
+  }
+
+  TaskConstMeta get kCrateApiTtsTtsLocalInstallConstMeta =>
+      const TaskConstMeta(debugName: "tts_local_install", argNames: ["model"]);
+
+  @override
+  LocalProgress crateApiTtsTtsLocalProgress({required String model}) {
+    return handler.executeSync(
+      SyncTask(
+        callFfi: () {
+          final serializer = SseSerializer(generalizedFrbRustBinding);
+          sse_encode_String(model, serializer);
+          return pdeCallFfi(
+            generalizedFrbRustBinding,
+            serializer,
+            funcId: 219,
+          )!;
+        },
+        codec: SseCodec(
+          decodeSuccessData: sse_decode_local_progress,
+          decodeErrorData: null,
+        ),
+        constMeta: kCrateApiTtsTtsLocalProgressConstMeta,
+        argValues: [model],
+        apiImpl: this,
+      ),
+    );
+  }
+
+  TaskConstMeta get kCrateApiTtsTtsLocalProgressConstMeta =>
+      const TaskConstMeta(debugName: "tts_local_progress", argNames: ["model"]);
+
+  @override
+  Future<void> crateApiTtsTtsLocalRemove({required String model}) {
+    return handler.executeNormal(
+      NormalTask(
+        callFfi: (port_) {
+          final serializer = SseSerializer(generalizedFrbRustBinding);
+          sse_encode_String(model, serializer);
+          pdeCallFfi(
+            generalizedFrbRustBinding,
+            serializer,
+            funcId: 220,
+            port: port_,
+          );
+        },
+        codec: SseCodec(
+          decodeSuccessData: sse_decode_unit,
+          decodeErrorData: sse_decode_String,
+        ),
+        constMeta: kCrateApiTtsTtsLocalRemoveConstMeta,
+        argValues: [model],
+        apiImpl: this,
+      ),
+    );
+  }
+
+  TaskConstMeta get kCrateApiTtsTtsLocalRemoveConstMeta =>
+      const TaskConstMeta(debugName: "tts_local_remove", argNames: ["model"]);
+
+  @override
+  BigInt crateApiTtsTtsLocalSize({required String model}) {
+    return handler.executeSync(
+      SyncTask(
+        callFfi: () {
+          final serializer = SseSerializer(generalizedFrbRustBinding);
+          sse_encode_String(model, serializer);
+          return pdeCallFfi(
+            generalizedFrbRustBinding,
+            serializer,
+            funcId: 221,
+          )!;
+        },
+        codec: SseCodec(
+          decodeSuccessData: sse_decode_u_64,
+          decodeErrorData: null,
+        ),
+        constMeta: kCrateApiTtsTtsLocalSizeConstMeta,
+        argValues: [model],
+        apiImpl: this,
+      ),
+    );
+  }
+
+  TaskConstMeta get kCrateApiTtsTtsLocalSizeConstMeta =>
+      const TaskConstMeta(debugName: "tts_local_size", argNames: ["model"]);
+
+  @override
+  List<CloudVoice> crateApiTtsTtsLocalVoices({required String model}) {
+    return handler.executeSync(
+      SyncTask(
+        callFfi: () {
+          final serializer = SseSerializer(generalizedFrbRustBinding);
+          sse_encode_String(model, serializer);
+          return pdeCallFfi(
+            generalizedFrbRustBinding,
+            serializer,
+            funcId: 222,
+          )!;
+        },
+        codec: SseCodec(
+          decodeSuccessData: sse_decode_list_cloud_voice,
+          decodeErrorData: null,
+        ),
+        constMeta: kCrateApiTtsTtsLocalVoicesConstMeta,
+        argValues: [model],
+        apiImpl: this,
+      ),
+    );
+  }
+
+  TaskConstMeta get kCrateApiTtsTtsLocalVoicesConstMeta =>
+      const TaskConstMeta(debugName: "tts_local_voices", argNames: ["model"]);
 
   @override
   Future<void> crateApiTtsTtsPlayChapter({required PlatformInt64 chapterId}) {
@@ -9071,19 +9080,6 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
   }
 
   @protected
-  KokoroProgress dco_decode_kokoro_progress(dynamic raw) {
-    // Codec=Dco (DartCObject based), see doc to use other codecs
-    final arr = raw as List<dynamic>;
-    if (arr.length != 3)
-      throw Exception('unexpected arr length: expect 3 but see ${arr.length}');
-    return KokoroProgress(
-      done: dco_decode_u_64(arr[0]),
-      total: dco_decode_u_64(arr[1]),
-      busy: dco_decode_bool(arr[2]),
-    );
-  }
-
-  @protected
   LibraryMatch dco_decode_library_match(dynamic raw) {
     // Codec=Dco (DartCObject based), see doc to use other codecs
     final arr = raw as List<dynamic>;
@@ -9508,6 +9504,19 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
       tags: dco_decode_list_String(arr[3]),
       coverPath: dco_decode_opt_String(arr[4]),
       hasOriginals: dco_decode_bool(arr[5]),
+    );
+  }
+
+  @protected
+  LocalProgress dco_decode_local_progress(dynamic raw) {
+    // Codec=Dco (DartCObject based), see doc to use other codecs
+    final arr = raw as List<dynamic>;
+    if (arr.length != 3)
+      throw Exception('unexpected arr length: expect 3 but see ${arr.length}');
+    return LocalProgress(
+      done: dco_decode_u_64(arr[0]),
+      total: dco_decode_u_64(arr[1]),
+      busy: dco_decode_bool(arr[2]),
     );
   }
 
@@ -11395,15 +11404,6 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
   }
 
   @protected
-  KokoroProgress sse_decode_kokoro_progress(SseDeserializer deserializer) {
-    // Codec=Sse (Serialization based), see doc to use other codecs
-    var var_done = sse_decode_u_64(deserializer);
-    var var_total = sse_decode_u_64(deserializer);
-    var var_busy = sse_decode_bool(deserializer);
-    return KokoroProgress(done: var_done, total: var_total, busy: var_busy);
-  }
-
-  @protected
   LibraryMatch sse_decode_library_match(SseDeserializer deserializer) {
     // Codec=Sse (Serialization based), see doc to use other codecs
     var var_bookId = sse_decode_i_64(deserializer);
@@ -12158,6 +12158,15 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
       coverPath: var_coverPath,
       hasOriginals: var_hasOriginals,
     );
+  }
+
+  @protected
+  LocalProgress sse_decode_local_progress(SseDeserializer deserializer) {
+    // Codec=Sse (Serialization based), see doc to use other codecs
+    var var_done = sse_decode_u_64(deserializer);
+    var var_total = sse_decode_u_64(deserializer);
+    var var_busy = sse_decode_bool(deserializer);
+    return LocalProgress(done: var_done, total: var_total, busy: var_busy);
   }
 
   @protected
@@ -14160,17 +14169,6 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
   }
 
   @protected
-  void sse_encode_kokoro_progress(
-    KokoroProgress self,
-    SseSerializer serializer,
-  ) {
-    // Codec=Sse (Serialization based), see doc to use other codecs
-    sse_encode_u_64(self.done, serializer);
-    sse_encode_u_64(self.total, serializer);
-    sse_encode_bool(self.busy, serializer);
-  }
-
-  @protected
   void sse_encode_library_match(LibraryMatch self, SseSerializer serializer) {
     // Codec=Sse (Serialization based), see doc to use other codecs
     sse_encode_i_64(self.bookId, serializer);
@@ -14866,6 +14864,14 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
     sse_encode_list_String(self.tags, serializer);
     sse_encode_opt_String(self.coverPath, serializer);
     sse_encode_bool(self.hasOriginals, serializer);
+  }
+
+  @protected
+  void sse_encode_local_progress(LocalProgress self, SseSerializer serializer) {
+    // Codec=Sse (Serialization based), see doc to use other codecs
+    sse_encode_u_64(self.done, serializer);
+    sse_encode_u_64(self.total, serializer);
+    sse_encode_bool(self.busy, serializer);
   }
 
   @protected

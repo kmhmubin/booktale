@@ -7,7 +7,7 @@ import '../frb_generated.dart';
 
 import 'package:flutter_rust_bridge/flutter_rust_bridge_for_generated.dart';
 
-// These functions are ignored because they are not marked as `pub`: `chapter_title`, `kokoro_dir`, `next_for_player`, `on_playing`, `queue_chapter`, `session`, `skip_chapter`, `synth`
+// These functions are ignored because they are not marked as `pub`: `chapter_title`, `local_plan`, `next_for_player`, `on_playing`, `queue_chapter`, `session`, `skip_chapter`, `synth`
 // These types are ignored because they are neither used by any `pub` functions nor (for structs and enums) marked `#[frb(unignore)]`: `Session`
 
 /// Load text into the read-aloud queue. Returns the number of segments (sentences).
@@ -68,28 +68,29 @@ Future<BigInt> ttsCacheSize() => RustLib.instance.api.crateApiTtsTtsCacheSize();
 
 Future<void> ttsCacheClear() => RustLib.instance.api.crateApiTtsTtsCacheClear();
 
-/// Kokoro's voices (whether or not the model is downloaded yet).
-List<CloudVoice> ttsKokoroVoices() =>
-    RustLib.instance.api.crateApiTtsTtsKokoroVoices();
+/// A model's voices (whether or not it's downloaded yet).
+List<CloudVoice> ttsLocalVoices({required String model}) =>
+    RustLib.instance.api.crateApiTtsTtsLocalVoices(model: model);
 
 /// Bytes the downloaded model takes; 0 = not downloaded.
-BigInt ttsKokoroSize() => RustLib.instance.api.crateApiTtsTtsKokoroSize();
+BigInt ttsLocalSize({required String model}) =>
+    RustLib.instance.api.crateApiTtsTtsLocalSize(model: model);
 
 /// Download size before it starts.
-BigInt ttsKokoroDownloadBytes() =>
-    RustLib.instance.api.crateApiTtsTtsKokoroDownloadBytes();
+BigInt ttsLocalDownloadBytes({required String model}) =>
+    RustLib.instance.api.crateApiTtsTtsLocalDownloadBytes(model: model);
 
-/// Download and unpack the model (about a minute on good Wi-Fi). Poll [tts_kokoro_progress] meanwhile.
-Future<void> ttsKokoroInstall() =>
-    RustLib.instance.api.crateApiTtsTtsKokoroInstall();
+/// Download and unpack the model (about a minute on good Wi-Fi). Poll [tts_local_progress] meanwhile.
+Future<void> ttsLocalInstall({required String model}) =>
+    RustLib.instance.api.crateApiTtsTtsLocalInstall(model: model);
 
-KokoroProgress ttsKokoroProgress() =>
-    RustLib.instance.api.crateApiTtsTtsKokoroProgress();
+LocalProgress ttsLocalProgress({required String model}) =>
+    RustLib.instance.api.crateApiTtsTtsLocalProgress(model: model);
 
-void ttsKokoroCancel() => RustLib.instance.api.crateApiTtsTtsKokoroCancel();
+void ttsLocalCancel() => RustLib.instance.api.crateApiTtsTtsLocalCancel();
 
-Future<void> ttsKokoroRemove() =>
-    RustLib.instance.api.crateApiTtsTtsKokoroRemove();
+Future<void> ttsLocalRemove({required String model}) =>
+    RustLib.instance.api.crateApiTtsTtsLocalRemove(model: model);
 
 class CloudVoice {
   final String id;
@@ -117,30 +118,6 @@ class CloudVoice {
           name == other.name &&
           lang == other.lang &&
           detail == other.detail;
-}
-
-class KokoroProgress {
-  final BigInt done;
-  final BigInt total;
-  final bool busy;
-
-  const KokoroProgress({
-    required this.done,
-    required this.total,
-    required this.busy,
-  });
-
-  @override
-  int get hashCode => done.hashCode ^ total.hashCode ^ busy.hashCode;
-
-  @override
-  bool operator ==(Object other) =>
-      identical(this, other) ||
-      other is KokoroProgress &&
-          runtimeType == other.runtimeType &&
-          done == other.done &&
-          total == other.total &&
-          busy == other.busy;
 }
 
 class ListenSettings {
@@ -245,6 +222,30 @@ class ListenState {
           elapsed == other.elapsed &&
           remaining == other.remaining &&
           nextTitle == other.nextTitle;
+}
+
+class LocalProgress {
+  final BigInt done;
+  final BigInt total;
+  final bool busy;
+
+  const LocalProgress({
+    required this.done,
+    required this.total,
+    required this.busy,
+  });
+
+  @override
+  int get hashCode => done.hashCode ^ total.hashCode ^ busy.hashCode;
+
+  @override
+  bool operator ==(Object other) =>
+      identical(this, other) ||
+      other is LocalProgress &&
+          runtimeType == other.runtimeType &&
+          done == other.done &&
+          total == other.total &&
+          busy == other.busy;
 }
 
 class TtsProgress {
