@@ -41,7 +41,6 @@ android {
     }
 
     defaultConfig {
-        // TODO: Specify your own unique Application ID (https://developer.android.com/studio/build/application-id.html).
         applicationId = "app.booktale"
         // You can update the following values to match your application needs.
         // For more information, see: https://flutter.dev/to/review-gradle-config.
@@ -66,14 +65,24 @@ android {
         packaging { jniLibs { excludes += abis.filterKeys { it !in asked }.values.map { "lib/$it/**" } } }
     }
 
+    // Release signing: android/key.properties (never committed) with storeFile, storePassword, keyAlias, keyPassword.
+    val keyProps = Properties().apply {
+        rootProject.file("key.properties").takeIf { it.exists() }?.inputStream()?.use { load(it) }
+    }
+    if (!keyProps.isEmpty) signingConfigs.create("release") {
+        storeFile = file(keyProps.getProperty("storeFile"))
+        storePassword = keyProps.getProperty("storePassword")
+        keyAlias = keyProps.getProperty("keyAlias")
+        keyPassword = keyProps.getProperty("keyPassword")
+    }
+
     buildTypes {
         debug {
             trackerSecrets.forEach { (service, secret) -> resValue("string", "tracker_${service}_secret", secret) }
         }
         release {
-            // TODO: Add your own signing config for the release build.
-            // Signing with the debug keys for now, so `flutter run --release` works.
-            signingConfig = signingConfigs.getByName("debug")
+            // Without a key the build is debug-signed: fine for trying out, never for sharing.
+            signingConfig = signingConfigs.findByName("release") ?: signingConfigs.getByName("debug")
             proguardFiles(getDefaultProguardFile("proguard-android-optimize.txt"), "proguard-rules.pro")
         }
     }

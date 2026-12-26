@@ -25,11 +25,11 @@ const releases = <({String version, String? date, Notes notes})>[
     date: null,
     notes: [
       ('New', [
-        'A reimagined Statistics page: your week at a glance, with highlights, records and milestones.',
-        'Time spent listening counts toward your goal and streak.',
+        'First alpha: expect rough edges, and tell us about them in Report a Problem.',
+        'Read EPUB and TXT files from your device, in pages or scroll, on paper themes.',
+        'Have any chapter read aloud with Listen; the paragraph being read is highlighted.',
+        'Statistics, streaks and daily goals, with widgets for your home screen.',
         'Add sources from community repositories you trust.',
-        'For You picks, with the reason shown.',
-        'Have any chapter read aloud with Listen.',
       ]),
     ],
   ),

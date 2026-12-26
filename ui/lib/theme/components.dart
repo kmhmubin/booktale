@@ -850,12 +850,18 @@ Future<T?> showPopover<T>(
                   : preview == null
                   ? (anchor.right - width).clamp(16.0, box.maxWidth - width - 16)
                   : (box.maxWidth - width) / 2;
+              // Anchors in the lower half open upward so the menu stays on screen; one taller than the room left
+              // (a phone on its side) scrolls.
+              final up = preview == null && (above || anchor.center.dy > box.maxHeight / 2);
+              final room = preview != null
+                  ? double.infinity
+                  : max(120.0, up ? anchor.top - pad.top - 16 : box.maxHeight - anchor.bottom - pad.bottom - 16);
               final card = Glass(
                 radius: 24,
                 color: palette.raised,
-                child: SizedBox(
-                  width: width,
-                  child: Padding(
+                child: ConstrainedBox(
+                  constraints: BoxConstraints(minWidth: width, maxWidth: width, maxHeight: room),
+                  child: SingleChildScrollView(
                     padding: const EdgeInsets.symmetric(vertical: 6),
                     child: Material(
                       type: MaterialType.transparency,
@@ -864,9 +870,6 @@ Future<T?> showPopover<T>(
                   ),
                 ),
               );
-              // Anchors in the lower half open upward so the menu stays on screen.
-              // ponytail: half-screen rule, not the measured menu height; measure if a tall menu ever clips.
-              final up = preview == null && (above || anchor.center.dy > box.maxHeight / 2);
               final previewTop = (anchor.center.dy - previewSize.height / 2).clamp(
                 pad.top + 8,
                 box.maxHeight * 0.45 - previewSize.height,

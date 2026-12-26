@@ -492,7 +492,7 @@ class PinchCoach extends StatelessWidget {
                 key: const Key('pinch-coach'),
                 padding: const EdgeInsets.fromLTRB(24, 24, 24, 20),
                 decoration: BoxDecoration(
-                  color: p.raised,
+                  color: p.raised.withValues(alpha: 1), // no blur here: text would show through
                   borderRadius: BorderRadius.circular(28),
                   boxShadow: Paper.glassShadow,
                 ),
