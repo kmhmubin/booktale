@@ -447,7 +447,7 @@ Future<List<Pick>> fetchAcross(
   return out;
 }
 
-/// Build For You from the device and one page per source and genre. `progress` hears "Royal Road", 2, 5.
+/// Build For You from the device and one page per source and genre. `progress` hears the source, 2, 5.
 /// Throws the first source failure when every source failed (offline, 5.20).
 Future<ForYouData> buildForYou(List<SourceInfo> all, {void Function(String source, int done, int of)? progress}) async {
   final pinned = all.where((s) => s.pinned).toList();
@@ -650,7 +650,7 @@ class ForYouViewState extends State<ForYouView> {
   ForYouData? _data;
   var _building = false;
   var _offline = false;
-  String? _progress; // "Looking through Royal Road... 2 of 5 sources" (5.1)
+  String? _progress; // "Looking through <source>... 2 of 5 sources" (5.1)
   var _likeIndex = 0;
   static var _builtThisRun = false;
   var _libraryEmpty = false;
@@ -1664,10 +1664,9 @@ class _GridPage extends StatelessWidget {
               SliverPadding(
                 padding: const EdgeInsets.symmetric(horizontal: 16),
                 sliver: SliverGrid.builder(
-                  gridDelegate: SliverGridDelegateWithFixedCrossAxisCount(
+                  gridDelegate: FeedGrid(
+                    count: picks.length,
                     crossAxisCount: cols,
-                    crossAxisSpacing: 16,
-                    mainAxisSpacing: 20,
                     mainAxisExtent: cell * 1.5 + 50,
                   ),
                   itemCount: picks.length,

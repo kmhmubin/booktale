@@ -96,7 +96,7 @@ fn clearance(url: &str) -> Option<(String, String)> {
 }
 
 /// The value of cookie `name` among those kept for `url`'s host (a sign-in), for sites that copy a token from a
-/// cookie into a header (Fiction Zone's `fz_access_token`).
+/// cookie into a header (an access token).
 pub fn cookie(url: &str, name: &str) -> Option<String> {
     let (all, _) = clearance(url)?;
     all.split(';').find_map(|kv| {
@@ -106,8 +106,8 @@ pub fn cookie(url: &str, name: &str) -> Option<String> {
 }
 
 /// Pages rendered by the app's browser (hidden WebView) for plugins whose sites build the text by script behind a
-/// check (Fenrir Realm): the app puts the page here, then retries; the plugin's next `bt.http.render` reads it.
-/// Pages stay two minutes, so a call that renders several (Novelito: novel, then chapters) finds the earlier ones
+/// check: the app puts the page here, then retries; the plugin's next `bt.http.render` reads it.
+/// Pages stay two minutes, so a call that renders several (a novel, then its chapters) finds the earlier ones
 /// on each retry.
 static RENDERED: LazyLock<Mutex<HashMap<String, (Instant, String)>>> = LazyLock::new(Mutex::default);
 const RENDERED_FOR: Duration = Duration::from_secs(120);
@@ -195,12 +195,13 @@ fn pace(url: &str) {
 }
 
 /// GET `url`. `cookie` is a ready `Cookie:` header value (e.g. saved `cf_clearance=...`).
-/// Paced per host; a 429 is retried once after the site's `Retry-After` (at most 10 s).
+/// Paced per host; a 429 is retried up to three times, each after the site's `Retry-After` (at most 10 s): busy sites
+/// answer one to about every other request, however far apart they come.
 pub fn get(url: &str, cookie: Option<&str>, user_agent: &str) -> Result<Page, FetchError> {
     send(url, cookie, user_agent, Body::None).map(Raw::page)
 }
 
-/// POST `form` (urlencoded) to `url`, like `get` otherwise: a site's search form (LibRead).
+/// POST `form` (urlencoded) to `url`, like `get` otherwise: a site's search form.
 pub fn post_form(url: &str, form: &[(String, String)], user_agent: &str) -> Result<Page, FetchError> {
     send(url, None, user_agent, Body::Form(form)).map(Raw::page)
 }
@@ -253,11 +254,15 @@ fn send(url: &str, cookie: Option<&str>, user_agent: &str, body: Body) -> Result
         Some((c, ua)) => (Some(c.as_str()), ua.as_str()),
         None => (cookie, user_agent),
     };
-    match get_once(url, cookie, user_agent, body) {
-        Err(FetchError::Http { status: 429, .. }) => {
-            std::thread::sleep(*RETRY_AFTER.lock().unwrap_or_else(|e| e.into_inner()));
-            get_once(url, cookie, user_agent, body)
+    let mut reply = get_once(url, cookie, user_agent, body);
+    for _ in 0..3 {
+        if !matches!(reply, Err(FetchError::Http { status: 429, .. })) {
+            break;
         }
+        std::thread::sleep(*RETRY_AFTER.lock().unwrap_or_else(|e| e.into_inner()));
+        reply = get_once(url, cookie, user_agent, body);
+    }
+    match reply {
         // A redirect to a page the browser fetched.
         Err(FetchError::ChallengeRequired { url }) if plain => fetched(&url).ok_or(FetchError::ChallengeRequired { url }),
         r => r,
@@ -300,7 +305,7 @@ static RETRY_AFTER: LazyLock<Mutex<Duration>> = LazyLock::new(|| Mutex::new(Dura
 
 fn get_once(url: &str, cookie: Option<&str>, user_agent: &str, body: Body) -> Result<Raw, FetchError> {
     pace(url);
-    // Kothagolp's OkHttp header set, in its order. Cloudflare scores these: Royal Road challenged Booktale's
+    // Kothagolp's OkHttp header set, in its order. Cloudflare scores these: some sites challenged Booktale's
     // shorter set on every request (23 Dec 2026) and lets this one through. A full Chrome set fails too (it
     // claims Chrome over a TLS handshake that isn't), so don't "upgrade" it to look more like a browser.
     let referer = Url::parse(url).map(|u| format!("{}://{}/", u.scheme(), u.host_str().unwrap_or_default()));
@@ -448,6 +453,23 @@ mod tests {
         set_fetched(url, "<p>café</p>");
         assert_eq!(get(url, None, "UA").unwrap().body, "<p>café</p>");
         assert!(post_form(url, &[], "UA").is_err(), "only plain GETs");
+    }
+
+    #[test]
+    fn a_busy_site_gets_three_more_tries() {
+        use std::io::{Read, Write};
+        let site = std::net::TcpListener::bind("127.0.0.1:0").unwrap();
+        let url = format!("http://{}/chapter", site.local_addr().unwrap());
+        std::thread::spawn(move || {
+            for (i, s) in site.incoming().enumerate() {
+                let mut s = s.unwrap();
+                let _ = s.read(&mut [0; 2048]);
+                let line = if i == 3 { "200 OK" } else { "429 Too Many Requests" };
+                let _ = write!(s, "HTTP/1.1 {line}\r\nRetry-After: 0\r\nConnection: close\r\nContent-Length: 2\r\n\r\nhi");
+            }
+        });
+        assert_eq!(get(&url, None, "UA").unwrap().body, "hi");
+        assert!(matches!(get(&url, None, "UA"), Err(FetchError::Http { status: 429, .. })), "then it says so");
     }
 
     #[test]

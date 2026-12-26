@@ -419,6 +419,23 @@ class _SourceRow extends StatelessWidget {
 /// How many screens of novels a feed keeps loaded below the reader.
 const screensAhead = 4;
 
+/// The covers of a feed that grows. Flutter measures a grid again only when its shape changes, not when it gets more
+/// novels, so the end kept looking near and page after page loaded with nobody scrolling.
+class FeedGrid extends SliverGridDelegateWithFixedCrossAxisCount {
+  const FeedGrid({
+    required this.count,
+    required super.crossAxisCount,
+    required super.mainAxisExtent,
+    super.crossAxisSpacing = 16,
+    super.mainAxisSpacing = 20,
+  });
+
+  final int count;
+
+  @override
+  bool shouldRelayout(FeedGrid old) => old.count != count || super.shouldRelayout(old);
+}
+
 /// Browse a source (Figma 5.37): popular novels, or search results (5.48), in a cover grid.
 class SourcePage extends StatefulWidget {
   const SourcePage({super.key, required this.source, this.query, this.author});
@@ -467,7 +484,7 @@ class _SourcePageState extends State<SourcePage> {
 
   bool _set(FilterGroup g) => !listEquals(_value(g), _default(g));
 
-  /// A group doesn't apply while one it names in `disabledBy` is set (FreeWebNovel: no sort inside a genre).
+  /// A group doesn't apply while one it names in `disabledBy` is set (no sort inside a genre).
   bool _applies(FilterGroup g) => !g.disabledBy.any((id) => _groups.any((o) => o.id == id && _set(o)));
 
   /// Set groups that apply: what the grid shows and what the header and badge count (5.43).
@@ -527,7 +544,7 @@ class _SourcePageState extends State<SourcePage> {
     null => sourceNovels(
       sourceId: widget.source.id,
       query: _query,
-      // Search takes no filters (FreeWebNovel's doesn't); only set groups go, so none = Popular.
+      // Search takes no filters (many don't); only set groups go, so none = Popular.
       picked: _query != null ? const [] : [for (final g in _active) FilterPick(id: g.id, values: _value(g))],
       page: page,
     ),
@@ -758,10 +775,9 @@ class _SourcePageState extends State<SourcePage> {
     final cell = (width - 32 - (cols - 1) * 16) / cols;
     // Nothing to show yet, or ever: the header loses its subtitle and a state fills the page (5.49, 5.53, 5.54).
     final blank = _novels.isEmpty && (_error != null || !_loading && !_hasNext);
-    final grid = SliverGridDelegateWithFixedCrossAxisCount(
+    final grid = FeedGrid(
+      count: _novels.length,
       crossAxisCount: cols,
-      crossAxisSpacing: 16,
-      mainAxisSpacing: 20,
       mainAxisExtent: cell * 1.5 + 50,
     );
     return Scaffold(
@@ -1107,7 +1123,7 @@ class FailureView extends StatelessWidget {
 /// Verify Site (Figma 5.24): the site's check in a sheet; on success its cookies are kept for every later request
 /// and "<source> is ready" shows (5.25). False when closed unsolved.
 // ponytail: steps 2–3 of the ladder (solve, replay). A host that stays challenged after a solve (fingerprint-bound,
-// ScribbleHub) needs step 4, the WebView request proxy, when such a source is added (spec §9.1).
+// some sites) needs step 4, the WebView request proxy, when such a source is added (spec §9.1).
 Future<bool> verifySite(BuildContext context, String url, String source) async {
   final solved = await const MethodChannel('booktale/challenge')
       .invokeMapMethod<String, Object?>('solve', {'url': url, 'name': source})
@@ -1180,7 +1196,7 @@ Future<T> solving<T>(
   try {
     return await call();
   } catch (e) {
-    // A call may need several pages from the browser, one per retry (Novelito: novel, then chapters).
+    // A call may need several pages from the browser, one per retry (a novel, then its chapters).
     if (given.length >= 6) rethrow;
     // A page the plugin needs rendered by the browser (bt.http.render): render it unseen, hand it over, retry.
     final render = RegExp(r'page render required for (\S+) wait (.+)$')

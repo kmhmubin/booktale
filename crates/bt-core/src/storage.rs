@@ -5,10 +5,11 @@ use std::fmt;
 use std::fs;
 use std::io::Write;
 use std::path::{Path, PathBuf};
+use std::sync::Mutex;
 use std::sync::atomic::{AtomicU64, Ordering};
 use std::time::{SystemTime, UNIX_EPOCH};
 
-use rusqlite::{Connection, OptionalExtension, params};
+use rusqlite::{Connection, ErrorCode, OptionalExtension, ffi, params};
 use sha2::{Digest, Sha256};
 
 use crate::formats;
@@ -403,6 +404,11 @@ pub fn now() -> i64 {
     SystemTime::now().duration_since(UNIX_EPOCH).map_or(0, |d| d.as_secs() as i64)
 }
 
+/// SQLite says the file itself is broken, not that it couldn't get at it.
+fn damaged(e: &Error) -> bool {
+    matches!(e, Error::Db(e) if matches!(e.sqlite_error_code(), Some(ErrorCode::DatabaseCorrupt | ErrorCode::NotADatabase)))
+}
+
 fn copy_dir(from: &Path, to: &Path) -> Result<()> {
     fs::create_dir_all(to)?;
     let Ok(entries) = fs::read_dir(from) else { return Ok(()) };
@@ -422,16 +428,20 @@ pub(crate) fn hex(bytes: &[u8]) -> String {
 }
 
 impl Store {
-    /// Open (or create) the store in `root`. A database that fails `quick_check` is renamed
-    /// to `booktale.sqlite.corrupt-<time>` and a fresh one is created instead of crashing.
+    /// Open (or create) the store in `root`. A damaged database is renamed to `booktale.sqlite.corrupt-<time>`
+    /// and a fresh one is created instead of crashing. Any other failure (busy, no room) is an error: the
+    /// reader's library stays where it is.
     pub fn open(root: impl Into<PathBuf>) -> Result<Store> {
+        // The app and its workers may open it in the same moment; one creates and migrates it, the next finds it done.
+        static ONE: Mutex<()> = Mutex::new(());
+        let _one = ONE.lock().unwrap_or_else(|e| e.into_inner());
         let root = root.into();
         fs::create_dir_all(root.join("db"))?;
         fs::create_dir_all(root.join("tmp"))?;
         let db_path = root.join("db/booktale.sqlite");
         let (conn, quarantined) = match Self::connect(&db_path) {
             Ok(c) => (c, None),
-            Err(_) if db_path.exists() => {
+            Err(e) if damaged(&e) && db_path.exists() => {
                 let aside = db_path.with_extension(format!("sqlite.corrupt-{}", now()));
                 fs::rename(&db_path, &aside)?;
                 for ext in ["sqlite-wal", "sqlite-shm"] {
@@ -461,7 +471,7 @@ impl Store {
         conn.pragma_update(None, "foreign_keys", true)?;
         let check: String = conn.query_row("PRAGMA quick_check", [], |r| r.get(0))?;
         if check != "ok" {
-            return Err(Error::Db(rusqlite::Error::InvalidQuery));
+            return Err(Error::Db(rusqlite::Error::SqliteFailure(ffi::Error::new(ffi::SQLITE_CORRUPT), Some(check))));
         }
         migrate(&conn)?;
         Ok(conn)
@@ -923,6 +933,36 @@ mod tests {
         assert_eq!(store.books(Visibility::ExcludeHidden, None).unwrap()[0].unread, ch.len() as u32 - 3);
 
         assert!(matches!(store.save_progress(id, 9999, 0, 0, 0.0), Err(Error::NotFound)));
+    }
+
+    #[test]
+    fn opening_from_two_places_at_once_is_not_damage() {
+        for _ in 0..20 {
+            // A fresh install: the app and its backup worker open the library in the same moment.
+            let dir = tempfile::tempdir().unwrap();
+            let opens: Vec<_> = (0..4)
+                .map(|_| {
+                    let root = dir.path().to_owned();
+                    std::thread::spawn(move || Store::open(root).map(|s| s.quarantined))
+                })
+                .collect();
+            for o in opens {
+                assert_eq!(o.join().unwrap().unwrap(), None);
+            }
+        }
+    }
+
+    #[test]
+    fn a_busy_library_is_never_set_aside() {
+        let dir = tempfile::tempdir().unwrap();
+        drop(Store::open(dir.path()).unwrap());
+        let db = dir.path().join("db/booktale.sqlite");
+        let other = Connection::open(&db).unwrap();
+        other.pragma_update(None, "locking_mode", "EXCLUSIVE").unwrap();
+        other.execute_batch("PRAGMA journal_mode=DELETE; BEGIN EXCLUSIVE;").unwrap();
+        assert!(Store::open(dir.path()).is_err(), "says so instead");
+        drop(other);
+        assert_eq!(Store::open(dir.path()).unwrap().quarantined, None);
     }
 
     #[test]

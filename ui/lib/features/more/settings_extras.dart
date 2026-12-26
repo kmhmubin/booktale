@@ -1321,9 +1321,10 @@ class LicensesPage extends StatelessWidget {
 
 /// Something Went Wrong (Figma 7.73): replaces a screen that failed to build.
 class ErrorScreen extends StatelessWidget {
-  const ErrorScreen({super.key, required this.details});
+  const ErrorScreen({super.key, required this.details, this.onRestart});
 
   final String details;
+  final VoidCallback? onRestart;
 
   @override
   Widget build(BuildContext context) {
@@ -1351,7 +1352,7 @@ class ErrorScreen extends StatelessWidget {
                 key: const Key('error-restart'),
                 label: 'Restart Booktale',
                 height: 54,
-                onTap: () => restartApp(context, 'Restarted'),
+                onTap: onRestart ?? () => restartApp(context, 'Restarted'),
               ),
             ),
             const SizedBox(height: 10),
