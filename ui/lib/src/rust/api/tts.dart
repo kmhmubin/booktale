@@ -185,6 +185,9 @@ class ListenState {
 
   /// Paragraph (reader block) being read, and its place among the chapter's paragraphs ("3 of 24").
   final int block;
+
+  /// Where in that block's text the sentence being read starts (UTF-16 units).
+  final int at;
   final int paragraph;
   final int paragraphs;
 
@@ -203,6 +206,7 @@ class ListenState {
     required this.chapterId,
     required this.chapterTitle,
     required this.block,
+    required this.at,
     required this.paragraph,
     required this.paragraphs,
     required this.chapterIndex,
@@ -217,6 +221,7 @@ class ListenState {
       chapterId.hashCode ^
       chapterTitle.hashCode ^
       block.hashCode ^
+      at.hashCode ^
       paragraph.hashCode ^
       paragraphs.hashCode ^
       chapterIndex.hashCode ^
@@ -233,6 +238,7 @@ class ListenState {
           chapterId == other.chapterId &&
           chapterTitle == other.chapterTitle &&
           block == other.block &&
+          at == other.at &&
           paragraph == other.paragraph &&
           paragraphs == other.paragraphs &&
           chapterIndex == other.chapterIndex &&

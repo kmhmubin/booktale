@@ -363,7 +363,7 @@ String sinceDay(int secs) {
 
 /// The source a novel can't update from; one that isn't installed has only its name.
 SourceInfo _sourceOf(UpdateProblemItem p) =>
-    SourceInfo(id: p.book.sourceId ?? '', name: p.sourceName, baseUrl: '', lang: '', filters: const [], pinned: false);
+    SourceInfo(id: p.book.sourceId ?? '', name: p.sourceName, baseUrl: '', lang: '', filters: const [], pinned: false, nsfw: false, byAuthor: false);
 
 /// Find new sources for [items] together, whichever sources they come from.
 Future<void> moveProblems(BuildContext context, List<UpdateProblemItem> items) {
@@ -372,7 +372,7 @@ Future<void> moveProblems(BuildContext context, List<UpdateProblemItem> items) {
     context,
     from: one
         ? _sourceOf(items.first)
-        : const SourceInfo(id: '', name: 'their old sources', baseUrl: '', lang: '', filters: [], pinned: false),
+        : const SourceInfo(id: '', name: 'their old sources', baseUrl: '', lang: '', filters: [], pinned: false, nsfw: false, byAuthor: false),
     books: <BookItem>[for (final p in items) p.book],
     why: one ? moveWhy(items) : 'They come from different sources. Choose where these novels should read from.',
   );

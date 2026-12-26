@@ -98,6 +98,9 @@ class ExtensionDetail {
   final bool repoTrusted;
   final bool installed;
   final bool needsReview;
+
+  /// Mostly adult fiction: the 18+ label.
+  final bool nsfw;
   final int inLibrary;
 
   const ExtensionDetail({
@@ -112,6 +115,7 @@ class ExtensionDetail {
     required this.repoTrusted,
     required this.installed,
     required this.needsReview,
+    required this.nsfw,
     required this.inLibrary,
   });
 
@@ -128,6 +132,7 @@ class ExtensionDetail {
       repoTrusted.hashCode ^
       installed.hashCode ^
       needsReview.hashCode ^
+      nsfw.hashCode ^
       inLibrary.hashCode;
 
   @override
@@ -146,6 +151,7 @@ class ExtensionDetail {
           repoTrusted == other.repoTrusted &&
           installed == other.installed &&
           needsReview == other.needsReview &&
+          nsfw == other.nsfw &&
           inLibrary == other.inLibrary;
 }
 
@@ -162,6 +168,9 @@ class ExtensionRow {
   /// Installed but off until reviewed (Figma 5.36).
   final bool needsReview;
 
+  /// Mostly adult fiction: the 18+ label.
+  final bool nsfw;
+
   /// Repository name ("Booktale").
   final String repo;
 
@@ -173,6 +182,7 @@ class ExtensionRow {
     this.updateTo,
     this.changes,
     required this.needsReview,
+    required this.nsfw,
     required this.repo,
   });
 
@@ -185,6 +195,7 @@ class ExtensionRow {
       updateTo.hashCode ^
       changes.hashCode ^
       needsReview.hashCode ^
+      nsfw.hashCode ^
       repo.hashCode;
 
   @override
@@ -199,6 +210,7 @@ class ExtensionRow {
           updateTo == other.updateTo &&
           changes == other.changes &&
           needsReview == other.needsReview &&
+          nsfw == other.nsfw &&
           repo == other.repo;
 }
 

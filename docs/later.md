@@ -3,8 +3,7 @@
 Work still to do. Figma frame numbers in brackets.
 
 ## Main work
-- Home-screen widgets (section 8, 8.1–8.5).
-- Port the remaining Kothagolp sources; `nsfw` flag in the plugin index like Mihon's.
+- Widgets on iOS and lock screens. Android's four home-screen widgets are built (`Widgets.kt`, section 8).
 - Tablet layout (Figma Tablet page): no tablet code yet.
 - Source sign-in banner (5.62–5.64): built; shows on the phone once `booktale-cli plugins-index` re-signs the index.
 

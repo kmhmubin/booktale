@@ -8,6 +8,7 @@ import android.os.Looper
 import android.os.SystemClock
 import android.webkit.CookieManager
 import android.webkit.JavascriptInterface
+import android.webkit.RenderProcessGoneDetail
 import android.webkit.WebView
 import android.webkit.WebViewClient
 import org.json.JSONObject
@@ -66,6 +67,16 @@ object WebFetcher {
         origin = null
         var settled = false
         w.webViewClient = object : WebViewClient() {
+            // Renderer killed (memory): answer the waiting calls and start clean next time, instead of crashing.
+            override fun onRenderProcessGone(view: WebView, detail: RenderProcessGoneDetail): Boolean {
+                val waiting = pending.values.toList()
+                val unanswered = if (settled) waiting else waiting + finish
+                settled = true
+                destroy()
+                unanswered.forEach { it(mapOf("error" to "browser closed")) }
+                return true
+            }
+
             override fun onPageFinished(view: WebView, pageUrl: String) {
                 if (settled || view.title.orEmpty().contains("Just a moment", ignoreCase = true)) return
                 settled = true

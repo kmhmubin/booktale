@@ -24,6 +24,7 @@ class NotificationActions : BroadcastReceiver() {
                     DownloadWorker.start(context, wifi)
                 }
                 NotificationManagerCompat.from(context).cancel(notification)
+                Widgets.refresh(context)
             } finally {
                 pending.finish()
             }

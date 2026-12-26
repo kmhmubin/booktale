@@ -3,8 +3,6 @@ import 'dart:io';
 
 import 'package:booktale/features/browse/browse.dart';
 import 'package:booktale/features/browse/for_you.dart';
-import 'package:booktale/features/browse/links.dart';
-import 'package:booktale/features/browse/novel_page.dart';
 import 'package:booktale/features/library/library_page.dart' show libraryChanged;
 import 'package:booktale/src/rust/api/library.dart';
 import 'package:booktale/src/rust/api/sources.dart';
@@ -16,7 +14,7 @@ import 'package:flutter_test/flutter_test.dart';
 import 'package:integration_test/integration_test.dart';
 import 'package:material_ui/material_ui.dart';
 
-/// For You (Figma 5.1–5.21) and novel links (5.60, 5.61). Picks load from FreeWebNovel and NovelBin live.
+/// For You (Figma 5.1–5.21). Picks load from FreeWebNovel and NovelBin live.
 void main() {
   IntegrationTestWidgetsFlutterBinding.ensureInitialized();
   setUpAll(() async {
@@ -166,19 +164,5 @@ void main() {
     await tester.tap(find.descendant(of: row, matching: find.textContaining('See All')));
     await pump(tester);
     await until(tester, find.byKey(const Key('genre-filters')), seconds: 60);
-  });
-
-  testWidgets('Novel links: a source opens the novel, an unknown site says so (5.60, 5.61)', (tester) async {
-    await tester.pumpWidget(app(const Scaffold(body: SizedBox())));
-    final context = tester.element(find.byType(SizedBox));
-
-    openLink(context, 'https://example.org/novel/nothing-here');
-    await until(tester, find.byKey(const Key('link-no-source')));
-    Navigator.of(tester.element(find.byKey(const Key('link-no-source')))).pop();
-    await pump(tester, 400);
-
-    openLink(context, 'https://freewebnovel.com/novel/shadow-slave');
-    await until(tester, find.byType(NovelPage), seconds: 60);
-    expect(find.text('Shadow Slave'), findsWidgets);
   });
 }

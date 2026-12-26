@@ -156,6 +156,8 @@ pub struct Source {
     pub sign_in_url: Option<String>,
     /// The site is mostly adult (18+) fiction; listed in the repository index.
     pub nsfw: bool,
+    /// The site lists an author's novels (`authorUrl` or `author`).
+    pub by_author: bool,
     /// The plugin API version it needs (`bt_core::extensions::PLUGIN_API`); 1 when unset.
     pub api: u32,
 }
@@ -175,6 +177,7 @@ impl Source {
             allowed_domains: Vec<String>,
             sign_in_url: Option<String>,
             nsfw: Option<bool>,
+            by_author: bool,
             api: Option<u32>,
         }
         let mut s = Self {
@@ -189,16 +192,19 @@ impl Source {
             allowed_domains: Vec::new(),
             sign_in_url: None,
             nsfw: false,
+            by_author: false,
             api: 1,
         };
         let m: Meta = s.call(
             "({ id: __source.id, name: __source.name, baseUrl: __source.baseUrl, rate: __source.rate, lang: __source.lang, \
              version: __source.version, allowedDomains: __source.allowedDomains, signInUrl: __source.signInUrl, nsfw: __source.nsfw, \
+             byAuthor: typeof __source.byAuthor === 'function', \
              api: __source.api })",
         )?;
         (s.id, s.name, s.base_url, s.rate, s.allowed_domains) = (m.id, m.name, m.base_url, m.rate, m.allowed_domains);
         s.sign_in_url = m.sign_in_url;
         s.nsfw = m.nsfw.unwrap_or(false);
+        s.by_author = m.by_author;
         s.api = m.api.unwrap_or(1);
         s.lang = m.lang.unwrap_or_else(|| "en".into());
         s.version = m.version.unwrap_or_else(|| "1.0.0".into());
@@ -221,6 +227,11 @@ impl Source {
 
     pub fn search(&self, query: &str, page: u32) -> Result<NovelPage, SourceError> {
         self.call(&format!("__source.search({}, {page})", js_str(query)))
+    }
+
+    /// A page of `author`'s novels, when [`Self::by_author`].
+    pub fn by_author(&self, author: &str, page: u32) -> Result<NovelPage, SourceError> {
+        self.call(&format!("__source.byAuthor({}, {page})", js_str(author)))
     }
 
     pub fn novel(&self, url: &str) -> Result<NovelDetails, SourceError> {
@@ -773,6 +784,17 @@ mod tests {
         let text = s.chapter(&chapter).unwrap();
         assert!(text.iter().any(|(_, t)| t.contains("Good Morning Brother")));
         assert!(!text.iter().any(|(_, t)| t.contains("copied without consent")), "hidden anti-copy line stripped");
+    }
+
+    #[test]
+    fn a_summary_from_json_loses_its_html() {
+        let s = Source::load(
+            r#"defineHtmlSource({ id: 'x', name: 'X', baseUrl: 'https://x.test', allowedDomains: ['x.test'],
+                chapters: () => [],
+                novelPage: () => ({ title: 'T', summary: '<p>It&rsquo;s <b>here</b>.</p><p>A <System> & 1 < 2<br>end</p>' }) })"#,
+        )
+        .unwrap();
+        assert_eq!(s.novel("https://x.test/n").unwrap().summary.as_deref(), Some("It’s here.\n\nA <System> & 1 < 2\nend"));
     }
 
     #[test]

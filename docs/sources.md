@@ -94,7 +94,8 @@ per host, replay from Rust; hosts where replay fails go through `WebFetcher`.
 | 5.50–5.52 | Cover hold menu: Add to Library, Share, Open in Browser | — |
 | 5.53–5.54, 5.24–5.25 | Needs verification, Not responding, Verify Site | — |
 | 5.27–5.36, 5.55–5.59 | Extensions, repositories, updates | later (plugin repo) |
-| 5.60–5.65 | Open a link, sign-in sources | later |
+| 5.62–5.65 | Sign-in sources | done |
+| 5.60, 5.61 | Open a link | removed (2026-12-26): novels come from installed sources only |
 | 5.1–5.21 | For You | later |
 
 ## 6. Adding a source (target checklist)
@@ -199,3 +200,16 @@ per host, replay from Rust; hosts where replay fails go through `WebFetcher`.
     cancels an unanswered one), a call may render up to four pages, and pages stay readable for two minutes; the
     rendered HTML travels to the app as a cache file (a 700 KB page broke Binder's 1 MB limit). Browse covers the
     plain image loader is refused (Cloudflare) are fetched again through `net::get_bytes` with the clearance.
+
+## Live check on a phone (2026-12-26)
+`ui/integration_test/source_tour_test.dart` opens every bundled source once at a reader's pace: list (scrolled 5
+screens), novel page, first chapter, with screenshots. It is not a stress test; keep it gentle or sites block us.
+Needs a debug build (profile builds carry no plugins): `flutter build apk --debug -t integration_test/source_tour_test.dart
+--dart-define=ONLY=a,b`, then `adb install -r` and `am start`; read the `TOUR` lines in logcat.
+- 33 of 35 read a chapter. NovelCool's server answered 504 (also from a PC); Novelpia wants a sign-in for chapter 1.
+- Feeds keep four screens loaded below the reader (`screensAhead` in `browse.dart`) and ask for three pages at once
+  from a site with tiny pages. LibRead and Webnovel have one-page popular lists, so theirs go on through the site's
+  other lists.
+- A site that refuses the app even with a passed check's cookies has its pages fetched by that browser
+  (`_fetchInBrowser`, `net::set_fetched`), for the rest of the run.
+- Summaries from a site's JSON lose their HTML in `bootstrap.js` (`plain`), not in each plugin.

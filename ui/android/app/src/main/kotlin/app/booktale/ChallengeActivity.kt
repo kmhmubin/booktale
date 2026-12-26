@@ -5,6 +5,7 @@ import android.annotation.SuppressLint
 import android.app.Activity
 import android.content.Context
 import android.content.Intent
+import android.graphics.Bitmap
 import android.graphics.Canvas
 import android.graphics.Color
 import android.graphics.Outline
@@ -27,6 +28,10 @@ import android.view.ViewGroup.LayoutParams.WRAP_CONTENT
 import android.view.ViewOutlineProvider
 import android.view.WindowManager
 import android.webkit.CookieManager
+import android.webkit.JavascriptInterface
+import android.webkit.RenderProcessGoneDetail
+import android.webkit.WebResourceRequest
+import android.webkit.WebResourceResponse
 import android.webkit.WebView
 import android.webkit.WebViewClient
 import android.widget.FrameLayout
@@ -63,6 +68,16 @@ class ChallengeActivity : Activity() {
     private var wait: String? = null
     private var probing = false
     private lateinit var root: View
+    private lateinit var help: TextView
+
+    /** The `cf_clearance` kept from an earlier check: the site refused it, so only a different one counts. */
+    private var stale: String? = null
+
+    /** The site answered the last page with an error (a check is a 403 or 503). */
+    private var refused = false
+
+    /** When the site's own page, not a check, finished loading; 0 until then. */
+    private var openedAt = 0L
 
     @SuppressLint("SetJavaScriptEnabled")
     override fun onCreate(savedInstanceState: Bundle?) {
@@ -79,16 +94,38 @@ class ChallengeActivity : Activity() {
         }
         val cookies = CookieManager.getInstance()
         if (intent.getBooleanExtra(EXTRA_FRESH, false)) cookies.removeAllCookies(null)
+        stale = clearance()
+        if (stale != null && !signIn && wait == null) dropClearance()
         web = WebView(this).apply {
             settings.javaScriptEnabled = true // Cloudflare's check is JavaScript
             settings.domStorageEnabled = true
             setBackgroundColor(Color.TRANSPARENT)
+            if (!signIn) addJavascriptInterface(CheckEvents(), "BooktaleCheck")
             webViewClient = object : WebViewClient() {
                 override fun onPageCommitVisible(view: WebView, pageUrl: String) {
                     placeholder.visibility = View.GONE // the page draws now; the hint must not show through
                 }
 
-                override fun onPageFinished(view: WebView, pageUrl: String) = check()
+                override fun onPageStarted(view: WebView, pageUrl: String, favicon: Bitmap?) {
+                    refused = false
+                    openedAt = 0
+                    if (!signIn) view.evaluateJavascript(CHECK_LISTENER, null)
+                }
+
+                override fun onReceivedHttpError(view: WebView, request: WebResourceRequest, response: WebResourceResponse) {
+                    if (request.isForMainFrame) refused = true
+                }
+
+                override fun onPageFinished(view: WebView, pageUrl: String) {
+                    if (!refused && !checking()) openedAt = SystemClock.elapsedRealtime()
+                    check()
+                }
+
+                // The renderer crashed or was killed for memory: end this check, not the process with a crash.
+                override fun onRenderProcessGone(view: WebView, detail: RenderProcessGoneDetail): Boolean {
+                    cancel()
+                    return true
+                }
             }
         }
         cookies.setAcceptCookie(true)
@@ -166,15 +203,15 @@ class ChallengeActivity : Activity() {
         page.addView(web, FrameLayout.LayoutParams(MATCH_PARENT, MATCH_PARENT))
         sheet.addView(page, LinearLayout.LayoutParams(MATCH_PARENT, 0, 1f).apply { topMargin = dp(14) })
 
-        sheet.addView(
-            text(
+        help = text(
                 if (signIn) "This is $name’s own page. Booktale never sees your password, only keeps the sign-in on this device."
                 else "$name asks visitors to pass a quick check. Complete it, then tap Done.",
                 13f, 400, FG2,
-            )
-                .apply { setLineSpacing(0f, 1.2f) },
-            LinearLayout.LayoutParams(MATCH_PARENT, WRAP_CONTENT).apply { topMargin = dp(14) },
-        )
+            ).apply { setLineSpacing(0f, 1.2f) }
+        if (!signIn && webViewOutdated()) {
+            help.text = "This device’s web view is out of date, so the check may not pass. Update Android System WebView in the Play Store."
+        }
+        sheet.addView(help, LinearLayout.LayoutParams(MATCH_PARENT, WRAP_CONTENT).apply { topMargin = dp(14) })
         root.setOnClickListener { cancel() } // tap the dim to close
         sheet.isClickable = true
         return root
@@ -190,6 +227,7 @@ class ChallengeActivity : Activity() {
 
     /** The check wants a person: show the Verify Site sheet. */
     private fun reveal() {
+        if (!hidden || isFinishing) return
         hidden = false
         window.clearFlags(WindowManager.LayoutParams.FLAG_NOT_TOUCHABLE)
         window.addFlags(WindowManager.LayoutParams.FLAG_DIM_BEHIND)
@@ -200,9 +238,42 @@ class ChallengeActivity : Activity() {
     private fun check() {
         if (isFinishing || signIn) return
         if (wait != null) return probe()
-        val cookie = CookieManager.getInstance().getCookie(url) ?: return
-        val stillChallenge = web.title.orEmpty().contains("Just a moment", ignoreCase = true)
-        if ("cf_clearance=" in cookie && !stillChallenge) done(manual = false)
+        if (checking()) return
+        val fresh = clearance()
+        if (fresh != null && fresh != stale) return done(manual = false)
+        // The browser gets the page with no check at all: nothing to wait for (the app then reads it in the browser).
+        if (openedAt > 0 && SystemClock.elapsedRealtime() - openedAt > OPEN_MS) done(manual = false, open = true)
+    }
+
+    private fun checking() = web.title.orEmpty().contains("Just a moment", ignoreCase = true)
+
+    private fun clearance(): String? = CookieManager.getInstance().getCookie(url)?.split(';')
+        ?.map { it.trim() }?.firstOrNull { it.startsWith("cf_clearance=") }
+
+    /** Forget the refused clearance, so the site runs its check again instead of refusing the old one. */
+    private fun dropClearance() {
+        val host = Uri.parse(url).host ?: return
+        val jar = CookieManager.getInstance()
+        jar.setCookie(url, "cf_clearance=; Max-Age=0; path=/")
+        var domain = host
+        while ('.' in domain) { // set on the site's own domain or any above it
+            jar.setCookie(url, "cf_clearance=; Max-Age=0; path=/; domain=.$domain; Secure")
+            domain = domain.substringAfter('.')
+        }
+    }
+
+    /** Cloudflare's checks stop passing in old browser engines. */
+    private fun webViewOutdated(): Boolean {
+        val major = Regex("Chrome/(\\d+)").find(android.webkit.WebSettings.getDefaultUserAgent(this))?.groupValues?.get(1)?.toIntOrNull()
+        return major != null && major < MIN_WEBVIEW
+    }
+
+    /** The check's own messages: it wants a tap, or failed. The page can call this too; all it does is show the sheet. */
+    private inner class CheckEvents {
+        @JavascriptInterface
+        fun event(name: String) {
+            if (name == "interactiveBegin" || name == "fail") main.post { reveal() }
+        }
     }
 
     /** Render mode: the [wait] elements' HTML once they hold real text (the site's own script has built it). */
@@ -226,19 +297,19 @@ class ChallengeActivity : Activity() {
     }
 
     /** Return the site's cookies. Done also returns them without `cf_clearance`: some checks set other cookies. */
-    private fun done(manual: Boolean, html: String? = null) {
+    private fun done(manual: Boolean, html: String? = null, open: Boolean = false) {
         if (isFinishing) return
         // The start page's cookies and the page it ended on (a sign-in redirects back to the site).
         val jar = CookieManager.getInstance()
         val cookie = listOfNotNull(jar.getCookie(url), web.url?.let { jar.getCookie(it) })
             .flatMap { it.split(';') }.map { it.trim() }.filter { it.isNotEmpty() }.distinct()
             .joinToString("; ").ifEmpty { null }
-        if (cookie == null && html == null) return if (manual) cancel() else Unit
+        if (cookie == null && html == null && !open) return if (manual) cancel() else Unit
         CookieManager.getInstance().flush()
         setResult(
             RESULT_OK,
             Intent()
-                .putExtra("cookie", cookie)
+                .putExtra("cookie", cookie ?: if (open) "" else null)
                 .putExtra("userAgent", web.settings.userAgentString)
                 .putExtra("ms", SystemClock.elapsedRealtime() - started)
                 // A rendered page can pass Binder's 1 MB limit (TransactionTooLargeException): hand it over as a file.
@@ -343,6 +414,12 @@ class ChallengeActivity : Activity() {
         const val EXTRA_HIDDEN = "hidden"
         const val EXTRA_WAIT = "wait"
         private const val HIDDEN_MS = 15_000L
+        private const val OPEN_MS = 2_500L
+        private const val MIN_WEBVIEW = 110
+
+        /** Passes on what Cloudflare's widget tells the page. */
+        private const val CHECK_LISTENER = "window.addEventListener('message',function(m){var d=m.data;" +
+            "if(d&&d.source==='cloudflare-challenge'&&window.BooktaleCheck)BooktaleCheck.event(String(d.event))})"
         private const val TIMEOUT_MS = 180_000L
         private var suffixSet = false
 

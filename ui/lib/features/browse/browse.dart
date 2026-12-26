@@ -1,6 +1,7 @@
 import 'dart:async';
 import 'dart:typed_data' show Uint8List;
 import 'dart:ui' show ImageFilter;
+
 import '../../l10n/l10n.dart';
 
 import 'package:flutter/foundation.dart' show listEquals, mapEquals;
@@ -17,7 +18,8 @@ import 'package:flutter_rust_bridge/flutter_rust_bridge_for_generated.dart' show
 
 import '../../src/rust/api/library.dart' show appPref, removeBooks, restoreBooks, setAppPref;
 import '../library/library_page.dart' show BookCover, libraryChanged;
-import '../../src/rust/api/extensions.dart' show ExtensionsView, extensionsView, extensionsRefresh, extensionsUpdateAll, sourceIcon;
+import '../../src/rust/api/extensions.dart'
+    show ExtensionsView, extensionsView, extensionsRefresh, extensionsUpdateAll, sourceIcon;
 import 'extensions.dart';
 import 'for_you.dart';
 import 'links.dart';
@@ -152,10 +154,7 @@ class _BrowsePageState extends State<BrowsePage> {
       color: Paper.bg,
       child: Stack(
         children: [
-          NotificationListener<ScrollNotification>(
-            onNotification: watchScroll(_edge),
-            child: _list(top, sources),
-          ),
+          NotificationListener<ScrollNotification>(onNotification: watchScroll(_edge), child: _list(top, sources)),
           ScrollEdge(shown: _edge, title: l10n.browse, top: 15),
           Positioned(top: top + 15, right: 16, child: _menuButton()),
         ],
@@ -299,10 +298,7 @@ class _BrowsePageState extends State<BrowsePage> {
             const SizedBox(height: 10),
             Padding(
               padding: const EdgeInsets.symmetric(horizontal: 4),
-              child: Text(
-                l10n.sourcesAreExtensionsYouChooseTo,
-                style: Txt.caption,
-              ),
+              child: Text(l10n.sourcesAreExtensionsYouChooseTo, style: Txt.caption),
             ),
           ],
         ],
@@ -349,6 +345,23 @@ class SourceLogo extends StatelessWidget {
   );
 }
 
+/// "18+" beside the name of a source that is mostly adult fiction.
+class AdultLabel extends StatelessWidget {
+  const AdultLabel({super.key});
+
+  @override
+  Widget build(BuildContext context) => Semantics(
+    label: 'Adults only',
+    excludeSemantics: true,
+    child: Container(
+      margin: const EdgeInsets.only(left: 8),
+      padding: const EdgeInsets.symmetric(horizontal: 6, vertical: 1),
+      decoration: BoxDecoration(color: Paper.danger.withValues(alpha: 0.12), borderRadius: BorderRadius.circular(6)),
+      child: Text('18+', style: Txt.label.copyWith(color: Paper.danger)),
+    ),
+  );
+}
+
 class _SourceRow extends StatelessWidget {
   const _SourceRow({super.key, required this.source, required this.onTap, required this.onHold, this.onUpdate});
 
@@ -376,7 +389,14 @@ class _SourceRow extends StatelessWidget {
               mainAxisAlignment: MainAxisAlignment.center,
               crossAxisAlignment: CrossAxisAlignment.start,
               children: [
-                Text(source.name, style: Txt.body),
+                Row(
+                  children: [
+                    Flexible(
+                      child: Text(source.name, style: Txt.body, maxLines: 1, overflow: TextOverflow.ellipsis),
+                    ),
+                    if (source.nsfw) const AdultLabel(),
+                  ],
+                ),
                 if (onUpdate != null)
                   Text(l10n.updateAvailable, style: Txt.footnote.copyWith(color: Paper.accent))
                 else if (source.lastUsed case final t?)
@@ -395,14 +415,20 @@ class _SourceRow extends StatelessWidget {
   );
 }
 
+/// How many screens of novels a feed keeps loaded below the reader.
+const screensAhead = 4;
+
 /// Browse a source (Figma 5.37): popular novels, or search results (5.48), in a cover grid.
 class SourcePage extends StatefulWidget {
-  const SourcePage({super.key, required this.source, this.query});
+  const SourcePage({super.key, required this.source, this.query, this.author});
 
   final SourceInfo source;
 
   /// Opens on these search results (Search tab › See All, Figma 6.8).
   final String? query;
+
+  /// Lists this author's novels instead (novel page › More by, for a source with `byAuthor`).
+  final String? author;
 
   @override
   State<SourcePage> createState() => _SourcePageState();
@@ -469,7 +495,7 @@ class _SourcePageState extends State<SourcePage> {
       _searching = true;
     }
     _scroll.addListener(() {
-      if (_scroll.position.extentAfter < 600) _more();
+      _ahead();
     });
     _more();
   }
@@ -482,6 +508,30 @@ class _SourcePageState extends State<SourcePage> {
     super.dispose();
   }
 
+  /// The next page loads in the background while a few screens are still left, so scrolling never meets the end.
+  /// After a failed page only reaching the end asks again, and once; then Try Again is up to the reader.
+  void _ahead() {
+    if (!mounted || !_scroll.hasClients || _loading || !_hasNext) return;
+    final p = _scroll.position;
+    if (_error == null ? p.extentAfter < screensAhead * p.viewportDimension : p.extentAfter < 600 && !_retried) {
+      _retried = _error != null;
+      _more();
+    }
+  }
+
+  var _retried = false;
+
+  Future<NovelCards> _fetch(int page) => switch (widget.author) {
+    final a? => sourceAuthor(sourceId: widget.source.id, author: a, page: page),
+    null => sourceNovels(
+      sourceId: widget.source.id,
+      query: _query,
+      // Search takes no filters (FreeWebNovel's doesn't); only set groups go, so none = Popular.
+      picked: _query != null ? const [] : [for (final g in _active) FilterPick(id: g.id, values: _value(g))],
+      page: page,
+    ),
+  };
+
   Future<void> _more() async {
     if (_loading || !_hasNext) return;
     final gen = _gen;
@@ -490,24 +540,29 @@ class _SourcePageState extends State<SourcePage> {
       _error = null;
     });
     try {
-      final page = await solving(
-        () => sourceNovels(
-          sourceId: widget.source.id,
-          query: _query,
-          // Search takes no filters (FreeWebNovel's doesn't); only set groups go, so none = Popular.
-          picked: _query != null ? const [] : [for (final g in _active) FilterPick(id: g.id, values: _value(g))],
-          page: _page + 1,
-        ),
-        source: widget.source.name,
-      );
+      // A site with tiny pages (six novels) can't keep ahead of a reader one page at a time: three at once.
+      final several = _page > 0 && _novels.length < 12 * _page;
+      final pages = await Future.wait([
+        solving(() => _fetch(_page + 1), source: widget.source.name),
+        // One that fails is asked for again when its turn comes.
+        if (several)
+          for (final i in [2, 3]) _fetch(_page + i).then<NovelCards?>((p) => p, onError: (_) => null),
+      ]);
       if (!mounted || gen != _gen) return;
       setState(() {
-        _page++;
         // Sites repeat novels across pages; keep the first.
         final seen = {for (final n in _novels) n.url};
-        _novels.addAll(page.novels.where((n) => seen.add(n.url)));
-        _hasNext = page.hasNext && page.novels.isNotEmpty;
+        for (final page in pages.takeWhile((p) => p != null)) {
+          if (!_hasNext) break;
+          _page++;
+          final fresh = [...page!.novels.where((n) => seen.add(n.url))];
+          _novels.addAll(fresh);
+          // Nothing new: the site keeps answering its last page.
+          _hasNext = page.hasNext && fresh.isNotEmpty;
+        }
+        _retried = false;
       });
+      WidgetsBinding.instance.addPostFrameCallback((_) => _ahead());
     } catch (e) {
       if (mounted && gen == _gen) setState(() => _error = e);
     } finally {
@@ -605,10 +660,7 @@ class _SourcePageState extends State<SourcePage> {
               ],
               Padding(
                 padding: const EdgeInsets.symmetric(horizontal: 4),
-                child: Text(
-                  'Filters come from ${widget.source.name}.',
-                  style: Txt.caption,
-                ),
+                child: Text('Filters come from ${widget.source.name}.', style: Txt.caption),
               ),
             ],
           ),
@@ -724,9 +776,15 @@ class _SourcePageState extends State<SourcePage> {
                   child: Column(
                     crossAxisAlignment: CrossAxisAlignment.start,
                     children: [
-                      Text(widget.source.name, style: Txt.largeTitle),
+                      Text(widget.author == null ? widget.source.name : 'By ${widget.author}', style: Txt.largeTitle),
                       const SizedBox(height: 4),
-                      if (_query == null && _active.isNotEmpty)
+                      if (widget.author != null)
+                        Text(
+                          'On ${widget.source.name}',
+                          key: const Key('source-subtitle'),
+                          style: Txt.subhead.copyWith(color: Paper.fg2),
+                        )
+                      else if (_query == null && _active.isNotEmpty)
                         // Filtered (5.43): what is picked, in accent.
                         Text(
                           _active
@@ -813,13 +871,15 @@ class _SourcePageState extends State<SourcePage> {
                               key: const Key('source-empty'),
                               art: Golpo('Search'),
                               title: _query == null ? l10n.nothingHereYet : 'No Results for “$_query”',
-                              text: _query == null
+                              text: widget.author != null
+                                  ? '${widget.source.name} lists nothing by ${widget.author}. Another source might.'
+                                  : _query == null
                                   ? '${widget.source.name} has no novels to show.'
                                   : l10n.checkTheSpellingOrSearchAll,
-                              action: _query == null ? null : l10n.searchAllSources,
-                              onAction: () =>
-                                  Navigator.of(context)
-                                      .push<void>(MaterialPageRoute(builder: (_) => SearchPage(query: _query))),
+                              action: (widget.author ?? _query) == null ? null : l10n.searchAllSources,
+                              onAction: () => Navigator.of(context).push<void>(
+                                MaterialPageRoute(builder: (_) => SearchPage(query: widget.author ?? _query)),
+                              ),
                             ),
                     ),
                   ),
@@ -889,7 +949,7 @@ class _SourcePageState extends State<SourcePage> {
                 },
               ),
             )
-          else
+          else if (widget.author == null)
             Positioned(
               left: 0,
               right: 0,
@@ -966,11 +1026,7 @@ class _SearchBar extends StatelessWidget {
 /// Cover grid cell (Figma 5.37, 2.17): cover with In Library badge, title, optional source name.
 /// What to show when `source` fails: icon, title and one line (Figma 5.53, 5.54, 5.20 copy).
 (String, String, String) failureCopy(Object e, String source) => switch (e) {
-  SourceFailure(problem: SourceProblem.check) => (
-    'alert',
-    '$source Needs a Quick Check',
-    l10n.theSiteWantsToMakeSure,
-  ),
+  SourceFailure(problem: SourceProblem.check) => ('alert', '$source Needs a Quick Check', l10n.theSiteWantsToMakeSure),
   SourceFailure(problem: SourceProblem.offline) => (
     'wifi-off',
     l10n.youreOffline,
@@ -986,11 +1042,7 @@ class _SearchBar extends StatelessWidget {
     'Sign In to $source',
     'This needs your $source account. Sign in on its site, then try again.',
   ),
-  SourceFailure(problem: SourceProblem.gone) => (
-    'alert',
-    'Not on $source Any More',
-    l10n.theSiteTookThisPageDown,
-  ),
+  SourceFailure(problem: SourceProblem.gone) => ('alert', 'Not on $source Any More', l10n.theSiteTookThisPageDown),
   _ => ('alert', 'Couldn’t Read $source', l10n.theSiteMayHaveChangedThe),
 };
 
@@ -1061,7 +1113,7 @@ Future<bool> verifySite(BuildContext context, String url, String source) async {
       .catchError((_) => null);
   final cookie = solved?['cookie'] as String?;
   if (cookie == null) return false;
-  await saveClearance(url: url, cookie: cookie, userAgent: solved!['userAgent'] as String);
+  if (cookie.isNotEmpty) await saveClearance(url: url, cookie: cookie, userAgent: solved!['userAgent'] as String);
   if (context.mounted) Toast.show(context, '$source is ready', icon: 'check-circle', done: true);
   return true;
 }
@@ -1080,41 +1132,83 @@ Future<void> _rendering = Future.value();
 
 Future<Map<String, Object?>?> _render(Map<String, Object?> args) {
   final run = _rendering.then(
-    (_) => const MethodChannel('booktale/challenge').invokeMapMethod<String, Object?>('render', args).catchError((_) => null),
+    (_) =>
+        const MethodChannel('booktale/challenge')
+            .invokeMapMethod<String, Object?>('render', args)
+            .catchError((_) => null),
   );
   _rendering = run.then((_) {});
   return run;
 }
 
+/// Hosts that turned a plain request away even with a passed check's cookies: their pages come through the browser
+/// for the rest of the run.
+final _browserOnly = <String>{};
+
+/// The page at [url] fetched inside the hidden browser, handed to the source call's retry. One at a time (the
+/// platform side keeps one page open).
+Future<void> _fetching = Future.value();
+
+Future<bool> _fetchInBrowser(String url) {
+  final run = _fetching.then((_) async {
+    try {
+      final r = await const MethodChannel('booktale/webfetch')
+          .invokeMapMethod<String, Object?>('get', {'url': url})
+          .timeout(const Duration(seconds: 45));
+      if (r?['status'] != 200) return false;
+      await provideFetched(url: url, html: r!['body'] as String);
+      return true;
+    } catch (_) {
+      return false;
+    }
+  });
+  _fetching = run.then((_) {});
+  return run;
+}
+
 /// Runs a source call. When a site check is in the way, solves it unseen first (a hidden WebView, as Kothagolp and
 /// Komikku do; the Verify Site sheet appears only when the check wants a person), then runs the call once more.
-/// Calls that hit the same host at once share one solve.
-Future<T> solving<T>(Future<T> Function() call, {String? source, int renders = 0}) async {
+/// Calls that hit the same host at once share one solve. A site that still refuses the app after its check passed
+/// has its pages fetched by that browser instead.
+Future<T> solving<T>(
+  Future<T> Function() call, {
+  String? source,
+  Set<String> given = const {},
+  Set<String> checked = const {},
+}) async {
   try {
     return await call();
   } catch (e) {
+    // A call may need several pages from the browser, one per retry (Novelito: novel, then chapters).
+    if (given.length >= 6) rethrow;
     // A page the plugin needs rendered by the browser (bt.http.render): render it unseen, hand it over, retry.
-    final render = RegExp(r'page render required for (\S+) wait (.+)$').firstMatch(e is SourceFailure ? e.message : '$e');
-    // A call may render several pages, one per retry (Novelito: novel, then chapters); four at most.
-    if (render != null && renders < 4) {
+    final render = RegExp(r'page render required for (\S+) wait (.+)$')
+        .firstMatch(e is SourceFailure ? e.message : '$e');
+    if (render != null) {
       final url = render.group(1)!;
+      if (given.contains(url)) rethrow;
       final r = await _render({'url': url, 'name': source ?? Uri.parse(url).host, 'wait': render.group(2)});
       final html = r?['html'] as String?;
       if (html == null) rethrow;
       final cookie = r!['cookie'] as String?;
       if (cookie != null) await saveClearance(url: url, cookie: cookie, userAgent: r['userAgent'] as String);
       await provideRendered(url: url, html: html);
-      return solving(call, source: source, renders: renders + 1);
+      return solving(call, source: source, given: {...given, url}, checked: checked);
     }
     final url = checkUrl(e);
-    if (url == null) rethrow;
+    if (url == null || given.contains(url)) rethrow;
     final host = Uri.tryParse(url)?.host ?? url;
-    // Block body: `=> _solving.remove(host)` would return this very future, and whenComplete would wait on itself.
-    final solved = await (_solving[host] ??= _solveHidden(url, source ?? host).whenComplete(() {
-      _solving.remove(host);
-    }));
-    if (!solved) rethrow;
-    return call();
+    if (!_browserOnly.contains(host) && !checked.contains(host)) {
+      // Block body: `=> _solving.remove(host)` would return this very future, and whenComplete would wait on itself.
+      final solved = await (_solving[host] ??= _solveHidden(url, source ?? host).whenComplete(() {
+        _solving.remove(host);
+      }));
+      if (!solved) rethrow;
+      return solving(call, source: source, given: given, checked: {...checked, host});
+    }
+    if (!await _fetchInBrowser(url)) rethrow;
+    _browserOnly.add(host);
+    return solving(call, source: source, given: {...given, url}, checked: checked);
   }
 }
 
@@ -1124,7 +1218,8 @@ Future<bool> _solveHidden(String url, String source) async {
       .catchError((_) => null);
   final cookie = r?['cookie'] as String?;
   if (cookie == null) return false;
-  await saveClearance(url: url, cookie: cookie, userAgent: r!['userAgent'] as String);
+  // Empty: the browser wasn't checked at all.
+  if (cookie.isNotEmpty) await saveClearance(url: url, cookie: cookie, userAgent: r!['userAgent'] as String);
   return true;
 }
 

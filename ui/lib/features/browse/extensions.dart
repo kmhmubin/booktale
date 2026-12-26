@@ -6,7 +6,7 @@ import '../../src/rust/api/sources.dart' show setSourceWebsite, sourceWebsite, s
 import '../../theme/components.dart';
 import '../../theme/paper.dart';
 import '../library/shelves.dart' show showShelfNameDialog;
-import 'browse.dart' show SourceLogo, SourcePage, openInBrowser;
+import 'browse.dart' show AdultLabel, SourceLogo, SourcePage, openInBrowser;
 import '../library/library_page.dart' show libraryChanged;
 import '../more/settings_help.dart';
 import '../../theme/faq.dart';
@@ -173,7 +173,12 @@ class _ExtensionsPageState extends State<ExtensionsPage> {
                 mainAxisAlignment: MainAxisAlignment.center,
                 crossAxisAlignment: CrossAxisAlignment.start,
                 children: [
-                  Text(r.name, style: Txt.body, maxLines: 1, overflow: TextOverflow.ellipsis),
+                  Row(
+                    children: [
+                      Flexible(child: Text(r.name, style: Txt.body, maxLines: 1, overflow: TextOverflow.ellipsis)),
+                      if (r.nsfw) const AdultLabel(),
+                    ],
+                  ),
                   Row(
                     children: [
                       if (detailColor != null) ...[
@@ -471,7 +476,13 @@ class _ExtensionDetailPageState extends State<ExtensionDetailPage> {
               children: [
                 Center(child: SourceLogo(d.id, d.name, size: 64)),
                 const SizedBox(height: 14),
-                Text(d.name, textAlign: TextAlign.center, style: Txt.section),
+                Row(
+                  mainAxisAlignment: MainAxisAlignment.center,
+                  children: [
+                    Flexible(child: Text(d.name, textAlign: TextAlign.center, style: Txt.section)),
+                    if (d.nsfw) const AdultLabel(),
+                  ],
+                ),
                 const SizedBox(height: 6),
                 Text('v${d.version} · ${langName(d.lang)}', textAlign: TextAlign.center, style: Txt.footnote),
                 const SizedBox(height: 22),

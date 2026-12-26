@@ -222,6 +222,15 @@ fn test_source(path: &str) -> Result<(), Box<dyn std::error::Error>> {
         println!("  warning   first novel has no cover");
     }
 
+    if popular.has_next {
+        let two = src.popular(2)?;
+        let fresh = two.novels.iter().filter(|n| popular.novels.iter().all(|o| o.url != n.url)).count();
+        println!("  page 2    {} novels, {fresh} new", two.novels.len());
+        if fresh == 0 {
+            return Err("popular: page 2 repeats page 1".into());
+        }
+    }
+
     let word = first.title.split_whitespace().max_by_key(|w| w.len()).unwrap_or("the");
     let found = src.search(word, 1)?;
     println!("  search    \"{word}\": {} novels", found.novels.len());
@@ -240,6 +249,16 @@ fn test_source(path: &str) -> Result<(), Box<dyn std::error::Error>> {
         if novel.cover.is_some() { "yes" } else { "NO" },
         novel.summary.as_deref().map_or(0, |s| s.chars().count())
     );
+    println!("  url       {}", first.url);
+    if src.by_author
+        && let Some(author) = novel.author.as_deref().and_then(|a| a.split(',').next())
+    {
+        let by = src.by_author(author, 1)?;
+        println!("  author    {author}: {} novels", by.novels.len());
+        if by.novels.is_empty() {
+            return Err("more by author found nothing".into());
+        }
+    }
     if novel.more_chapters {
         let more = src.chapter_page(&first.url, 2)?;
         println!("  page 2    {} chapters, more: {}", more.chapters.len(), more.has_next);

@@ -2,6 +2,7 @@ import 'more/sync.dart';
 import 'trackers/trackers.dart' show Trackers;
 import 'more/downloads_page.dart';
 import 'more/more_page.dart';
+import 'more/stats_page.dart' show StatsPage;
 import 'more/streak_page.dart' show showRestDayNotice;
 import 'more/whats_new.dart' show showWhatsNewOnce;
 import 'search/search_page.dart';
@@ -10,11 +11,10 @@ import 'package:flutter/foundation.dart' show TargetPlatform, defaultTargetPlatf
 import 'package:flutter/services.dart' show LogicalKeyboardKey, MethodChannel;
 import 'package:material_ui/material_ui.dart';
 
-import '../src/rust/api/library.dart' show BookItem, appPref, setAppPref;
+import '../src/rust/api/library.dart' show BookItem, appPref, bookItem, setAppPref;
 import '../theme/components.dart';
 import '../theme/paper.dart';
 import 'browse/browse.dart';
-import 'browse/links.dart' show openLink;
 import 'library/hidden_shelf.dart';
 import 'library/library_page.dart';
 import 'more/booktale_folder.dart' show bringLocalBooks;
@@ -59,16 +59,8 @@ class _HomeShellState extends State<HomeShell> with WidgetsBindingObserver {
     // A New Chapters notification (Figma 4.35) opens Recent, from a cold start or while running.
     _screen.setMethodCallHandler((call) async {
       if (call.method == 'openTab') _openTab(call.arguments as String?);
-      if (call.method == 'openLink' && mounted) openLink(context, call.arguments as String);
     });
     _screen.invokeMethod<String>('launchTab').then(_openTab).catchError((_) {});
-    // Opened from a novel link (Figma 5.60).
-    _screen
-        .invokeMethod<String>('launchLink')
-        .then((url) {
-          if (url != null && mounted) openLink(context, url);
-        })
-        .catchError((_) {});
     // ponytail: checked at start only; a check on resume would catch phones left open overnight.
     WidgetsBinding.instance.addObserver(this);
     Sync.auto('start');
@@ -108,6 +100,21 @@ class _HomeShellState extends State<HomeShell> with WidgetsBindingObserver {
       _openTab('more');
       WidgetsBinding.instance.addPostFrameCallback(
         (_) => Navigator.of(context).push(MaterialPageRoute<void>(builder: (_) => const DownloadsPage())),
+      );
+      return;
+    }
+    // Home-screen widgets: back to the page you were on, or Statistics.
+    if (name != null && name.startsWith('read:')) {
+      _openTab('library');
+      bookItem(bookId: int.tryParse(name.substring(5)) ?? 0).then((b) {
+        if (b != null && mounted) openBook(context, b, reader: true);
+      }, onError: (_) {});
+      return;
+    }
+    if (name == 'stats') {
+      _openTab('more');
+      WidgetsBinding.instance.addPostFrameCallback(
+        (_) => Navigator.of(context).push(MaterialPageRoute<void>(builder: (_) => const StatsPage())),
       );
       return;
     }

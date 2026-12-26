@@ -2350,24 +2350,6 @@ abstract class AppLocalizations {
   /// **'Open Chapter'**
   String get openChapter;
 
-  /// No description provided for @noSourceReadsThisSiteYet.
-  ///
-  /// In en, this message translates to:
-  /// **'No source reads this site yet'**
-  String get noSourceReadsThisSiteYet;
-
-  /// No description provided for @findACommunitySourceForIt.
-  ///
-  /// In en, this message translates to:
-  /// **'Find a community source for it, or read it in your browser for now.'**
-  String get findACommunitySourceForIt;
-
-  /// No description provided for @findASource.
-  ///
-  /// In en, this message translates to:
-  /// **'Find a Source'**
-  String get findASource;
-
   /// No description provided for @signInOnceOnTheirPage.
   ///
   /// In en, this message translates to:

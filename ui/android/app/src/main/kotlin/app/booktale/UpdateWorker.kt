@@ -28,6 +28,7 @@ import java.util.concurrent.TimeUnit
 class UpdateWorker(context: Context, params: WorkerParameters) : Worker(context, params) {
     override fun doWork(): Result {
         val json = JSONObject(RustUpdates.check(applicationContext.filesDir.path))
+        Widgets.refresh(applicationContext)
         if (json.has("error")) return Result.retry()
         if (json.optBoolean("notify", true)) notify(applicationContext, json)
         if (json.optBoolean("notify_problems", true)) notifyProblems(applicationContext, json)

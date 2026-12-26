@@ -61,6 +61,34 @@ class _Item {
 
 final _rtl = RegExp(r'[֐-ࣿיִ-﷿ﹰ-﻿]');
 
+/// The paragraph being read aloud (Figma 3.36 "Spoken sentence"): tinted, 6 pt wider and 4 pt taller than its text.
+class _Spoken extends StatelessWidget {
+  const _Spoken({super.key, required this.child});
+
+  final Widget child;
+
+  @override
+  Widget build(BuildContext context) => Stack(
+    clipBehavior: Clip.none,
+    children: [
+      Positioned(
+        left: -6,
+        right: -6,
+        top: -4,
+        bottom: -4,
+        child: DecoratedBox(
+          key: const Key('spoken'),
+          decoration: BoxDecoration(
+            color: Palette.of(context).accent.withValues(alpha: 0.12),
+            borderRadius: BorderRadius.circular(6),
+          ),
+        ),
+      ),
+      child,
+    ],
+  );
+}
+
 /// Continuous-scroll reader across chapters (Figma reader "F5", text only).
 ///
 /// The list is anchored at a block (centre sliver): blocks before it grow upwards, so
@@ -139,6 +167,7 @@ class _ReaderPageState extends State<ReaderPage> with SingleTickerProviderStateM
   bool get _listening => listening.book?.id == widget.book.id;
   bool get _speaking => listening.playing;
   _Item? _spokenNow;
+  int _spokenAt = 0; // where in its text the voice is
   static const _screen = MethodChannel('booktale/screen');
 
   Offset? _down; // where the last finger went down: Tap Edges (Figma 7.52) needs the side of the page
@@ -749,26 +778,8 @@ class _ReaderPageState extends State<ReaderPage> with SingleTickerProviderStateM
       );
     }
     if (identical(it, _spokenNow)) {
-      // Figma 3.36 "Spoken sentence": tinted, 6 pt wider and 4 pt taller than the paragraph.
-      text = Stack(
-        key: _spokenKey,
-        clipBehavior: Clip.none,
-        children: [
-          Positioned(
-            left: -6,
-            right: -6,
-            top: -4,
-            bottom: -4,
-            child: DecoratedBox(
-              decoration: BoxDecoration(
-                color: kicker.color!.withValues(alpha: 0.12),
-                borderRadius: BorderRadius.circular(6),
-              ),
-            ),
-          ),
-          text,
-        ],
-      );
+      // A huge paragraph is several rows: all are tinted, the one being read is the one to follow.
+      text = _Spoken(key: a == _pieceAt(it, _spokenAt) ? _spokenKey : null, child: text);
     }
     return MetaData(
       metaData: it,
@@ -895,7 +906,7 @@ class _ReaderPageState extends State<ReaderPage> with SingleTickerProviderStateM
             createdAt: m.createdAt,
           ),
     ];
-    return MarkedParagraph(
+    final text = MarkedParagraph(
       key: identical(_selItem, it) && a == 0 ? (_paraKeys[it] ??= GlobalKey()) : null,
       text: b.text.substring(a, z),
       before: b.text.substring(0, a),
@@ -926,6 +937,7 @@ class _ReaderPageState extends State<ReaderPage> with SingleTickerProviderStateM
       },
       onTap: scroll ? _pageTap : _pagedTap,
     );
+    return !scroll && identical(it, _spokenNow) ? _Spoken(child: text) : text; // [_block] tints its own rows
   }
 
   /// A tap on text in Pages mode: the same zones as the empty page (Figma 3.33).
@@ -1114,8 +1126,14 @@ class _ReaderPageState extends State<ReaderPage> with SingleTickerProviderStateM
     if (t == null) return;
     // Rust queues this chapter from the top paragraph and walks into the next ones (Keep Playing).
     if (!await listening.start(widget.book, _chapters[t.chapter].id, t.block) || !mounted) return;
-    setState(() => _spokenNow = t);
+    setState(() {
+      _spokenNow = t;
+      _spokenAt = 0;
+    });
   }
+
+  /// Where the row (see [_pieces]) holding character [at] of [it] starts.
+  static int _pieceAt(_Item it, int at) => _pieces(it).lastWhere((r) => r.$2 <= at, orElse: () => (it, 0, 0)).$2;
 
   /// Follow the voice: highlight the paragraph being read and keep it in view.
   void _pollListen() {
@@ -1129,9 +1147,21 @@ class _ReaderPageState extends State<ReaderPage> with SingleTickerProviderStateM
     final c = _chapters.indexWhere((ch) => ch.id == st.chapterId);
     final now = [..._before, ..._after].where((i) => i.chapter == c && i.block == st.block).firstOrNull;
     // ponytail: a chapter the reader hasn't laid out yet keeps the last highlight until it scrolls in.
-    if (now == null || identical(now, _spokenNow)) return setState(() {});
-    setState(() => _spokenNow = now);
-    if (_paged) return _pagesKey.currentState?.showBlock(now.chapter, now.block);
+    if (now == null) return setState(() {});
+    final same = identical(now, _spokenNow), was = _spokenAt;
+    setState(() {
+      _spokenNow = now;
+      _spokenAt = st.at;
+    });
+    if (_paged) {
+      // Within a paragraph, turn only for someone on the page being read: they may have leafed away.
+      final pages = _pagesKey.currentState;
+      if (!same || (was != st.at && (pages?.shows(now.chapter, now.block, was) ?? false))) {
+        pages?.showBlock(now.chapter, now.block, st.at);
+      }
+      return;
+    }
+    if (same && _pieceAt(now, was) == _pieceAt(now, st.at)) return;
     WidgetsBinding.instance.addPostFrameCallback((_) => _follow());
   }
 

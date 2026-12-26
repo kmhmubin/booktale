@@ -124,6 +124,22 @@ pub fn rendered(url: &str) -> Option<String> {
     all.get(url).filter(|(at, _)| at.elapsed() < RENDERED_FOR).map(|(_, html)| html.clone())
 }
 
+/// Pages the app's browser fetched because the site turns away every plain request, a passed check's cookies
+/// included (it ties them to the browser): `get` answers from here. Kept like [RENDERED], apart from it because
+/// those hold only the part a plugin asked for.
+static FETCHED: LazyLock<Mutex<HashMap<String, (Instant, String)>>> = LazyLock::new(Mutex::default);
+
+pub fn set_fetched(url: &str, html: &str) {
+    let mut all = lock(&FETCHED);
+    all.retain(|_, (at, _)| at.elapsed() < RENDERED_FOR);
+    all.insert(url.to_owned(), (Instant::now(), html.to_owned()));
+}
+
+fn fetched(url: &str) -> Option<Raw> {
+    let html = lock(&FETCHED).get(url).filter(|(at, _)| at.elapsed() < RENDERED_FOR)?.1.clone();
+    Some(Raw { status: 200, final_url: url.to_owned(), bytes: html.into_bytes(), charset: None })
+}
+
 static MOVED: LazyLock<Mutex<HashMap<String, String>>> = LazyLock::new(Mutex::default);
 
 /// A source's site moved (Figma 5.30): requests to host `from` go to origin `to` (`https://new.example`)
@@ -228,6 +244,10 @@ impl Raw {
 
 fn send(url: &str, cookie: Option<&str>, user_agent: &str, body: Body) -> Result<Raw, FetchError> {
     let url = &moved(url);
+    let plain = matches!(body, Body::None);
+    if plain && let Some(page) = fetched(url) {
+        return Ok(page);
+    }
     let saved = if cookie.is_none() { clearance(url) } else { None };
     let (cookie, user_agent) = match &saved {
         Some((c, ua)) => (Some(c.as_str()), ua.as_str()),
@@ -238,6 +258,8 @@ fn send(url: &str, cookie: Option<&str>, user_agent: &str, body: Body) -> Result
             std::thread::sleep(*RETRY_AFTER.lock().unwrap_or_else(|e| e.into_inner()));
             get_once(url, cookie, user_agent, body)
         }
+        // A redirect to a page the browser fetched.
+        Err(FetchError::ChallengeRequired { url }) if plain => fetched(&url).ok_or(FetchError::ChallengeRequired { url }),
         r => r,
     }
 }
@@ -245,9 +267,24 @@ fn send(url: &str, cookie: Option<&str>, user_agent: &str, body: Body) -> Result
 /// GET an image (a cover): paced and with the host's clearance like `get`, body kept as bytes.
 pub fn get_bytes(url: &str, user_agent: &str) -> Result<Vec<u8>, FetchError> {
     let url = &moved(url);
+    // A burst of covers makes busy sites drop a few: each gets a second try.
+    match bytes_once(url, user_agent) {
+        Err(FetchError::Network(_) | FetchError::Http { status: 429 | 500..=599, .. }) => {
+            std::thread::sleep(Duration::from_secs(1));
+            bytes_once(url, user_agent)
+        }
+        r => r,
+    }
+}
+
+fn bytes_once(url: &str, user_agent: &str) -> Result<Vec<u8>, FetchError> {
     let saved = clearance(url);
     pace(url);
     let mut req = CLIENT.get(url).header("User-Agent", saved.as_ref().map_or(user_agent, |s| s.1.as_str()));
+    // Some sites serve images only to their own pages.
+    if let Ok(u) = Url::parse(url) {
+        req = req.header("Referer", format!("{}://{}/", u.scheme(), u.host_str().unwrap_or_default()));
+    }
     if let Some((c, _)) = &saved {
         req = req.header("Cookie", c);
     }
@@ -388,7 +425,7 @@ fn decode(bytes: &[u8], charset: Option<&str>) -> String {
 
 #[cfg(test)]
 mod tests {
-    use super::{clearance, cookie, decode, is_challenge, moved, progress, rendered, report, set_clearance, set_moved, set_rendered, track};
+    use super::*;
 
     #[test]
     fn progress_follows_the_tracked_chapter_and_never_goes_back() {
@@ -402,6 +439,15 @@ mod tests {
         assert_eq!(progress(7), Some(99));
         track(None);
         assert_eq!(progress(7), None);
+    }
+
+    #[test]
+    fn a_page_the_browser_fetched_answers_the_next_get() {
+        let url = "http://127.0.0.1:9/novel"; // nothing listens there: only the kept page can answer
+        assert!(get(url, None, "UA").is_err());
+        set_fetched(url, "<p>café</p>");
+        assert_eq!(get(url, None, "UA").unwrap().body, "<p>café</p>");
+        assert!(post_form(url, &[], "UA").is_err(), "only plain GETs");
     }
 
     #[test]

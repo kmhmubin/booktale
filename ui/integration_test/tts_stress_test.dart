@@ -112,7 +112,7 @@ void main() {
   );
 
   // Online voice with a key the service refuses: the first sentence falls back to the device voice, the cloud
-  // rests 60 s (one error only), and reading never stops. Run: mise run tts-stress -- --dart-define=SCENARIO=cloud_fallback
+  // rests 60 s (one error per request already under way, three for Gemini), and reading never stops. Run: mise run tts-stress -- --dart-define=SCENARIO=cloud_fallback
   const only = String.fromEnvironment('SCENARIO');
   if (only.isEmpty || only == 'cloud_fallback') {
     testWidgets('cloud_fallback', (t) async {
@@ -131,8 +131,8 @@ void main() {
       await channel.invokeMethod('voice', '');
       await channel.invokeMethod('pause');
       final errors = (stats['errors'] as List).cast<String>();
-      expect(errors, hasLength(1));
-      expect(errors.single, startsWith('cloud: the key was refused'));
+      expect(errors.length, inInclusiveRange(1, 3));
+      expect(errors, everyElement(startsWith('cloud: the key was refused')));
       expect(p.playing ?? 0, greaterThanOrEqualTo(2)); // Alice opens with long sentences: ~3 in 25 s
       expect(stats['underruns'], 0);
     }, timeout: const Timeout(Duration(minutes: 2)));

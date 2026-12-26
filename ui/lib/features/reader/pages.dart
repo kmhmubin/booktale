@@ -32,6 +32,17 @@ typedef _PageSpec = ({
   TextStyle? cap, // drop cap (paper themes)
 });
 
+/// A page's text, with room at the sides and top for the tint of the paragraph being read aloud ([_Spoken]).
+class _PageClip extends CustomClipper<Rect> {
+  const _PageClip();
+
+  @override
+  Rect getClip(Size size) => Rect.fromLTRB(-6, -4, size.width + 6, size.height);
+
+  @override
+  bool shouldReclip(_PageClip old) => false;
+}
+
 const _openingTop = 48.0; // Figma 3.65: the opening sits lower than running text
 const _endHeight = 190.0; // 3.63 end-of-chapter note
 const _slack = 6.0; // note glyphs widen a line a little; keep a hair of room
@@ -411,12 +422,19 @@ class _PagesState extends State<_Pages> with SingleTickerProviderStateMixin {
     step();
   }
 
-  /// Bring the page with this block into view (Listen follows the voice; search jumps).
-  void showBlock(int c, int block) {
+  /// Whether character [char] of this block is on the page (or spread) shown.
+  bool shows(int c, int block, int char) {
     final p = _page;
-    bool has(_Page? q) => q != null && q.chapter == c && q.slices.any((s) => s.item.block == block);
-    if (has(p) || (p != null && has(_beside(p)))) return;
-    _goToBlock(c, block);
+    bool has(_Page? q) =>
+        q != null &&
+        q.chapter == c &&
+        q.slices.any((s) => s.item.block == block && s.start <= char && (char < s.end || s.end == s.item.data.text.length));
+    return has(p) || (p != null && has(_beside(p)));
+  }
+
+  /// Listen follows the voice: bring the page with this character into view.
+  void showBlock(int c, int block, int char) {
+    if (!shows(c, block, char)) _goToBlock(c, block, char);
   }
 
   void _report() {
@@ -686,6 +704,7 @@ class _PagesState extends State<_Pages> with SingleTickerProviderStateMixin {
       children: [
         Positioned.fill(
           child: ClipRect(
+            clipper: const _PageClip(),
             child: OverflowBox(
               alignment: Alignment.topCenter,
               maxHeight: double.infinity,

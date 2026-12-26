@@ -21,16 +21,6 @@ class MainActivity : FlutterFragmentActivity() {
     private var pendingFolder: MethodChannel.Result? = null
     private var screen: MethodChannel? = null
 
-    /** A novel link the app was opened with (Figma 5.60), until Dart asks for it. */
-    private var pendingLink: String? = null
-
-    /** The web link in a VIEW or SEND intent, if any. */
-    private fun linkOf(i: Intent?): String? = when (i?.action) {
-        Intent.ACTION_VIEW -> i.dataString?.takeIf { it.startsWith("http") }
-        Intent.ACTION_SEND -> i.getStringExtra(Intent.EXTRA_TEXT)?.let { Regex("https?://\\S+").find(it)?.value }
-        else -> null
-    }
-
     /** Reader with Volume Buttons Turn Page on (Figma 7.52): the keys go to it, not to the volume. */
     private var volumeKeys = false
     private var keys: MethodChannel? = null
@@ -242,14 +232,8 @@ class MainActivity : FlutterFragmentActivity() {
         screen!!.setMethodCallHandler { call, result ->
                 when (call.method) {
                     // Notification tap (Figma 4.35 Open Recent): the tab to open, once.
-                    // Opened from a link (Figma 5.60): the link, once.
-                    "launchLink" -> {
-                        result.success(pendingLink ?: linkOf(intent))
-                        pendingLink = null
-                        intent.action = Intent.ACTION_MAIN
-                    }
                     "launchTab" -> {
-                        if (intent.hasExtra(EXTRA_TAB)) cancelNews()
+                        if (intent.getStringExtra(EXTRA_TAB) in NEWS_TABS) cancelNews()
                         result.success(intent.getStringExtra(EXTRA_TAB))
                         intent.removeExtra(EXTRA_TAB)
                     }
@@ -577,9 +561,8 @@ class MainActivity : FlutterFragmentActivity() {
         SyncWorker.debugRun(this, intent)
         if (DropboxAuth.onIntent(this, intent)) return
         if (TrackerAuth.onIntent(intent)) return
-        linkOf(intent)?.let { link -> screen?.invokeMethod("openLink", link) ?: run { pendingLink = link } }
         intent.getStringExtra(EXTRA_TAB)?.let {
-            cancelNews()
+            if (it in NEWS_TABS) cancelNews()
             screen?.invokeMethod("openTab", it)
         }
     }
@@ -618,6 +601,13 @@ class MainActivity : FlutterFragmentActivity() {
         cancel(UpdateWorker.PROBLEMS_ID)
     }
 
+    /** Leaving the app: the widgets catch up, a moment later so the reader's last page and minutes are saved first. */
+    override fun onStop() {
+        super.onStop()
+        val app = applicationContext
+        android.os.Handler(mainLooper).postDelayed({ Thread { Widgets.refresh(app) }.start() }, 700)
+    }
+
     override fun onResume() {
         super.onResume()
         DropboxAuth.onResume()
@@ -652,6 +642,9 @@ class MainActivity : FlutterFragmentActivity() {
         private const val REQUEST_CHALLENGE = 7
         private const val STORAGE_REQUEST = 11
         const val EXTRA_TAB = "tab"
+
+        /** Targets that show what the update notifications say, so opening one clears them. */
+        private val NEWS_TABS = setOf("recent", "problems")
         private const val UNLOCK_HINT = "Use your fingerprint, face or screen lock."
     }
 }

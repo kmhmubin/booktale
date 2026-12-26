@@ -1178,16 +1178,6 @@ class AppLocalizationsEn extends AppLocalizations {
   String get openChapter => 'Open Chapter';
 
   @override
-  String get noSourceReadsThisSiteYet => 'No source reads this site yet';
-
-  @override
-  String get findACommunitySourceForIt =>
-      'Find a community source for it, or read it in your browser for now.';
-
-  @override
-  String get findASource => 'Find a Source';
-
-  @override
   String get signInOnceOnTheirPage =>
       'Sign in once on their page to read them here.';
 

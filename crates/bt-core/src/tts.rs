@@ -14,6 +14,8 @@ pub struct Segment {
     /// Chapter id and reader block (paragraph) the text comes from; 0 for plain text.
     pub chapter: i64,
     pub block: u32,
+    /// Where the text starts in its block, in UTF-16 units (Dart string offsets).
+    pub at: u32,
 }
 
 /// Sentences of the loaded text, handed out in order to the audio engine.
@@ -33,7 +35,7 @@ impl Queue {
                 sentences(p)
                     .into_iter()
                     .flat_map(|s| split_long(s, MAX_SEGMENT_CHARS))
-                    .map(|s| Segment { text: s.to_owned(), lang: script_language(s), chapter: 0, block: 0 })
+                    .map(|s| Segment { text: s.to_owned(), lang: script_language(s), chapter: 0, block: 0, at: 0 })
                     .collect::<Vec<_>>()
             })
             .collect();
@@ -59,17 +61,24 @@ impl Queue {
     // ponytail: listened chapters stay in memory (~50 KB each); drop old ones if hours-long sessions matter.
     pub fn append(&mut self, chapter: i64, block: u32, text: &str) -> usize {
         let first = self.segments.len();
+        let (mut at, mut from) = (0, 0);
         for s in sentences(text) {
             for piece in split_long(s, MAX_SEGMENT_CHARS) {
-                self.segments.push(Segment { text: piece.to_owned(), lang: script_language(piece), chapter, block });
+                // Pieces are slices of `text`, in order.
+                let start = piece.as_ptr() as usize - text.as_ptr() as usize;
+                at += text[from..start].encode_utf16().count() as u32;
+                from = start;
+                self.segments.push(Segment { text: piece.to_owned(), lang: script_language(piece), chapter, block, at });
             }
         }
         first
     }
 
-    /// Start handing out from segment `index` (listening begins mid-chapter).
+    /// Start handing out from segment `index` (listening begins mid-chapter, ±15 s). It counts as the one playing
+    /// until the player reports, so the place shown moves at once and quick skips add up.
     pub fn skip_to(&mut self, index: usize) {
         self.next = index.min(self.segments.len());
+        self.set_playing(index);
     }
 
     /// The segment about `chars` characters before (negative) or after the one playing, for ±15 s.
@@ -173,6 +182,9 @@ mod tests {
         assert_eq!(q.seek_index(-5), 1);
         assert_eq!(q.seek_index(100), 3);
         assert_eq!(q.paragraph_of(7, 2), (2, 3));
+        q.skip_to(1);
+        assert_eq!(q.progress().0, Some(1));
+        assert_eq!(q.next_segment().map(|(i, _)| i), Some(1), "numbered by place in the queue, not since the skip");
     }
 
     #[test]
@@ -181,6 +193,19 @@ mod tests {
         assert_eq!(q.load_blocks(&["One. Two.", "Three.", "", "Four! Five?"]), [0, 2, 3, 3]);
         assert_eq!(q.progress(), (None, 5));
         assert_eq!(q.next_segment().map(|(i, s)| (i, s.text.as_str())), Some((0, "One.")));
+    }
+
+    #[test]
+    fn segments_know_where_they_start_in_their_block() {
+        let mut q = Queue::default();
+        let text = format!(" “Hé 😀!”  আমি যাব। {}. End.", "word, ".repeat(200));
+        q.append(1, 0, &text);
+        let units: Vec<u16> = text.encode_utf16().collect();
+        assert!(q.progress().1 > 5);
+        while let Some((_, s)) = q.next_segment() {
+            let want: Vec<u16> = s.text.encode_utf16().collect();
+            assert_eq!(units[s.at as usize..][..want.len()], want);
+        }
     }
 
     #[test]

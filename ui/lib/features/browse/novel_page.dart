@@ -29,7 +29,7 @@ import '../search/search_page.dart' show SearchPage;
 import '../../src/rust/api/trackers.dart' show trackedServices, trackerUndo;
 import '../trackers/trackers.dart';
 import '../trackers/tracking_sheet.dart';
-import 'browse.dart' show FailureView, NovelCell, failureText, openInBrowser, solving;
+import 'browse.dart' show FailureView, NovelCell, SourcePage, failureText, openInBrowser, solving;
 
 /// Novel page for an online novel (Figma 2.1, 2.2 Not in Library, 2.3 Loading). Pops with whether the novel
 /// is in the library, so the source grid can update its badge.
@@ -413,7 +413,12 @@ class _NovelPageState extends State<NovelPage> {
       if (mounted) Toast.show(context, author ? 'Copied Authors' : 'Copied Title', icon: 'tick');
       return;
     }
-    // ponytail: "More by" and Search Authors search titles; sources have no author search yet.
+    if (v == 'more' && widget.source.byAuthor) {
+      await Navigator.of(context)
+          .push<void>(MaterialPageRoute(builder: (_) => SourcePage(source: widget.source, author: first)));
+      return;
+    }
+    // Other sources have no author list: search every source for the name.
     final q = v == 'more' ? first : (author ? authors : title);
     await Navigator.of(context).push<void>(MaterialPageRoute(builder: (_) => SearchPage(query: q)));
   }
@@ -2217,12 +2222,12 @@ class _Primary extends StatelessWidget {
     child: Container(
       height: 48,
       alignment: Alignment.center,
+      padding: const EdgeInsets.symmetric(horizontal: 14),
       decoration: BoxDecoration(color: Paper.inverse, borderRadius: BorderRadius.circular(24)),
-      child: Text(
-        label,
-        style: Txt.button.copyWith(color: Paper.onInverse),
-        maxLines: 1,
-        overflow: TextOverflow.ellipsis,
+      // "Continue Chapter 6173" shrinks a little instead of touching the edges.
+      child: FittedBox(
+        fit: BoxFit.scaleDown,
+        child: Text(label, style: Txt.button.copyWith(color: Paper.onInverse), maxLines: 1),
       ),
     ),
   );

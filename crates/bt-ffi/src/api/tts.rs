@@ -105,13 +105,13 @@ pub fn tts_end() {
     crate::tts().clear();
 }
 
-/// Next segment for the player (JNI): `"<chapter id>|<lang>:<text>"`, `"~"` while the next chapter is
+/// Next segment for the player (JNI): `"<index>|<chapter id>|<lang>:<text>"`, `"~"` while the next chapter is
 /// loading, or `""` when there is nothing more to read.
 #[cfg_attr(not(target_os = "android"), allow(dead_code))] // used by jni_tts
 pub(crate) fn next_for_player() -> String {
     let (seg, remaining) = {
         let mut q = crate::tts();
-        let seg = q.next_segment().map(|(_, s)| format!("{}|{}:{}", s.chapter, s.lang, s.text));
+        let seg = q.next_segment().map(|(i, s)| format!("{i}|{}|{}:{}", s.chapter, s.lang, s.text));
         (seg, q.remaining())
     };
     let mut guard = session();
@@ -222,6 +222,8 @@ pub struct ListenState {
     pub chapter_title: String,
     /// Paragraph (reader block) being read, and its place among the chapter's paragraphs ("3 of 24").
     pub block: u32,
+    /// Where in that block's text the sentence being read starts (UTF-16 units).
+    pub at: u32,
     pub paragraph: u32,
     pub paragraphs: u32,
     /// Position of the chapter in the book (0-based).
@@ -236,11 +238,11 @@ pub struct ListenState {
 /// What is being read now (Now Playing, mini player, reader highlight); None when not listening.
 #[flutter_rust_bridge::frb(sync)]
 pub fn tts_state() -> Option<ListenState> {
-    let (chapter, block, (before, all), (paragraph, paragraphs)) = {
+    let (chapter, block, at_char, (before, all), (paragraph, paragraphs)) = {
         let q = crate::tts();
         let (playing, _) = q.progress();
         let s = q.segment(playing.unwrap_or(0))?;
-        (s.chapter, s.block, q.chapter_chars(s.chapter), q.paragraph_of(s.chapter, s.block))
+        (s.chapter, s.block, s.at, q.chapter_chars(s.chapter), q.paragraph_of(s.chapter, s.block))
     };
     let g = session();
     let sess = g.as_ref()?;
@@ -250,6 +252,7 @@ pub fn tts_state() -> Option<ListenState> {
         chapter_id: chapter,
         chapter_title: sess.chapters[at].1.clone(),
         block,
+        at: at_char,
         paragraph: paragraph as u32,
         paragraphs: paragraphs as u32,
         chapter_index: at as u32,

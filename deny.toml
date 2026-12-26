@@ -42,3 +42,7 @@ allow = ["MPL-2.0"]
 [[licenses.exceptions]]
 crate = "selectors" # MPL-2.0, used unmodified via scraper (spec §3: MPL allowed when file-isolated)
 allow = ["MPL-2.0"]
+
+[[licenses.exceptions]]
+crate = "libbz2-rs-sys" # The bzip2 licence: BSD-style, permissive (via bzip2, for dictionaries)
+allow = ["bzip2-1.0.6"]

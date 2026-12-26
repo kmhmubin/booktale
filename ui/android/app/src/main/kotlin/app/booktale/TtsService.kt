@@ -43,6 +43,7 @@ class TtsService : MediaSessionService() {
     private val dir by lazy { File(cacheDir, "tts") }
     private val texts = HashMap<String, String>()
     private val chapters = HashMap<String, Long>() // media id -> chapter id
+    private val segments = HashMap<String, Int>() // place in Rust's queue: ids count from 0 after every restart
     private val files = HashMap<String, File>() // media id -> cloud audio (cache file); device audio is dir/<id>.wav
     private val ready = TreeMap<Int, String?>() // synthesized out of order, waiting for earlier ones (null = skip)
     private var nextAdd = 0 // index of the next segment the player gets
@@ -110,7 +111,7 @@ class TtsService : MediaSessionService() {
                     countdownUntil = SystemClock.elapsedRealtime() + COUNTDOWN_MS
                     main.postDelayed(countdown, COUNTDOWN_MS)
                 }
-                RustTts.setPlaying(indexOf(item.mediaId))
+                segments[item.mediaId]?.let { RustTts.setPlaying(it) }
                 dropPlayed()
                 fill()
             }
@@ -246,7 +247,7 @@ class TtsService : MediaSessionService() {
             "next" -> player.seekToNextMediaItem()
             "previous" -> player.seekToPreviousMediaItem()
             "restart" -> { // Rust moved the queue (±15 s, another chapter): play from there
-                startPaused = !player.playWhenReady
+                startPaused = paused // not playWhenReady: that is also off while the first sentences are priming
                 reset()
             }
             "pause" -> { cancelCountdown(); paused = true; startPaused = player.mediaItemCount == 0; player.pause() }
@@ -324,6 +325,7 @@ class TtsService : MediaSessionService() {
         player.clearMediaItems()
         texts.clear()
         chapters.clear()
+        segments.clear()
         files.clear()
         langs.clear()
         redone.clear()
@@ -356,6 +358,7 @@ class TtsService : MediaSessionService() {
             File(dir, "${old.mediaId}.wav").delete() // cloud files stay in the cache
             files.remove(old.mediaId)
             texts.remove(old.mediaId)
+            segments.remove(old.mediaId)
             langs.remove(old.mediaId)
         }
     }
@@ -375,15 +378,16 @@ class TtsService : MediaSessionService() {
                 main.postDelayed(retry, 400)
                 break
             }
-            val chapter = next.substringBefore('|').toLong()
-            val lang = next.substringAfter('|').substringBefore(':')
-            val text = next.substringAfter(':')
+            val (index, chapter, rest) = next.split('|', limit = 3)
+            val lang = rest.substringBefore(':')
+            val text = rest.substringAfter(':')
             if (netFallback && SystemClock.elapsedRealtime() >= netDownUntil) voiceLang = "\u0000" // try network again
             useVoice(lang)
             val id = "$generation-${produced++}"
             texts[id] = text
             langs[id] = lang
-            chapters[id] = chapter
+            chapters[id] = chapter.toLong()
+            segments[id] = index.toInt()
             maxChars = maxOf(maxChars, text.length)
             inFlight++
             val key = cloudKey

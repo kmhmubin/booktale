@@ -17,4 +17,7 @@ object RustUpdates {
 
     /** Reading reminder as "title\ntext", or "" when today's goal is met (no reminder). */
     @JvmStatic external fun reminder(dataDir: String, offsetMinutes: Int): String
+
+    /** Write `widget_state.json` for the home-screen widgets (Widgets.kt). */
+    @JvmStatic external fun widgets(dataDir: String, offsetMinutes: Int): Boolean
 }

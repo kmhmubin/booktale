@@ -55,24 +55,6 @@
               android:name="io.flutter.embedding.android.NormalTheme"
               android:resource="@style/NormalTheme"
               />
-            <!-- Opening a Link (Figma 5.60): novel links from the browser or another app. Sites of the community
-                 sources are offered here; any other link can come through Share. -->
-            <intent-filter>
-                <action android:name="android.intent.action.VIEW"/>
-                <category android:name="android.intent.category.DEFAULT"/>
-                <category android:name="android.intent.category.BROWSABLE"/>
-                <data android:scheme="https"/>
-                <data android:scheme="http"/>
-                <data android:host="novelbin.me"/>
-                <data android:host="freewebnovel.com"/>
-                <data android:host="royalroad.com"/>
-                <data android:host="www.royalroad.com"/>
-            </intent-filter>
-            <intent-filter>
-                <action android:name="android.intent.action.SEND"/>
-                <category android:name="android.intent.category.DEFAULT"/>
-                <data android:mimeType="text/plain"/>
-            </intent-filter>
             <!-- Tracker sign-in comes back here: app.booktale://oauth/<service> (TrackerAuth.kt). -->
             <intent-filter>
                 <action android:name="android.intent.action.VIEW"/>
@@ -80,7 +62,7 @@
                 <category android:name="android.intent.category.BROWSABLE"/>
                 <data android:scheme="app.booktale" android:host="oauth"/>
             </intent-filter>
-            <!-- Links are handled in Dart (openLink), not as Flutter routes. -->
+            <!-- The only links that open the app are sign-in returns, handled in Kotlin, not as Flutter routes. -->
             <meta-data android:name="flutter_deeplinking_enabled" android:value="false"/>
         </activity>
         <!-- App Icon (Settings › Appearance): one launcher entry per icon style, only the chosen one enabled.
@@ -157,6 +139,23 @@
             android:process=":web"
             android:theme="@style/ChallengeTheme" />
         <receiver android:name=".NotificationActions" android:exported="false" />
+        <!-- Home-screen widgets (Figma 8.1): they only draw widget_state.json (Widgets.kt). -->
+        <receiver android:name=".WidgetReading" android:exported="false" android:label="@string/widget_reading">
+            <intent-filter><action android:name="android.appwidget.action.APPWIDGET_UPDATE" /></intent-filter>
+            <meta-data android:name="android.appwidget.provider" android:resource="@xml/widget_reading" />
+        </receiver>
+        <receiver android:name=".WidgetNews" android:exported="false" android:label="@string/widget_news">
+            <intent-filter><action android:name="android.appwidget.action.APPWIDGET_UPDATE" /></intent-filter>
+            <meta-data android:name="android.appwidget.provider" android:resource="@xml/widget_news" />
+        </receiver>
+        <receiver android:name=".WidgetStreak" android:exported="false" android:label="@string/widget_streak">
+            <intent-filter><action android:name="android.appwidget.action.APPWIDGET_UPDATE" /></intent-filter>
+            <meta-data android:name="android.appwidget.provider" android:resource="@xml/widget_streak" />
+        </receiver>
+        <receiver android:name=".WidgetGoal" android:exported="false" android:label="@string/widget_goal">
+            <intent-filter><action android:name="android.appwidget.action.APPWIDGET_UPDATE" /></intent-filter>
+            <meta-data android:name="android.appwidget.provider" android:resource="@xml/widget_goal" />
+        </receiver>
         <!-- Download runs show "Downloading chapters" while they work (DownloadWorker). -->
         <service
             android:name="androidx.work.impl.foreground.SystemForegroundService"

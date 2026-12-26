@@ -7,7 +7,7 @@ object RustTts {
         System.loadLibrary("bt_ffi")
     }
 
-    /** Next segment as "<lang>:<text>" (lang may be empty), or "" when finished. */
+    /** Next segment as "<index>|<chapter id>|<lang>:<text>" (lang may be empty), "~" while the next chapter loads, or "" when finished. */
     @JvmStatic external fun nextSegment(): String
 
     /** Tell Rust which segment is audible now. */

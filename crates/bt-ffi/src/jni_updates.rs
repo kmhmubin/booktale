@@ -77,3 +77,22 @@ pub extern "system" fn Java_app_booktale_RustUpdates_reminder<'caller>(
     })
     .resolve::<jni::errors::ThrowRuntimeExAndDefault>()
 }
+
+/// Write what the home-screen widgets show (`widget_state.json` in the library folder); false on error.
+#[unsafe(no_mangle)]
+pub extern "system" fn Java_app_booktale_RustUpdates_widgets<'caller>(
+    mut env: EnvUnowned<'caller>,
+    _class: JClass<'caller>,
+    data_dir: JString<'caller>,
+    offset_minutes: jni::sys::jint,
+) -> jni::sys::jboolean {
+    env.with_env(|env| -> jni::errors::Result<jni::sys::jboolean> {
+        let dir = data_dir.try_to_string(env)?;
+        let today = bt_core::stats::local(bt_core::storage::now(), offset_minutes).0;
+        Ok(crate::api::library::ensure_open(dir)
+            .and_then(|_| crate::api::library::with(|s| s.write_widget_state(today)))
+            .is_ok()
+            .into())
+    })
+    .resolve::<jni::errors::ThrowRuntimeExAndDefault>()
+}

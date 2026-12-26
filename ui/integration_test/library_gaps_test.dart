@@ -140,7 +140,7 @@ void main() {
 
   testWidgets('Move N Novels opens with the reason line (Figma 1.45)', (tester) async {
     final books = await libraryBooks(hidden: false, shelfId: null);
-    const from = SourceInfo(id: 'gone-source', name: 'Novel Bin', baseUrl: '', lang: 'en', filters: [], pinned: false);
+    const from = SourceInfo(id: 'gone-source', name: 'Novel Bin', baseUrl: '', lang: 'en', filters: [], pinned: false, nsfw: false, byAuthor: false);
     await tester.pumpWidget(
       host((c) => openMoveMany(c, from: from, books: books, why: 'Novel Bin hasn’t answered since Monday.')),
     );
@@ -155,7 +155,7 @@ void main() {
 
   testWidgets('Move Options: order, not searched, after moving (Figma 1.45b)', (tester) async {
     SourceInfo src(String id, String name) =>
-        SourceInfo(id: id, name: name, baseUrl: '', lang: 'en', filters: const [], pinned: false);
+        SourceInfo(id: id, name: name, baseUrl: '', lang: 'en', filters: const [], pinned: false, nsfw: false, byAuthor: false);
     final sources = [src('rr', 'Royal Road'), src('ww', 'Wuxia World'), src('sh', 'Scribble Hub')];
     await tester.pumpWidget(
       host((c) => Navigator.of(c).push(MaterialPageRoute<void>(builder: (_) => MoveOptionsPage(sources: sources)))),

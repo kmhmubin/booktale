@@ -106,6 +106,23 @@ function defineHtmlSource(c) {
       ? (({ chapters, hasNext }) => ({ chapters, moreChapters: hasNext }))(c.chapterPage(url, 1))
       : { chapters: chapterLinks(html), moreChapters: false };
 
+  // A summary out of a site's JSON may hold HTML; the app shows plain text. Only real tags go: "<System>" is text.
+  const plain = (s) => {
+    if (!s || !/<\/?[a-z]|&#?\w+;/i.test(s)) return s ?? null;
+    const flat = s
+      .replace(/<br\s*\/?>/gi, '\n')
+      .replace(/<\/(p|div|li)>\s*/gi, '\n\n')
+      .replace(/<\/?(p|div|span|a|b|i|u|em|strong|ul|ol|li|h[1-6]|hr|font|blockquote)(\s[^>]*)?>/gi, '')
+      .replace(/</g, '&lt;');
+    // Line by line: the parser folds line breaks into spaces.
+    return flat
+      .split('\n')
+      .map((l) => (l.trim() ? bt.html.selectFirst(`<p>${l}</p>`, 'p').text.trim() : ''))
+      .join('\n')
+      .replace(/\n{3,}/g, '\n\n')
+      .trim();
+  };
+
   globalThis.__source = {
     id: c.id,
     name: c.name,
@@ -132,6 +149,8 @@ function defineHtmlSource(c) {
       const { url, form } = c.searchForm(query, page);
       return list(url, form);
     },
+    // `authorUrl(name, page)`: the site's list of an author's novels, read like any other list.
+    byAuthor: c.authorUrl ? (name, page) => list(c.authorUrl(name, page)) : null,
     novel: (url) => {
       // `novelPage` is selectors, or `(url) => { title, … }` that fetches what it needs itself; it may return
       // `chapters` too, else `chapters`/`chapterPage` load them.
@@ -139,7 +158,7 @@ function defineHtmlSource(c) {
         const n = c.novelPage(url);
         if (!n?.title) throw new Error('No novel title at ' + url);
         const ch = n.chapters ? { chapters: n.chapters, moreChapters: false } : chaptersOf(url, null);
-        return { url, genres: [], similar: [], ...n, cover: n.cover ? abs(n.cover) : null, ...ch };
+        return { url, genres: [], similar: [], ...n, summary: plain(n.summary), cover: n.cover ? abs(n.cover) : null, ...ch };
       }
       const html = bt.http.get(url);
       const p = c.novelPage;

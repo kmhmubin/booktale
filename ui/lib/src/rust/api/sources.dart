@@ -23,6 +23,10 @@ Future<void> setSourceWebsite({required String id, required String url}) =>
 Future<void> provideRendered({required String url, required String html}) =>
     RustLib.instance.api.crateApiSourcesProvideRendered(url: url, html: html);
 
+/// A page the app's browser fetched because the site refuses plain requests; the retried call reads it.
+Future<void> provideFetched({required String url, required String html}) =>
+    RustLib.instance.api.crateApiSourcesProvideFetched(url: url, html: html);
+
 /// Keep the cookie and User-Agent from a passed browser check (Verify Site, Figma 5.24) for `url`'s host;
 /// every later request to that host replays them.
 Future<void> saveClearance({
@@ -68,6 +72,17 @@ Future<NovelCards> sourceNovels({
   sourceId: sourceId,
   query: query,
   picked: picked,
+  page: page,
+);
+
+/// A page of `author`'s novels on the source (More by, for sources with `by_author`).
+Future<NovelCards> sourceAuthor({
+  required String sourceId,
+  required String author,
+  required int page,
+}) => RustLib.instance.api.crateApiSourcesSourceAuthor(
+  sourceId: sourceId,
+  author: author,
   page: page,
 );
 
@@ -572,6 +587,12 @@ class SourceInfo {
   /// The site's sign-in page when some chapters need an account (Figma 5.62); None: no banner.
   final String? signInUrl;
 
+  /// Mostly adult fiction: the 18+ label.
+  final bool nsfw;
+
+  /// It can list an author's novels ([`source_author`]).
+  final bool byAuthor;
+
   const SourceInfo({
     required this.id,
     required this.name,
@@ -581,6 +602,8 @@ class SourceInfo {
     required this.pinned,
     this.lastUsed,
     this.signInUrl,
+    required this.nsfw,
+    required this.byAuthor,
   });
 
   @override
@@ -592,7 +615,9 @@ class SourceInfo {
       filters.hashCode ^
       pinned.hashCode ^
       lastUsed.hashCode ^
-      signInUrl.hashCode;
+      signInUrl.hashCode ^
+      nsfw.hashCode ^
+      byAuthor.hashCode;
 
   @override
   bool operator ==(Object other) =>
@@ -606,7 +631,9 @@ class SourceInfo {
           filters == other.filters &&
           pinned == other.pinned &&
           lastUsed == other.lastUsed &&
-          signInUrl == other.signInUrl;
+          signInUrl == other.signInUrl &&
+          nsfw == other.nsfw &&
+          byAuthor == other.byAuthor;
 }
 
 /// What went wrong with a source, so the UI can pick its screen (Figma 5.53, 5.54, 5.20, 5.46).

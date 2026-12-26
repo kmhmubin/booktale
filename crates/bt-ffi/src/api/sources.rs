@@ -122,6 +122,11 @@ pub fn provide_rendered(url: String, html: String) {
     bt_core::net::set_rendered(&url, &html);
 }
 
+/// A page the app's browser fetched because the site refuses plain requests; the retried call reads it.
+pub fn provide_fetched(url: String, html: String) {
+    bt_core::net::set_fetched(&url, &html);
+}
+
 /// Keep the cookie and User-Agent from a passed browser check (Verify Site, Figma 5.24) for `url`'s host;
 /// every later request to that host replays them.
 pub fn save_clearance(url: String, cookie: String, user_agent: String) -> Result<(), String> {
@@ -146,6 +151,10 @@ pub struct SourceInfo {
     pub last_used: Option<i64>,
     /// The site's sign-in page when some chapters need an account (Figma 5.62); None: no banner.
     pub sign_in_url: Option<String>,
+    /// Mostly adult fiction: the 18+ label.
+    pub nsfw: bool,
+    /// It can list an author's novels ([`source_author`]).
+    pub by_author: bool,
 }
 
 #[derive(Clone)]
@@ -224,6 +233,8 @@ pub fn sources_list() -> Result<Vec<SourceInfo>, String> {
                 base_url: s.base_url,
                 lang: s.lang,
                 sign_in_url: s.sign_in_url,
+                nsfw: s.nsfw,
+                by_author: s.by_author,
                 filters,
             })
             .inspect(|i: &SourceInfo| {
@@ -307,6 +318,12 @@ pub fn source_novels(
         }
     };
     // In Library badges come from the device every time, so a cached page is never stale on that.
+    Ok(NovelCards { novels: cards(&source_id, list.novels)?, has_next: list.has_next })
+}
+
+/// A page of `author`'s novels on the source (More by, for sources with `by_author`).
+pub fn source_author(source_id: String, author: String, page: u32) -> Result<NovelCards, SourceFailure> {
+    let list = source(&source_id)?.by_author(author.trim(), page)?;
     Ok(NovelCards { novels: cards(&source_id, list.novels)?, has_next: list.has_next })
 }
 

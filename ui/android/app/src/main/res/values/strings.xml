@@ -1,0 +1,11 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="widget_reading">Continue Reading</string>
+    <string name="widget_reading_about">Back to your page in one tap</string>
+    <string name="widget_news">New Chapters</string>
+    <string name="widget_news_about">Chapters found in your library</string>
+    <string name="widget_streak">Reading Streak</string>
+    <string name="widget_streak_about">Days in a row and chapters this week</string>
+    <string name="widget_goal">Daily Goal</string>
+    <string name="widget_goal_about">Minutes read today</string>
+</resources>

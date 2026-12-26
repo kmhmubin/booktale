@@ -1,0 +1,11 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- Home-screen widgets (Figma 8.1, 8.2). -->
+<resources>
+    <color name="widget_bg">#17171D</color>
+    <color name="widget_fg">#F3F0EA</color>
+    <color name="widget_fg2">#9A968F</color>
+    <color name="widget_accent">#F5B54A</color>
+    <color name="widget_tint">#24F5B54A</color>
+    <color name="widget_track">#2E2E38</color>
+    <color name="widget_on">#0C0C10</color>
+</resources>

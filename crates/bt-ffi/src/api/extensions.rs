@@ -45,7 +45,7 @@ macro_rules! bundled {
         const SNAPSHOT_ICONS: &[(&str, &[u8])] = &[];
     };
 }
-bundled!["chikari", "cyrisia", "fenrirrealm", "freewebnovel", "fucknovelpia", "libread", "lightnovelstranslations", "lnori", "novelarchive", "novelbin", "novelbuddy", "novelcool", "noveldex", "novelfull", "novelnice", "novelping", "pawread", "royalroad", "webnovel"];
+bundled!["asianovel", "chikari", "cyrisia", "empirenovel", "fenrirrealm", "fictionzone", "freewebnovel", "fucknovelpia", "libread", "lightnovelstranslations", "lnori", "mvlempyr", "novelarchive", "novelbin", "novelbuddy", "novelcool", "noveldex", "novelfull", "novelhall", "novelito", "novelnice", "novelphoenix", "novelpia", "novelping", "novgo", "pawread", "royalroad", "scribblehub", "scrollerspub", "thenovel", "webnovel", "woopread", "wtrlab", "wuxiabox", "wuxiaworld"];
 
 static TEST_SOURCES: std::sync::atomic::AtomicBool = std::sync::atomic::AtomicBool::new(true);
 
@@ -178,6 +178,8 @@ pub struct ExtensionRow {
     pub changes: Option<String>,
     /// Installed but off until reviewed (Figma 5.36).
     pub needs_review: bool,
+    /// Mostly adult fiction: the 18+ label.
+    pub nsfw: bool,
     /// Repository name ("Booktale").
     pub repo: String,
 }
@@ -226,6 +228,7 @@ pub fn extensions_view() -> Result<ExtensionsView, String> {
         update_to: None,
         changes: None,
         needs_review,
+        nsfw: e.nsfw,
         repo: repo_name(&s, repo),
     };
     let (mut updates, mut installed) = (Vec::new(), Vec::new());
@@ -334,6 +337,8 @@ pub struct ExtensionDetail {
     pub repo_trusted: bool,
     pub installed: bool,
     pub needs_review: bool,
+    /// Mostly adult fiction: the 18+ label.
+    pub nsfw: bool,
     pub in_library: u32,
 }
 
@@ -369,6 +374,7 @@ pub fn extension_detail(id: String) -> Result<ExtensionDetail, String> {
         domains,
         installed,
         needs_review,
+        nsfw: entry.nsfw,
     })
 }
 
@@ -484,6 +490,7 @@ pub fn repo_extensions(url: String) -> Result<Vec<ExtensionRow>, String> {
             update_to: None,
             changes: None,
             needs_review: false,
+            nsfw: e.nsfw,
             repo: repo_name(&s, &url),
         })
         .collect())

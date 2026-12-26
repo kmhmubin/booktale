@@ -1764,7 +1764,7 @@ class _GenrePageState extends State<GenrePage> {
         })
         .catchError((_) {});
     _scroll.addListener(() {
-      if (_scroll.position.extentAfter < 600) _more();
+      _ahead();
     });
     _more();
   }
@@ -1796,6 +1796,12 @@ class _GenrePageState extends State<GenrePage> {
     return out;
   }
 
+  /// Pages load in the background, like a source's own feed ([screensAhead]).
+  void _ahead() {
+    if (!mounted || !_scroll.hasClients || _error != null) return;
+    if (_scroll.position.extentAfter < screensAhead * _scroll.position.viewportDimension) _more();
+  }
+
   Future<void> _more() async {
     if (_loading || _end) return;
     final gen = _gen;
@@ -1815,10 +1821,12 @@ class _GenrePageState extends State<GenrePage> {
       _loading = false;
       _page++;
       final seen = {for (final p in _picks) p.card.url};
-      _picks.addAll(got.where((p) => seen.add(p.card.url)));
-      _end = got.isEmpty;
+      final fresh = [...got.where((p) => seen.add(p.card.url))];
+      _picks.addAll(fresh);
+      _end = fresh.isEmpty;
       if (got.isEmpty && errors.isNotEmpty) _error = errors.first;
     });
+    WidgetsBinding.instance.addPostFrameCallback((_) => _ahead());
   }
 
   void _restart() {
