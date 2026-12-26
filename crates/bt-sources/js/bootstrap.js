@@ -6,6 +6,16 @@ const bt = {
     get: (url) => __http_get(url, ''),
     /** POST `form` (`{ name: value }`, urlencoded) to `url` (the source's own domains) and return the body text. */
     post: (url, form) => __http_get(url, JSON.stringify(form || {})),
+    /** The cookie `name` kept for `url` (one of the source's own sites) after Sign In, or null (api: 2). */
+    cookie: (url, name) => __cookie(url, name) ?? null,
+    /**
+     * An API request (api: 2): `opts` `{ method = 'POST', headers, body, binary }`. `body` is text, or an object
+     * sent as JSON; with `binary` it is a byte list and the reply is a byte list too (gRPC-web), else text.
+     */
+    send: (url, opts) => {
+      const r = __http_send(url, JSON.stringify(opts || {}));
+      return opts && opts.binary ? JSON.parse(r) : r;
+    },
     /**
      * `url` as the app's browser renders it, once `wait` (a CSS selector) shows text: for sites that build the
      * text by script behind their own check. The first call asks the app to render; the retry gets the page.
@@ -25,6 +35,8 @@ const bt = {
   url: {
     resolve: (base, href) => __resolve(base, href),
   },
+  /** Stop: this page needs an account on the site (api: 2). The app offers Sign In; `message` is the site's words. */
+  needSignIn: (message) => __sign_in(String(message || '')),
 };
 
 /**
@@ -71,9 +83,12 @@ function defineHtmlSource(c) {
       })
       .filter((n) => n && n.title);
 
-  /** `c.list` is selectors, or `(body, url) => { novels, hasNext }` for sites that answer JSON. */
+  /**
+   * `c.list` is selectors, or `(body, url) => { novels, hasNext }` for sites that answer JSON. `c.fetchList(url)`
+   * (api: 2) fetches the body itself, for APIs a plain GET can't reach: the list "URL" is then the plugin's own key.
+   */
   const list = (url, form) => {
-    const html = form ? bt.http.post(url, form) : bt.http.get(url);
+    const html = c.fetchList ? c.fetchList(url) : form ? bt.http.post(url, form) : bt.http.get(url);
     if (typeof c.list === 'function') return c.list(html, url);
     const found = novels(html, c.list);
     const hasNext = c.list.next ? one(html, c.list.next) != null : found.length > 0;

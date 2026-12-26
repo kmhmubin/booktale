@@ -10,6 +10,7 @@ import 'package:material_ui/material_ui.dart';
 
 import '../../spike/spikes_page.dart';
 import '../../src/rust/api/library.dart';
+import '../../src/rust/api/net.dart' show fetchImage;
 import '../../theme/components.dart';
 import '../../theme/golpo.dart';
 import '../../theme/paper.dart';
@@ -1114,6 +1115,21 @@ class _BookRow extends StatelessWidget {
 
 /// Novel cover (Figma "Cover"): image decoded at display size (spec §9.2 image rule 1), hairline
 /// border, spine light, cover shadow. [TextCover] if there's no artwork.
+/// Covers the plain image loader was refused (sites behind Cloudflare), fetched again through Rust, which replays
+/// the browser check's cookie and User-Agent. A failure is dropped so a later check can retry it.
+// ponytail: unbounded, a few KB per cover browsed this run; an LRU if memory ever shows it.
+final _cleared = <String, Future<Uint8List?>>{};
+
+Widget _clearedCover(String url, String title, int cacheWidth) => FutureBuilder(
+  future: _cleared[url] ??= fetchImage(url: url).then<Uint8List?>((b) => b, onError: (_) {
+    _cleared.remove(url);
+    return null;
+  }),
+  builder: (_, s) => s.data == null
+      ? TextCover(title: title)
+      : Image.memory(s.data!, fit: BoxFit.cover, cacheWidth: cacheWidth, errorBuilder: (_, _, _) => TextCover(title: title)),
+);
+
 class BookCover extends StatelessWidget {
   const BookCover({super.key, required this.title, this.path, this.url, this.radius = 6});
 
@@ -1141,7 +1157,8 @@ class BookCover extends StatelessWidget {
                   url!,
                   fit: BoxFit.cover,
                   cacheWidth: (box.maxWidth * MediaQuery.devicePixelRatioOf(context)).round(),
-                  errorBuilder: (_, _, _) => TextCover(title: title),
+                  errorBuilder: (_, _, _) =>
+                      _clearedCover(url!, title, (box.maxWidth * MediaQuery.devicePixelRatioOf(context)).round()),
                 )
               else if (path == null)
                 TextCover(title: title)

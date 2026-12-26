@@ -9,3 +9,9 @@ pub fn fetch_probe(url: String, cookie: Option<String>, user_agent: Option<Strin
         Err(e) => format!("ERROR {e}"),
     }
 }
+
+/// A remote image fetched through the host's kept browser clearance: covers on sites behind Cloudflare, which
+/// refuse Flutter's plain image loader.
+pub fn fetch_image(url: String) -> Result<Vec<u8>, String> {
+    bt_core::net::get_bytes(&url, bt_core::net::DEFAULT_USER_AGENT).map_err(|e| e.to_string())
+}

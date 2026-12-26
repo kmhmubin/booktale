@@ -628,6 +628,9 @@ enum SourceProblem {
 
   /// The novel's source isn't installed, or is off until reviewed. Only in Update Problems.
   removed,
+
+  /// The page needs the reader signed in to the site (WTR-LAB past chapter 10, paid chapters): Sign In, then retry.
+  signIn,
 }
 
 /// A saved novel For You learns from (Figma 5.3): library novels and online ones only opened.

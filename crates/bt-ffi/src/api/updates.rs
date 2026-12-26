@@ -129,6 +129,7 @@ fn problem_name(p: SourceProblem) -> &'static str {
         SourceProblem::Broken => "broken",
         SourceProblem::Gone => "gone",
         SourceProblem::Removed => "removed",
+        SourceProblem::SignIn => "signIn",
     }
 }
 
@@ -139,6 +140,7 @@ fn problem_kind(name: &str) -> SourceProblem {
         "notResponding" => SourceProblem::NotResponding,
         "gone" => SourceProblem::Gone,
         "removed" => SourceProblem::Removed,
+        "signIn" => SourceProblem::SignIn,
         _ => SourceProblem::Broken,
     }
 }

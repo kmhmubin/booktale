@@ -13,8 +13,8 @@ use crate::storage::{Error, Store, hex};
 
 /// The plugin API this app provides (bootstrap.js: `bt.http.render`, `bt.http.jsonPage`, …). A plugin that uses
 /// something newer sets `api` to the version that added it; older apps then don't offer it. Bump this with every
-/// new host function plugins can call.
-pub const PLUGIN_API: u32 = 1;
+/// new host function plugins can call. 2: `bt.http.send`, `bt.http.cookie`, `bt.needSignIn`, `fetchList` (26 Dec 2026).
+pub const PLUGIN_API: u32 = 2;
 
 /// A repository's `index.json`.
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]

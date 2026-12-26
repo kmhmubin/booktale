@@ -981,6 +981,11 @@ class _SearchBar extends StatelessWidget {
     '$source Isn’t Responding',
     l10n.theSiteMayBeDownYour,
   ),
+  SourceFailure(problem: SourceProblem.signIn) => (
+    'user',
+    'Sign In to $source',
+    'This needs your $source account. Sign in on its site, then try again.',
+  ),
   SourceFailure(problem: SourceProblem.gone) => (
     'alert',
     'Not on $source Any More',
@@ -1014,6 +1019,20 @@ class FailureView extends StatelessWidget {
         action: l10n.verifyInBrowser,
         onAction: () async {
           if (await verifySite(context, (error as SourceFailure).url ?? url, source)) onRetry();
+        },
+        link: l10n.tryAgain,
+        onLink: onRetry,
+      );
+    }
+    if (problem == SourceProblem.signIn) {
+      return StateView(
+        key: const Key('source-failure'),
+        art: StateIcon(icon),
+        title: title,
+        text: text,
+        action: 'Sign In',
+        onAction: () async {
+          if (await signInTo(context, name: source)) onRetry();
         },
         link: l10n.tryAgain,
         onLink: onRetry,
@@ -1055,26 +1074,37 @@ String? checkUrl(Object e) => e is SourceFailure
 
 final _solving = <String, Future<bool>>{};
 
+/// One browser render at a time: the platform side runs one, and a newer request cancels the one before (a
+/// chapter opened while the progressive chapter list renders its next page).
+Future<void> _rendering = Future.value();
+
+Future<Map<String, Object?>?> _render(Map<String, Object?> args) {
+  final run = _rendering.then(
+    (_) => const MethodChannel('booktale/challenge').invokeMapMethod<String, Object?>('render', args).catchError((_) => null),
+  );
+  _rendering = run.then((_) {});
+  return run;
+}
+
 /// Runs a source call. When a site check is in the way, solves it unseen first (a hidden WebView, as Kothagolp and
 /// Komikku do; the Verify Site sheet appears only when the check wants a person), then runs the call once more.
 /// Calls that hit the same host at once share one solve.
-Future<T> solving<T>(Future<T> Function() call, {String? source}) async {
+Future<T> solving<T>(Future<T> Function() call, {String? source, int renders = 0}) async {
   try {
     return await call();
   } catch (e) {
     // A page the plugin needs rendered by the browser (bt.http.render): render it unseen, hand it over, retry.
     final render = RegExp(r'page render required for (\S+) wait (.+)$').firstMatch(e is SourceFailure ? e.message : '$e');
-    if (render != null) {
+    // A call may render several pages, one per retry (Novelito: novel, then chapters); four at most.
+    if (render != null && renders < 4) {
       final url = render.group(1)!;
-      final r = await const MethodChannel('booktale/challenge')
-          .invokeMapMethod<String, Object?>('render', {'url': url, 'name': source ?? Uri.parse(url).host, 'wait': render.group(2)})
-          .catchError((_) => null);
+      final r = await _render({'url': url, 'name': source ?? Uri.parse(url).host, 'wait': render.group(2)});
       final html = r?['html'] as String?;
       if (html == null) rethrow;
       final cookie = r!['cookie'] as String?;
       if (cookie != null) await saveClearance(url: url, cookie: cookie, userAgent: r['userAgent'] as String);
       await provideRendered(url: url, html: html);
-      return call();
+      return solving(call, source: source, renders: renders + 1);
     }
     final url = checkUrl(e);
     if (url == null) rethrow;

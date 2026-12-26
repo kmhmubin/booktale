@@ -119,6 +119,8 @@ pub enum SourceError {
     Forbidden { url: String },
     /// The plugin threw, timed out, ran out of memory, or returned the wrong shape.
     Plugin(String),
+    /// The page needs the reader signed in to the site (`bt.needSignIn`): the site's own words, if any.
+    SignInRequired(String),
 }
 
 impl fmt::Display for SourceError {
@@ -129,6 +131,7 @@ impl fmt::Display for SourceError {
             Self::Fetch(e) => write!(f, "{e}"),
             Self::Forbidden { url } => write!(f, "plugin may not fetch {url}"),
             Self::Plugin(e) => write!(f, "plugin error: {e}"),
+            Self::SignInRequired(e) => write!(f, "sign in required: {e}"),
         }
     }
 }
@@ -269,11 +272,7 @@ impl Source {
                 .eval("JSON.stringify([__source.baseUrl, ...(__source.allowedDomains || [])])")
                 .catch(&ctx)
                 .map_err(|e| SourceError::Plugin(format!("no source defined: {e}")))?;
-            *allowed.borrow_mut() = serde_json::from_str::<Vec<String>>(&hosts)
-                .unwrap_or_default()
-                .iter()
-                .filter_map(|h| Url::parse(h).ok()?.host_str().map(str::to_owned).or_else(|| Some(h.clone())))
-                .collect();
+            *allowed.borrow_mut() = allowed_hosts(&serde_json::from_str::<Vec<String>>(&hosts).unwrap_or_default());
             ctx.eval::<String, _>(format!("JSON.stringify({expr})"))
                 .catch(&ctx)
                 .map_err(|e| failed.borrow_mut().take().unwrap_or(SourceError::Plugin(e.to_string())))
@@ -349,7 +348,44 @@ fn cached_body(url: &str) -> Result<std::sync::Arc<String>, FetchError> {
     Ok(body)
 }
 
-/// The Rust half of `bt`: `__http_get`, `__select`, `__resolve`.
+#[derive(serde::Deserialize)]
+struct SendOpts {
+    #[serde(default = "post")]
+    method: String,
+    #[serde(default)]
+    headers: HashMap<String, String>,
+    /// Text, or with `binary` the bytes as a list of numbers.
+    #[serde(default)]
+    body: serde_json::Value,
+    /// Body and reply are byte lists (gRPC-web), not text.
+    #[serde(default)]
+    binary: bool,
+}
+
+fn post() -> String {
+    "POST".into()
+}
+
+fn send(url: &str, o: &SendOpts, offline: &HashMap<String, String>) -> Result<String, SourceError> {
+    if !offline.is_empty() {
+        return offline.get(url).cloned().ok_or_else(|| SourceError::Plugin(format!("no fixture for {url}")));
+    }
+    let data: Vec<u8> = match &o.body {
+        serde_json::Value::Null => Vec::new(),
+        serde_json::Value::String(t) => t.clone().into_bytes(),
+        v if o.binary => serde_json::from_value(v.clone()).map_err(|e| SourceError::Plugin(format!("binary body: {e}")))?,
+        v => v.to_string().into_bytes(),
+    };
+    let headers: Vec<(String, String)> = o.headers.iter().map(|(k, v)| (k.clone(), v.clone())).collect();
+    match net::request(url, &o.method, &headers, &data, net::DEFAULT_USER_AGENT) {
+        Ok((bytes, _)) if o.binary => Ok(serde_json::to_string(&bytes).unwrap_or_default()),
+        Ok((bytes, charset)) => Ok(net::decode_text(&bytes, charset.as_deref())),
+        Err(FetchError::ChallengeRequired { url }) => Err(SourceError::ChallengeRequired { url }),
+        Err(e) => Err(SourceError::Fetch(e)),
+    }
+}
+
+/// The Rust half of `bt`: `__http_get`, `__http_send`, `__select`, `__resolve`.
 fn install<'js>(
     ctx: &Ctx<'js>,
     failed: Rc<RefCell<Option<SourceError>>>,
@@ -358,6 +394,51 @@ fn install<'js>(
 ) -> rquickjs::Result<()> {
     let g = ctx.globals();
     let (render_failed, render_allowed, render_offline) = (failed.clone(), allowed.clone(), offline.clone());
+    // `bt.http.cookie(url, name)`: a cookie kept for one of the plugin's own hosts, or null.
+    let cookie_allowed = allowed.clone();
+    g.set(
+        "__cookie",
+        Function::new(ctx.clone(), move |url: String, name: String| -> Option<String> {
+            let u = Url::parse(&url).ok()?;
+            if !host_allowed(u.host_str()?, &cookie_allowed.borrow()) {
+                return None;
+            }
+            net::cookie(u.as_str(), &name)
+        })?,
+    )?;
+    // `bt.needSignIn(message)`: this page needs an account on the site.
+    let sign_failed = failed.clone();
+    g.set(
+        "__sign_in",
+        Function::new(ctx.clone(), move |ctx: Ctx<'js>, message: String| -> rquickjs::Result<()> {
+            let err = SourceError::SignInRequired(message);
+            let msg = err.to_string();
+            *sign_failed.borrow_mut() = Some(err);
+            Err(Exception::throw_message(&ctx, &msg))
+        })?,
+    )?;
+    // `bt.http.send(url, opts)`: an API request (JSON POST, gRPC-web). Offline fixtures are keyed by URL.
+    let (send_failed, send_allowed, send_offline) = (failed.clone(), allowed.clone(), offline.clone());
+    g.set(
+        "__http_send",
+        Function::new(ctx.clone(), move |ctx: Ctx<'js>, url: String, opts: String| -> rquickjs::Result<String> {
+            let res: Result<String, SourceError> = match Url::parse(&url) {
+                Ok(u) if host_allowed(u.host_str().unwrap_or(""), &send_allowed.borrow()) => {
+                    serde_json::from_str::<SendOpts>(&opts)
+                        .map_err(|e| SourceError::Plugin(format!("send options: {e}")))
+                        .and_then(|o| send(u.as_str(), &o, &send_offline))
+                }
+                _ => Err(SourceError::Forbidden { url }),
+            };
+            res.map_err(|err| {
+                let msg = err.to_string();
+                if !matches!(err, SourceError::Plugin(_)) {
+                    *send_failed.borrow_mut() = Some(err);
+                }
+                Exception::throw_message(&ctx, &msg)
+            })
+        })?,
+    )?;
     // `bt.http.jsonPage(url, opts)`: a list too big for the sandbox, paged here.
     let (page_failed, page_allowed) = (failed.clone(), allowed.clone());
     g.set(
@@ -393,7 +474,7 @@ fn install<'js>(
                 *render_failed.borrow_mut() = Some(err);
                 return Err(Exception::throw_message(&ctx, &msg));
             }
-            if let Some(page) = render_offline.get(&url).cloned().or_else(|| net::take_rendered(&url)) {
+            if let Some(page) = render_offline.get(&url).cloned().or_else(|| net::rendered(&url)) {
                 return Ok(page);
             }
             let err = SourceError::RenderRequired { url, wait };
@@ -492,6 +573,15 @@ fn status(raw: &str) -> Option<String> {
 }
 
 /// `host` is one of `allowed` or a subdomain of one.
+/// `baseUrl` and `allowedDomains` as hosts: a URL gives its host, a bare domain stays as it is. (A `?` on the URL
+/// parse here once dropped every bare domain, so only `baseUrl`'s host was allowed.)
+fn allowed_hosts(entries: &[String]) -> Vec<String> {
+    entries
+        .iter()
+        .map(|h| Url::parse(h).ok().and_then(|u| u.host_str().map(str::to_owned)).unwrap_or_else(|| h.clone()))
+        .collect()
+}
+
 fn host_allowed(host: &str, allowed: &[String]) -> bool {
     allowed.iter().any(|a| host == a || host.ends_with(&format!(".{a}")))
 }
@@ -499,6 +589,14 @@ fn host_allowed(host: &str, allowed: &[String]) -> bool {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn bare_allowed_domains_count() {
+        let hosts = allowed_hosts(&["https://www.wuxiaworld.com".into(), "api2.wuxiaworld.com".into()]);
+        assert_eq!(hosts, ["www.wuxiaworld.com", "api2.wuxiaworld.com"]);
+        assert!(host_allowed("api2.wuxiaworld.com", &hosts));
+        assert!(!host_allowed("evil.com", &hosts));
+    }
 
     #[test]
     fn json_page_skips_searches_and_pages() {

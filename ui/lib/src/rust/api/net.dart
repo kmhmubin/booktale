@@ -18,3 +18,8 @@ Future<String> fetchProbe({
   cookie: cookie,
   userAgent: userAgent,
 );
+
+/// A remote image fetched through the host's kept browser clearance: covers on sites behind Cloudflare, which
+/// refuse Flutter's plain image loader.
+Future<Uint8List> fetchImage({required String url}) =>
+    RustLib.instance.api.crateApiNetFetchImage(url: url);

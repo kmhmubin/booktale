@@ -642,7 +642,7 @@ class MainActivity : FlutterFragmentActivity() {
                 "cookie" to data!!.getStringExtra("cookie"),
                 "userAgent" to data.getStringExtra("userAgent"),
                 "ms" to data.getLongExtra("ms", 0),
-                "html" to data.getStringExtra("html"),
+                "html" to data.getStringExtra("htmlFile")?.let { File(it).run { readText().also { delete() } } },
             )
         )
         pendingChallenge = null

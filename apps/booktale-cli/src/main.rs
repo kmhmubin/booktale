@@ -231,12 +231,14 @@ fn test_source(path: &str) -> Result<(), Box<dyn std::error::Error>> {
 
     let novel = src.novel(&first.url)?;
     println!(
-        "  novel     {} by {} · {} · {} genres · {} chapters",
+        "  novel     {} by {} · {} · {} genres · {} chapters · cover {} · summary {} chars",
         novel.title,
         novel.author.as_deref().unwrap_or("?"),
         novel.status.as_deref().unwrap_or("?"),
         novel.genres.len(),
-        novel.chapters.len()
+        novel.chapters.len(),
+        if novel.cover.is_some() { "yes" } else { "NO" },
+        novel.summary.as_deref().map_or(0, |s| s.chars().count())
     );
     if novel.more_chapters {
         let more = src.chapter_page(&first.url, 2)?;
@@ -244,7 +246,15 @@ fn test_source(path: &str) -> Result<(), Box<dyn std::error::Error>> {
     }
     let ch = novel.chapters.first().ok_or("novel: no chapters")?;
 
-    let paras = src.chapter(&ch.url)?;
+    // A site that keeps chapters for its members (Fiction Zone) can't be read signed out: list and novel passed.
+    let paras = match src.chapter(&ch.url) {
+        Err(bt_sources::SourceError::SignInRequired(why)) => {
+            println!("  chapter   {}: needs sign-in ({why})", ch.title);
+            println!("  time      {:.1?}", t.elapsed());
+            return Ok(());
+        }
+        r => r?,
+    };
     let words: usize = paras.iter().map(|(_, p)| p.split_whitespace().count()).sum();
     println!("  chapter   {}: {} paragraphs, {words} words", ch.title, paras.len());
     if words < 100 {

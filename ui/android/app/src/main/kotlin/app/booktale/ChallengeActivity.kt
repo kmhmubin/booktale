@@ -1,5 +1,6 @@
 package app.booktale
 
+import java.io.File
 import android.annotation.SuppressLint
 import android.app.Activity
 import android.content.Context
@@ -66,6 +67,7 @@ class ChallengeActivity : Activity() {
     @SuppressLint("SetJavaScriptEnabled")
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
+        alive++
         url = intent.getStringExtra(EXTRA_URL) ?: return finish()
         val name = intent.getStringExtra(EXTRA_NAME) ?: Uri.parse(url).host.orEmpty()
         signIn = intent.getBooleanExtra(EXTRA_SIGN_IN, false)
@@ -239,7 +241,8 @@ class ChallengeActivity : Activity() {
                 .putExtra("cookie", cookie)
                 .putExtra("userAgent", web.settings.userAgentString)
                 .putExtra("ms", SystemClock.elapsedRealtime() - started)
-                .putExtra("html", html),
+                // A rendered page can pass Binder's 1 MB limit (TransactionTooLargeException): hand it over as a file.
+                .putExtra("htmlFile", html?.let { File(cacheDir, "render.html").apply { writeText(it) }.path }),
         )
         finish()
     }
@@ -254,8 +257,11 @@ class ChallengeActivity : Activity() {
         main.removeCallbacksAndMessages(null)
         web.destroy()
         super.onDestroy()
-        // The result is already with the app; ending :web frees the WebView renderer.
-        if (isFinishing) main.post { Process.killProcess(Process.myPid()) }
+        // The result is already with the app; ending :web frees the WebView renderer. Not while another check runs
+        // here: a plugin that renders several pages starts the next one at once, in this same process.
+        // ponytail: a 2 s grace for that start; a bound service would know for sure.
+        alive--
+        if (isFinishing) Handler(Looper.getMainLooper()).postDelayed({ if (alive == 0) Process.killProcess(Process.myPid()) }, 2000)
     }
 
     private fun dp(v: Int) =
@@ -328,6 +334,8 @@ class ChallengeActivity : Activity() {
     }
 
     companion object {
+        /** Checks open in this process; it ends itself once none is left. */
+        private var alive = 0
         const val EXTRA_URL = "url"
         const val EXTRA_NAME = "name"
         const val EXTRA_FRESH = "fresh"

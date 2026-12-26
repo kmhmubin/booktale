@@ -156,6 +156,19 @@ Future<bool> signIn(BuildContext context, SourceInfo s) async {
   return true;
 }
 
+/// The page needs the reader signed in to its site (a plugin's `bt.needSignIn`). Listings fail with a
+/// [SourceFailure]; chapter fetches with its plain text.
+bool needsSignIn(Object e) =>
+    e is SourceFailure ? e.problem == SourceProblem.signIn : '$e'.contains('sign in required');
+
+/// [signIn] for the source with this id or name; false when it isn't installed or the sheet was closed.
+Future<bool> signInTo(BuildContext context, {String? id, String? name}) async {
+  final all = await sourcesList().catchError((_) => <SourceInfo>[]);
+  final s = all.where((s) => s.id == id || s.name == name).firstOrNull;
+  if (s == null || !context.mounted) return false;
+  return signIn(context, s);
+}
+
 /// Source Needs Sign-in (5.62): a card above the source's tools.
 class SignInBanner extends StatelessWidget {
   const SignInBanner({super.key, required this.source, required this.onSignIn});

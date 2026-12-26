@@ -95,17 +95,33 @@ fn clearance(url: &str) -> Option<(String, String)> {
     all.iter().find(|(h, _)| host == **h || host.ends_with(&format!(".{h}"))).map(|(_, v)| v.clone())
 }
 
-/// Pages rendered by the app's browser (hidden WebView) for plugins whose sites build the text by script behind a
-/// check (Fenrir Realm): the app puts the page here, then retries; the plugin's next `bt.http.render` takes it.
-static RENDERED: LazyLock<Mutex<HashMap<String, String>>> = LazyLock::new(Mutex::default);
-
-pub fn set_rendered(url: &str, html: &str) {
-    RENDERED.lock().unwrap_or_else(|e| e.into_inner()).insert(url.to_owned(), html.to_owned());
+/// The value of cookie `name` among those kept for `url`'s host (a sign-in), for sites that copy a token from a
+/// cookie into a header (Fiction Zone's `fz_access_token`).
+pub fn cookie(url: &str, name: &str) -> Option<String> {
+    let (all, _) = clearance(url)?;
+    all.split(';').find_map(|kv| {
+        let (k, v) = kv.trim().split_once('=')?;
+        (k == name).then(|| v.to_owned())
+    })
 }
 
-/// The rendered page for `url`, once: it is dropped after reading.
-pub fn take_rendered(url: &str) -> Option<String> {
-    RENDERED.lock().unwrap_or_else(|e| e.into_inner()).remove(url)
+/// Pages rendered by the app's browser (hidden WebView) for plugins whose sites build the text by script behind a
+/// check (Fenrir Realm): the app puts the page here, then retries; the plugin's next `bt.http.render` reads it.
+/// Pages stay two minutes, so a call that renders several (Novelito: novel, then chapters) finds the earlier ones
+/// on each retry.
+static RENDERED: LazyLock<Mutex<HashMap<String, (Instant, String)>>> = LazyLock::new(Mutex::default);
+const RENDERED_FOR: Duration = Duration::from_secs(120);
+
+pub fn set_rendered(url: &str, html: &str) {
+    let mut all = RENDERED.lock().unwrap_or_else(|e| e.into_inner());
+    all.retain(|_, (at, _)| at.elapsed() < RENDERED_FOR);
+    all.insert(url.to_owned(), (Instant::now(), html.to_owned()));
+}
+
+/// The rendered page for `url`, while fresh.
+pub fn rendered(url: &str) -> Option<String> {
+    let all = RENDERED.lock().unwrap_or_else(|e| e.into_inner());
+    all.get(url).filter(|(at, _)| at.elapsed() < RENDERED_FOR).map(|(_, html)| html.clone())
 }
 
 static MOVED: LazyLock<Mutex<HashMap<String, String>>> = LazyLock::new(Mutex::default);
@@ -165,25 +181,62 @@ fn pace(url: &str) {
 /// GET `url`. `cookie` is a ready `Cookie:` header value (e.g. saved `cf_clearance=...`).
 /// Paced per host; a 429 is retried once after the site's `Retry-After` (at most 10 s).
 pub fn get(url: &str, cookie: Option<&str>, user_agent: &str) -> Result<Page, FetchError> {
-    send(url, cookie, user_agent, None)
+    send(url, cookie, user_agent, Body::None).map(Raw::page)
 }
 
 /// POST `form` (urlencoded) to `url`, like `get` otherwise: a site's search form (LibRead).
 pub fn post_form(url: &str, form: &[(String, String)], user_agent: &str) -> Result<Page, FetchError> {
-    send(url, None, user_agent, Some(form))
+    send(url, None, user_agent, Body::Form(form)).map(Raw::page)
 }
 
-fn send(url: &str, cookie: Option<&str>, user_agent: &str, form: Option<&[(String, String)]>) -> Result<Page, FetchError> {
+/// Any request a site's API needs (a JSON POST, gRPC-web): `headers` replace the defaults, `data` is the body
+/// (empty: none). Returns the reply's bytes and charset; paced, cleared and retried like `get`.
+pub fn request(
+    url: &str,
+    method: &str,
+    headers: &[(String, String)],
+    data: &[u8],
+    user_agent: &str,
+) -> Result<(Vec<u8>, Option<String>), FetchError> {
+    send(url, None, user_agent, Body::Raw { method, headers, data }).map(|r| (r.bytes, r.charset))
+}
+
+/// Bytes as text in `charset` (UTF-8 when unknown).
+pub fn decode_text(bytes: &[u8], charset: Option<&str>) -> String {
+    decode(bytes, charset)
+}
+
+#[derive(Clone, Copy)]
+enum Body<'a> {
+    None,
+    Form(&'a [(String, String)]),
+    Raw { method: &'a str, headers: &'a [(String, String)], data: &'a [u8] },
+}
+
+struct Raw {
+    status: u16,
+    final_url: String,
+    bytes: Vec<u8>,
+    charset: Option<String>,
+}
+
+impl Raw {
+    fn page(self) -> Page {
+        Page { status: self.status, body: decode(&self.bytes, self.charset.as_deref()), final_url: self.final_url }
+    }
+}
+
+fn send(url: &str, cookie: Option<&str>, user_agent: &str, body: Body) -> Result<Raw, FetchError> {
     let url = &moved(url);
     let saved = if cookie.is_none() { clearance(url) } else { None };
     let (cookie, user_agent) = match &saved {
         Some((c, ua)) => (Some(c.as_str()), ua.as_str()),
         None => (cookie, user_agent),
     };
-    match get_once(url, cookie, user_agent, form) {
+    match get_once(url, cookie, user_agent, body) {
         Err(FetchError::Http { status: 429, .. }) => {
             std::thread::sleep(*RETRY_AFTER.lock().unwrap_or_else(|e| e.into_inner()));
-            get_once(url, cookie, user_agent, form)
+            get_once(url, cookie, user_agent, body)
         }
         r => r,
     }
@@ -208,15 +261,20 @@ pub fn get_bytes(url: &str, user_agent: &str) -> Result<Vec<u8>, FetchError> {
 
 static RETRY_AFTER: LazyLock<Mutex<Duration>> = LazyLock::new(|| Mutex::new(Duration::from_secs(3)));
 
-fn get_once(url: &str, cookie: Option<&str>, user_agent: &str, form: Option<&[(String, String)]>) -> Result<Page, FetchError> {
+fn get_once(url: &str, cookie: Option<&str>, user_agent: &str, body: Body) -> Result<Raw, FetchError> {
     pace(url);
     // Kothagolp's OkHttp header set, in its order. Cloudflare scores these: Royal Road challenged Booktale's
     // shorter set on every request (23 Dec 2026) and lets this one through. A full Chrome set fails too (it
     // claims Chrome over a TLS handshake that isn't), so don't "upgrade" it to look more like a browser.
     let referer = Url::parse(url).map(|u| format!("{}://{}/", u.scheme(), u.host_str().unwrap_or_default()));
-    let req = match form {
-        Some(f) => CLIENT.post(url).form(f),
-        None => CLIENT.get(url),
+    let req = match body {
+        Body::Form(f) => CLIENT.post(url).form(f),
+        Body::None => CLIENT.get(url),
+        Body::Raw { method, data, .. } => {
+            let m = reqwest::Method::from_bytes(method.as_bytes()).map_err(|e| FetchError::Network(e.to_string()))?;
+            let r = CLIENT.request(m, url);
+            if data.is_empty() { r } else { r.body(data.to_vec()) }
+        }
     };
     let mut req = req
         .header("User-Agent", user_agent)
@@ -230,6 +288,14 @@ fn get_once(url: &str, cookie: Option<&str>, user_agent: &str, form: Option<&[(S
     if let Some(c) = cookie {
         req = req.header("Cookie", c);
     }
+    if let Body::Raw { headers, .. } = body {
+        let mut map = reqwest::header::HeaderMap::new();
+        for (k, v) in headers {
+            let (Ok(k), Ok(v)) = (reqwest::header::HeaderName::from_bytes(k.as_bytes()), v.parse()) else { continue };
+            map.insert(k, v);
+        }
+        req = req.headers(map);
+    }
     let res = req.send().map_err(|e| match e.is_timeout() {
         true => FetchError::Timeout { url: url.to_owned() },
         false => FetchError::Network(e.to_string()),
@@ -241,14 +307,14 @@ fn get_once(url: &str, cookie: Option<&str>, user_agent: &str, form: Option<&[(S
         *RETRY_AFTER.lock().unwrap_or_else(|e| e.into_inner()) = Duration::from_secs(secs.unwrap_or(3).min(10));
     }
     let cf = res.headers().get("cf-mitigated").and_then(|v| v.to_str().ok()).map(str::to_owned);
-    let body = read_text(res, url)?;
-    if is_challenge(status, cf.as_deref(), &body) {
+    let (bytes, charset) = read_bytes(res, url)?;
+    if (status == 403 || status == 503) && is_challenge(status, cf.as_deref(), &String::from_utf8_lossy(&bytes)) {
         return Err(FetchError::ChallengeRequired { url: final_url });
     }
     if !(200..300).contains(&status) {
         return Err(FetchError::Http { url: final_url, status });
     }
-    Ok(Page { status, final_url, body })
+    Ok(Raw { status, final_url, bytes, charset })
 }
 
 fn lock<T>(m: &Mutex<T>) -> std::sync::MutexGuard<'_, T> {
@@ -289,7 +355,7 @@ pub fn progress(chapter: i64) -> Option<u32> {
 }
 
 /// The body as text in the page's charset (UTF-8 if none), read in chunks so a tracked chapter shows progress.
-fn read_text(mut res: reqwest::blocking::Response, url: &str) -> Result<String, FetchError> {
+fn read_bytes(mut res: reqwest::blocking::Response, url: &str) -> Result<(Vec<u8>, Option<String>), FetchError> {
     use std::io::Read;
     let charset = res.headers().get("content-type").and_then(|v| v.to_str().ok()).and_then(|ct| {
         ct.split(';').find_map(|p| p.trim().strip_prefix("charset=").map(|c| c.trim_matches('"').to_owned()))
@@ -312,7 +378,7 @@ fn read_text(mut res: reqwest::blocking::Response, url: &str) -> Result<String, 
     if tracked {
         lock(&PAGE_SIZE).insert(host, bytes.len() as u64);
     }
-    Ok(decode(&bytes, charset.as_deref()))
+    Ok((bytes, charset))
 }
 
 fn decode(bytes: &[u8], charset: Option<&str>) -> String {
@@ -322,7 +388,7 @@ fn decode(bytes: &[u8], charset: Option<&str>) -> String {
 
 #[cfg(test)]
 mod tests {
-    use super::{clearance, decode, is_challenge, moved, progress, report, set_clearance, set_moved, track};
+    use super::{clearance, cookie, decode, is_challenge, moved, progress, rendered, report, set_clearance, set_moved, set_rendered, track};
 
     #[test]
     fn progress_follows_the_tracked_chapter_and_never_goes_back() {
@@ -342,6 +408,24 @@ mod tests {
     fn decodes_the_page_charset() {
         assert_eq!(decode(b"caf\xe9", Some("iso-8859-1")), "café");
         assert_eq!(decode("café".as_bytes(), None), "café");
+    }
+
+    #[test]
+    fn reads_one_kept_cookie() {
+        set_clearance("fz.example", "a=1; fz_access_token=tok%2B; b=2", "UA/1");
+        assert_eq!(cookie("https://fz.example/api", "fz_access_token").as_deref(), Some("tok%2B"));
+        assert_eq!(cookie("https://fz.example/api", "missing"), None);
+        assert_eq!(cookie("https://other.example/", "a"), None);
+    }
+
+    #[test]
+    fn rendered_pages_survive_rereads() {
+        set_rendered("https://r.example/a", "A");
+        set_rendered("https://r.example/b", "B");
+        assert_eq!(rendered("https://r.example/a").as_deref(), Some("A"));
+        assert_eq!(rendered("https://r.example/a").as_deref(), Some("A"));
+        assert_eq!(rendered("https://r.example/b").as_deref(), Some("B"));
+        assert_eq!(rendered("https://r.example/c"), None);
     }
 
     #[test]

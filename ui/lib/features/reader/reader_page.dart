@@ -17,6 +17,7 @@ import 'package:material_ui/material_ui.dart';
 import '../../src/rust/api/library.dart';
 import '../../src/rust/api/stats.dart';
 import '../browse/browse.dart' show openInBrowser, solving;
+import '../browse/links.dart' show needsSignIn, signInTo;
 import '../listen/listen.dart';
 import '../listen/now_playing.dart';
 import '../library/library_page.dart' show BookCover;
@@ -472,7 +473,15 @@ class _ReaderPageState extends State<ReaderPage> with SingleTickerProviderStateM
     } catch (e) {
       if (gen != _gen || !mounted) return false;
       // Already reading: the error page only shows before the first chapter, so say it here.
-      if (_ready) {
+      if (_ready && needsSignIn(e)) {
+        Toast.show(
+          context,
+          'Chapter ${c + 1} needs you signed in',
+          icon: 'user',
+          action: 'Sign In',
+          undo: () => signInTo(context, id: widget.book.sourceId),
+        );
+      } else if (_ready) {
         Toast.show(context, 'Couldn’t load Chapter ${c + 1}: $e', icon: 'alert');
       } else {
         setState(() => _error = '$e');
@@ -1705,14 +1714,30 @@ class _ReaderPageState extends State<ReaderPage> with SingleTickerProviderStateM
                 child: Column(
                   mainAxisAlignment: MainAxisAlignment.center,
                   children: [
-                    Text('Couldn’t Load This Chapter', style: Txt.headline, textAlign: TextAlign.center),
+                    Text(
+                      needsSignIn(error) ? 'Sign In to Read' : 'Couldn’t Load This Chapter',
+                      style: Txt.headline,
+                      textAlign: TextAlign.center,
+                    ),
                     const SizedBox(height: 8),
                     Text(
-                      error,
+                      needsSignIn(error) ? 'This chapter needs your account on the novel’s site.' : error,
                       style: Txt.subhead.copyWith(color: Paper.fg2),
                       textAlign: TextAlign.center,
                     ),
                     const SizedBox(height: 20),
+                    if (needsSignIn(error)) ...[
+                      PillButton(
+                        key: const Key('reader-sign-in'),
+                        label: 'Sign In',
+                        onTap: () async {
+                          if (!await signInTo(context, id: widget.book.sourceId) || !mounted) return;
+                          setState(() => _error = null);
+                          _init();
+                        },
+                      ),
+                      const SizedBox(height: 8),
+                    ],
                     PillButton(
                       key: const Key('reader-retry'),
                       label: l10n.tryAgain,

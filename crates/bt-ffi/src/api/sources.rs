@@ -80,6 +80,8 @@ pub enum SourceProblem {
     Gone,
     /// The novel's source isn't installed, or is off until reviewed. Only in Update Problems.
     Removed,
+    /// The page needs the reader signed in to the site (WTR-LAB past chapter 10, paid chapters): Sign In, then retry.
+    SignIn,
 }
 
 #[derive(Debug)]
@@ -102,6 +104,7 @@ impl From<SourceError> for SourceFailure {
                 (SourceProblem::NotResponding, Some(url))
             }
             SourceError::Forbidden { .. } | SourceError::Plugin(_) => (SourceProblem::Broken, None),
+            SourceError::SignInRequired(_) => (SourceProblem::SignIn, None),
         };
         Self { problem, url, message }
     }

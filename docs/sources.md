@@ -181,3 +181,21 @@ per host, replay from Rust; hosts where replay fails go through `WebFetcher`.
     signed: `tools/serve.sh` in the extensions repo plus Extensions › Repositories › Add Developer Repository
     (debug builds, `http://127.0.0.1:8000` over `adb reverse`). The fixture tests stay here in `bt-sources`:
     they test this app's host API against the real plugins; bump the submodule, then run them.
+    **Plugin API 2 (2026-12-26),** for WTR-LAB, Fiction Zone and WuxiaWorld: `bt.http.send(url, { method,
+    headers, body, binary })` for API requests (a JSON body, or byte lists both ways for gRPC-web),
+    `bt.http.cookie(url, name)` for a token a site keeps in a cookie after Sign In (own hosts only),
+    `bt.needSignIn(message)` for a page that needs an account (SourceProblem `signIn`: the reader and failure
+    screens offer Sign In; a download fails instead of saving a cut-off chapter), and `fetchList(url)` for list
+    pages a plain GET can't reach. Fixed with it: bare `allowedDomains` entries (no scheme) were dropped, so only
+    `baseUrl`'s host was ever allowed. Sign In keeps cookies only, so a site that holds its token in browser
+    storage (WuxiaWorld's OIDC) can't unlock paid chapters: that plugin lists free chapters only.
+    **Sources 2026-12-26 (35 plugins):** +Novgo, NovelHall, Asianovel, ScrollersPub, WoopRead, MVLEMPYR, Novelpia
+    (sign-in via its TKEY cookie → `Login-At`), WuxiaBox, Scribble Hub, Empire Novel, TheNovel (Cloudflare on
+    some or all pages) and Novelito (blocks non-browser TLS outright: all of it through `bt.http.render`).
+    Dropped: Xnovel (Qwik site, chapter list only pages through server calls); Novel Cult pending (its check needs
+    a person, so its pages were never seen).
+    `bt.http.render(url, wait)` returns only the `wait` elements' HTML, once they hold over 200 characters of
+    visible text, so name everything the plugin reads in `wait`. Renders run one at a time (the platform side
+    cancels an unanswered one), a call may render up to four pages, and pages stay readable for two minutes; the
+    rendered HTML travels to the app as a cache file (a 700 KB page broke Binder's 1 MB limit). Browse covers the
+    plain image loader is refused (Cloudflare) are fetched again through `net::get_bytes` with the clearance.
