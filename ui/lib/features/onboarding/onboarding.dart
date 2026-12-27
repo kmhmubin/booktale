@@ -318,7 +318,7 @@ class _Welcome extends StatelessWidget {
               point(
                 'book-open',
                 'Every story in one place',
-                'Novels from community sources and your own EPUB files, in one calm library.',
+                'Novels from community sources and your own EPUB and PDF files, in one calm library.',
               ),
               point('wifi-off', 'Read anywhere', 'Download chapters and keep reading on a plane or the train.'),
               point('user', 'Yours alone', 'No account and no ads. Your library stays on your device.'),
@@ -377,7 +377,7 @@ class _Folder extends StatelessWidget {
             children: [
               row('download', 'Downloads', 'Chapters you save to read offline'),
               row('cloud-download', 'Backups', 'Your library, saved once a day'),
-              row('folder', 'Local', 'Drop EPUB or TXT files here to add them'),
+              row('folder', 'Local', 'Drop EPUB, PDF or TXT files here to add them'),
               row('list', 'Logs', 'What went wrong, to attach to a report'),
             ],
           ),

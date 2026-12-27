@@ -57,7 +57,22 @@ fn open_store(data_dir: String) -> Result<Store, String> {
 
 /// Import an EPUB or TXT file's bytes; `file_name` is the fallback title. Returns the book id.
 pub fn import_book(file_name: String, bytes: Vec<u8>) -> Result<i64, String> {
-    with(|s| s.import_bytes(&file_name, &bytes))
+    add_book(&file_name, &bytes)
+}
+
+/// [import_book] from a file on disk, so a large one isn't carried through Dart.
+pub fn import_book_file(file_name: String, path: String) -> Result<i64, String> {
+    add_book(&file_name, &std::fs::read(path).map_err(|e| e.to_string())?)
+}
+
+/// The file is read without the library, so the app can use it meanwhile.
+fn add_book(file_name: &str, bytes: &[u8]) -> Result<i64, String> {
+    let sha = bt_core::storage::file_sha(bytes);
+    if let Some(id) = with(|s| s.has_file(&sha))? {
+        return Ok(id);
+    }
+    let book = bt_core::storage::read_book(bytes).map_err(|e| e.to_string())?;
+    with(|s| s.import_read(file_name, &sha, bytes, book))
 }
 
 /// Text File — Find Chapters (Figma 1.52): how a TXT file splits with the chosen options.
@@ -126,6 +141,9 @@ pub struct BookItem {
     pub last_read_at: Option<i64>,
     pub unread: u32,
     pub downloaded: bool,
+    /// A PDF; `pdf_as_text`: it opens in the reader instead of Original Pages.
+    pub pdf: bool,
+    pub pdf_as_text: bool,
 }
 
 /// Books on the library page. `hidden` = the Hidden Shelf; `shelf_id` narrows to a shelf (None = All).
@@ -155,6 +173,8 @@ pub(crate) fn item(b: bt_core::model::Book, root: &std::path::Path) -> BookItem 
         last_read_at: b.last_read_at,
         unread: b.unread,
         downloaded: b.downloaded,
+        pdf: b.pdf,
+        pdf_as_text: b.pdf_as_text,
     }
 }
 

@@ -69,9 +69,19 @@ pub fn list(token: &str) -> Result<Vec<CloudFile>, CloudError> {
     }
 }
 
-pub fn download(token: &str, id: &str) -> Result<Vec<u8>, CloudError> {
+/// One page of a folder as Dropbox sends it (the reader's own books, cloud_books.rs).
+pub(crate) fn folder(token: &str, ask: serde_json::Value, more: bool) -> Result<serde_json::Value, CloudError> {
+    let url = format!("{API}/list_folder{}", if more { "/continue" } else { "" });
+    json(send(post_json(url, token, ask))?)
+}
+
+pub(crate) fn open(token: &str, id: &str, wait: std::time::Duration) -> Result<reqwest::blocking::Response, CloudError> {
     let arg = serde_json::json!({ "path": id }).to_string();
-    let res = send(CLIENT.post(format!("{CONTENT}/download")).bearer_auth(token).header("Dropbox-API-Arg", arg))?;
+    send(CLIENT.post(format!("{CONTENT}/download")).timeout(wait).bearer_auth(token).header("Dropbox-API-Arg", arg))
+}
+
+pub fn download(token: &str, id: &str) -> Result<Vec<u8>, CloudError> {
+    let res = open(token, id, std::time::Duration::from_secs(60))?;
     res.bytes().map(|b| b.to_vec()).map_err(net)
 }
 

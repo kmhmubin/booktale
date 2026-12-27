@@ -177,36 +177,42 @@ const trackingFaq = [
   ),
 ];
 
-// ── Extensions ────────────────────────────────────────────────────────
+// ── Sources ────────────────────────────────────────────────────────
 
 const extensionsFaq = [
   (
-    q: 'What is an extension?',
-    a: 'A small add-on that lets Booktale read one website: search it, show its novels and load chapters. Each website needs its own extension.',
+    q: 'What can I connect under Cloud & Catalogues?',
+    a: 'Places where you already keep books: a Calibre, Kavita, Komga or BookOrbit server, or any service with an OPDS address. Booktale shows what’s there and downloads the books you pick.',
     link: null,
     url: null,
   ),
   (
-    q: 'Where do extensions come from?',
-    a: 'From repositories, lists of extensions run by the community. Booktale comes with none and doesn’t make, check or host them. Add ones you trust under Repositories.',
+    q: 'What is a novel source?',
+    a: 'A small add-on that lets Booktale read one website: search it, show its novels and load chapters. Each website needs its own source.',
     link: null,
     url: null,
   ),
   (
-    q: 'Why does an extension say “Review”?',
+    q: 'Where do novel sources come from?',
+    a: 'From repositories, lists of sources run by the community. Booktale comes with none and doesn’t make, check or host them. Add ones you trust under Repositories.',
+    link: null,
+    url: null,
+  ),
+  (
+    q: 'Why does a source say “Review”?',
     a: 'It comes from a repository you haven’t trusted yet, so it stays off until you look at it and choose Trust and Turn On.',
     link: null,
     url: null,
   ),
   (
     q: 'A source stopped working',
-    a: 'Update its extension first. If the site asks for a check or a sign-in, open the website from Source Settings and finish it there. Clearing its cookies fixes most other problems; if the site moved, change its website address.',
+    a: 'Update it first. If the site asks for a check or a sign-in, open the website from Source Settings and finish it there. Clearing its cookies fixes most other problems; if the site moved, change its website address.',
     link: null,
     url: null,
   ),
   (
-    q: 'Does removing an extension delete my novels?',
-    a: 'No. Novels you added stay in your library with their progress, and downloaded chapters stay readable. New chapters won’t load until the extension is back.',
+    q: 'Does removing a source delete my novels?',
+    a: 'No. Novels you added stay in your library with their progress, and downloaded chapters stay readable. New chapters won’t load until the source is back.',
     link: null,
     url: null,
   ),
@@ -215,7 +221,7 @@ const extensionsFaq = [
 const reposFaq = [
   (
     q: 'What is a repository?',
-    a: 'A list of extensions someone publishes, with a link. Adding it lets you install any extension on that list and get its updates.',
+    a: 'A list of novel sources someone publishes, with a link. Adding it lets you install any source on that list and get its updates.',
     link: null,
     url: null,
   ),
@@ -227,13 +233,13 @@ const reposFaq = [
   ),
   (
     q: 'What does trusting a repository mean?',
-    a: 'Its extensions can be turned on without a review each time. Extensions run code from the internet, so trust only repositories you know.',
+    a: 'Its sources can be turned on without a review each time. Sources run code from the internet, so trust only repositories you know.',
     link: null,
     url: null,
   ),
   (
     q: 'What happens if I remove one?',
-    a: 'Extensions you installed from it stay and keep working, but won’t get updates from it.',
+    a: 'Sources you installed from it stay and keep working, but won’t get updates from it.',
     link: null,
     url: null,
   ),

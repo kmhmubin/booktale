@@ -1,10 +1,12 @@
-//! Book files -> chapters of `ReaderBlock`s. v1: TXT and EPUB.
+//! Book files -> chapters of `ReaderBlock`s: TXT, EPUB and PDF (its text, read by PDFium in the app).
 
 mod epub;
 mod html;
+mod pdf;
 
 pub use epub::{EpubError, ParsedBook, parse_epub};
 pub use html::html_paragraphs;
+pub use pdf::{PdfLine, PdfMark, PdfPage, PdfPart, PdfText, page_starts, parse_pdf, pdf_lines, pdf_parts};
 
 #[cfg(test)]
 pub(crate) use epub::tests as epub_tests;

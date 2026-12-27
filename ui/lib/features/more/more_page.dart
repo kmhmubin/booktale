@@ -261,12 +261,12 @@ class _MorePageState extends State<MorePage> {
             onTap: () => _open(const BackupPage(), 'backup'),
           ),
           IconRow(
-            key: const Key('more-extensions'),
+            key: const Key('more-sources'),
             icon: 'extension',
-            label: l10n.extensions,
+            label: l10n.sources,
             badge: _extUpdates,
             selected: _on('extensions'),
-            onTap: () => _open(const ExtensionsPage(), 'extensions'),
+            onTap: () => _open(const SourcesPage(), 'extensions'),
           ),
           IconRow(
             key: const Key('more-problems'),

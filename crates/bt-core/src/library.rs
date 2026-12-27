@@ -58,9 +58,9 @@ impl Store {
                                   (SELECT max(chapter_index) FROM chapters x WHERE x.book_id = b.id) hi,
                                   coalesce((SELECT max(y.chapter_index) FROM chapters y
                                             WHERE y.book_id = b.id AND y.is_read = 1), -1) read)),
-                    NOT EXISTS (SELECT 1 FROM chapters x WHERE x.book_id = b.id AND x.content_rel_path IS NULL),
-                    b.cover_url, b.source_id, b.remote_id
-             FROM books b
+                    f.book_id IS NOT NULL OR NOT EXISTS (SELECT 1 FROM chapters x WHERE x.book_id = b.id AND x.content_rel_path IS NULL),
+                    b.cover_url, b.source_id, b.remote_id, f.book_id IS NOT NULL, coalesce(f.as_text AND f.state = 1, 0)
+             FROM books b LEFT JOIN pdf_books f ON f.book_id = b.id
              LEFT JOIN reading_progress p ON p.book_id = b.id LEFT JOIN chapters c ON c.id = p.chapter_id
              WHERE b.deleted_at IS NULL AND {cond}
              ORDER BY b.last_read_at IS NULL, b.last_read_at DESC, b.added_at DESC"
@@ -83,6 +83,8 @@ impl Store {
                 cover_url: r.get(12)?,
                 source_id: r.get(13)?,
                 remote_url: r.get(14)?,
+                pdf: r.get(15)?,
+                pdf_as_text: r.get(16)?,
             })
         })?;
         Ok(rows.collect::<rusqlite::Result<_>>()?)

@@ -126,11 +126,11 @@ void main() {
 
   testWidgets('Extensions header', (tester) async {
     await extensionInstall(id: siteD.id); // the tests before took them all away
-    await tester.pumpWidget(const MaterialApp(home: ExtensionsPage()));
+    await tester.pumpWidget(const MaterialApp(home: SourcesPage()));
     await wait(tester, find.text('Installed'));
     await shot('ds-extensions');
     await tap(tester, key('help'));
-    expect(find.text('What is an extension?'), findsOneWidget);
+    expect(find.text('What is a novel source?'), findsOneWidget);
     await shot('ds-help');
     await tester.binding.handlePopRoute();
     await tester.pumpAndSettle();

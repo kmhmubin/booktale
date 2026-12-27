@@ -23,3 +23,8 @@ Future<String> fetchProbe({
 /// refuse Flutter's plain image loader.
 Future<Uint8List> fetchImage({required String url}) =>
     RustLib.instance.api.crateApiNetFetchImage(url: url);
+
+/// 64 x 96 RGBA pixels of a cover, from its file or else its address, for the bookshelf's spine colours. Read here and
+/// not from a drawn `ui.Image`: some phones' graphics drivers hand back another picture's pixels.
+Future<Uint8List?> coverPixels({String? path, String? url}) =>
+    RustLib.instance.api.crateApiNetCoverPixels(path: path, url: url);

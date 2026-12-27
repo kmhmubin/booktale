@@ -1112,16 +1112,18 @@ void main() {
   testWidgets('Extensions: uninstall, install again, invalid repository link', (tester) async {
     await tester.pumpWidget(const BooktaleApp(key: Key('extensions')));
     await tester.pumpAndSettle();
-    await tester.tap(find.text('Browse'));
+    await tester.tap(find.byKey(const Key('tab-more')));
     await tester.pumpAndSettle();
-    await tester.tap(find.byKey(const Key('browse-extensions')));
+    await tester.tap(find.byKey(const Key('more-sources')));
+    await tester.pumpAndSettle();
+    await tester.tap(find.byKey(const Key('ext-installed')));
     await tester.pumpAndSettle();
     // The added repository's, installed in setUpAll.
     for (final id in [siteA.id, siteB.id, siteC.id]) {
       expect(find.byKey(Key('ext-$id')), findsOneWidget);
     }
 
-    // Extension Detail (5.29) → Uninstall (5.33): gone from Sources, listed under Available.
+    // Extension Detail (5.29) → Uninstall (5.33): gone from Sources, listed under Get More.
     await tester.tap(find.byKey(Key('ext-${siteB.id}')));
     for (var i = 0; i < 20 && find.byKey(const Key('ext-uninstall')).evaluate().isEmpty; i++) {
       await tester.pump(const Duration(milliseconds: 100)); // its details load
@@ -1134,6 +1136,10 @@ void main() {
     await tester.tap(find.byKey(const Key('sheet-primary')));
     await tester.pumpAndSettle();
     expect((await sourcesList()).map((s) => s.id), isNot(contains(siteB.id)));
+    await tester.binding.handlePopRoute();
+    await tester.pumpAndSettle();
+    await tester.tap(find.byKey(const Key('ext-more')));
+    await tester.pumpAndSettle();
     expect(find.byKey(Key('ext-install-${siteB.id}')), findsOneWidget);
 
     // Install (from its repository, hash checked) → "is ready" toast (5.28).
@@ -1146,6 +1152,8 @@ void main() {
     expect((await sourcesList()).map((s) => s.id), contains(siteB.id));
 
     // Repositories (5.55): the added one is trusted; a bad link says so (5.58).
+    await tester.binding.handlePopRoute();
+    await tester.pumpAndSettle();
     await tester.tap(find.byKey(const Key('ext-repos')));
     await tester.pumpAndSettle();
     expect(find.textContaining('Not verified'), findsNothing);

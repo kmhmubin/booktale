@@ -8,6 +8,7 @@
 
 import 'api/ai.dart';
 import 'api/backup.dart';
+import 'api/catalog.dart';
 import 'api/downloads.dart';
 import 'api/extensions.dart';
 import 'api/folder.dart';
@@ -15,6 +16,7 @@ import 'api/hello.dart';
 import 'api/library.dart';
 import 'api/metadata.dart';
 import 'api/net.dart';
+import 'api/pdf.dart';
 import 'api/reader.dart';
 import 'api/recommend.dart';
 import 'api/sources.dart';
@@ -113,6 +115,9 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
   double dco_decode_box_autoadd_f_32(dynamic raw);
 
   @protected
+  double dco_decode_box_autoadd_f_64(dynamic raw);
+
+  @protected
   int dco_decode_box_autoadd_i_32(dynamic raw);
 
   @protected
@@ -152,6 +157,9 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
   NovelSettings dco_decode_box_autoadd_novel_settings(dynamic raw);
 
   @protected
+  PdfView dco_decode_box_autoadd_pdf_view(dynamic raw);
+
+  @protected
   ReaderSettings dco_decode_box_autoadd_reader_settings(dynamic raw);
 
   @protected
@@ -188,6 +196,9 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
   int dco_decode_box_autoadd_u_32(dynamic raw);
 
   @protected
+  BigInt dco_decode_box_autoadd_u_64(dynamic raw);
+
+  @protected
   UpdateSettings dco_decode_box_autoadd_update_settings(dynamic raw);
 
   @protected
@@ -204,6 +215,12 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
 
   @protected
   CloudBackup dco_decode_cloud_backup(dynamic raw);
+
+  @protected
+  CloudEntry dco_decode_cloud_entry(dynamic raw);
+
+  @protected
+  CloudPass dco_decode_cloud_pass(dynamic raw);
 
   @protected
   CloudVoice dco_decode_cloud_voice(dynamic raw);
@@ -305,6 +322,9 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
   List<CloudBackup> dco_decode_list_cloud_backup(dynamic raw);
 
   @protected
+  List<CloudEntry> dco_decode_list_cloud_entry(dynamic raw);
+
+  @protected
   List<CloudVoice> dco_decode_list_cloud_voice(dynamic raw);
 
   @protected
@@ -338,6 +358,9 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
   List<LibraryTag> dco_decode_list_library_tag(dynamic raw);
 
   @protected
+  List<LocalPdf> dco_decode_list_local_pdf(dynamic raw);
+
+  @protected
   List<LoreEntry> dco_decode_list_lore_entry(dynamic raw);
 
   @protected
@@ -366,6 +389,30 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
 
   @protected
   List<NovelCard> dco_decode_list_novel_card(dynamic raw);
+
+  @protected
+  List<PdfEntry> dco_decode_list_pdf_entry(dynamic raw);
+
+  @protected
+  List<PdfJob> dco_decode_list_pdf_job(dynamic raw);
+
+  @protected
+  List<PdfMarkPage> dco_decode_list_pdf_mark_page(dynamic raw);
+
+  @protected
+  List<PlaceEntry> dco_decode_list_place_entry(dynamic raw);
+
+  @protected
+  List<PlaceFacet> dco_decode_list_place_facet(dynamic raw);
+
+  @protected
+  List<PlaceFile> dco_decode_list_place_file(dynamic raw);
+
+  @protected
+  List<double> dco_decode_list_prim_f_32_loose(dynamic raw);
+
+  @protected
+  Float32List dco_decode_list_prim_f_32_strict(dynamic raw);
 
   @protected
   Int64List dco_decode_list_prim_i_64_strict(dynamic raw);
@@ -440,6 +487,9 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
 
   @protected
   LocalBookDetails dco_decode_local_book_details(dynamic raw);
+
+  @protected
+  LocalPdf dco_decode_local_pdf(dynamic raw);
 
   @protected
   LocalProgress dco_decode_local_progress(dynamic raw);
@@ -517,6 +567,9 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
   double? dco_decode_opt_box_autoadd_f_32(dynamic raw);
 
   @protected
+  double? dco_decode_opt_box_autoadd_f_64(dynamic raw);
+
+  @protected
   int? dco_decode_opt_box_autoadd_i_32(dynamic raw);
 
   @protected
@@ -533,6 +586,9 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
 
   @protected
   NovelInfo? dco_decode_opt_box_autoadd_novel_info(dynamic raw);
+
+  @protected
+  PdfView? dco_decode_opt_box_autoadd_pdf_view(dynamic raw);
 
   @protected
   ReadingPosition? dco_decode_opt_box_autoadd_reading_position(dynamic raw);
@@ -559,10 +615,52 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
   int? dco_decode_opt_box_autoadd_u_32(dynamic raw);
 
   @protected
+  BigInt? dco_decode_opt_box_autoadd_u_64(dynamic raw);
+
+  @protected
   List<LoreEntry>? dco_decode_opt_list_lore_entry(dynamic raw);
 
   @protected
   Uint8List? dco_decode_opt_list_prim_u_8_strict(dynamic raw);
+
+  @protected
+  PdfCheck dco_decode_pdf_check(dynamic raw);
+
+  @protected
+  PdfEntry dco_decode_pdf_entry(dynamic raw);
+
+  @protected
+  PdfJob dco_decode_pdf_job(dynamic raw);
+
+  @protected
+  PdfMarkPage dco_decode_pdf_mark_page(dynamic raw);
+
+  @protected
+  PdfPlace dco_decode_pdf_place(dynamic raw);
+
+  @protected
+  PdfView dco_decode_pdf_view(dynamic raw);
+
+  @protected
+  PlaceEntry dco_decode_place_entry(dynamic raw);
+
+  @protected
+  PlaceFacet dco_decode_place_facet(dynamic raw);
+
+  @protected
+  PlaceFile dco_decode_place_file(dynamic raw);
+
+  @protected
+  PlaceFound dco_decode_place_found(dynamic raw);
+
+  @protected
+  PlaceHome dco_decode_place_home(dynamic raw);
+
+  @protected
+  PlacePage dco_decode_place_page(dynamic raw);
+
+  @protected
+  PlaceProblem dco_decode_place_problem(dynamic raw);
 
   @protected
   QueueRow dco_decode_queue_row(dynamic raw);
@@ -776,6 +874,9 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
   double sse_decode_box_autoadd_f_32(SseDeserializer deserializer);
 
   @protected
+  double sse_decode_box_autoadd_f_64(SseDeserializer deserializer);
+
+  @protected
   int sse_decode_box_autoadd_i_32(SseDeserializer deserializer);
 
   @protected
@@ -825,6 +926,9 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
   );
 
   @protected
+  PdfView sse_decode_box_autoadd_pdf_view(SseDeserializer deserializer);
+
+  @protected
   ReaderSettings sse_decode_box_autoadd_reader_settings(
     SseDeserializer deserializer,
   );
@@ -869,6 +973,9 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
   int sse_decode_box_autoadd_u_32(SseDeserializer deserializer);
 
   @protected
+  BigInt sse_decode_box_autoadd_u_64(SseDeserializer deserializer);
+
+  @protected
   UpdateSettings sse_decode_box_autoadd_update_settings(
     SseDeserializer deserializer,
   );
@@ -889,6 +996,12 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
 
   @protected
   CloudBackup sse_decode_cloud_backup(SseDeserializer deserializer);
+
+  @protected
+  CloudEntry sse_decode_cloud_entry(SseDeserializer deserializer);
+
+  @protected
+  CloudPass sse_decode_cloud_pass(SseDeserializer deserializer);
 
   @protected
   CloudVoice sse_decode_cloud_voice(SseDeserializer deserializer);
@@ -994,6 +1107,9 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
   List<CloudBackup> sse_decode_list_cloud_backup(SseDeserializer deserializer);
 
   @protected
+  List<CloudEntry> sse_decode_list_cloud_entry(SseDeserializer deserializer);
+
+  @protected
   List<CloudVoice> sse_decode_list_cloud_voice(SseDeserializer deserializer);
 
   @protected
@@ -1033,6 +1149,9 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
   List<LibraryTag> sse_decode_list_library_tag(SseDeserializer deserializer);
 
   @protected
+  List<LocalPdf> sse_decode_list_local_pdf(SseDeserializer deserializer);
+
+  @protected
   List<LoreEntry> sse_decode_list_lore_entry(SseDeserializer deserializer);
 
   @protected
@@ -1069,6 +1188,30 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
 
   @protected
   List<NovelCard> sse_decode_list_novel_card(SseDeserializer deserializer);
+
+  @protected
+  List<PdfEntry> sse_decode_list_pdf_entry(SseDeserializer deserializer);
+
+  @protected
+  List<PdfJob> sse_decode_list_pdf_job(SseDeserializer deserializer);
+
+  @protected
+  List<PdfMarkPage> sse_decode_list_pdf_mark_page(SseDeserializer deserializer);
+
+  @protected
+  List<PlaceEntry> sse_decode_list_place_entry(SseDeserializer deserializer);
+
+  @protected
+  List<PlaceFacet> sse_decode_list_place_facet(SseDeserializer deserializer);
+
+  @protected
+  List<PlaceFile> sse_decode_list_place_file(SseDeserializer deserializer);
+
+  @protected
+  List<double> sse_decode_list_prim_f_32_loose(SseDeserializer deserializer);
+
+  @protected
+  Float32List sse_decode_list_prim_f_32_strict(SseDeserializer deserializer);
 
   @protected
   Int64List sse_decode_list_prim_i_64_strict(SseDeserializer deserializer);
@@ -1151,6 +1294,9 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
   LocalBookDetails sse_decode_local_book_details(SseDeserializer deserializer);
 
   @protected
+  LocalPdf sse_decode_local_pdf(SseDeserializer deserializer);
+
+  @protected
   LocalProgress sse_decode_local_progress(SseDeserializer deserializer);
 
   @protected
@@ -1230,6 +1376,9 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
   double? sse_decode_opt_box_autoadd_f_32(SseDeserializer deserializer);
 
   @protected
+  double? sse_decode_opt_box_autoadd_f_64(SseDeserializer deserializer);
+
+  @protected
   int? sse_decode_opt_box_autoadd_i_32(SseDeserializer deserializer);
 
   @protected
@@ -1252,6 +1401,9 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
   NovelInfo? sse_decode_opt_box_autoadd_novel_info(
     SseDeserializer deserializer,
   );
+
+  @protected
+  PdfView? sse_decode_opt_box_autoadd_pdf_view(SseDeserializer deserializer);
 
   @protected
   ReadingPosition? sse_decode_opt_box_autoadd_reading_position(
@@ -1292,10 +1444,52 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
   int? sse_decode_opt_box_autoadd_u_32(SseDeserializer deserializer);
 
   @protected
+  BigInt? sse_decode_opt_box_autoadd_u_64(SseDeserializer deserializer);
+
+  @protected
   List<LoreEntry>? sse_decode_opt_list_lore_entry(SseDeserializer deserializer);
 
   @protected
   Uint8List? sse_decode_opt_list_prim_u_8_strict(SseDeserializer deserializer);
+
+  @protected
+  PdfCheck sse_decode_pdf_check(SseDeserializer deserializer);
+
+  @protected
+  PdfEntry sse_decode_pdf_entry(SseDeserializer deserializer);
+
+  @protected
+  PdfJob sse_decode_pdf_job(SseDeserializer deserializer);
+
+  @protected
+  PdfMarkPage sse_decode_pdf_mark_page(SseDeserializer deserializer);
+
+  @protected
+  PdfPlace sse_decode_pdf_place(SseDeserializer deserializer);
+
+  @protected
+  PdfView sse_decode_pdf_view(SseDeserializer deserializer);
+
+  @protected
+  PlaceEntry sse_decode_place_entry(SseDeserializer deserializer);
+
+  @protected
+  PlaceFacet sse_decode_place_facet(SseDeserializer deserializer);
+
+  @protected
+  PlaceFile sse_decode_place_file(SseDeserializer deserializer);
+
+  @protected
+  PlaceFound sse_decode_place_found(SseDeserializer deserializer);
+
+  @protected
+  PlaceHome sse_decode_place_home(SseDeserializer deserializer);
+
+  @protected
+  PlacePage sse_decode_place_page(SseDeserializer deserializer);
+
+  @protected
+  PlaceProblem sse_decode_place_problem(SseDeserializer deserializer);
 
   @protected
   QueueRow sse_decode_queue_row(SseDeserializer deserializer);
@@ -1536,6 +1730,9 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
   void sse_encode_box_autoadd_f_32(double self, SseSerializer serializer);
 
   @protected
+  void sse_encode_box_autoadd_f_64(double self, SseSerializer serializer);
+
+  @protected
   void sse_encode_box_autoadd_i_32(int self, SseSerializer serializer);
 
   @protected
@@ -1611,6 +1808,9 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
   );
 
   @protected
+  void sse_encode_box_autoadd_pdf_view(PdfView self, SseSerializer serializer);
+
+  @protected
   void sse_encode_box_autoadd_reader_settings(
     ReaderSettings self,
     SseSerializer serializer,
@@ -1680,6 +1880,9 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
   void sse_encode_box_autoadd_u_32(int self, SseSerializer serializer);
 
   @protected
+  void sse_encode_box_autoadd_u_64(BigInt self, SseSerializer serializer);
+
+  @protected
   void sse_encode_box_autoadd_update_settings(
     UpdateSettings self,
     SseSerializer serializer,
@@ -1705,6 +1908,12 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
 
   @protected
   void sse_encode_cloud_backup(CloudBackup self, SseSerializer serializer);
+
+  @protected
+  void sse_encode_cloud_entry(CloudEntry self, SseSerializer serializer);
+
+  @protected
+  void sse_encode_cloud_pass(CloudPass self, SseSerializer serializer);
 
   @protected
   void sse_encode_cloud_voice(CloudVoice self, SseSerializer serializer);
@@ -1842,6 +2051,12 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
   );
 
   @protected
+  void sse_encode_list_cloud_entry(
+    List<CloudEntry> self,
+    SseSerializer serializer,
+  );
+
+  @protected
   void sse_encode_list_cloud_voice(
     List<CloudVoice> self,
     SseSerializer serializer,
@@ -1908,6 +2123,9 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
   );
 
   @protected
+  void sse_encode_list_local_pdf(List<LocalPdf> self, SseSerializer serializer);
+
+  @protected
   void sse_encode_list_lore_entry(
     List<LoreEntry> self,
     SseSerializer serializer,
@@ -1955,6 +2173,48 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
   @protected
   void sse_encode_list_novel_card(
     List<NovelCard> self,
+    SseSerializer serializer,
+  );
+
+  @protected
+  void sse_encode_list_pdf_entry(List<PdfEntry> self, SseSerializer serializer);
+
+  @protected
+  void sse_encode_list_pdf_job(List<PdfJob> self, SseSerializer serializer);
+
+  @protected
+  void sse_encode_list_pdf_mark_page(
+    List<PdfMarkPage> self,
+    SseSerializer serializer,
+  );
+
+  @protected
+  void sse_encode_list_place_entry(
+    List<PlaceEntry> self,
+    SseSerializer serializer,
+  );
+
+  @protected
+  void sse_encode_list_place_facet(
+    List<PlaceFacet> self,
+    SseSerializer serializer,
+  );
+
+  @protected
+  void sse_encode_list_place_file(
+    List<PlaceFile> self,
+    SseSerializer serializer,
+  );
+
+  @protected
+  void sse_encode_list_prim_f_32_loose(
+    List<double> self,
+    SseSerializer serializer,
+  );
+
+  @protected
+  void sse_encode_list_prim_f_32_strict(
+    Float32List self,
     SseSerializer serializer,
   );
 
@@ -2082,6 +2342,9 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
   );
 
   @protected
+  void sse_encode_local_pdf(LocalPdf self, SseSerializer serializer);
+
+  @protected
   void sse_encode_local_progress(LocalProgress self, SseSerializer serializer);
 
   @protected
@@ -2169,6 +2432,9 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
   void sse_encode_opt_box_autoadd_f_32(double? self, SseSerializer serializer);
 
   @protected
+  void sse_encode_opt_box_autoadd_f_64(double? self, SseSerializer serializer);
+
+  @protected
   void sse_encode_opt_box_autoadd_i_32(int? self, SseSerializer serializer);
 
   @protected
@@ -2198,6 +2464,12 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
   @protected
   void sse_encode_opt_box_autoadd_novel_info(
     NovelInfo? self,
+    SseSerializer serializer,
+  );
+
+  @protected
+  void sse_encode_opt_box_autoadd_pdf_view(
+    PdfView? self,
     SseSerializer serializer,
   );
 
@@ -2247,6 +2519,9 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
   void sse_encode_opt_box_autoadd_u_32(int? self, SseSerializer serializer);
 
   @protected
+  void sse_encode_opt_box_autoadd_u_64(BigInt? self, SseSerializer serializer);
+
+  @protected
   void sse_encode_opt_list_lore_entry(
     List<LoreEntry>? self,
     SseSerializer serializer,
@@ -2257,6 +2532,45 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
     Uint8List? self,
     SseSerializer serializer,
   );
+
+  @protected
+  void sse_encode_pdf_check(PdfCheck self, SseSerializer serializer);
+
+  @protected
+  void sse_encode_pdf_entry(PdfEntry self, SseSerializer serializer);
+
+  @protected
+  void sse_encode_pdf_job(PdfJob self, SseSerializer serializer);
+
+  @protected
+  void sse_encode_pdf_mark_page(PdfMarkPage self, SseSerializer serializer);
+
+  @protected
+  void sse_encode_pdf_place(PdfPlace self, SseSerializer serializer);
+
+  @protected
+  void sse_encode_pdf_view(PdfView self, SseSerializer serializer);
+
+  @protected
+  void sse_encode_place_entry(PlaceEntry self, SseSerializer serializer);
+
+  @protected
+  void sse_encode_place_facet(PlaceFacet self, SseSerializer serializer);
+
+  @protected
+  void sse_encode_place_file(PlaceFile self, SseSerializer serializer);
+
+  @protected
+  void sse_encode_place_found(PlaceFound self, SseSerializer serializer);
+
+  @protected
+  void sse_encode_place_home(PlaceHome self, SseSerializer serializer);
+
+  @protected
+  void sse_encode_place_page(PlacePage self, SseSerializer serializer);
+
+  @protected
+  void sse_encode_place_problem(PlaceProblem self, SseSerializer serializer);
 
   @protected
   void sse_encode_queue_row(QueueRow self, SseSerializer serializer);

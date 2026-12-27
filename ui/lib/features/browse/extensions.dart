@@ -7,6 +7,7 @@ import '../../theme/components.dart';
 import '../../theme/loading_cat.dart';
 import '../../theme/paper.dart';
 import '../library/shelves.dart' show showShelfNameDialog;
+import 'place_pages.dart' show PlacesPanel;
 import 'browse.dart' show AdultLabel, SourceLogo, SourcePage, openInBrowser;
 import '../library/library_page.dart' show libraryChanged;
 import '../more/settings_help.dart';
@@ -36,15 +37,93 @@ Future<void> browseSource(BuildContext context, String id) async {
   await Navigator.of(context).push(MaterialPageRoute<void>(builder: (_) => SourcePage(source: s)));
 }
 
-/// Extensions (Figma 5.27): Updates, Installed, Available; language chips and search.
-class ExtensionsPage extends StatefulWidget {
-  const ExtensionsPage({super.key});
+/// More › Sources: every place books come from. Only the ways in; each list has a page of its own.
+class SourcesPage extends StatefulWidget {
+  const SourcesPage({super.key});
 
   @override
-  State<ExtensionsPage> createState() => _ExtensionsPageState();
+  State<SourcesPage> createState() => _SourcesPageState();
 }
 
-class _ExtensionsPageState extends State<ExtensionsPage> {
+class _SourcesPageState extends State<SourcesPage> {
+  ExtensionsView? _view;
+  int? _repos;
+
+  @override
+  void initState() {
+    super.initState();
+    _reload().then((_) => extensionsRefresh().then((_) => _reload())).catchError((_) {});
+  }
+
+  Future<void> _reload() async {
+    final (v, repos) = (await extensionsView(), await reposList());
+    if (!mounted) return;
+    setState(() {
+      _view = v;
+      _repos = repos.length;
+    });
+  }
+
+  Future<void> _open(Widget page) async {
+    await Navigator.of(context).push(MaterialPageRoute<void>(builder: (_) => page));
+    await _reload();
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final v = _view;
+    return TitlePage(
+      action: helpButton(context, 'About Sources', faq: extensionsFaq, quiet: true),
+      children: [
+        pageTitle('Sources'),
+        pageLabel('Cloud & Catalogues'),
+        const PlacesPanel(),
+        const SizedBox(height: 6),
+        pageLabel('Novel Sources'),
+        Panel(
+          indent: 56,
+          radius: 20,
+          children: [
+            IconRow(
+              key: const Key('ext-installed'),
+              icon: 'extension',
+              label: 'Installed',
+              value: v == null ? null : '${v.updates.length + v.installed.length}',
+              badge: v?.updates.length,
+              onTap: () => _open(const NovelSourcesPage()),
+            ),
+            IconRow(
+              key: const Key('ext-more'),
+              icon: 'download',
+              label: 'Get More',
+              value: v == null ? null : '${v.available.length}',
+              onTap: () => _open(const NovelSourcesPage(more: true)),
+            ),
+            IconRow(
+              key: const Key('ext-repos'),
+              icon: 'folder',
+              label: 'Repositories',
+              value: _repos == null ? null : '$_repos',
+              onTap: () => _open(const ReposPage()),
+            ),
+          ],
+        ),
+      ],
+    );
+  }
+}
+
+/// The novel sources that are installed, updates first; or, for [more], the ones there are to get.
+class NovelSourcesPage extends StatefulWidget {
+  const NovelSourcesPage({super.key, this.more = false});
+
+  final bool more;
+
+  @override
+  State<NovelSourcesPage> createState() => _NovelSourcesPageState();
+}
+
+class _NovelSourcesPageState extends State<NovelSourcesPage> {
   ExtensionsView? _view;
   final _busy = <String>{}; // ids installing
   var _updating = false;
@@ -111,7 +190,7 @@ class _ExtensionsPageState extends State<ExtensionsPage> {
     if (mounted) {
       Toast.show(
         context,
-        n == 0 ? 'Couldn’t update' : '$n extension${n == 1 ? '' : 's'} updated',
+        n == 0 ? 'Couldn’t update' : '$n source${n == 1 ? '' : 's'} updated',
         icon: n == 0 ? 'alert' : 'tick',
       );
     }
@@ -129,15 +208,16 @@ class _ExtensionsPageState extends State<ExtensionsPage> {
 
   Widget _row(ExtensionRow r, {required String kind}) {
     final busy = _busy.contains(r.id);
-    final String detail;
+    // Only what sets a row apart: a version on each says nothing.
+    String? detail;
     Color? detailColor;
-    Widget? trailing;
+    final Widget trailing;
     if (busy) {
       detail = 'Installing…';
       trailing = LoadingCat.small(color: Paper.accent);
     } else if (kind == 'update') {
       detail = 'v${r.version} → v${r.updateTo}${r.changes != null ? ' · ${r.changes}' : ''}';
-      trailing = _updating ? null : TintButton(label: 'Update', onTap: _updateAll);
+      trailing = BtIcon('chev-right', size: 15, color: Paper.fg2);
     } else if (r.needsReview) {
       detail = 'Not from a trusted source';
       detailColor = Paper.danger;
@@ -147,15 +227,21 @@ class _ExtensionsPageState extends State<ExtensionsPage> {
         onTap: () => kind == 'installed' ? _review(r) : _install(r),
       );
     } else if (kind == 'available') {
-      detail = 'v${r.version}';
-      trailing = TintButton(
-        key: Key('ext-install-${r.id}'),
-        label: 'Install',
-        icon: 'download',
-        onTap: () => _install(r),
+      trailing = Semantics(
+        button: true,
+        label: 'Install ${r.name}',
+        excludeSemantics: true,
+        child: Pressable(
+          key: Key('ext-install-${r.id}'),
+          onTap: () => _install(r),
+          child: SizedBox(
+            width: 44,
+            height: 60,
+            child: Align(alignment: Alignment.centerRight, child: BtIcon('download', size: 20, color: Paper.accent)),
+          ),
+        ),
       );
     } else {
-      detail = 'v${r.version}';
       trailing = BtIcon('chev-right', size: 15, color: Paper.fg2);
     }
     return GestureDetector(
@@ -180,26 +266,28 @@ class _ExtensionsPageState extends State<ExtensionsPage> {
                       if (r.nsfw) const AdultLabel(),
                     ],
                   ),
-                  Row(
-                    children: [
-                      if (detailColor != null) ...[
-                        BtIcon('alert', size: 12, color: detailColor),
-                        const SizedBox(width: 4),
-                      ],
-                      Flexible(
-                        child: Text(
-                          detail,
-                          maxLines: 1,
-                          overflow: TextOverflow.ellipsis,
-                          style: Txt.caption.copyWith(fontWeight: FontWeight.w400, fontVariations: const [FontVariation.weight(400)], color: detailColor ?? Paper.fg),
+                  if (detail != null)
+                    Row(
+                      children: [
+                        if (detailColor != null) ...[
+                          BtIcon('alert', size: 12, color: detailColor),
+                          const SizedBox(width: 4),
+                        ],
+                        Flexible(
+                          child: Text(
+                            detail,
+                            maxLines: 1,
+                            overflow: TextOverflow.ellipsis,
+                            style: Txt.caption.copyWith(fontWeight: FontWeight.w400, fontVariations: const [FontVariation.weight(400)], color: detailColor ?? Paper.fg),
+                          ),
                         ),
-                      ),
-                    ],
-                  ),
+                      ],
+                    ),
                 ],
               ),
             ),
-            if (trailing != null) ...[const SizedBox(width: 8), trailing],
+            const SizedBox(width: 8),
+            trailing,
             const SizedBox(width: 14),
           ],
         ),
@@ -209,65 +297,54 @@ class _ExtensionsPageState extends State<ExtensionsPage> {
 
   @override
   Widget build(BuildContext context) {
-    final v = _view;
-    final all = v == null ? <ExtensionRow>[] : [...v.updates, ...v.installed, ...v.available];
+    final v = _view, more = widget.more;
+    final all = v == null ? <ExtensionRow>[] : (more ? v.available : [...v.updates, ...v.installed]);
     final langs = {for (final r in all) r.lang}.toList()..sort();
-    final updates = _filter(v?.updates ?? []),
-        installed = _filter(v?.installed ?? []),
-        available = _filter(v?.available ?? []);
+    final updates = _filter(more ? [] : v?.updates ?? []), rest = _filter((more ? v?.available : v?.installed) ?? []);
     return TitlePage(
-      action: Row(
-        mainAxisSize: MainAxisSize.min,
-        children: [
-          helpButton(context, 'About Extensions', faq: extensionsFaq, quiet: true),
-          const SizedBox(width: 4),
-          GlassButton(
-            key: const Key('ext-repos'),
-            icon: 'layers',
-            label: 'Repositories',
-            onTap: () async {
-              await Navigator.of(context).push(MaterialPageRoute<void>(builder: (_) => const ReposPage()));
-              _reload();
-            },
-          ),
-        ],
-      ),
       children: [
-        pageTitle('Extensions'),
-        Container(
-          height: 40,
-          padding: const EdgeInsets.symmetric(horizontal: 12),
-          decoration: BoxDecoration(color: Paper.selected, borderRadius: BorderRadius.circular(20)),
-          child: Row(
-            children: [
-              BtIcon('search', size: 17, color: Paper.fg2),
-              const SizedBox(width: 8),
-              Expanded(
-                child: TextField(
-                  onChanged: (q) => setState(() => _query = q),
-                  style: Txt.body,
-                  decoration: InputDecoration.collapsed(
-                    hintText: 'Search extensions',
-                    hintStyle: Txt.body.copyWith(color: Paper.fg2),
+        pageTitle(more ? 'Get More' : 'Installed'),
+        // A list that fits on the screen is quicker to look over than to search.
+        if (all.length > 8) ...[
+          Container(
+            height: 40,
+            padding: const EdgeInsets.symmetric(horizontal: 12),
+            decoration: BoxDecoration(color: Paper.selected, borderRadius: BorderRadius.circular(20)),
+            child: Row(
+              children: [
+                BtIcon('search', size: 17, color: Paper.fg2),
+                const SizedBox(width: 8),
+                Expanded(
+                  child: TextField(
+                    key: const Key('ext-search'),
+                    onChanged: (q) => setState(() => _query = q),
+                    style: Txt.body,
+                    decoration: InputDecoration.collapsed(
+                      hintText: 'Search novel sources',
+                      hintStyle: Txt.body.copyWith(color: Paper.fg2),
+                    ),
                   ),
                 ),
-              ),
-            ],
-          ),
-        ),
-        const SizedBox(height: 14),
-        SingleChildScrollView(
-          scrollDirection: Axis.horizontal,
-          child: Row(
-            children: [
-              OptionChip(label: 'All', on: _lang == null, onTap: () => setState(() => _lang = null)),
-              for (final l in langs) ...[
-                const SizedBox(width: 8),
-                OptionChip(label: langName(l), on: _lang == l, onTap: () => setState(() => _lang = l)),
               ],
-            ],
+            ),
           ),
-        ),
+          const SizedBox(height: 16),
+        ],
+        if (langs.length > 1) ...[
+          SingleChildScrollView(
+            scrollDirection: Axis.horizontal,
+            child: Row(
+              children: [
+                OptionChip(label: 'All', on: _lang == null, onTap: () => setState(() => _lang = null)),
+                for (final l in langs) ...[
+                  const SizedBox(width: 8),
+                  OptionChip(label: langName(l), on: _lang == l, onTap: () => setState(() => _lang = l)),
+                ],
+              ],
+            ),
+          ),
+          const SizedBox(height: 16),
+        ],
         if (v == null)
           const Padding(
             padding: EdgeInsets.only(top: 80),
@@ -285,22 +362,34 @@ class _ExtensionsPageState extends State<ExtensionsPage> {
                   ),
           ),
           Panel(children: [for (final r in updates) _row(r, kind: 'update')]),
+          if (rest.isNotEmpty) pageLabel('Up to Date'),
         ],
-        if (installed.isNotEmpty) ...[
-          pageLabel('Installed'),
-          Panel(children: [for (final r in installed) _row(r, kind: 'installed')]),
-        ],
-        if (available.isNotEmpty) ...[
-          pageLabel('Available'),
-          Panel(children: [for (final r in available) _row(r, kind: 'available')]),
-        ],
-        if (v != null && updates.isEmpty && installed.isEmpty && available.isEmpty)
+        if (rest.isNotEmpty) Panel(children: [for (final r in rest) _row(r, kind: more ? 'available' : 'installed')]),
+        if (v != null && updates.isEmpty && rest.isEmpty)
           Padding(
-            padding: const EdgeInsets.only(top: 60),
+            padding: const EdgeInsets.only(top: 60, bottom: 20),
             child: Text(
-              'No extensions match.',
+              all.isNotEmpty
+                  ? 'No sources match.'
+                  : more && v.installed.isNotEmpty
+                  ? 'You have every source from your repositories.'
+                  : more
+                  ? 'Add a repository to find novel sources.'
+                  : 'No novel sources yet.',
               textAlign: TextAlign.center,
               style: Txt.subhead.copyWith(color: Paper.fg2),
+            ),
+          ),
+        // From Browse there is no other way to one.
+        if (v != null && more && all.isEmpty)
+          Center(
+            child: TintButton(
+              key: const Key('ext-add-repo'),
+              label: 'Repositories',
+              onTap: () async {
+                await Navigator.of(context).push(MaterialPageRoute<void>(builder: (_) => const ReposPage()));
+                _reload();
+              },
             ),
           ),
       ],
@@ -408,7 +497,7 @@ Future<bool> reviewExtension(BuildContext context, String id) async {
         ('alert', 'Update reaches a new website', true),
     ],
     primary: 'Trust and Turn On',
-    link: 'Remove Extension',
+    link: 'Remove Source',
   );
   if (v == 'primary') {
     await extensionTrust(id: id);
@@ -450,7 +539,7 @@ class _ExtensionDetailPageState extends State<ExtensionDetailPage> {
       tile: SourceLogo(d.id, d.name, size: 64),
       title: 'Uninstall ${d.name}?',
       subtitle: n == 0
-          ? 'You can install it again from Extensions.'
+          ? 'You can install it again from Sources.'
           : '$n novel${n == 1 ? '' : 's'} in your library use${n == 1 ? 's' : ''} it. They stay in your library but won’t get new chapters.',
       primary: 'Uninstall',
       danger: true,
@@ -545,7 +634,7 @@ class _ExtensionDetailPageState extends State<ExtensionDetailPage> {
                     children: [
                       OptionRow(
                         key: const Key('ext-uninstall'),
-                        label: 'Uninstall Extension',
+                        label: 'Uninstall Source',
                         color: Paper.danger,
                         onTap: () => _uninstall(d),
                       ),
@@ -669,9 +758,9 @@ class _ReposPageState extends State<ReposPage> {
       context,
       tile: LetterTile('', size: 64, child: BtIcon('folder', size: 30, color: Paper.accent)),
       title: link.contains('/') ? link.substring(link.indexOf('/') + 1) : link,
-      subtitle: '$host · ${r.count} extension${r.count == 1 ? '' : 's'}',
+      subtitle: '$host · ${r.count} source${r.count == 1 ? '' : 's'}',
       facts: [
-        ('globe', 'Lets you install ${r.count} extension${r.count == 1 ? '' : 's'}', false),
+        ('globe', 'Lets you install ${r.count} source${r.count == 1 ? '' : 's'}', false),
         ('tick', 'Can’t see your library, notes or files', false),
         ('alert', 'Not verified by Booktale', true),
       ],
@@ -729,7 +818,7 @@ class _ReposPageState extends State<ReposPage> {
               ),
               const SizedBox(height: 10),
               Text(
-                error ?? 'Paste a repository link. You’ll review it before any of its extensions turn on.',
+                error ?? 'Paste a repository link. You’ll review it before any of its sources turn on.',
                 style: Txt.footnote.copyWith(color: error != null ? Paper.danger : Paper.fg2),
               ),
             ],
@@ -788,7 +877,7 @@ class _ReposPageState extends State<ReposPage> {
                 children: [
                   Text(r.trusted ? r.name : link, style: Txt.body, maxLines: 1, overflow: TextOverflow.ellipsis),
                   Text(
-                    '${r.count} extension${r.count == 1 ? '' : 's'}${r.trusted ? '' : ' · Not verified'}',
+                    '${r.count} source${r.count == 1 ? '' : 's'}${r.trusted ? '' : ' · Not verified'}',
                     style: Txt.caption.copyWith(
                       fontWeight: FontWeight.w400, fontVariations: const [FontVariation.weight(400)],
                       color: r.trusted ? Paper.fg2 : Paper.danger,
@@ -822,7 +911,7 @@ class _ReposPageState extends State<ReposPage> {
     return TitlePage(
       action: helpButton(context, 'About Repositories', faq: reposFaq),
       children: [
-        pageTitle('Repositories', 'A repository is a list of extensions. Add only ones you trust.'),
+        pageTitle('Repositories', 'A repository is a list of sources. Add only ones you trust.'),
         if (trusted.isNotEmpty) ...[
           pageLabel('Trusted'),
           Panel(indent: 56, children: [for (final r in trusted) _row(r)]),
@@ -830,7 +919,7 @@ class _ReposPageState extends State<ReposPage> {
         if (untrusted.isNotEmpty) ...[
           pageLabel('Not Trusted'),
           Panel(indent: 56, children: [for (final r in untrusted) _row(r)]),
-          pageNote('Extensions from untrusted repositories stay off until you review them.'),
+          pageNote('Sources from untrusted repositories stay off until you review them.'),
         ],
         const SizedBox(height: 22),
         Panel(
@@ -914,7 +1003,7 @@ class _RepoDetailPageState extends State<RepoDetailPage> {
     final r = widget.repo;
     return TitlePage(
       children: [
-        pageTitle(r.name, '${r.count} extension${r.count == 1 ? '' : 's'} · Trusted'),
+        pageTitle(r.name, '${r.count} source${r.count == 1 ? '' : 's'} · Trusted'),
         Group(
           children: [
             OptionRow(
@@ -923,7 +1012,7 @@ class _RepoDetailPageState extends State<RepoDetailPage> {
             ),
           ],
         ),
-        pageLabel('Extensions'),
+        pageLabel('Sources'),
         Group(
           children: [
             for (final e in _exts ?? <ExtensionRow>[])
@@ -954,7 +1043,7 @@ class _RepoDetailPageState extends State<RepoDetailPage> {
             ),
           ],
         ),
-        pageNote('Installed extensions stay, but won’t get updates from this repository.'),
+        pageNote('Installed sources stay, but won’t get updates from this repository.'),
       ],
     );
   }

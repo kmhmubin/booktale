@@ -34,9 +34,6 @@ class AppLocalizationsEn extends AppLocalizations {
   String get libraryData => 'Library & Data';
 
   @override
-  String get extensions => 'Extensions';
-
-  @override
   String get settings => 'Settings';
 
   @override
@@ -728,11 +725,8 @@ class AppLocalizationsEn extends AppLocalizations {
   String get pinned => 'Pinned';
 
   @override
-  String get getMoreSources => 'Get More Sources';
-
-  @override
-  String get sourcesAreExtensionsYouChooseTo =>
-      'Sources are extensions you choose to install. Booktale doesn’t host any novels.';
+  String get sourcesNote =>
+      'You choose which sources to install. Booktale doesn’t host any novels.';
 
   @override
   String get lastUsedToday => 'Last used today';
@@ -837,7 +831,7 @@ class AppLocalizationsEn extends AppLocalizations {
 
   @override
   String get installAnotherSourceInBrowseExtensions =>
-      'Install another source in Browse › Extensions first.';
+      'Install another source in Browse › Sources first.';
 
   @override
   String get bestMatchFromAnySource => 'Best match from any source';
@@ -997,7 +991,7 @@ class AppLocalizationsEn extends AppLocalizations {
 
   @override
   String get installAnotherSourceInBrowseExtensions2 =>
-      'Install another source in Browse › Extensions to move this novel.';
+      'Install another source in Browse › Sources to move this novel.';
 
   @override
   String get chaptersUnknown => 'Chapters unknown';

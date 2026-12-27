@@ -9,7 +9,7 @@ import '../browse/browse.dart' show verifySite;
 import 'package:flutter_rust_bridge/flutter_rust_bridge_for_generated.dart' show Int64List;
 
 import '../../src/rust/api/library.dart' show BookItem, removeBooks, restoreBooks;
-import '../browse/extensions.dart' show ExtensionsPage;
+import '../browse/extensions.dart' show NovelSourcesPage;
 import '../browse/move_many.dart' show openMoveMany;
 import '../browse/move_source.dart' show showMoveSource;
 import '../library/library_page.dart' show BookCover, libraryChanged, openBook;
@@ -260,7 +260,7 @@ class _ProblemsPageState extends State<ProblemsPage> {
                       key: Key('problems-install-$title'),
                       behavior: HitTestBehavior.opaque,
                       onTap: () async {
-                        await Navigator.of(context).push(MaterialPageRoute<void>(builder: (_) => const ExtensionsPage()));
+                        await Navigator.of(context).push(MaterialPageRoute<void>(builder: (_) => const NovelSourcesPage(more: true)));
                         await _reload();
                       },
                       child: Padding(
@@ -269,7 +269,7 @@ class _ProblemsPageState extends State<ProblemsPage> {
                           TextSpan(
                             text: 'Still works? ',
                             children: [
-                              TextSpan(text: 'Install it in Extensions', style: TextStyle(color: Paper.accent)),
+                              TextSpan(text: 'Install it in Sources', style: TextStyle(color: Paper.accent)),
                             ],
                           ),
                           style: Txt.footnote,

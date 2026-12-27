@@ -21,6 +21,7 @@ import '../../src/rust/api/library.dart' show appPref, removeBooks, restoreBooks
 import '../library/library_page.dart' show BookCover, libraryChanged;
 import '../../src/rust/api/extensions.dart'
     show ExtensionsView, extensionsView, extensionsRefresh, extensionsUpdateAll, sourceIcon;
+import 'place_pages.dart' show PlacesSection, SourcesHead;
 import 'extensions.dart';
 import 'for_you.dart';
 import 'links.dart';
@@ -75,7 +76,7 @@ class _BrowsePageState extends State<BrowsePage> {
   bool _hasUpdate(SourceInfo s) => _ext?.updates.any((u) => u.id == s.id) ?? false;
 
   Future<void> _extensions() async {
-    await Navigator.of(context).push(MaterialPageRoute<void>(builder: (_) => const ExtensionsPage()));
+    await Navigator.of(context).push(MaterialPageRoute<void>(builder: (_) => const NovelSourcesPage(more: true)));
     _reload();
   }
 
@@ -84,7 +85,7 @@ class _BrowsePageState extends State<BrowsePage> {
     if (!mounted) return;
     Toast.show(
       context,
-      n == 0 ? l10n.couldntUpdate : '$n extension${n == 1 ? '' : 's'} updated',
+      n == 0 ? l10n.couldntUpdate : '$n source${n == 1 ? '' : 's'} updated',
       icon: n == 0 ? 'alert' : 'tick',
     );
     _reload();
@@ -110,7 +111,7 @@ class _BrowsePageState extends State<BrowsePage> {
           onTap: () => Navigator.of(context).pop('pin'),
         ),
         MenuRow(label: 'Open Website', icon: 'globe', onTap: () => Navigator.of(context).pop('web')),
-        MenuRow(label: 'Extension Details', icon: 'extension', onTap: () => Navigator.of(context).pop('ext')),
+        MenuRow(label: 'Source Details', icon: 'extension', onTap: () => Navigator.of(context).pop('ext')),
       ],
     );
     if (v == 'ext' && mounted) {
@@ -124,11 +125,11 @@ class _BrowsePageState extends State<BrowsePage> {
     if (v == 'web') openInBrowser(s.baseUrl);
   }
 
-  Widget _group(String label, List<SourceInfo> sources) => Column(
+  Widget _group(String label, List<SourceInfo> sources, {required bool first}) => Column(
     crossAxisAlignment: CrossAxisAlignment.start,
     children: [
       Padding(
-        padding: const EdgeInsets.only(left: 4, bottom: 8),
+        padding: EdgeInsets.only(left: 4, top: first ? 2 : 24, bottom: 8),
         child: Text(label, style: Txt.footnote),
       ),
       Panel(
@@ -143,7 +144,6 @@ class _BrowsePageState extends State<BrowsePage> {
             ),
         ],
       ),
-      const SizedBox(height: 24),
     ],
   );
 
@@ -157,54 +157,21 @@ class _BrowsePageState extends State<BrowsePage> {
         children: [
           NotificationListener<ScrollNotification>(onNotification: watchScroll(_edge), child: _list(top, sources)),
           ScrollEdge(shown: _edge, title: l10n.browse, top: 15),
-          Positioned(top: top + 15, right: 16, child: _menuButton()),
+          if (_tab == 0) Positioned(top: top + 15, right: 16, child: _menuButton()),
         ],
       ),
     );
   }
 
-  /// For You menu or Extensions, pinned top right so it stays when the page scrolls (5.5).
-  Widget _menuButton() => _tab == 0
-      // For You menu (5.6).
-      ? Builder(
-          builder: (b) => GlassButton(
-            key: const Key('foryou-menu'),
-            icon: 'more',
-            label: l10n.forYouOptions,
-            onTap: () => _forYou.currentState?.menu(rectOf(b)),
-          ),
-        )
-      // Extensions (5.22 → 5.27), badge = updates waiting.
-      // Glass like the For You menu in the same spot, so switching tabs doesn't swap styles.
-      : SizedBox(
-          width: 44,
-          height: 44,
-          child: Stack(
-            clipBehavior: Clip.none,
-            alignment: Alignment.center,
-            children: [
-              GlassButton(
-                key: const Key('browse-extensions'),
-                icon: 'extension',
-                label: l10n.extensions,
-                onTap: _extensions,
-              ),
-              if (_ext?.updates.length case final n? when n > 0)
-                Positioned(
-                  top: 2,
-                  right: 0,
-                  child: Container(
-                    constraints: const BoxConstraints(minWidth: 18),
-                    height: 18,
-                    alignment: Alignment.center,
-                    padding: const EdgeInsets.symmetric(horizontal: 5),
-                    decoration: BoxDecoration(color: Paper.accent, borderRadius: BorderRadius.circular(9)),
-                    child: Text('$n', style: Txt.label.copyWith(color: Paper.onInverse)),
-                  ),
-                ),
-            ],
-          ),
-        );
+  /// For You menu (5.6), pinned top right so it stays when the page scrolls (5.5).
+  Widget _menuButton() => Builder(
+    builder: (b) => GlassButton(
+      key: const Key('foryou-menu'),
+      icon: 'more',
+      label: l10n.forYouOptions,
+      onTap: () => _forYou.currentState?.menu(rectOf(b)),
+    ),
+  );
 
   Widget _list(double top, List<SourceInfo> sources) {
     return ColoredBox(
@@ -242,64 +209,44 @@ class _BrowsePageState extends State<BrowsePage> {
                 onFindNovels: () => setState(() => _tab = 1),
                 onFindSources: _extensions,
               )
-          else if (_sources != null && sources.isEmpty)
-            // No Sources (5.26).
-            Padding(
-              padding: const EdgeInsets.only(top: 110),
-              child: StateView(
-                key: const Key('no-sources'),
-                art: Golpo('Add Source'),
-                title: l10n.noSourcesYet,
-                text: l10n.sourcesLoadNovelsFromWebsitesBooktale,
-                action: l10n.findSources,
-                onAction: _extensions,
-              ),
-            )
           else ...[
-            const SizedBox(height: 24),
-            // Pinned first (5.22); the list comes pinned-first in pin order.
-            if (sources.any((s) => s.pinned)) _group(l10n.pinned, [...sources.where((s) => s.pinned)]),
-            for (final l in {
-              for (final s in sources)
-                if (!s.pinned) s.lang,
-            })
-              _group(langName(l), [...sources.where((s) => !s.pinned && s.lang == l)]),
-            Panel(
-              children: [
-                GestureDetector(
-                  key: const Key('browse-get-more'),
-                  behavior: HitTestBehavior.opaque,
-                  onTap: _extensions,
-                  child: SizedBox(
-                    height: 60,
-                    child: Row(
-                      children: [
-                        const SizedBox(width: 14),
-                        LetterTile('', tint: true, child: BtIcon('extension', size: 20, color: Paper.accent)),
-                        const SizedBox(width: 12),
-                        Expanded(
-                          child: Column(
-                            mainAxisAlignment: MainAxisAlignment.center,
-                            crossAxisAlignment: CrossAxisAlignment.start,
-                            children: [
-                              Text(sources.isEmpty ? l10n.findSources : l10n.getMoreSources, style: Txt.body),
-                              if (_ext?.available.length case final n? when n > 0)
-                                Text('$n available in Extensions', style: Txt.footnote.copyWith(color: Paper.fg2)),
-                            ],
-                          ),
-                        ),
-                        BtIcon('chev-right', size: 15, color: Paper.fg2),
-                        const SizedBox(width: 14),
-                      ],
-                    ),
-                  ),
-                ),
-              ],
+            // Claude Design "Booktale sources" v5: the reader's own books first, then the web's.
+            const SizedBox(height: 14),
+            const PlacesSection(),
+            const SizedBox(height: 4),
+            SourcesHead(
+              'Novel Sources',
+              action: sources.isEmpty ? null : 'Get More',
+              actionKey: const Key('browse-extensions'),
+              onTap: _extensions,
             ),
+            if (_sources != null && sources.isEmpty)
+              // No Sources (5.26).
+              Padding(
+                padding: const EdgeInsets.only(top: 14, bottom: 24),
+                child: StateView(
+                  key: const Key('no-sources'),
+                  art: Golpo('Add Source'),
+                  title: l10n.noSourcesYet,
+                  text: l10n.sourcesLoadNovelsFromWebsitesBooktale,
+                  action: l10n.findSources,
+                  onAction: _extensions,
+                ),
+              ),
+            // Pinned first (5.22); the list comes pinned-first in pin order.
+            for (final (i, (label, rows)) in [
+              if (sources.any((s) => s.pinned)) (l10n.pinned, [...sources.where((s) => s.pinned)]),
+              for (final l in {
+                for (final s in sources)
+                  if (!s.pinned) s.lang,
+              })
+                (langName(l), [...sources.where((s) => !s.pinned && s.lang == l)]),
+            ].indexed)
+              _group(label, rows, first: i == 0),
             const SizedBox(height: 10),
             Padding(
               padding: const EdgeInsets.symmetric(horizontal: 4),
-              child: Text(l10n.sourcesAreExtensionsYouChooseTo, style: Txt.caption),
+              child: Text(l10n.sourcesNote, style: Txt.caption),
             ),
           ],
         ],

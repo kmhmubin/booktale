@@ -80,3 +80,14 @@ while the tab is open (low memory), the sign-in is lost and has to be started ag
 
 "Not the right account? Change" on Choose a Backup (0.12) takes back the Google account's Drive grant (Google's
 account sheet shows again) or, for Dropbox, drops the token and asks Dropbox to sign in afresh.
+
+## Books from Dropbox and OneDrive (optional)
+
+Browse › Sources › Cloud & Catalogues can list and download the reader's own EPUB, PDF and TXT files. This is separate
+from sync and needs its own app ids; a build without them hides those two rows.
+
+- Dropbox: a second app at dropbox.com/developers/apps, Scoped access, **Full Dropbox**, scopes `files.metadata.read`
+  and `files.content.read` only, redirect `app.booktale://oauth/books_dropbox`. (The sync app is App folder, so it can't
+  see the reader's books.) `tracker.books_dropbox.clientId=<app key>` in `ui/android/local.properties`.
+- OneDrive: a public client registration at portal.azure.com, delegated `Files.Read` and `offline_access`, redirect
+  `app.booktale://oauth/books_onedrive`. `tracker.books_onedrive.clientId=<client id>`.

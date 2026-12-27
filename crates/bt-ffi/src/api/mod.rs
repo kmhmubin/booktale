@@ -1,5 +1,6 @@
 pub mod ai;
 pub mod backup;
+pub mod catalog;
 pub mod downloads;
 pub mod extensions;
 pub mod folder;
@@ -7,6 +8,7 @@ pub mod hello;
 pub mod library;
 pub mod metadata;
 pub mod net;
+pub mod pdf;
 pub mod reader;
 pub mod recommend;
 pub mod trackers;

@@ -49,6 +49,9 @@ pub struct Book {
     pub unread: u32,
     /// Every chapter's text is on the device.
     pub downloaded: bool,
+    /// A PDF: it opens in Original Pages, or in the reader when Read as Text was used last.
+    pub pdf: bool,
+    pub pdf_as_text: bool,
 }
 
 #[derive(Debug, Clone, PartialEq)]

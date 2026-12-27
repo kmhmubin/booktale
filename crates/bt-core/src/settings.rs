@@ -139,7 +139,7 @@ const LIBRARY: &str = "library";
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
 #[serde(default)]
 pub struct LibrarySettings {
-    /// grid, compact, list
+    /// grid, compact, list, bookshelf
     pub layout: String,
     /// last_read, latest_chapter, unread, title, date_added
     pub sort: String,
@@ -175,7 +175,7 @@ impl LibrarySettings {
                 *v = def;
             }
         };
-        fix(&mut self.layout, &["grid", "compact", "list"], d.layout);
+        fix(&mut self.layout, &["grid", "compact", "list", "bookshelf"], d.layout);
         fix(&mut self.sort, &["last_read", "latest_chapter", "unread", "title", "date_added"], d.sort);
         fix(&mut self.filter, &["all", "unread", "downloaded", "started", "completed"], d.filter);
         fix(&mut self.badge, &["number", "dot", "off"], d.badge);
@@ -559,6 +559,8 @@ mod tests {
             .unwrap();
         assert_eq!((saved.layout.as_str(), saved.sort.as_str()), ("list", "last_read"));
         assert_eq!(store.library_settings().unwrap(), saved);
+        let shelf = LibrarySettings { layout: "bookshelf".into(), ..Default::default() };
+        assert_eq!(store.set_library_settings(shelf).unwrap().layout, "bookshelf");
     }
 }
 

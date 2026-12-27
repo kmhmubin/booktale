@@ -7,7 +7,7 @@ import '../frb_generated.dart';
 
 import 'package:flutter_rust_bridge/flutter_rust_bridge_for_generated.dart';
 
-// These functions are ignored because they are not marked as `pub`: `ensure_open`, `forget_prefs`, `item`, `keep_images`, `open_store`, `store`, `txt_split`, `with`
+// These functions are ignored because they are not marked as `pub`: `add_book`, `ensure_open`, `forget_prefs`, `item`, `keep_images`, `open_store`, `store`, `txt_split`, `with`
 
 /// Open the library in the app data directory. Returns the path of a damaged database
 /// that was moved aside, so the UI can tell the user.
@@ -21,6 +21,15 @@ Future<PlatformInt64> importBook({
 }) => RustLib.instance.api.crateApiLibraryImportBook(
   fileName: fileName,
   bytes: bytes,
+);
+
+/// [import_book] from a file on disk, so a large one isn't carried through Dart.
+Future<PlatformInt64> importBookFile({
+  required String fileName,
+  required String path,
+}) => RustLib.instance.api.crateApiLibraryImportBookFile(
+  fileName: fileName,
+  path: path,
 );
 
 Future<TxtPreview> txtPreview({
@@ -395,6 +404,10 @@ class BookItem {
   final int unread;
   final bool downloaded;
 
+  /// A PDF; `pdf_as_text`: it opens in the reader instead of Original Pages.
+  final bool pdf;
+  final bool pdfAsText;
+
   const BookItem({
     required this.id,
     required this.title,
@@ -410,6 +423,8 @@ class BookItem {
     this.lastReadAt,
     required this.unread,
     required this.downloaded,
+    required this.pdf,
+    required this.pdfAsText,
   });
 
   @override
@@ -427,7 +442,9 @@ class BookItem {
       latestChapterAt.hashCode ^
       lastReadAt.hashCode ^
       unread.hashCode ^
-      downloaded.hashCode;
+      downloaded.hashCode ^
+      pdf.hashCode ^
+      pdfAsText.hashCode;
 
   @override
   bool operator ==(Object other) =>
@@ -447,7 +464,9 @@ class BookItem {
           latestChapterAt == other.latestChapterAt &&
           lastReadAt == other.lastReadAt &&
           unread == other.unread &&
-          downloaded == other.downloaded;
+          downloaded == other.downloaded &&
+          pdf == other.pdf &&
+          pdfAsText == other.pdfAsText;
 }
 
 class BookmarkItem {

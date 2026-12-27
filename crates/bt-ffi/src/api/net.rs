@@ -15,3 +15,14 @@ pub fn fetch_probe(url: String, cookie: Option<String>, user_agent: Option<Strin
 pub fn fetch_image(url: String) -> Result<Vec<u8>, String> {
     bt_core::net::get_bytes(&url, bt_core::net::DEFAULT_USER_AGENT).map_err(|e| e.to_string())
 }
+
+/// 64 x 96 RGBA pixels of a cover, from its file or else its address, for the bookshelf's spine colours. Read here and
+/// not from a drawn `ui.Image`: some phones' graphics drivers hand back another picture's pixels.
+pub fn cover_pixels(path: Option<String>, url: Option<String>) -> Option<Vec<u8>> {
+    let bytes = match (path, url) {
+        (Some(p), _) => std::fs::read(p).ok()?,
+        (None, Some(u)) => fetch_image(u).ok()?,
+        _ => return None,
+    };
+    bt_core::picture::cover_pixels(&bytes, 64, 96)
+}

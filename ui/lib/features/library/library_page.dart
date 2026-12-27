@@ -17,16 +17,21 @@ import '../../theme/golpo.dart';
 import '../../theme/paper.dart';
 import '../../src/rust/api/sources.dart';
 import '../../src/rust/api/updates.dart' show UpdateProblemItem, updateProblems;
+import '../browse/place_pages.dart' show addPlace, openPlace;
+import '../browse/places.dart' show Place, Places;
 import '../browse/move_source.dart' show showMoveSource;
 import '../recent/problems_page.dart' show ProblemsPage, moveProblems;
 import '../browse/novel_page.dart';
 import '../browse/novel_settings.dart' show EditNovelPage;
+import '../reader/pdf_import.dart';
 import '../reader/reader_page.dart';
+import 'bookshelf.dart';
 import 'find_chapters.dart';
 import 'hidden_shelf.dart';
 import '../../l10n/l10n.dart';
 import 'library_view.dart';
 import 'shelves.dart';
+import 'spines.dart' show Spines;
 
 /// Library (Figma 1.1): large title, shelf chips, covers as Grid, Compact or List (1.3, 1.4), sorted and
 /// filtered from the ••• menu (1.14–1.18). [hiddenShelf] is switched by the shell's Library-tab hold
@@ -298,11 +303,21 @@ class _LibraryPageState extends State<LibraryPage> {
   }
 
   Future<void> _addBookFile() async {
-    final files = await FilePicker.pickFiles(type: FileType.custom, allowedExtensions: ['epub', 'txt']);
+    final files = await FilePicker.pickFiles(type: FileType.custom, allowedExtensions: ['epub', 'txt', 'pdf']);
     if (files.isEmpty) return;
     setState(() => _importing = true);
     for (final f in files) {
       try {
+        if (isPdf(f.name)) {
+          // By path, never into memory: a PDF can be hundreds of MB.
+          await addPdf(
+            f.xFile.path,
+            f.name,
+            password: (wrong) async => mounted ? askPdfPassword(context, f.name, wrong) : null,
+          );
+          if (mounted) Toast.show(context, 'Added ${f.name}', icon: 'tick', done: true);
+          continue;
+        }
         final bytes = await f.xFile.readAsBytes();
         if (f.name.toLowerCase().endsWith('.txt')) {
           // Text File — Find Chapters (Figma 1.52): check the split first.
@@ -312,6 +327,7 @@ class _LibraryPageState extends State<LibraryPage> {
         }
         if (mounted) Toast.show(context, 'Added ${f.name}', icon: 'tick', done: true);
       } catch (e) {
+        if (e is PdfProblem && e.canceled) continue;
         if (mounted) Toast.show(context, 'Couldn’t add ${f.name}: $e');
       }
     }
@@ -467,6 +483,70 @@ class _LibraryPageState extends State<LibraryPage> {
     if (mounted) setState(() => _view = saved);
   }
 
+  /// Half of the + | ••• capsule.
+  Widget _headerButton(String key, String icon, String label, void Function(BuildContext button)? onTap) => Builder(
+    builder: (button) => Semantics(
+      button: true,
+      enabled: onTap != null,
+      label: label,
+      child: Pressable(
+        key: Key(key),
+        onTap: onTap == null ? null : () => onTap(button),
+        child: SizedBox.square(dimension: 44, child: Center(child: BtIcon(icon, size: 24))),
+      ),
+    ),
+  );
+
+  /// + menu: a file, or a place books are kept (Claude Design "Booktale sources" v5).
+  Future<void> _addMenu(BuildContext button) async {
+    await Places.load();
+    if (!mounted || !button.mounted) return;
+    final v = await showPopover<Object>(
+      context,
+      anchor: rectOf(button),
+      items: (context) => [
+        MenuRow(
+          key: const Key('add-files'),
+          label: 'From Files…',
+          icon: 'book',
+          onTap: () => Navigator.of(context).pop('files'),
+        ),
+        const MenuGap(),
+        if (Places.list.isNotEmpty) ...[
+          for (final p in Places.list)
+            MenuRow(
+              label: p.name,
+              trailing: BtIcon(
+                p.locked
+                    ? 'key'
+                    : p.offline != null
+                    ? 'wifi-off'
+                    : (p.kind.cloud ? 'folder' : 'library'),
+                color: p.locked || p.offline != null ? Paper.danger : null,
+              ),
+              onTap: () => Navigator.of(context).pop(p),
+            ),
+          const MenuGap(),
+        ],
+        MenuRow(
+          key: const Key('add-place'),
+          label: 'Cloud or Catalogue…',
+          icon: 'cloud-download',
+          onTap: () => Navigator.of(context).pop('place'),
+        ),
+      ],
+    );
+    if (!mounted) return;
+    switch (v) {
+      case 'files':
+        await _addBookFile();
+      case 'place':
+        await addPlace(context);
+      case final Place p:
+        await openPlace(context, p);
+    }
+  }
+
   /// ••• Library menu (Figma 1.14–1.18).
   Future<void> _moreMenu(BuildContext button) async {
     final view = _view;
@@ -493,8 +573,6 @@ class _LibraryPageState extends State<LibraryPage> {
       case 'select':
         _selectMode(true);
         return;
-      case 'add':
-        await _addBookFile();
       case 'edit':
         final show = await showEditShelvesSheet(context);
         if (show && await unlockHiddenShelf()) widget.hiddenShelf.value = true; // Figma 1.38
@@ -504,10 +582,29 @@ class _LibraryPageState extends State<LibraryPage> {
     await _refresh();
   }
 
-  /// Covers in the chosen layout: Grid by cover size (1.1, 1.7), Compact (1.3) or List (1.4).
+  /// Covers in the chosen layout: Grid by cover size (1.1, 1.7), Compact (1.3), List (1.4) or [Bookshelf].
   Widget _bookSliver(List<BookItem> books, LibrarySettings v, double bottom) {
     final side = _side;
     final pad = EdgeInsets.fromLTRB(side, 12, side, 170 + bottom);
+    if (v.layout == 'bookshelf') {
+      return SliverPadding(
+        padding: EdgeInsets.only(bottom: 150 + bottom),
+        sliver: Bookshelf(
+          books: books,
+          side: side,
+          scale: switch (v.coverSize) {
+            'small' => 0.85,
+            'large' => 1.25,
+            _ => 1,
+          },
+          showUnread: v.badge != 'off',
+          selected: _sel,
+          onOpen: _tap,
+          onRead: (b) => _open(b, reader: true),
+          onHold: _hold,
+        ),
+      );
+    }
     if (v.layout == 'list') {
       return SliverPadding(
         padding: pad.copyWith(top: 0),
@@ -639,7 +736,7 @@ class _LibraryPageState extends State<LibraryPage> {
             'Touch and hold a novel in your library, then choose Move to Shelf.',
           )
         // Figma 1.8 also offers Browse and Restore; those buttons arrive with their phases.
-        : ('Your Library Is Empty', 'Add an EPUB or TXT file from your device.');
+        : ('Your Library Is Empty', 'Add an EPUB, PDF or TXT file from your device.');
     return Center(
       child: Padding(
         padding: const EdgeInsets.fromLTRB(40, 0, 40, 120),
@@ -803,12 +900,16 @@ class _LibraryPageState extends State<LibraryPage> {
                     ),
                   )
                 else
-                  Builder(
-                    builder: (button) => GlassButton(
-                      key: const Key('library-more'),
-                      icon: 'more',
-                      label: 'Library Menu',
-                      onTap: () => _moreMenu(button),
+                  // + opens where books can come from; ••• the view and shelves.
+                  Glass(
+                    radius: 22,
+                    child: Row(
+                      mainAxisSize: MainAxisSize.min,
+                      children: [
+                        _headerButton('library-add', 'add', 'Add Books', _importing ? null : _addMenu),
+                        SizedBox(width: 1, height: 20, child: ColoredBox(color: Palette.of(context).sep)),
+                        _headerButton('library-more', 'more', 'Library Menu', _moreMenu),
+                      ],
                     ),
                   ),
               ],
@@ -1203,13 +1304,10 @@ class TextCover extends StatelessWidget {
 
   final String title;
 
-  static const _tones = [Color(0xFF9C4128), Color(0xFF3F5E5A), Color(0xFF4A5578), Color(0xFF7A5C2E), Color(0xFF5E4A6B)];
-
   @override
   Widget build(BuildContext context) {
-    final tone = _tones[title.codeUnits.fold(0, (a, c) => a + c) % _tones.length];
     return ColoredBox(
-      color: tone,
+      color: Spines.toneOf(title),
       // List-size covers (46 wide) show the tone only; the title sits beside them.
       child: LayoutBuilder(
         builder: (context, box) => box.maxWidth < 70
@@ -1277,7 +1375,7 @@ Future<void> openBook(BuildContext context, BookItem book, {bool reader = false}
       builder: (_) => source != null && url != null
           ? NovelPage(source: source, url: url, title: book.title, cover: book.coverUrl, book: book)
           // ponytail: a novel whose source was uninstalled still opens in the reader with its saved chapters.
-          : ReaderPage(book: book),
+          : readerFor(book),
     ),
   );
 }

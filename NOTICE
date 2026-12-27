@@ -24,12 +24,33 @@ Inter, SIL Open Font License 1.1 (ui/assets/fonts/OFL-Inter.txt)
 Newsreader, SIL Open Font License 1.1 (ui/assets/fonts/OFL-Newsreader.txt)
   Copyright 2020 The Newsreader Project Authors
 
+Noto Serif, SIL Open Font License 1.1 (ui/assets/fonts/OFL-Noto Serif.txt), cut down to Latin and Cyrillic
+  Copyright 2022 The Noto Project Authors
+
 Hugeicons (https://hugeicons.com), MIT License
   The interface icons.
 
 sherpa-onnx (https://github.com/k2-fsa/sherpa-onnx), Apache License 2.0, with ONNX Runtime, MIT License
   Fetched when the Android app is built, not part of this repository. Version 2 and later contain no
   espeak-ng (GPL); don't go back to 1.x.
+
+PDFium (https://pdfium.googlesource.com/pdfium), BSD 3-Clause License, through pdfrx (MIT License)
+  Copyright 2014 The PDFium Authors. Draws and reads PDF pages. Built by https://github.com/bblanchon/pdfium-binaries
+  and fetched when the app is built, not part of this repository. It contains FreeType, libjpeg-turbo, OpenJPEG,
+  Little CMS, Anti-Grain Geometry, zlib, ICU and Abseil, each under its own permissive licence.
+  Redistribution and use in source and binary forms, with or without modification, are permitted provided that the
+  following conditions are met: redistributions of source code must retain the above copyright notice, this list of
+  conditions and the following disclaimer; redistributions in binary form must reproduce the above copyright notice,
+  this list of conditions and the following disclaimer in the documentation and/or other materials provided with the
+  distribution; neither the name of Google Inc. nor the names of its contributors may be used to endorse or promote
+  products derived from this software without specific prior written permission.
+  THIS SOFTWARE IS PROVIDED BY THE COPYRIGHT HOLDERS AND CONTRIBUTORS "AS IS" AND ANY EXPRESS OR IMPLIED WARRANTIES,
+  INCLUDING, BUT NOT LIMITED TO, THE IMPLIED WARRANTIES OF MERCHANTABILITY AND FITNESS FOR A PARTICULAR PURPOSE ARE
+  DISCLAIMED. IN NO EVENT SHALL THE COPYRIGHT OWNER OR CONTRIBUTORS BE LIABLE FOR ANY DIRECT, INDIRECT, INCIDENTAL,
+  SPECIAL, EXEMPLARY, OR CONSEQUENTIAL DAMAGES (INCLUDING, BUT NOT LIMITED TO, PROCUREMENT OF SUBSTITUTE GOODS OR
+  SERVICES; LOSS OF USE, DATA, OR PROFITS; OR BUSINESS INTERRUPTION) HOWEVER CAUSED AND ON ANY THEORY OF LIABILITY,
+  WHETHER IN CONTRACT, STRICT LIABILITY, OR TORT (INCLUDING NEGLIGENCE OR OTHERWISE) ARISING IN ANY WAY OUT OF THE USE
+  OF THIS SOFTWARE, EVEN IF ADVISED OF THE POSSIBILITY OF SUCH DAMAGE.
 
 Android builds also use AndroidX and Media3 (Apache License 2.0) and Google's ML Kit and Play services, which are
 under Google's own terms.

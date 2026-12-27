@@ -286,6 +286,17 @@ impl Store {
         self.write_atomic(rel, bytes)
     }
 
+    pub(crate) fn local_seen_keys(&self) -> Result<Vec<String>> {
+        Ok(self.group::<LocalPrefs>("local")?.seen)
+    }
+
+    /// This file in Local was brought in (or can't be): don't try it again.
+    pub fn mark_local_seen(&self, name: &str, size: u64) -> Result<()> {
+        let mut prefs: LocalPrefs = self.group("local")?;
+        prefs.seen.push(format!("{name}:{size}"));
+        self.set_group("local", &prefs)
+    }
+
     /// EPUB and TXT files dropped in `Local` that aren't in the library yet come in. Each file is brought in once;
     /// one removed from the library later stays removed.
     pub fn import_local(&mut self) -> Result<LocalImport> {

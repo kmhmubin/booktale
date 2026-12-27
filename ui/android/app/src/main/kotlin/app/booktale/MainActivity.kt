@@ -452,6 +452,7 @@ class MainActivity : FlutterFragmentActivity() {
                     "tracker" -> TrackerAuth.signIn(this, call, result)
                     "trackerClient" -> result.success(TrackerAuth.clientId(this, call.argument<String>("service")!!))
                     "trackerSecret" -> result.success(TrackerAuth.clientId(this, call.argument<String>("service")!! + "_secret"))
+                    "findCalibre" -> FindCalibre.start(this, result)
                     "device" -> result.success(SyncWorker.device(this))
                     "schedule" -> {
                         SyncWorker.setSchedule(this, call.argument<Int>("minutes") ?: 0, call.argument<Boolean>("wifi") ?: false)

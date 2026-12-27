@@ -13,8 +13,10 @@ import 'package:flutter/rendering.dart';
 import 'package:flutter/scheduler.dart';
 import 'package:flutter/services.dart';
 import 'package:material_ui/material_ui.dart';
+import 'package:pdfrx/pdfrx.dart';
 
 import '../../src/rust/api/library.dart';
+import '../../src/rust/api/pdf.dart';
 import '../../src/rust/api/stats.dart';
 import '../browse/browse.dart' show openInBrowser, solving;
 import '../browse/links.dart' show needsSignIn, signInTo;
@@ -37,12 +39,14 @@ import 'share_quote.dart';
 import 'overview.dart';
 import 'page_curl.dart';
 import 'paper_page.dart';
+import 'pdf_import.dart';
 import 'session.dart';
 import '../trackers/trackers.dart' show Trackers;
 import 'reader_ai.dart';
 import '../ai/ai.dart' show AiBook, AiEntry, aiCatchUp, aiOn, showCharacter, WhosWhoPage;
 
 part 'pages.dart';
+part 'pdf_page.dart';
 
 /// A block in the reader list, tagged with where it came from.
 /// A list row in scroll mode: the block's text from `$2` to `$3` ([_ReaderPageState._rowsOf]).
@@ -88,6 +92,28 @@ class _Spoken extends StatelessWidget {
       child,
     ],
   );
+}
+
+/// Add reading time; when it completes today's goal, celebrate over [of]'s page.
+void _recordTime(State of, int bookId, int seconds, {int listened = 0}) {
+  final offset = DateTime.now().timeZoneOffset.inMinutes;
+  statsRecord(bookId: bookId, seconds: seconds, listened: listened, offsetMinutes: offset).then((streak) async {
+    // Day Complete (Figma 7.13): today's goal was just met.
+    if (streak == null || !of.mounted || ModalRoute.of(of.context)?.isCurrent != true) return;
+    final v = await statsView(range: StatsRange.week, offsetMinutes: offset);
+    if (!of.mounted) return;
+    Haptic.done(); // today's goal met
+    Navigator.of(of.context).push(
+      PageRouteBuilder<void>(
+        transitionDuration: Motion.page,
+        reverseTransitionDuration: Motion.page,
+        // Streak — Milestone (7.14) on day 7, 30 and 100.
+        pageBuilder: (_, _, _) =>
+            milestones.contains(streak) ? MilestonePage(days: streak) : DayCompletePage(streak: streak, week: v.week),
+        transitionsBuilder: (_, a, _, child) => fadeIn(a, child),
+      ),
+    );
+  }, onError: (_) {});
 }
 
 /// Continuous-scroll reader across chapters (Figma reader "F5", text only).
@@ -235,23 +261,7 @@ class _ReaderPageState extends State<ReaderPage> with SingleTickerProviderStateM
 
   void _flushTime() {
     if (_active == 0) return;
-    statsRecord(bookId: widget.book.id, seconds: _active, listened: _listened, offsetMinutes: _offset).then((streak) async {
-      // Day Complete (Figma 7.13): today's goal was just met.
-      if (streak == null || !mounted || ModalRoute.of(context)?.isCurrent != true) return;
-      final v = await statsView(range: StatsRange.week, offsetMinutes: _offset);
-      if (!mounted) return;
-      Haptic.done(); // today's goal met
-      Navigator.of(context).push(
-        PageRouteBuilder<void>(
-          transitionDuration: Motion.page,
-          reverseTransitionDuration: Motion.page,
-          // Streak — Milestone (7.14) on day 7, 30 and 100.
-          pageBuilder: (_, _, _) =>
-              milestones.contains(streak) ? MilestonePage(days: streak) : DayCompletePage(streak: streak, week: v.week),
-          transitionsBuilder: (_, a, _, child) => fadeIn(a, child),
-        ),
-      );
-    }, onError: (_) {});
+    _recordTime(this, widget.book.id, _active, listened: _listened);
     _active = 0;
     _listened = 0;
   }
@@ -632,7 +642,7 @@ class _ReaderPageState extends State<ReaderPage> with SingleTickerProviderStateM
     return inChapter == 0 ? 0 : t.block / inChapter;
   }
 
-  void _save() {
+  Future<void> _save() async {
     final t = _top;
     if (t == null) return;
     if (!_readHere) {
@@ -641,7 +651,7 @@ class _ReaderPageState extends State<ReaderPage> with SingleTickerProviderStateM
       }
       _readHere = true;
     }
-    saveReadingPosition(
+    await saveReadingPosition(
       bookId: widget.book.id,
       chapterId: _chapters[t.chapter].id,
       paragraphIndex: t.block,
@@ -2423,6 +2433,15 @@ class _ReaderPageState extends State<ReaderPage> with SingleTickerProviderStateM
             onTap: () => Navigator.of(context).pop('web'),
           ),
         ],
+        if (widget.book.pdf) ...[
+          const MenuGap(),
+          MenuRow(
+            key: const Key('menu-pdf'),
+            label: 'Original Pages',
+            icon: 'book-open',
+            onTap: () => Navigator.of(context).pop('pdf'),
+          ),
+        ],
         const MenuGap(),
         MenuRow(
           key: const Key('menu-themes'),
@@ -2443,6 +2462,11 @@ class _ReaderPageState extends State<ReaderPage> with SingleTickerProviderStateM
         chapterId: _chapters[c].id,
         fraction: _fraction,
       );
+    }
+    if (pick == 'pdf') {
+      await _save();
+      if (mounted) await _switchPdfView(context, widget.book, asText: false);
+      return;
     }
     if (pick == 'search' && anchor.mounted) return _openSearch(anchor);
     if (pick == 'replace' && mounted) {

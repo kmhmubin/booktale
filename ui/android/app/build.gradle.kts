@@ -22,7 +22,7 @@ val dropboxKey: String = Properties().apply {
 val localProps = Properties().apply {
     rootProject.file("local.properties").takeIf { it.exists() }?.inputStream()?.use { load(it) }
 }
-val trackerIds: Map<String, String> = listOf("anilist", "myanimelist", "mangabaka", "novilist", "hardcover", "hoshika").associateWith {
+val trackerIds: Map<String, String> = listOf("anilist", "myanimelist", "mangabaka", "novilist", "hardcover", "hoshika", "books_dropbox", "books_onedrive").associateWith {
     localProps.getProperty("tracker.$it.clientId") ?: System.getenv("TRACKER_${it.uppercase()}_CLIENT_ID") ?: ""
 }
 val trackerSecrets: Map<String, String> = listOf("hoshika").associateWith {

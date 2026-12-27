@@ -1236,7 +1236,7 @@ class PrivacyPage extends StatelessWidget {
             ('user', 'No account', 'You don’t sign up. There’s nothing to sign in to.'),
             ('folder', 'Everything stays on this device', 'Your library, progress and notes live here.'),
             ('refresh', 'Backups are yours', 'Backups are saved on this device, or where you choose to save them.'),
-            ('extension', 'Sources talk to their websites', 'Extensions only contact the sites they read from.'),
+            ('extension', 'Sources talk to their websites', 'Novel sources only contact the sites they read from. Catalogues only contact your own server.'),
           ])
             Padding(
               padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 12),

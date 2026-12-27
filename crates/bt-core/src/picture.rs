@@ -17,10 +17,11 @@ pub fn shrink(bytes: &[u8]) -> Option<(Vec<u8>, &'static str)> {
     if format == ImageFormat::Gif {
         return None;
     }
-    let img = image::load_from_memory_with_format(bytes, format).ok()?;
-    if img.width() <= MAX_WIDTH {
+    // The header alone says how wide it is: most pictures need no decoding.
+    if image::ImageReader::with_format(Cursor::new(bytes), format).into_dimensions().ok()?.0 <= MAX_WIDTH {
         return None;
     }
+    let img = image::load_from_memory_with_format(bytes, format).ok()?;
     let img = img.resize(MAX_WIDTH, u32::MAX, FilterType::Triangle);
     let mut out = Vec::new();
     let ext = if img.color().has_alpha() {
@@ -31,6 +32,30 @@ pub fn shrink(bytes: &[u8]) -> Option<(Vec<u8>, &'static str)> {
         "jpg"
     };
     (out.len() < bytes.len()).then_some((out, ext))
+}
+
+/// [shrink] every picture in place, a few at a time.
+// ponytail: four at once: each decoded scan takes tens of MB.
+pub fn shrink_all(images: &mut [(String, Vec<u8>)]) {
+    let queue = std::sync::Mutex::new(images.iter_mut());
+    std::thread::scope(|s| {
+        for _ in 0..4 {
+            s.spawn(|| loop {
+                let next = queue.lock().unwrap().next();
+                let Some((_, bytes)) = next else { break };
+                if let Some((small, _)) = shrink(bytes) {
+                    *bytes = small;
+                }
+            });
+        }
+    });
+}
+
+/// A cover cropped to 2:3 and shrunk to `w` x `h` RGBA pixels, for reading its colours. `None` when it isn't a picture
+/// this library decodes (SVG).
+pub fn cover_pixels(bytes: &[u8], w: u32, h: u32) -> Option<Vec<u8>> {
+    let img = image::load_from_memory(bytes).ok()?;
+    Some(img.thumbnail(w * 4, h * 4).resize_to_fill(w, h, FilterType::Triangle).into_rgba8().into_raw())
 }
 
 #[cfg(test)]
@@ -52,5 +77,28 @@ mod tests {
         assert_eq!((back.width(), back.height()), (1600, 200));
         assert!(shrink(&png(800, 400)).is_none());
         assert!(shrink(b"not a picture").is_none());
+    }
+
+    #[test]
+    fn shrink_all_keeps_names_and_order() {
+        let mut all: Vec<_> = (0..9).map(|i| (i.to_string(), png(if i % 2 == 0 { 2000 } else { 300 }, 40))).collect();
+        shrink_all(&mut all);
+        for (i, (name, bytes)) in all.iter().enumerate() {
+            let img = image::load_from_memory(bytes).unwrap();
+            assert_eq!((name.as_str(), img.width()), (i.to_string().as_str(), if i % 2 == 0 { 1600 } else { 300 }));
+        }
+    }
+
+    #[test]
+    fn cover_pixels_keep_colour_and_place() {
+        // Red left half, blue right half.
+        let img = image::RgbImage::from_fn(300, 450, |x, _| image::Rgb(if x < 150 { [200, 0, 0] } else { [0, 0, 200] }));
+        let mut png = std::io::Cursor::new(Vec::new());
+        img.write_to(&mut png, ImageFormat::Png).unwrap();
+        let px = cover_pixels(png.get_ref(), 64, 96).unwrap();
+        assert_eq!(px.len(), 64 * 96 * 4);
+        assert_eq!(px[..4], [200, 0, 0, 255]);
+        assert_eq!(px[63 * 4..64 * 4], [0, 0, 200, 255]);
+        assert!(cover_pixels(b"<svg/>", 64, 96).is_none());
     }
 }

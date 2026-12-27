@@ -1272,12 +1272,24 @@ class BtAlert extends StatelessWidget {
 
 /// Text field inside an alert (Figma "Field").
 class AlertField extends StatelessWidget {
-  const AlertField({super.key, required this.controller, this.error, this.onSubmitted, this.hint, this.fieldKey});
+  const AlertField({
+    super.key,
+    required this.controller,
+    this.error,
+    this.onSubmitted,
+    this.hint,
+    this.fieldKey,
+    this.obscure = false,
+    this.number = false,
+  });
 
   final TextEditingController controller;
   final String? error, hint;
   final ValueChanged<String>? onSubmitted;
   final Key? fieldKey;
+
+  /// A password; a whole number.
+  final bool obscure, number;
 
   @override
   Widget build(BuildContext context) => Column(
@@ -1287,7 +1299,9 @@ class AlertField extends StatelessWidget {
         key: fieldKey,
         controller: controller,
         autofocus: true,
-        textCapitalization: TextCapitalization.sentences,
+        textCapitalization: obscure ? TextCapitalization.none : TextCapitalization.sentences,
+        obscureText: obscure,
+        keyboardType: number ? TextInputType.number : null,
         style: Txt.body,
         onSubmitted: onSubmitted,
         decoration: InputDecoration(
@@ -1343,7 +1357,8 @@ abstract final class Toast {
         if (done) Haptic.done();
     }
     _drop(); // a new toast replaces the old at once: two never overlap
-    final overlay = Overlay.of(context, rootOverlay: true);
+    // The app's own navigator context sits above its overlay.
+    final overlay = Overlay.maybeOf(context, rootOverlay: true) ?? Navigator.of(context, rootNavigator: true).overlay!;
     final view = _view = GlobalKey<_ToastViewState>();
     _entry = OverlayEntry(
       builder: (context) => Positioned(

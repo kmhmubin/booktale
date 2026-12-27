@@ -1,0 +1,287 @@
+// Cloud & Catalogues: adding a server that asks for a password, looking through it, downloading, offline, removing.
+import 'dart:convert';
+import 'dart:io';
+
+import 'package:booktale/features/browse/extensions.dart';
+import 'package:booktale/features/browse/place_pages.dart';
+import 'package:booktale/features/browse/places.dart';
+import 'package:booktale/src/rust/api/catalog.dart';
+import 'package:booktale/src/rust/api/extensions.dart';
+import 'package:booktale/src/rust/api/library.dart';
+import 'package:booktale/src/rust/frb_generated.dart';
+import 'package:booktale/theme/paper.dart';
+import 'package:flutter/services.dart';
+import 'package:flutter_test/flutter_test.dart';
+import 'package:material_ui/material_ui.dart';
+
+const _titles = ['Moonwell', 'Salt Road Heir', 'Paper Dragons', 'Star-Eater'];
+
+class _Rust implements RustLibApi {
+  final prefs = <String, String>{};
+  final library = <int>[];
+  final asked = <String>[];
+  var up = true;
+
+  @override
+  String? crateApiLibraryAppPref({required String key}) => prefs[key];
+  @override
+  Future<void> crateApiLibrarySetAppPref({required String key, required String value}) async => prefs[key] = value;
+  @override
+  Future<List<BookItem>> crateApiLibraryLibraryBooks({required bool hidden, int? shelfId}) async => [
+    if (!hidden)
+      for (final id in library)
+        BookItem(
+          id: id,
+          title: 'Moonwell',
+          totalChapters: 1,
+          addedAt: 0,
+          latestChapterAt: 0,
+          unread: 1,
+          downloaded: true,
+          pdf: false,
+          pdfAsText: false,
+        ),
+  ];
+  @override
+  Future<int> crateApiLibraryImportBookFile({required String fileName, required String path}) async {
+    asked.add('import $fileName ${File(path).readAsStringSync()}');
+    library.add(7);
+    return 7;
+  }
+
+  @override
+  Future<PlaceFound> crateApiCatalogPlaceConnect({
+    required String kind,
+    required String address,
+    required String user,
+    required String pass,
+  }) async {
+    asked.add('$kind $address $user:$pass');
+    if (address == 'nowhere' || address.contains('127.0.0.1')) throw PlaceProblem.noAnswer;
+    if (pass != 'secret') throw PlaceProblem.signIn;
+    return PlaceFound(address: 'http://$address/opds', title: 'Library');
+  }
+
+  @override
+  void crateApiCatalogPlaceLogin({required String address, required String user, required String pass}) {}
+  @override
+  int? crateApiCatalogPlaceProgress({required String id}) => 40;
+
+  static PlaceEntry _book(int i) => PlaceEntry(
+    id: 'b$i',
+    title: _titles[i],
+    author: 'Ines Varga',
+    about: 'A village draws its water from the sky.',
+    files: [
+      PlaceFile(format: 'EPUB', url: 'http://pc/$i.epub', size: BigInt.from(2400000)),
+      PlaceFile(format: 'PDF', url: 'http://pc/$i.pdf', size: BigInt.from(11000000)),
+    ],
+  );
+
+  @override
+  Future<PlaceHome> crateApiCatalogPlaceHome({required String address}) async {
+    if (!up) throw PlaceProblem.noAnswer;
+    return PlaceHome(
+      title: 'Library',
+      total: 1284,
+      facets: const [PlaceFacet(label: 'Authors', href: 'http://pc/authors', count: 412)],
+      fresh: [_book(1)],
+      all: PlacePage(title: '', entries: [for (var i = 0; i < 4; i++) _book(i)]),
+      rows: const [],
+      search: 'http://pc/{searchTerms}',
+    );
+  }
+
+  @override
+  Future<PlacePage> crateApiCatalogPlaceSearch({required String search, required String words}) async =>
+      PlacePage(title: '', entries: words == 'moon' ? [_book(0)] : []);
+  @override
+  Future<PlacePage> crateApiCatalogPlacePage({required String url}) async =>
+      PlacePage(title: '', entries: [_book(2), _book(3)]);
+  @override
+  Future<List<PlaceEntry>> crateApiCatalogPlaceGroups({required String href}) async => const [
+    PlaceEntry(id: '1', title: 'Ines Varga', about: '', href: 'http://pc/a/1', count: 2, files: []),
+    PlaceEntry(id: '2', title: 'Chen Yao', about: '', href: 'http://pc/a/2', count: 1, files: []),
+  ];
+  @override
+  Future<void> crateApiCatalogPlaceDownload({required String url, BigInt? size, required String to}) async {
+    await Future<void>.delayed(const Duration(milliseconds: 600));
+    File(to).writeAsStringSync('book');
+  }
+
+  @override
+  Future<ExtensionsView> crateApiExtensionsExtensionsView() async =>
+      const ExtensionsView(updates: [], installed: [], available: []);
+  @override
+  Future<int> crateApiExtensionsExtensionsRefresh() async => 0;
+  @override
+  Future<List<RepoRow>> crateApiExtensionsReposList() async => const [];
+
+  @override
+  dynamic noSuchMethod(Invocation i) => throw UnimplementedError('${i.memberName}');
+}
+
+void main() {
+  final rust = _Rust();
+  final binding = TestWidgetsFlutterBinding.ensureInitialized();
+  setUpAll(() {
+    RustLib.initMock(api: rust);
+    final temp = Directory.systemTemp.createTempSync('places');
+    addTearDown(() => temp.deleteSync(recursive: true));
+    void on(String channel, Object? Function(MethodCall) f) =>
+        binding.defaultBinaryMessenger.setMockMethodCallHandler(MethodChannel(channel), (c) async => f(c));
+    on(
+      'booktale/screen',
+      (c) => switch (c.method) {
+        'seal' => base64.encode(utf8.encode(c.arguments as String)),
+        'unseal' => utf8.decode(base64.decode(c.arguments as String)),
+        _ => null,
+      },
+    );
+    on('booktale/drive', (c) => c.method == 'trackerClient' ? '' : null);
+    on('plugins.flutter.io/path_provider', (_) => temp.path);
+  });
+
+  Future<void> settle(WidgetTester t, [int ms = 1000]) async {
+    for (var i = 0; i < ms ~/ 50; i++) {
+      await t.pump(const Duration(milliseconds: 50));
+    }
+  }
+
+  testWidgets('add, look, download, offline, remove', (t) async {
+    t.view
+      ..physicalSize = const Size(780, 1688)
+      ..devicePixelRatio = 2;
+    addTearDown(t.view.reset);
+    await t.pumpWidget(
+      MaterialApp(
+        theme: Paper.theme(),
+        home: Scaffold(
+          body: ListView(padding: const EdgeInsets.all(16), children: const [PlacesSection()]),
+        ),
+      ),
+    );
+    await settle(t);
+    expect(find.text('Keep books somewhere else?'), findsOneWidget);
+    expect(find.textContaining('Dropbox'), findsNothing, reason: 'this build has no Dropbox key');
+
+    await t.tap(find.byKey(const Key('place-add')));
+    await settle(t);
+    expect(find.text('Dropbox'), findsNothing);
+    // Kavita's link has its own key: never a password page.
+    await t.tap(find.text('Kavita'));
+    await settle(t);
+    await t.enterText(find.byKey(const Key('place-address')), 'pc:5000');
+    await t.tap(find.byKey(const Key('place-connect')));
+    await settle(t, 300);
+    expect(find.textContaining('Paste its OPDS link'), findsOneWidget);
+    expect(find.byKey(const Key('place-pass')), findsNothing);
+    await t.enterText(find.byKey(const Key('place-address')), 'http://127.0.0.1:5000/api/opds/k');
+    await t.tap(find.byKey(const Key('place-connect')));
+    await settle(t, 300);
+    expect(find.textContaining('mean this phone'), findsOneWidget);
+    await t.tap(find.bySemanticsLabel('Back').last);
+    await settle(t);
+    await t.tap(find.text('Calibre'));
+    await settle(t);
+    await t.tap(find.byKey(const Key('place-connect')));
+    await settle(t, 200);
+    expect(find.text('Enter the address of your server.'), findsOneWidget);
+    await t.enterText(find.byKey(const Key('place-address')), 'nowhere');
+    await t.tap(find.byKey(const Key('place-connect')));
+    await settle(t, 200);
+    expect(find.textContaining('No answer.'), findsOneWidget);
+    await t.enterText(find.byKey(const Key('place-address')), 'pc:8080');
+    await t.tap(find.byKey(const Key('place-connect')));
+    await settle(t, 300);
+    expect(find.text('Sign In to Calibre'), findsOneWidget);
+    await t.enterText(find.byKey(const Key('place-user')), 'ann');
+    await t.enterText(find.byKey(const Key('place-pass')), 'wrong');
+    await t.tap(find.byKey(const Key('place-connect')));
+    await settle(t, 300);
+    expect(find.textContaining('didn’t work'), findsOneWidget);
+    await t.enterText(find.byKey(const Key('place-pass')), 'secret');
+    await t.tap(find.byKey(const Key('place-connect')));
+    await settle(t, 2000);
+
+    // Its front page, and nothing private readable in what was saved.
+    expect(find.text('1,284 books'), findsOneWidget);
+    expect(find.text('412'), findsOneWidget);
+    expect(rust.prefs['places'], isNot(contains('secret')));
+    expect(rust.prefs['places'], isNot(contains('pc:8080')));
+
+    await t.enterText(find.byKey(const Key('place-search')), 'moon');
+    await settle(t);
+    expect(find.text('Results'), findsOneWidget);
+    await t.tap(find.byKey(const Key('place-book-0')));
+    await settle(t);
+    expect(find.text('EPUB · 2.4 MB'), findsOneWidget);
+    expect(find.text('PDF · 11 MB'), findsOneWidget);
+    await t.tap(find.byKey(const Key('place-get')));
+    await settle(t, 400);
+    expect(find.text('Downloading 40%'), findsOneWidget);
+    await settle(t, 600);
+    for (var i = 0; i < 12; i++) {
+      await t.runAsync(() => Future<void>.delayed(const Duration(milliseconds: 30))); // real files
+      await settle(t, 100);
+    }
+    expect(rust.asked.last, 'import Moonwell.epub book');
+    expect(find.text('Read'), findsOneWidget);
+    await t.tapAt(const Offset(200, 40)); // beside the sheet
+    await settle(t);
+    await t.enterText(find.byKey(const Key('place-search')), '');
+    await settle(t);
+
+    await t.tap(find.byKey(const Key('place-facet-Authors')));
+    await settle(t);
+    await t.enterText(find.byKey(const Key('place-search')), 'chen');
+    await settle(t);
+    expect(find.text('Ines Varga'), findsNothing);
+    await t.tap(find.text('Chen Yao'));
+    await settle(t);
+    expect(find.text('2 books'), findsOneWidget);
+    for (var i = 0; i < 2; i++) {
+      await t.tap(find.bySemanticsLabel('Back').last);
+      await settle(t);
+    }
+
+    // The server goes off: what was downloaded is still there to read.
+    rust.up = false;
+    await t.tap(find.byKey(const Key('place-more')));
+    await settle(t);
+    await t.tap(find.byKey(const Key('place-refresh')));
+    await settle(t);
+    expect(find.byKey(const Key('place-offline')), findsOneWidget);
+    expect(find.text('On This Phone'), findsOneWidget);
+    expect(find.text('Moonwell'), findsWidgets); // the title, and on the drawn cover
+    rust.up = true;
+    await t.tap(find.byKey(const Key('place-retry')));
+    await settle(t);
+    expect(find.text('1,284 books'), findsOneWidget);
+
+    // Back goes to where Add was tapped, past the form.
+    await t.tap(find.bySemanticsLabel('Back').last);
+    await settle(t);
+    expect(find.byType(PlaceCard), findsOneWidget);
+
+    // The same place is managed from More › Sources.
+    await t.pumpWidget(MaterialApp(theme: Paper.theme(), home: const SourcesPage()));
+    await settle(t);
+    expect(find.text('Sources'), findsOneWidget);
+    expect(find.text('Novel Sources'), findsOneWidget);
+    expect(find.byType(TextField), findsNothing); // searching belongs to the lists behind it
+    await t.tap(find.text('Calibre'));
+    await settle(t);
+    expect(find.text('Address'), findsOneWidget);
+    await t.tap(find.byKey(const Key('place-remove')));
+    await settle(t);
+    expect(find.text('Remove Calibre?'), findsOneWidget);
+    await t.tap(find.byKey(const Key('place-remove-yes')));
+    await settle(t);
+    expect(Places.list, isEmpty);
+    expect(find.text('Sources'), findsOneWidget); // back on the list
+    expect(rust.prefs['places'], '[]');
+    await t.pumpWidget(const SizedBox());
+    await settle(t, 3000);
+  });
+}

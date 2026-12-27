@@ -371,7 +371,27 @@ CREATE TABLE local_meta(
 ", r"
 -- Statistics › Insights (Figma 7.7): of each row's seconds, how many were spent listening (TTS).
 ALTER TABLE reading_time ADD COLUMN listened INTEGER NOT NULL DEFAULT 0;
+", r"
+-- PDF books (pdf.rs). `state`: 0 text not read yet, 1 text ready, 2 no usable text. `page`: the exact page, from 0.
+-- `chapter_pages`: first page of each chapter; `starts`: the (chapter, block) each page starts at. Both JSON.
+CREATE TABLE pdf_books(
+    book_id INTEGER PRIMARY KEY REFERENCES books(id) ON DELETE CASCADE,
+    pages INTEGER NOT NULL,
+    state INTEGER NOT NULL DEFAULT 0,
+    as_text INTEGER NOT NULL DEFAULT 0,
+    outlined INTEGER NOT NULL DEFAULT 0,
+    page INTEGER NOT NULL DEFAULT 0,
+    chapter_pages TEXT NOT NULL,
+    starts TEXT NOT NULL
+);
 "];
+
+/// Where an imported file's bytes come from.
+pub(crate) enum FileSource<'a> {
+    Bytes(&'a [u8]),
+    /// A file that is ours to take: moved into the book's folder, never read into memory (PDFs can be huge).
+    Take(&'a Path),
+}
 
 pub struct Store {
     pub(crate) conn: Connection,
@@ -547,17 +567,31 @@ impl Store {
     /// Importing the same bytes again returns the existing book; a removed book comes back on the same
     /// rows, so its notes, bookmarks, shelves and reading progress return with it.
     pub fn import_bytes(&mut self, file_name: &str, bytes: &[u8]) -> Result<i64> {
-        self.import_with(file_name, bytes, None)
+        let sha = file_sha(bytes);
+        if let Some(id) = self.has_file(&sha)? {
+            return Ok(id);
+        }
+        self.import_read(file_name, &sha, bytes, read_book(bytes)?)
+    }
+
+    /// The library's book made from this file, by its SHA-256.
+    pub fn has_file(&self, sha: &str) -> Result<Option<i64>> {
+        let key = format!("local:{}", &sha[..16]);
+        Ok(self.conn.query_row("SELECT id FROM books WHERE book_key = ?1 AND in_library", [&key], |r| r.get(0)).optional()?)
+    }
+
+    /// Add a file already read with [read_book].
+    pub fn import_read(&mut self, file_name: &str, sha: &str, bytes: &[u8], book: formats::ParsedBook) -> Result<i64> {
+        self.import_with(file_name, sha, &FileSource::Bytes(bytes), book)
     }
 
     /// A TXT file cut the way Find Chapters (Figma 1.52) shows it, under the title given there.
     pub fn import_txt(&mut self, file_name: &str, bytes: &[u8], title: &str, chapters: Vec<formats::ParsedChapter>) -> Result<i64> {
         let book = formats::ParsedBook { title: Some(title.to_owned()), author: None, language: None, cover: None, images: Vec::new(), chapters };
-        self.import_with(file_name, bytes, Some(book))
+        self.import_with(file_name, &file_sha(bytes), &FileSource::Bytes(bytes), with_pictures(book))
     }
 
-    fn import_with(&mut self, file_name: &str, bytes: &[u8], parsed: Option<formats::ParsedBook>) -> Result<i64> {
-        let sha = hex(&Sha256::digest(bytes));
+    pub(crate) fn import_with(&mut self, file_name: &str, sha: &str, source: &FileSource, book: formats::ParsedBook) -> Result<i64> {
         let key = format!("local:{}", &sha[..16]);
         let existing: Option<(i64, bool)> =
             self.conn.query_row("SELECT id, in_library FROM books WHERE book_key = ?1", [&key], |r| Ok((r.get(0)?, r.get(1)?))).optional()?;
@@ -567,22 +601,7 @@ impl Store {
         // Keep only the last path part so a crafted name can't write outside books/<id>/.
         let file_name = Path::new(file_name).file_name().map_or("book".into(), |n| n.to_string_lossy().into_owned());
         let name_title = Path::new(&file_name).file_stem().map_or("Untitled".into(), |s| s.to_string_lossy().replace(['_', '-'], " "));
-        let book = if let Some(book) = parsed {
-            book
-        } else if bytes.starts_with(b"PK\x03\x04") {
-            formats::parse_epub(bytes).map_err(|e| Error::Format(e.to_string()))?
-        } else {
-            formats::ParsedBook {
-                title: None,
-                author: None,
-                language: None,
-                cover: None,
-                images: Vec::new(),
-                chapters: formats::parse_txt(bytes),
-            }
-        };
-        let mut images = book.images;
-        let chapters = fetch_txt_images(book.chapters, &mut images);
+        let (images, chapters) = (book.images, book.chapters);
         if chapters.is_empty() {
             return Err(Error::Empty);
         }
@@ -616,12 +635,13 @@ impl Store {
             tx.execute("UPDATE books SET cover_rel_path = ?1 WHERE id = ?2", params![rel, book_id])?;
         }
         for (name, img) in &images {
-            // Smaller bytes under the same name: the reader decodes by content, not extension.
-            let small = crate::picture::shrink(img);
-            self.write_atomic(&format!("content/{book_id}/{name}"), small.as_ref().map_or(img, |(b, _)| b))?;
+            self.write_atomic(&format!("content/{book_id}/{name}"), img)?;
         }
         let file_rel = format!("books/{book_id}/{file_name}");
-        self.write_atomic(&file_rel, bytes)?;
+        match source {
+            FileSource::Bytes(b) => self.write_atomic(&file_rel, b)?,
+            FileSource::Take(from) => self.take_file(from, &file_rel)?,
+        }
         tx.execute("UPDATE books SET file_rel_path = ?1 WHERE id = ?2", params![file_rel, book_id])?;
         for (i, ch) in chapters.into_iter().enumerate() {
             // Same bytes = same chapters, so a returning book reuses its chapter rows (marks point at them).
@@ -631,17 +651,39 @@ impl Store {
                 params![book_id, i as i64, ch.title, ch.word_count],
                 |r| r.get(0),
             )?;
-            let rel = format!("content/{book_id}/{chapter_id}.zst");
-            let json = serde_json::to_vec(&ChapterDoc { v: 1, blocks: ch.blocks })?;
-            let zst = zstd::encode_all(&json[..], 3)?;
-            self.write_atomic(&rel, &zst)?;
-            tx.execute(
-                "UPDATE chapters SET content_rel_path = ?1, content_sha256 = ?2, byte_size = ?3, fetched_at = ?4 WHERE id = ?5",
-                params![rel, hex(&Sha256::digest(&zst)), zst.len() as i64, t, chapter_id],
-            )?;
+            // A PDF's text comes later (Store::set_pdf_text): a long contents list must not write a file each.
+            if matches!(source, FileSource::Bytes(_)) {
+                self.write_chapter(&tx, book_id, chapter_id, ch.blocks, t)?;
+            }
         }
         tx.commit()?;
         Ok(book_id)
+    }
+
+    /// Save a local book's chapter text and point its row at it.
+    pub(crate) fn write_chapter(&self, conn: &Connection, book_id: i64, chapter_id: i64, blocks: Vec<ReaderBlock>, t: i64) -> Result<()> {
+        let rel = format!("content/{book_id}/{chapter_id}.zst");
+        let json = serde_json::to_vec(&ChapterDoc { v: 1, blocks })?;
+        let zst = zstd::encode_all(&json[..], 3)?;
+        self.write_atomic(&rel, &zst)?;
+        conn.execute(
+            "UPDATE chapters SET content_rel_path = ?1, content_sha256 = ?2, byte_size = ?3, fetched_at = ?4 WHERE id = ?5",
+            params![rel, hex(&Sha256::digest(&zst)), zst.len() as i64, t, chapter_id],
+        )?;
+        Ok(())
+    }
+
+    /// Move `from` to `rel`; across filesystems it is copied, then removed.
+    fn take_file(&self, from: &Path, rel: &str) -> Result<()> {
+        let dest = self.path(rel);
+        fs::create_dir_all(dest.parent().unwrap())?;
+        if fs::rename(from, &dest).is_err() {
+            let near = dest.with_extension("part");
+            fs::copy(from, &near)?;
+            fs::rename(near, dest)?;
+            let _ = fs::remove_file(from);
+        }
+        Ok(())
     }
 
     pub fn chapters(&self, book_id: i64) -> Result<Vec<Chapter>> {
@@ -751,6 +793,31 @@ impl Store {
             .unwrap_or_default();
         dump.contains(needle)
     }
+}
+
+/// What a book file is known by.
+pub fn file_sha(bytes: &[u8]) -> String {
+    hex(&Sha256::digest(bytes))
+}
+
+/// Read an EPUB or TXT file: its text, and its pictures at the size they are kept. The slow part of an import, and it
+/// needs no library, so the app does it while the library stays usable.
+pub fn read_book(bytes: &[u8]) -> Result<formats::ParsedBook> {
+    if bytes.starts_with(b"%PDF-") {
+        return Err(Error::Format("PDFs are added through import_pdf".into()));
+    }
+    Ok(with_pictures(if bytes.starts_with(b"PK\x03\x04") {
+        formats::parse_epub(bytes).map_err(|e| Error::Format(e.to_string()))?
+    } else {
+        formats::ParsedBook { title: None, author: None, language: None, cover: None, images: Vec::new(), chapters: formats::parse_txt(bytes) }
+    }))
+}
+
+fn with_pictures(mut book: formats::ParsedBook) -> formats::ParsedBook {
+    book.chapters = fetch_txt_images(book.chapters, &mut book.images);
+    // Smaller bytes under the same name: the reader decodes by content, not extension.
+    crate::picture::shrink_all(&mut book.images);
+    book
 }
 
 /// Pictures a TXT file links to (see `formats::txt_paragraphs`): fetched now so the book reads offline, kept as

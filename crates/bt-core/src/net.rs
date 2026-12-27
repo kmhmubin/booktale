@@ -271,6 +271,9 @@ fn send(url: &str, cookie: Option<&str>, user_agent: &str, body: Body) -> Result
 
 /// GET an image (a cover): paced and with the host's clearance like `get`, body kept as bytes.
 pub fn get_bytes(url: &str, user_agent: &str) -> Result<Vec<u8>, FetchError> {
+    if crate::catalog::signed_in(url) {
+        return crate::catalog::bytes(url).map_err(|_| FetchError::Network("The catalogue didn’t send this picture.".into()));
+    }
     let url = &moved(url);
     // A burst of covers makes busy sites drop a few: each gets a second try.
     match bytes_once(url, user_agent) {

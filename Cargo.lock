@@ -222,6 +222,7 @@ dependencies = [
  "ed25519-dalek",
  "encoding_rs",
  "image",
+ "md-5",
  "regex",
  "reqwest",
  "roxmltree",

@@ -1485,7 +1485,7 @@ class _NovelPageState extends State<NovelPage> {
           ),
         if ((info?.summary ?? '').isNotEmpty) ...[
           const SizedBox(height: 16),
-          _Synopsis(text: info!.summary!, expanded: _more, onTap: () => setState(() => _more = !_more)),
+          Synopsis(text: info!.summary!, expanded: _more, onTap: () => setState(() => _more = !_more)),
         ],
         if (info != null && info.genres.isNotEmpty) ...[
           const SizedBox(height: 12),
@@ -2402,14 +2402,17 @@ String _when(int secs) {
 }
 
 /// Synopsis (Figma 2.1, 2.9): four lines of Newsreader with an inline accent "More"; tap to expand.
-class _Synopsis extends StatelessWidget {
-  const _Synopsis({required this.text, required this.expanded, required this.onTap});
+class Synopsis extends StatelessWidget {
+  const Synopsis({super.key, required this.text, required this.expanded, required this.onTap, this.style});
 
   final String text;
   final bool expanded;
   final VoidCallback onTap;
 
-  static final _style = TextStyle(fontFamily: Txt.book, fontSize: 16, height: 1.5, color: Paper.fg2);
+  /// Null = the novel page's Newsreader.
+  final TextStyle? style;
+
+  TextStyle get _style => style ?? TextStyle(fontFamily: Txt.book, fontSize: 16, height: 1.5, color: Paper.fg2);
   static final _more = Txt.subhead.copyWith(color: Paper.accent, fontWeight: FontWeight.w600, fontVariations: const [FontVariation.weight(600)], height: 24 / 14);
 
   @override

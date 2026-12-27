@@ -142,12 +142,6 @@ abstract class AppLocalizations {
   /// **'Library & Data'**
   String get libraryData;
 
-  /// No description provided for @extensions.
-  ///
-  /// In en, this message translates to:
-  /// **'Extensions'**
-  String get extensions;
-
   /// No description provided for @settings.
   ///
   /// In en, this message translates to:
@@ -1492,17 +1486,11 @@ abstract class AppLocalizations {
   /// **'Pinned'**
   String get pinned;
 
-  /// No description provided for @getMoreSources.
+  /// No description provided for @sourcesNote.
   ///
   /// In en, this message translates to:
-  /// **'Get More Sources'**
-  String get getMoreSources;
-
-  /// No description provided for @sourcesAreExtensionsYouChooseTo.
-  ///
-  /// In en, this message translates to:
-  /// **'Sources are extensions you choose to install. Booktale doesn’t host any novels.'**
-  String get sourcesAreExtensionsYouChooseTo;
+  /// **'You choose which sources to install. Booktale doesn’t host any novels.'**
+  String get sourcesNote;
 
   /// No description provided for @lastUsedToday.
   ///
@@ -1699,7 +1687,7 @@ abstract class AppLocalizations {
   /// No description provided for @installAnotherSourceInBrowseExtensions.
   ///
   /// In en, this message translates to:
-  /// **'Install another source in Browse › Extensions first.'**
+  /// **'Install another source in Browse › Sources first.'**
   String get installAnotherSourceInBrowseExtensions;
 
   /// No description provided for @bestMatchFromAnySource.
@@ -1999,7 +1987,7 @@ abstract class AppLocalizations {
   /// No description provided for @installAnotherSourceInBrowseExtensions2.
   ///
   /// In en, this message translates to:
-  /// **'Install another source in Browse › Extensions to move this novel.'**
+  /// **'Install another source in Browse › Sources to move this novel.'**
   String get installAnotherSourceInBrowseExtensions2;
 
   /// No description provided for @chaptersUnknown.

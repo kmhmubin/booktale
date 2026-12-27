@@ -124,13 +124,6 @@ class _LibraryMenuState extends State<LibraryMenu> {
     if (page == null) {
       rows = [
         MenuRow(
-          key: const Key('menu-add-book'),
-          label: 'Add a Book File…',
-          icon: 'add',
-          onTap: () => Navigator.of(context).pop('add'),
-        ),
-        const MenuGap(),
-        MenuRow(
           key: const Key('menu-select'),
           label: 'Select',
           icon: 'check-circle',
@@ -145,6 +138,7 @@ class _LibraryMenuState extends State<LibraryMenu> {
                 ('grid', 'Grid', 'grid'),
                 ('compact', 'Compact', 'grid'),
                 ('list', 'List', 'list'),
+                ('bookshelf', 'Shelf', 'library'),
               ])
                 Expanded(
                   child: _LayoutButton(
@@ -212,7 +206,7 @@ class _LibraryMenuState extends State<LibraryMenu> {
   }
 }
 
-/// Grid · Compact · List segment in the Library menu (Figma 1.14 "Layout").
+/// Grid · Compact · List · Shelf segment in the Library menu (Figma 1.14 "Layout").
 class _LayoutButton extends StatelessWidget {
   const _LayoutButton({super.key, required this.label, required this.icon, required this.on, required this.onTap});
 

@@ -150,7 +150,7 @@ void main() {
     for (final (page, firstQ) in <(Widget, String)>[
       (const BackupPage(), 'What’s in a backup?'),
       (const TrackingPage(), 'What does tracking do?'),
-      (const ExtensionsPage(), 'What is an extension?'),
+      (const SourcesPage(), 'What is a novel source?'),
       (const ReposPage(), 'What is a repository?'),
       (const AddProviderPage(), 'What does an AI provider do in Booktale?'),
     ]) {

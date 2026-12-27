@@ -657,7 +657,7 @@ class RecentPageState extends State<RecentPage> {
     Toast.hide();
     await Navigator.of(context).push(
       MaterialPageRoute<void>(
-        builder: (_) => ReaderPage(book: book, startChapter: chapter),
+        builder: (_) => readerFor(book, startChapter: chapter),
       ),
     );
     libraryChanged.value++;
