@@ -181,6 +181,12 @@ const trackingFaq = [
 
 const extensionsFaq = [
   (
+    q: 'What is a source?',
+    a: 'Somewhere Booktale gets books from: a website you read, or a server or drive where you keep your own. Tap + to add one. Touch and hold a source to pin it to the top.',
+    link: null,
+    url: null,
+  ),
+  (
     q: 'What can I connect under Cloud & Catalogues?',
     a: 'Places where you already keep books: a Calibre, Kavita, Komga or BookOrbit server, or any service with an OPDS address. Booktale shows what’s there and downloads the books you pick.',
     link: null,
@@ -201,6 +207,12 @@ const extensionsFaq = [
   (
     q: 'Why does a source say “Review”?',
     a: 'It comes from a repository you haven’t trusted yet, so it stays off until you look at it and choose Trust and Turn On.',
+    link: null,
+    url: null,
+  ),
+  (
+    q: 'How do I update my sources?',
+    a: 'A dot beside Sources in Browse means an update is ready. Tap Update All at the top of the list.',
     link: null,
     url: null,
   ),

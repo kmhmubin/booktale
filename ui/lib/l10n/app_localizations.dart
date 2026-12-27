@@ -1462,23 +1462,29 @@ abstract class AppLocalizations {
   /// **'Sources'**
   String get sources;
 
+  /// No description provided for @allSources.
+  ///
+  /// In en, this message translates to:
+  /// **'All Sources'**
+  String get allSources;
+
+  /// No description provided for @addSource.
+  ///
+  /// In en, this message translates to:
+  /// **'Add a Source'**
+  String get addSource;
+
+  /// No description provided for @noSourcesHint.
+  ///
+  /// In en, this message translates to:
+  /// **'Add a website to read novels from, or a server where you keep your own books.'**
+  String get noSourcesHint;
+
   /// No description provided for @noSourcesYet.
   ///
   /// In en, this message translates to:
   /// **'No Sources Yet'**
   String get noSourcesYet;
-
-  /// No description provided for @sourcesLoadNovelsFromWebsitesBooktale.
-  ///
-  /// In en, this message translates to:
-  /// **'Sources load novels from websites. Booktale doesn’t host any novels.'**
-  String get sourcesLoadNovelsFromWebsitesBooktale;
-
-  /// No description provided for @findSources.
-  ///
-  /// In en, this message translates to:
-  /// **'Find Sources'**
-  String get findSources;
 
   /// No description provided for @pinned.
   ///
@@ -2583,12 +2589,6 @@ abstract class AppLocalizations {
   /// In en, this message translates to:
   /// **'On'**
   String get on;
-
-  /// No description provided for @allSources.
-  ///
-  /// In en, this message translates to:
-  /// **'All Sources'**
-  String get allSources;
 
   /// No description provided for @suggested.
   ///

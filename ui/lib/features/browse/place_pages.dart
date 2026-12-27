@@ -4,6 +4,7 @@ import 'package:flutter/services.dart';
 import 'package:material_ui/material_ui.dart';
 
 import '../../src/rust/api/catalog.dart';
+import '../../src/rust/api/extensions.dart' show extensionsView;
 import '../../src/rust/api/library.dart';
 import '../../theme/components.dart';
 import '../../theme/loading_cat.dart';
@@ -11,11 +12,12 @@ import '../../theme/paper.dart';
 import '../library/library_page.dart' show BookCover, openBook;
 import '../library/spines.dart';
 import 'browse.dart' show FeedGrid, InLibraryBadge;
+import 'extensions.dart' show NovelSourcesPage;
 import 'novel_page.dart' show Synopsis;
 import 'places.dart';
 
-/// Cloud & Catalogues (Claude Design "Booktale sources", v5): the cards in Browse › Sources, connecting a place, and
-/// looking through its books.
+/// Cloud & Catalogues (Claude Design "Booktale sources", v5): connecting a place, managing it, and looking
+/// through its books. Its row in Browse › Sources is in browse.dart.
 
 Future<T?> _push<T>(BuildContext context, Widget page, {bool step = false}) {
   // A search's keyboard doesn't come back with its page.
@@ -43,20 +45,25 @@ Future<void> addPlace(BuildContext context) => _push(context, const AddPlacePage
 Future<void> _reconnect(BuildContext context, Place p) =>
     p.kind.cloud ? showCloudSheet(context, p.kind, place: p) : _push(context, ConnectPage(kind: p.kind, place: p));
 
-/// Refresh, Edit and Remove for a place: held on its card, and its page's ⋯.
+/// Pin, Refresh, Edit and Remove for a place: held on its row ([dim]), and its page's ⋯.
 Future<void> placeMenu(
   BuildContext context,
   Place p,
   Rect anchor, {
-  Widget? lifted,
+  bool dim = false,
   VoidCallback? onRefresh,
 }) async {
   final v = await showPopover<String>(
     context,
     anchor: anchor,
-    dim: lifted != null,
-    lifted: lifted,
+    dim: dim,
     items: (context) => [
+      MenuRow(
+        key: const Key('place-pin'),
+        label: p.pinned ? 'Unpin' : 'Pin',
+        icon: 'bookmark',
+        onTap: () => Navigator.of(context).pop('pin'),
+      ),
       if (!p.kind.cloud && !p.locked)
         MenuRow(
           key: const Key('place-refresh'),
@@ -71,7 +78,7 @@ Future<void> placeMenu(
           icon: p.kind.cloud ? 'key' : 'pen',
           onTap: () => Navigator.of(context).pop('edit'),
         ),
-      if (!p.kind.cloud || p.locked) const MenuGap(),
+      const MenuGap(),
       MenuRow(
         key: const Key('place-remove'),
         label: 'Remove',
@@ -83,6 +90,8 @@ Future<void> placeMenu(
   );
   if (!context.mounted) return;
   switch (v) {
+    case 'pin':
+      await Places.pin(p, on: !p.pinned);
     case 'refresh':
       onRefresh != null ? onRefresh() : await _refresh(context, p);
     case 'edit':
@@ -124,7 +133,7 @@ String problemText(PlaceProblem e) => switch (e) {
   PlaceProblem.server => 'The server had a problem. Try again in a moment.',
 };
 
-// ---- Browse › Sources
+// ---- More › Sources, and a service's logo
 
 /// "Cloud & Catalogues", "Novel Sources": a section's name and its one action.
 class SourcesHead extends StatelessWidget {
@@ -163,200 +172,53 @@ class SourcesHead extends StatelessWidget {
   );
 }
 
-List<BoxShadow> get _cardShadow => Paper.t.dark
-    ? const [BoxShadow(color: Color(0x14FFFFFF), spreadRadius: 0.5)]
-    : const [BoxShadow(color: Color(0x244F3D1F), offset: Offset(0, 1), blurRadius: 4)];
-
-/// The Cloud & Catalogues half of Browse › Sources, in a list padded 16 at the sides.
-class PlacesSection extends StatefulWidget {
-  const PlacesSection({super.key});
-
-  @override
-  State<PlacesSection> createState() => _PlacesSectionState();
-}
-
-class _PlacesSectionState extends State<PlacesSection> {
-  var _cloud = false;
-
-  @override
-  void initState() {
-    super.initState();
-    Places.look().ignore();
-    Places.kinds().then((k) {
-      if (mounted && k.any((k) => k.cloud)) setState(() => _cloud = true);
-    }, onError: (_) {});
-  }
-
-  @override
-  Widget build(BuildContext context) => ListenableBuilder(
-    listenable: Places.changed,
-    builder: (context, _) {
-      final places = Places.list;
-      return Column(
-        crossAxisAlignment: CrossAxisAlignment.stretch,
-        children: [
-          SourcesHead(
-            'Cloud & Catalogues',
-            action: places.isEmpty ? null : 'Add',
-            actionKey: const Key('place-add'),
-            onTap: () => addPlace(context),
-          ),
-          const SizedBox(height: 2),
-          if (places.isEmpty) _first(context) else _cards(places),
-          SizedBox(height: places.isEmpty ? 10 : 14),
-        ],
-      );
-    },
-  );
-
-  Widget _cards(List<Place> places) => LayoutBuilder(
-    builder: (context, box) {
-      // Tall enough for the reader's text size.
-      final text = MediaQuery.textScalerOf(context);
-      final height = 122 + 10 + text.scale(20) + text.scale(18) + 12;
-      return SizedBox(
-        height: height,
-        child: OverflowBox(
-          maxWidth: box.maxWidth + 32, // cards scroll to the screen's edges
-          child: ListView.separated(
-            key: const Key('places'),
-            scrollDirection: Axis.horizontal,
-            clipBehavior: Clip.none,
-            padding: const EdgeInsets.symmetric(horizontal: 16),
-            itemCount: places.length,
-            separatorBuilder: (_, _) => const SizedBox(width: 12),
-            itemBuilder: (context, i) => PlaceCard(places[i], key: Key('place-${places[i].id}')),
-          ),
-        ),
-      );
-    },
-  );
-
-  Widget _first(BuildContext context) => Container(
-    key: const Key('places-first'),
-    clipBehavior: Clip.antiAlias,
-    decoration: BoxDecoration(color: Paper.panel, borderRadius: BorderRadius.circular(16), boxShadow: _cardShadow),
-    child: Column(
-      crossAxisAlignment: CrossAxisAlignment.stretch,
-      children: [
-        const ShelfWall(
-          height: 136,
-          child: Align(
-            alignment: Alignment.bottomLeft,
-            child: Padding(
-              padding: EdgeInsets.only(left: 13),
-              // Shrinks a little on a narrow phone, so the last book isn't cut.
-              child: FittedBox(
-                fit: BoxFit.scaleDown,
-                alignment: Alignment.bottomLeft,
-                child: Padding(
-                  padding: EdgeInsets.only(right: 14), // the leaning one's
-                  child: SpineRow([98, 104, 92, 100, 96, 106, 90, 99, 95, 102, 88], lean: true),
-                ),
-              ),
-            ),
-          ),
-        ),
-        Padding(
-          padding: const EdgeInsets.all(16),
-          child: Column(
-            crossAxisAlignment: CrossAxisAlignment.stretch,
-            children: [
-              Text('Keep books somewhere else?', style: Txt.headline),
-              const SizedBox(height: 4),
-              Text(
-                _cloud
-                    ? 'Connect Calibre, Kavita, Komga, BookOrbit, Dropbox or OneDrive, and read them here.'
-                    : 'Connect Calibre, Kavita, Komga, BookOrbit or another catalogue, and read them here.',
-                style: _help,
-              ),
-              const SizedBox(height: 14),
-              PillButton(
-                key: const Key('place-add'),
-                label: _cloud ? 'Add Cloud or Catalogue' : 'Add a Catalogue',
-                onTap: () => addPlace(context),
-              ),
-            ],
-          ),
-        ),
-      ],
-    ),
-  );
-}
-
 /// Help text under a headline: 14 on 20.
 TextStyle get _help => Txt.subhead.copyWith(height: 20 / 14, color: Paper.fg2);
 
-class PlaceCard extends StatelessWidget {
-  const PlaceCard(this.place, {super.key});
+/// The service's own logo (`assets/places/<id>.png`), which belongs to its owner; any other catalogue has an icon.
+class PlaceLogo extends StatelessWidget {
+  const PlaceLogo(this.kind, {super.key, this.size = 30});
 
-  final Place place;
+  final PlaceKind kind;
+  final double size;
 
   @override
   Widget build(BuildContext context) {
-    final off = place.offline != null || place.locked;
-    final face = Container(
-      width: 160,
+    final round = BorderRadius.circular(size * 0.25), own = kind.id != 'other';
+    return Container(
+      width: size,
+      height: size,
+      alignment: Alignment.center,
       clipBehavior: Clip.antiAlias,
-      decoration: BoxDecoration(color: Paper.panel, borderRadius: BorderRadius.circular(16), boxShadow: _cardShadow),
-      child: Column(
-        crossAxisAlignment: CrossAxisAlignment.stretch,
-        children: [
-          Stack(
-            children: [
-              ShelfWall(height: 122, child: PlaceArtView(place)),
-              if (off)
-                Positioned(
-                  left: 8,
-                  top: 8,
-                  child: Container(
-                    width: 26,
-                    height: 26,
-                    alignment: Alignment.center,
-                    decoration: BoxDecoration(color: Paper.panel, shape: BoxShape.circle),
-                    child: BtIcon(place.locked ? 'key' : 'wifi-off', size: 16, color: Paper.danger),
-                  ),
-                ),
-            ],
-          ),
-          Padding(
-            padding: const EdgeInsets.fromLTRB(12, 10, 12, 12),
-            child: Column(
-              crossAxisAlignment: CrossAxisAlignment.start,
-              children: [
-                Text(place.name, style: Txt.button, maxLines: 1, overflow: TextOverflow.ellipsis),
-                Text(
-                  place.line,
-                  maxLines: 1,
-                  overflow: TextOverflow.ellipsis,
-                  style: Txt.footnote.copyWith(color: off ? Paper.danger : Paper.fg2),
-                ),
-              ],
-            ),
-          ),
-        ],
-      ),
-    );
-    return Semantics(
-      button: true,
-      label: '${place.name}, ${place.line}',
-      excludeSemantics: true,
-      child: Pressable(
-        onTap: () => openPlace(context, place),
-        onLongPress: () => placeMenu(
-          context,
-          place,
-          rectOf(context),
-          lifted: Transform.scale(
-            scale: 1.035,
-            child: Material(type: MaterialType.transparency, child: face),
-          ),
-        ),
-        child: face,
-      ),
+      decoration: BoxDecoration(color: own ? null : Paper.accentTint, borderRadius: round),
+      // An edge for the logos on white.
+      foregroundDecoration: own
+          ? BoxDecoration(
+              borderRadius: round,
+              border: Border.all(color: const Color(0x1F000000), width: 0.5),
+            )
+          : null,
+      child: own
+          ? Image.asset(
+              'assets/places/${kind.id}.png',
+              width: size,
+              height: size,
+              filterQuality: FilterQuality.medium,
+              excludeFromSemantics: true,
+            )
+          : BtIcon(kind.icon, size: size * 0.57, color: Paper.accent),
     );
   }
 }
+
+/// A [PlaceLogo] over a page's title.
+Widget _titleLogo(PlaceKind kind) => Align(
+  alignment: Alignment.centerLeft,
+  child: Padding(
+    padding: const EdgeInsets.fromLTRB(4, 8, 0, 12),
+    child: PlaceLogo(kind, size: 56),
+  ),
+);
 
 /// Cloud & Catalogues in More › Sources: every place, and adding one.
 class PlacesPanel extends StatefulWidget {
@@ -384,6 +246,7 @@ class _PlacesPanelState extends State<PlacesPanel> {
           IconRow(
             key: Key('manage-${p.id}'),
             icon: p.kind.icon,
+            logo: PlaceLogo(p.kind),
             label: p.name,
             value: p.trouble ?? p.books,
             onTap: () => _push(context, PlaceDetailPage(place: p)),
@@ -432,13 +295,14 @@ class PlaceDetailPage extends StatelessWidget {
       );
       return TitlePage(
         children: [
+          _titleLogo(p.kind),
           pageTitle(p.name, p.trouble ?? (p.name == p.kind.label ? null : p.kind.label)),
           Group(
             children: [
               if (p.host case final h? when server) fact('Address', h),
               if (p.user.isNotEmpty) fact('User Name', p.user),
               if (p.books != null) fact('Books', grouped(p.count!)),
-              fact('In Your Library', grouped(p.got.length)),
+              fact('In Your Library', grouped(Places.kept(p))),
             ],
           ),
           const SizedBox(height: 12),
@@ -500,10 +364,19 @@ class _AddPlacePageState extends State<AddPlacePage> {
   ({String name, String address})? _found;
   List<PlaceKind> _kinds = [...PlaceKind.all.where((k) => !k.cloud)];
 
+  /// Novel sources there are to get.
+  int? _more;
+
+  void _count() => extensionsView().then(
+    (v) => mounted ? setState(() => _more = v.available.length) : null,
+    onError: (_) {},
+  );
+
   @override
   void initState() {
     super.initState();
     Places.kinds().then((k) => mounted ? setState(() => _kinds = k) : null, onError: (_) {});
+    _count();
     _search();
   }
 
@@ -521,13 +394,20 @@ class _AddPlacePageState extends State<AddPlacePage> {
       k.cloud ? showCloudSheet(context, k) : _push<void>(context, ConnectPage(kind: k, address: address), step: true);
 
   Widget _group(List<PlaceKind> kinds) => Padding(
-    padding: const EdgeInsets.only(top: 24),
+    padding: const EdgeInsets.only(top: 12),
     child: Panel(
       indent: 56,
       radius: 20,
       children: [
         for (final k in kinds)
-          IconRow(key: Key('place-kind-${k.id}'), icon: k.icon, label: k.label, value: k.sub, onTap: () => _pick(k)),
+          IconRow(
+            key: Key('place-kind-${k.id}'),
+            icon: k.icon,
+            logo: PlaceLogo(k),
+            label: k.label,
+            value: k.sub,
+            onTap: () => _pick(k),
+          ),
       ],
     ),
   );
@@ -539,58 +419,66 @@ class _AddPlacePageState extends State<AddPlacePage> {
     final clouds = _kinds.where((k) => k.cloud).toList();
     return TitlePage(
       children: [
-        pageTitle('Add Books From'),
-        Container(
-          clipBehavior: Clip.antiAlias,
-          decoration: BoxDecoration(
-            color: Paper.panel,
-            borderRadius: BorderRadius.circular(16),
-            boxShadow: _cardShadow,
-          ),
-          child: Column(
-            children: [
-              ShelfWall(
-                height: 128,
-                child: found == null
-                    ? const Padding(padding: EdgeInsets.only(bottom: 38), child: _Radar())
-                    : const SpineRow([88, 82, 94, 90, 98, 84, 92]),
-              ),
-              Semantics(
-                liveRegion: true,
-                child: Container(
-                  constraints: const BoxConstraints(minHeight: 68),
-                  padding: const EdgeInsets.symmetric(horizontal: 16),
-                  child: Row(
-                    children: found == null
-                        ? [
-                            Expanded(
-                              child: Text('Looking on this Wi‑Fi…', style: Txt.body.copyWith(color: Paper.fg2)),
+        pageTitle('Add a Source'),
+        // Websites first: most readers come for these, and it is one row.
+        Panel(
+          radius: 20,
+          children: [
+            IconRow(
+              key: const Key('add-websites'),
+              icon: 'extension',
+              label: 'Novel Websites',
+              detail: 'Read chapters online',
+              value: _more == null || _more == 0 ? null : '$_more',
+              onTap: () async {
+                await _push<void>(context, const NovelSourcesPage(more: true));
+                _count();
+              },
+            ),
+          ],
+        ),
+        pageLabel('Your Own Books'),
+        Panel(
+          radius: 20,
+          children: [
+            Semantics(
+              liveRegion: true,
+              child: Container(
+                constraints: const BoxConstraints(minHeight: 60),
+                padding: const EdgeInsets.symmetric(horizontal: 14),
+                child: Row(
+                  children: [
+                    found == null
+                        ? const SizedBox.square(dimension: 30, child: FittedBox(child: _Radar()))
+                        : PlaceLogo(PlaceKind.of('calibre')),
+                    const SizedBox(width: 12),
+                    Expanded(
+                      child: found == null
+                          ? Text('Looking on this Wi‑Fi…', style: Txt.body.copyWith(color: Paper.fg2))
+                          : Column(
+                              mainAxisSize: MainAxisSize.min,
+                              crossAxisAlignment: CrossAxisAlignment.start,
+                              children: [
+                                Text(found.name, style: Txt.body, maxLines: 1, overflow: TextOverflow.ellipsis),
+                                Text(mine == null ? 'Found on this Wi‑Fi' : 'Already connected', style: Txt.footnote),
+                              ],
                             ),
-                          ]
-                        : [
-                            Expanded(
-                              child: Column(
-                                crossAxisAlignment: CrossAxisAlignment.start,
-                                children: [
-                                  Text(found.name, style: Txt.headline, maxLines: 1, overflow: TextOverflow.ellipsis),
-                                  Text(mine == null ? 'Found on this Wi‑Fi' : 'Already connected', style: Txt.footnote),
-                                ],
-                              ),
-                            ),
-                            const SizedBox(width: 12),
-                            TintButton(
-                              key: const Key('place-found'),
-                              label: mine == null ? 'Connect' : 'Open',
-                              onTap: () => mine == null
-                                  ? _pick(PlaceKind.of('calibre'), address: found.address)
-                                  : openPlace(context, mine),
-                            ),
-                          ],
-                  ),
+                    ),
+                    if (found != null) ...[
+                      const SizedBox(width: 12),
+                      TintButton(
+                        key: const Key('place-found'),
+                        label: mine == null ? 'Connect' : 'Open',
+                        onTap: () => mine == null
+                            ? _pick(PlaceKind.of('calibre'), address: found.address)
+                            : openPlace(context, mine),
+                      ),
+                    ],
+                  ],
                 ),
               ),
-            ],
-          ),
+            ),
+          ],
         ),
         _group([..._kinds.where((k) => !k.cloud)]),
         if (clouds.isNotEmpty) _group(clouds),
@@ -858,6 +746,7 @@ class _ConnectPageState extends State<ConnectPage> {
           onTap: _busy ? null : _go,
         ),
         children: [
+          _titleLogo(k),
           pageTitle(
             _asked
                 ? 'Sign In to ${k.id == 'other' ? 'Catalogue' : k.label}'
@@ -1045,7 +934,13 @@ Future<void> showCloudSheet(BuildContext context, PlaceKind k, {Place? place}) =
         mainAxisSize: MainAxisSize.min,
         crossAxisAlignment: CrossAxisAlignment.stretch,
         children: [
-          Text('Connect ${k.label}', style: Txt.section),
+          Row(
+            children: [
+              PlaceLogo(k, size: 36),
+              const SizedBox(width: 12),
+              Expanded(child: Text('Connect ${k.label}', style: Txt.section)),
+            ],
+          ),
           const SizedBox(height: 12),
           fact('key', 'You sign in on ${k.label}’s own page. Booktale never sees your password.'),
           const SizedBox(height: 14),

@@ -237,6 +237,46 @@ class GlassButton extends StatelessWidget {
   );
 }
 
+/// Two header buttons in one glass capsule, a hairline between them: Library's + and •••, Sources' + and ?.
+class GlassPair extends StatelessWidget {
+  const GlassPair(this.first, this.second, {super.key});
+
+  final GlassPairButton first, second;
+
+  @override
+  Widget build(BuildContext context) => Glass(
+    radius: 22,
+    child: Row(
+      mainAxisSize: MainAxisSize.min,
+      children: [
+        first,
+        SizedBox(width: 1, height: 20, child: ColoredBox(color: Palette.of(context).sep)),
+        second,
+      ],
+    ),
+  );
+}
+
+class GlassPairButton extends StatelessWidget {
+  const GlassPairButton({super.key, required this.icon, required this.label, required this.onTap});
+
+  final String icon, label;
+
+  /// Gets the button's own context, for a menu that opens from it.
+  final void Function(BuildContext button)? onTap;
+
+  @override
+  Widget build(BuildContext context) => Semantics(
+    button: true,
+    enabled: onTap != null,
+    label: label,
+    child: Pressable(
+      onTap: onTap == null ? null : () => onTap!(context),
+      child: SizedBox.square(dimension: 44, child: Center(child: BtIcon(icon, size: 24))),
+    ),
+  );
+}
+
 /// Sort & Filter option (Figma 5.41): grey pill, accent tint when picked, faded when the group doesn't apply.
 class OptionChip extends StatelessWidget {
   const OptionChip({super.key, required this.label, required this.on, required this.onTap, this.enabled = true});
@@ -501,9 +541,12 @@ class MenuLabel extends StatelessWidget {
 /// Segmented control (Figma "Segmented": Browse 5.22, novel page tabs 2.1, reader Contents 3.16, search scope
 /// 3.19). One size everywhere: 38 tall track, raised segment, 14 pt labels. Segment keys: `segment-<label>`.
 class Segments extends StatelessWidget {
-  const Segments({super.key, required this.labels, required this.index, required this.onChanged, this.style});
+  const Segments({super.key, required this.labels, required this.index, required this.onChanged, this.style, this.dot});
 
   final List<String> labels;
+
+  /// The segment with something new behind it, and what that is, for screen readers.
+  final (int, String)? dot;
   final int index;
   final ValueChanged<int> onChanged;
 
@@ -538,7 +581,28 @@ class Segments extends StatelessWidget {
                             boxShadow: const [BoxShadow(color: Color(0x1F000000), offset: Offset(0, 2), blurRadius: 6)],
                           )
                         : null,
-                    child: Text(labels[i], maxLines: 1, style: (style ?? Txt.subhead).copyWith(color: i == index ? p.fg : p.fg2)),
+                    child: Row(
+                      mainAxisSize: MainAxisSize.min,
+                      children: [
+                        Flexible(
+                          child: Text(
+                            labels[i],
+                            maxLines: 1,
+                            style: (style ?? Txt.subhead).copyWith(color: i == index ? p.fg : p.fg2),
+                          ),
+                        ),
+                        if (dot case (final at, final news) when at == i)
+                          Semantics(
+                            label: news,
+                            child: Container(
+                              width: 7,
+                              height: 7,
+                              margin: const EdgeInsets.only(left: 6),
+                              decoration: BoxDecoration(color: Paper.accent, shape: BoxShape.circle),
+                            ),
+                          ),
+                      ],
+                    ),
                   ),
                 ),
               ),
@@ -1972,6 +2036,7 @@ class IconRow extends StatelessWidget {
   const IconRow({
     super.key,
     required this.icon,
+    this.logo,
     required this.label,
     this.detail,
     this.value,
@@ -1987,6 +2052,9 @@ class IconRow extends StatelessWidget {
   final bool selected;
 
   final String icon, label;
+
+  /// In place of the icon's tile: a service's own logo, 30 square.
+  final Widget? logo;
   final String? detail, value;
   final Color? detailColor;
   final int? badge;
@@ -2012,13 +2080,14 @@ class IconRow extends StatelessWidget {
           padding: const EdgeInsets.symmetric(horizontal: 14),
           child: Row(
             children: [
-              Container(
-                width: 30,
-                height: 30,
-                alignment: Alignment.center,
-                decoration: BoxDecoration(color: Paper.accentTint, borderRadius: BorderRadius.circular(8)),
-                child: BtIcon(icon, size: 17, color: color ?? Paper.accent),
-              ),
+              logo ??
+                  Container(
+                    width: 30,
+                    height: 30,
+                    alignment: Alignment.center,
+                    decoration: BoxDecoration(color: Paper.accentTint, borderRadius: BorderRadius.circular(8)),
+                    child: BtIcon(icon, size: 17, color: color ?? Paper.accent),
+                  ),
               const SizedBox(width: 12),
               Expanded(
                 child: Column(

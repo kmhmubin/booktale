@@ -2,12 +2,13 @@
 import 'dart:convert';
 import 'dart:io';
 
+import 'package:booktale/features/browse/browse.dart';
 import 'package:booktale/features/browse/extensions.dart';
-import 'package:booktale/features/browse/place_pages.dart';
 import 'package:booktale/features/browse/places.dart';
 import 'package:booktale/src/rust/api/catalog.dart';
 import 'package:booktale/src/rust/api/extensions.dart';
 import 'package:booktale/src/rust/api/library.dart';
+import 'package:booktale/src/rust/api/sources.dart';
 import 'package:booktale/src/rust/frb_generated.dart';
 import 'package:booktale/theme/paper.dart';
 import 'package:flutter/services.dart';
@@ -17,7 +18,7 @@ import 'package:material_ui/material_ui.dart';
 const _titles = ['Moonwell', 'Salt Road Heir', 'Paper Dragons', 'Star-Eater'];
 
 class _Rust implements RustLibApi {
-  final prefs = <String, String>{};
+  final prefs = <String, String>{'browse.tab': 'sources'};
   final library = <int>[];
   final asked = <String>[];
   var up = true;
@@ -110,8 +111,44 @@ class _Rust implements RustLibApi {
   }
 
   @override
-  Future<ExtensionsView> crateApiExtensionsExtensionsView() async =>
-      const ExtensionsView(updates: [], installed: [], available: []);
+  Future<ExtensionsView> crateApiExtensionsExtensionsView() async => ExtensionsView(
+    updates: [if (stale) for (final n in ['Alder', 'Bramble']) _site(n)],
+    installed: const [],
+    available: [_site('Sorrel')],
+  );
+  var stale = false;
+  static ExtensionRow _site(String n) => ExtensionRow(
+    id: n.toLowerCase(),
+    name: n,
+    lang: 'en',
+    version: '1',
+    needsReview: false,
+    nsfw: false,
+    repo: 'r',
+  );
+  @override
+  Future<int> crateApiExtensionsExtensionsUpdateAll() async {
+    stale = false;
+    return 2;
+  }
+
+  @override
+  Future<List<SourceInfo>> crateApiSourcesSourcesList() async => [
+    if (stale || library.isNotEmpty)
+      for (final n in ['Alder', 'Bramble', 'Zinnia'])
+        SourceInfo(
+          id: n.toLowerCase(),
+          name: n,
+          baseUrl: '',
+          lang: 'en',
+          filters: const [],
+          pinned: false,
+          nsfw: false,
+          byAuthor: false,
+        ),
+  ];
+  @override
+  Future<Uint8List?> crateApiExtensionsSourceIcon({required String id}) async => null;
   @override
   Future<int> crateApiExtensionsExtensionsRefresh() async => 0;
   @override
@@ -156,18 +193,16 @@ void main() {
     await t.pumpWidget(
       MaterialApp(
         theme: Paper.theme(),
-        home: Scaffold(
-          body: ListView(padding: const EdgeInsets.all(16), children: const [PlacesSection()]),
-        ),
+        home: const Scaffold(body: BrowsePage()),
       ),
     );
     await settle(t);
-    expect(find.text('Keep books somewhere else?'), findsOneWidget);
-    expect(find.textContaining('Dropbox'), findsNothing, reason: 'this build has no Dropbox key');
+    expect(find.text('No Sources Yet'), findsOneWidget);
 
-    await t.tap(find.byKey(const Key('place-add')));
+    await t.tap(find.byKey(const Key('source-add')));
     await settle(t);
-    expect(find.text('Dropbox'), findsNothing);
+    expect(find.text('Dropbox'), findsNothing, reason: 'this build has no Dropbox key');
+    expect(find.text('Novel Websites'), findsOneWidget);
     // Kavita's link has its own key: never a password page.
     await t.tap(find.text('Kavita'));
     await settle(t);
@@ -262,7 +297,28 @@ void main() {
     // Back goes to where Add was tapped, past the form.
     await t.tap(find.bySemanticsLabel('Back').last);
     await settle(t);
-    expect(find.byType(PlaceCard), findsOneWidget);
+    // One list: a new server is pinned, websites follow, and updates say so in all three places.
+    expect(find.text('Pinned'), findsOneWidget);
+    expect(find.text('1,284 books'), findsOneWidget);
+    rust.stale = true;
+    await t.pumpWidget(const SizedBox());
+    await t.pumpWidget(MaterialApp(theme: Paper.theme(), home: const Scaffold(body: BrowsePage())));
+    await settle(t);
+    expect(find.text('2 Updates'), findsOneWidget);
+    expect(find.text('Update available'), findsNWidgets(2));
+    expect(find.bySemanticsLabel(RegExp('Sources\\s+Update available')), findsOneWidget);
+    double y(String name) => t.getTopLeft(find.text(name)).dy;
+    expect(y('Calibre') < y('Alder') && y('Bramble') < y('Zinnia'), isTrue);
+    await t.longPress(find.text('Calibre'));
+    await settle(t);
+    await t.tap(find.byKey(const Key('place-pin')));
+    await settle(t);
+    expect(find.text('Pinned'), findsNothing);
+    expect(y('Bramble') < y('Calibre') && y('Calibre') < y('Zinnia'), isTrue, reason: 'A to Z with the rest');
+    await t.tap(find.byKey(const Key('source-update-all')));
+    await settle(t);
+    expect(find.text('2 Updates'), findsNothing);
+    expect(find.text('Update available'), findsNothing);
 
     // The same place is managed from More › Sources.
     await t.pumpWidget(MaterialApp(theme: Paper.theme(), home: const SourcesPage()));

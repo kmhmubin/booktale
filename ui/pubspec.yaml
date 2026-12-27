@@ -42,6 +42,7 @@ flutter:
     - assets/shelf/
     - assets/app-icons/
     - assets/trackers/
+    - assets/places/
     - assets/golpo.riv
     - assets/licenses.txt
   fonts:

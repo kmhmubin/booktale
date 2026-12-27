@@ -67,7 +67,9 @@ Downloaded by the reader and not included:
 Series data in tracking comes from the service the reader signs in to. MangaBaka's data is CC BY-NC-SA 4.0
 (https://mangabaka.org/about/data-license).
 
-Names and logos of the tracking services belong to their owners.
+Names and logos of the tracking services, book servers and cloud drives (ui/assets/trackers, ui/assets/places) belong
+to their owners. They are shown only to name the service, are not covered by this licence, and imply no endorsement.
+Calibre: GPL-3.0. Kavita: GPL-3.0. Komga: MIT. BookOrbit: AGPL-3.0.
 --------------------------------------------------------------------------------
 Booktale
 Mihon
@@ -2422,7 +2424,7 @@ base64
 
 The MIT License (MIT)
 
-Copyright (c) 2025 Alice Maz, Marshall Pierce
+Copyright (c) 2015 Alice Maz
 
 Permission is hereby granted, free of charge, to any person obtaining a copy
 of this software and associated documentation files (the "Software"), to deal
@@ -2446,7 +2448,7 @@ base64
 
 The MIT License (MIT)
 
-Copyright (c) 2015 Alice Maz
+Copyright (c) 2025 Alice Maz, Marshall Pierce
 
 Permission is hereby granted, free of charge, to any person obtaining a copy
 of this software and associated documentation files (the "Software"), to deal
@@ -3507,7 +3509,7 @@ Apache License
 --------------------------------------------------------------------------------
 crypto-common
 
-Copyright (c) 2021 RustCrypto Developers
+Copyright (c) 2021-2026 RustCrypto Developers
 
 Permission is hereby granted, free of charge, to any
 person obtaining a copy of this software and associated
@@ -3535,7 +3537,7 @@ DEALINGS IN THE SOFTWARE.
 --------------------------------------------------------------------------------
 crypto-common
 
-Copyright (c) 2021-2026 RustCrypto Developers
+Copyright (c) 2021 RustCrypto Developers
 
 Permission is hereby granted, free of charge, to any
 person obtaining a copy of this software and associated
@@ -5712,7 +5714,7 @@ limitations under the License.
 --------------------------------------------------------------------------------
 getrandom
 
-Copyright (c) 2018-2026 The rust-random Project Developers
+Copyright (c) 2018-2024 The rust-random Project Developers
 Copyright (c) 2014 The Rust Project Developers
 
 Permission is hereby granted, free of charge, to any
@@ -5741,7 +5743,7 @@ DEALINGS IN THE SOFTWARE.
 --------------------------------------------------------------------------------
 getrandom
 
-Copyright (c) 2018-2024 The rust-random Project Developers
+Copyright (c) 2018-2026 The rust-random Project Developers
 Copyright (c) 2014 The Rust Project Developers
 
 Permission is hereby granted, free of charge, to any

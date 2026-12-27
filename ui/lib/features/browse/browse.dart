@@ -20,8 +20,11 @@ import 'package:flutter_rust_bridge/flutter_rust_bridge_for_generated.dart' show
 import '../../src/rust/api/library.dart' show appPref, removeBooks, restoreBooks, setAppPref;
 import '../library/library_page.dart' show BookCover, libraryChanged;
 import '../../src/rust/api/extensions.dart'
-    show ExtensionsView, extensionsView, extensionsRefresh, extensionsUpdateAll, sourceIcon;
-import 'place_pages.dart' show PlacesSection, SourcesHead;
+    show ExtensionRow, ExtensionsView, extensionsView, extensionsRefresh, extensionsUpdateAll, sourceIcon;
+import '../more/settings_help.dart' show extensionsFaq;
+import '../../theme/faq.dart' show showHelp;
+import 'place_pages.dart' show PlaceLogo, addPlace, openPlace, placeMenu;
+import 'places.dart' show Place, Places;
 import 'extensions.dart';
 import 'for_you.dart';
 import 'links.dart';
@@ -58,6 +61,7 @@ class _BrowsePageState extends State<BrowsePage> {
   void initState() {
     super.initState();
     _reload();
+    Places.look().ignore();
     if (!_refreshed) {
       _refreshed = true;
       extensionsRefresh().then((_) => _reload()).catchError((_) {});
@@ -73,16 +77,26 @@ class _BrowsePageState extends State<BrowsePage> {
     }
   });
 
-  bool _hasUpdate(SourceInfo s) => _ext?.updates.any((u) => u.id == s.id) ?? false;
-
-  Future<void> _extensions() async {
-    await Navigator.of(context).push(MaterialPageRoute<void>(builder: (_) => const NovelSourcesPage(more: true)));
+  Future<void> _go(Widget page) async {
+    await Navigator.of(context).push(MaterialPageRoute<void>(builder: (_) => page));
     _reload();
   }
 
+  Future<void> _extensions() => _go(const NovelSourcesPage(more: true));
+
+  /// +: a website's source, or somewhere the reader's own books are.
+  Future<void> _add() async {
+    await addPlace(context);
+    if (mounted) _reload();
+  }
+
+  var _updating = false;
+
   Future<void> _update() async {
+    setState(() => _updating = true);
     final n = await extensionsUpdateAll().catchError((_) => 0);
     if (!mounted) return;
+    setState(() => _updating = false);
     Toast.show(
       context,
       n == 0 ? l10n.couldntUpdate : '$n source${n == 1 ? '' : 's'} updated',
@@ -125,27 +139,56 @@ class _BrowsePageState extends State<BrowsePage> {
     if (v == 'web') openInBrowser(s.baseUrl);
   }
 
-  Widget _group(String label, List<SourceInfo> sources, {required bool first}) => Column(
-    crossAxisAlignment: CrossAxisAlignment.start,
-    children: [
-      Padding(
-        padding: EdgeInsets.only(left: 4, top: first ? 2 : 24, bottom: 8),
-        child: Text(label, style: Txt.footnote),
-      ),
-      Panel(
-        children: [
-          for (final s in sources)
-            _SourceRow(
-              key: Key('source-${s.id}'),
-              source: s,
-              onTap: () => _open(s),
-              onHold: (r) => _sourceMenu(s, r),
-              onUpdate: _hasUpdate(s) ? _update : null,
-            ),
-        ],
-      ),
-    ],
-  );
+  /// One list: where a book comes from is the reader's question, not how. What they pinned, then the rest A to Z.
+  List<Widget> _all(List<SourceInfo> sources) {
+    final updates = {for (final u in _ext?.updates ?? const <ExtensionRow>[]) u.id};
+    final several = {for (final s in sources) s.lang}.length > 1;
+    Widget place(Place p) => _SourceRow(
+      key: Key('place-${p.id}'),
+      // Off is a fact, not a fault: it fades. Red is for what the reader has to do.
+      logo: Opacity(opacity: p.offline == null || p.locked ? 1 : 0.45, child: PlaceLogo(p.kind, size: 40)),
+      name: p.name,
+      detail: p.trouble ?? p.books ?? (p.name == p.kind.label ? null : p.kind.label),
+      detailColor: p.locked ? Paper.danger : null,
+      onTap: () => openPlace(context, p),
+      onHold: (r) => placeMenu(context, p, r, dim: true),
+    );
+    Widget source(SourceInfo s) => _SourceRow(
+      key: Key('source-${s.id}'),
+      logo: SourceLogo(s.id, s.name),
+      name: s.name,
+      adult: s.nsfw,
+      detail: updates.contains(s.id)
+          ? l10n.updateAvailable
+          : [if (several) langName(s.lang), if (s.lastUsed case final t?) lastUsed(t.toInt())].join(' · '),
+      detailColor: updates.contains(s.id) ? Paper.accent : null,
+      onTap: () => _open(s),
+      onHold: (r) => _sourceMenu(s, r),
+    );
+    final pinned = [
+      for (final p in Places.list)
+        if (p.pinned) place(p),
+      for (final s in sources) // already in pin order
+        if (s.pinned) source(s),
+    ];
+    final rest = [
+      for (final p in Places.list)
+        if (!p.pinned) (p.name, place(p)),
+      for (final s in sources)
+        if (!s.pinned) (s.name, source(s)),
+    ]..sort((a, b) => a.$1.toLowerCase().compareTo(b.$1.toLowerCase()));
+    return [
+      if (_ext case final v? when v.updates.isNotEmpty) ...[
+        const SizedBox(height: 18),
+        _UpdatesCard(names: [for (final u in v.updates) u.name], busy: _updating, onUpdate: _update, onOpen: () => _go(const NovelSourcesPage())),
+      ],
+      if (pinned.isNotEmpty) ...[pageLabel(l10n.pinned), Panel(children: pinned)],
+      if (rest.isNotEmpty) ...[
+        if (pinned.isNotEmpty) pageLabel(l10n.allSources) else const SizedBox(height: 18),
+        Panel(children: [for (final (_, row) in rest) row]),
+      ],
+    ];
+  }
 
   @override
   Widget build(BuildContext context) {
@@ -155,9 +198,28 @@ class _BrowsePageState extends State<BrowsePage> {
       color: Paper.bg,
       child: Stack(
         children: [
-          NotificationListener<ScrollNotification>(onNotification: watchScroll(_edge), child: _list(top, sources)),
+          NotificationListener<ScrollNotification>(onNotification: watchScroll(_edge), child: ListenableBuilder(listenable: Places.changed, builder: (_, _) => _list(top, sources))),
           ScrollEdge(shown: _edge, title: l10n.browse, top: 15),
-          if (_tab == 0) Positioned(top: top + 15, right: 16, child: _menuButton()),
+          Positioned(
+            top: top + 15,
+            right: 16,
+            child: _tab == 0
+                ? _menuButton()
+                : GlassPair(
+                    GlassPairButton(
+                      key: const Key('source-add'),
+                      icon: 'add',
+                      label: 'Add a Source',
+                      onTap: (_) => _add(),
+                    ),
+                    GlassPairButton(
+                      key: const Key('help'),
+                      icon: 'help',
+                      label: 'Help',
+                      onTap: (_) => showHelp(context, 'About Sources', faq: extensionsFaq),
+                    ),
+                  ),
+          ),
         ],
       ),
     );
@@ -194,6 +256,7 @@ class _BrowsePageState extends State<BrowsePage> {
           Segments(
             labels: [l10n.forYou, l10n.sources],
             index: _tab,
+            dot: (_ext?.updates.isEmpty ?? true) ? null : (1, l10n.updateAvailable),
             onChanged: (i) {
               setState(() => _tab = i);
               setAppPref(key: 'browse.tab', value: i == 1 ? 'sources' : 'foryou').ignore();
@@ -210,39 +273,21 @@ class _BrowsePageState extends State<BrowsePage> {
                 onFindSources: _extensions,
               )
           else ...[
-            // Claude Design "Booktale sources" v5: the reader's own books first, then the web's.
-            const SizedBox(height: 14),
-            const PlacesSection(),
-            const SizedBox(height: 4),
-            SourcesHead(
-              'Novel Sources',
-              action: sources.isEmpty ? null : 'Get More',
-              actionKey: const Key('browse-extensions'),
-              onTap: _extensions,
-            ),
-            if (_sources != null && sources.isEmpty)
+            if (_sources != null && sources.isEmpty && Places.list.isEmpty)
               // No Sources (5.26).
               Padding(
-                padding: const EdgeInsets.only(top: 14, bottom: 24),
+                padding: const EdgeInsets.only(top: 40, bottom: 24),
                 child: StateView(
                   key: const Key('no-sources'),
                   art: Golpo('Add Source'),
                   title: l10n.noSourcesYet,
-                  text: l10n.sourcesLoadNovelsFromWebsitesBooktale,
-                  action: l10n.findSources,
-                  onAction: _extensions,
+                  text: l10n.noSourcesHint,
+                  action: l10n.addSource,
+                  onAction: _add,
                 ),
-              ),
-            // Pinned first (5.22); the list comes pinned-first in pin order.
-            for (final (i, (label, rows)) in [
-              if (sources.any((s) => s.pinned)) (l10n.pinned, [...sources.where((s) => s.pinned)]),
-              for (final l in {
-                for (final s in sources)
-                  if (!s.pinned) s.lang,
-              })
-                (langName(l), [...sources.where((s) => !s.pinned && s.lang == l)]),
-            ].indexed)
-              _group(label, rows, first: i == 0),
+              )
+            else if (_sources != null)
+              ..._all(sources),
             const SizedBox(height: 10),
             Padding(
               padding: const EdgeInsets.symmetric(horizontal: 4),
@@ -321,55 +366,128 @@ class AdultLabel extends StatelessWidget {
 }
 
 class _SourceRow extends StatelessWidget {
-  const _SourceRow({super.key, required this.source, required this.onTap, required this.onHold, this.onUpdate});
+  const _SourceRow({
+    super.key,
+    required this.logo,
+    required this.name,
+    this.adult = false,
+    this.detail,
+    this.detailColor,
+    required this.onTap,
+    required this.onHold,
+  });
 
-  final SourceInfo source;
+  final Widget logo;
+  final String name;
+  final bool adult;
+  final String? detail;
+  final Color? detailColor;
   final VoidCallback onTap;
   final ValueChanged<Rect> onHold;
 
-  /// Set when the extension has an update (5.22 "Update available").
-  final VoidCallback? onUpdate;
-
   @override
-  Widget build(BuildContext context) => GestureDetector(
-    behavior: HitTestBehavior.opaque,
-    onTap: onTap,
-    onLongPress: () => onHold(rectOf(context)),
-    child: SizedBox(
-      height: 60,
-      child: Row(
-        children: [
-          const SizedBox(width: 14),
-          SourceLogo(source.id, source.name),
-          const SizedBox(width: 12),
-          Expanded(
-            child: Column(
-              mainAxisAlignment: MainAxisAlignment.center,
-              crossAxisAlignment: CrossAxisAlignment.start,
-              children: [
-                Row(
-                  children: [
-                    Flexible(
-                      child: Text(source.name, style: Txt.body, maxLines: 1, overflow: TextOverflow.ellipsis),
+  Widget build(BuildContext context) => Semantics(
+    button: true,
+    child: Pressable(
+      onTap: onTap,
+      onLongPress: () => onHold(rectOf(context)),
+      highlight: Paper.selected,
+      child: ConstrainedBox(
+        constraints: const BoxConstraints(minHeight: 60),
+        child: Row(
+          children: [
+            const SizedBox(width: 14),
+            logo,
+            const SizedBox(width: 12),
+            Expanded(
+              child: Column(
+                mainAxisSize: MainAxisSize.min,
+                crossAxisAlignment: CrossAxisAlignment.start,
+                children: [
+                  Row(
+                    children: [
+                      Flexible(child: Text(name, style: Txt.body, maxLines: 1, overflow: TextOverflow.ellipsis)),
+                      if (adult) const AdultLabel(),
+                    ],
+                  ),
+                  if (detail case final d? when d.isNotEmpty)
+                    Text(
+                      d,
+                      maxLines: 1,
+                      overflow: TextOverflow.ellipsis,
+                      style: Txt.footnote.copyWith(color: detailColor ?? Paper.fg2),
                     ),
-                    if (source.nsfw) const AdultLabel(),
-                  ],
-                ),
-                if (onUpdate != null)
-                  Text(l10n.updateAvailable, style: Txt.footnote.copyWith(color: Paper.accent))
-                else if (source.lastUsed case final t?)
-                  Text(lastUsed(t.toInt()), style: Txt.footnote.copyWith(color: Paper.fg2)),
-              ],
+                ],
+              ),
             ),
-          ),
-          if (onUpdate != null)
-            TintButton(label: l10n.update, onTap: onUpdate)
-          else
+            const SizedBox(width: 8),
             BtIcon('chev-right', size: 15, color: Paper.fg2),
-          const SizedBox(width: 14),
-        ],
+            const SizedBox(width: 14),
+          ],
+        ),
       ),
     ),
+  );
+}
+
+/// Updates waiting, over the list: which sources, and one button for all of them.
+class _UpdatesCard extends StatelessWidget {
+  const _UpdatesCard({required this.names, required this.busy, required this.onUpdate, required this.onOpen});
+
+  final List<String> names;
+  final bool busy;
+  final VoidCallback onUpdate, onOpen;
+
+  @override
+  Widget build(BuildContext context) => Panel(
+    children: [
+      Pressable(
+        key: const Key('source-updates'),
+        onTap: onOpen,
+        highlight: Paper.selected,
+        child: ConstrainedBox(
+          constraints: const BoxConstraints(minHeight: 60),
+          child: Row(
+            children: [
+              const SizedBox(width: 14),
+              Container(
+                width: 40,
+                height: 40,
+                alignment: Alignment.center,
+                decoration: BoxDecoration(color: Paper.accentTint, borderRadius: BorderRadius.circular(10)),
+                child: BtIcon('refresh', size: 21, color: Paper.accent),
+              ),
+              const SizedBox(width: 12),
+              Expanded(
+                child: Column(
+                  mainAxisSize: MainAxisSize.min,
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  children: [
+                    Text(names.length == 1 ? '1 Update' : '${names.length} Updates', style: Txt.headline),
+                    Text(
+                      names.join(', '),
+                      maxLines: 1,
+                      overflow: TextOverflow.ellipsis,
+                      style: Txt.footnote.copyWith(color: Paper.fg2),
+                    ),
+                  ],
+                ),
+              ),
+              const SizedBox(width: 8),
+              if (busy)
+                LoadingCat.small(color: Paper.accent)
+              else
+                TintButton(
+                  key: const Key('source-update-all'),
+                  label: names.length == 1 ? l10n.update : 'Update All',
+                  onTap: onUpdate,
+                ),
+              const SizedBox(width: 14),
+            ],
+          ),
+        ),
+      ),
+    ],
   );
 }
 

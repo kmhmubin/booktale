@@ -65,4 +65,6 @@ Downloaded by the reader and not included:
 Series data in tracking comes from the service the reader signs in to. MangaBaka's data is CC BY-NC-SA 4.0
 (https://mangabaka.org/about/data-license).
 
-Names and logos of the tracking services belong to their owners.
+Names and logos of the tracking services, book servers and cloud drives (ui/assets/trackers, ui/assets/places) belong
+to their owners. They are shown only to name the service, are not covered by this licence, and imply no endorsement.
+Calibre: GPL-3.0. Kavita: GPL-3.0. Komga: MIT. BookOrbit: AGPL-3.0.

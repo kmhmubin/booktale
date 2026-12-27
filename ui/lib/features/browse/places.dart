@@ -12,7 +12,7 @@ import '../../src/rust/api/library.dart';
 import '../../theme/components.dart';
 import '../../theme/paper.dart';
 import '../library/bookshelf.dart' show paintPlank;
-import '../library/library_page.dart' show BookCover, libraryChanged;
+import '../library/library_page.dart' show libraryChanged;
 import '../library/spines.dart';
 import '../reader/pdf_import.dart';
 
@@ -93,9 +93,6 @@ class PlaceKind {
   static PlaceKind of(String id) => all.firstWhere((k) => k.id == id, orElse: () => all.firstWhere((k) => k.id == 'other'));
 }
 
-/// A book shown on a place's card.
-typedef PlaceArt = ({String title, String? cover});
-
 class Place {
   Place({required this.id, required this.kind, required this.name});
 
@@ -108,12 +105,14 @@ class Place {
 
   /// Cloud drives: the refresh token.
   String token = '';
-  List<PlaceArt> art = [];
   String _sealed = '';
 
   /// The seal didn't open (another phone's, or the key was lost): it has to be connected again.
   var locked = false;
   int? count;
+
+  /// At the top of Browse › Sources. A place is, until the reader says otherwise: they went to the trouble of adding it.
+  var pinned = true;
 
   /// When it stopped answering.
   DateTime? offline;
@@ -171,6 +170,7 @@ abstract final class Places {
           Place(id: m['id'] as String, kind: PlaceKind.of(m['kind'] as String), name: m['name'] as String)
             .._sealed = m['sealed'] as String? ?? ''
             ..count = m['count'] as int?
+            ..pinned = m['pinned'] as bool? ?? true
             ..offline = m['offline'] == null ? null : DateTime.fromMillisecondsSinceEpoch(m['offline'] as int)
             ..got = (m['got'] as Map? ?? {}).cast<String, int>(),
       ];
@@ -185,8 +185,7 @@ abstract final class Places {
           ..address = m['address'] as String
           ..user = m['user'] as String
           ..pass = m['pass'] as String
-          ..token = m['token'] as String
-          ..art = [for (final a in m['art'] as List) (title: a[0] as String, cover: a[1] as String?)];
+          ..token = m['token'] as String;
         if (!p.kind.cloud) placeLogin(address: p.address, user: p.user, pass: p.pass);
       }
     }
@@ -200,9 +199,6 @@ abstract final class Places {
       'user': p.user,
       'pass': p.pass,
       'token': p.token,
-      'art': [
-        for (final a in p.art) [a.title, a.cover],
-      ],
     });
     p._sealed = await _screen.invokeMethod<String>('seal', private) ?? '';
   }
@@ -219,6 +215,7 @@ abstract final class Places {
             'name': p.name,
             'sealed': p._sealed,
             'count': p.count,
+            'pinned': p.pinned,
             'offline': p.offline?.millisecondsSinceEpoch,
             'got': p.got,
           },
@@ -234,6 +231,11 @@ abstract final class Places {
     p.offline = null;
     homes.remove(p.id);
     await _save();
+  }
+
+  static Future<void> pin(Place p, {required bool on}) {
+    p.pinned = on;
+    return _save();
   }
 
   static Place make(PlaceKind kind) => Place(
@@ -267,15 +269,9 @@ abstract final class Places {
     try {
       final h = await placeHome(address: p.address);
       homes[p.id] = h;
-      final show = [...h.fresh, ...h.all.entries].where((e) => e.cover != null).take(4);
-      final art = <PlaceArt>[for (final e in show) (title: e.title, cover: e.cover)];
       p
         ..count = h.total
         ..offline = null;
-      if (art.toString() != p.art.toString()) {
-        p.art = art;
-        await _seal(p);
-      }
       await _save();
       return h;
     } on PlaceProblem catch (e) {
@@ -289,7 +285,7 @@ abstract final class Places {
 
   static var _looked = false;
 
-  /// Once a run, quietly: new counts and covers on the cards, and which servers are off.
+  /// Once a run, quietly: new counts, and which servers are off.
   static Future<void> look() async {
     await load();
     if (_looked) return;
@@ -369,6 +365,9 @@ abstract final class Places {
     final id = p.got[key];
     return id != null && _library.contains(id) ? id : null;
   }
+
+  /// How many downloaded from here are still in the library.
+  static int kept(Place p) => p.got.values.where(_library.contains).length;
 
   static final _percent = <String, int>{};
 
@@ -556,166 +555,6 @@ class _ShelfWallState extends State<ShelfWall> {
       ),
     ),
   );
-}
-
-const _standing = [BoxShadow(color: Color(0x571E1206), offset: Offset(2, 1), blurRadius: 4)];
-
-/// A small book, spine out, drawn like the Bookshelf's.
-class SpineArt extends StatefulWidget {
-  const SpineArt(this.art, {super.key, required this.width, required this.height});
-
-  final PlaceArt art;
-  final double width, height;
-
-  @override
-  State<SpineArt> createState() => _SpineArtState();
-}
-
-class _SpineArtState extends State<SpineArt> {
-  late var _book = _of(widget.art);
-
-  static BookItem _of(PlaceArt a) => BookItem(
-    id: 0,
-    title: a.title,
-    coverUrl: a.cover,
-    totalChapters: 0,
-    addedAt: 0,
-    latestChapterAt: 0,
-    unread: 0,
-    downloaded: false,
-    pdf: false,
-    pdfAsText: false,
-  );
-
-  double get _px => MediaQuery.devicePixelRatioOf(context);
-
-  @override
-  void didChangeDependencies() {
-    super.didChangeDependencies();
-    _draw();
-  }
-
-  @override
-  void didUpdateWidget(SpineArt old) {
-    super.didUpdateWidget(old);
-    if (old.art == widget.art) return;
-    _book = _of(widget.art);
-    _draw();
-  }
-
-  void _draw() {
-    if (Spines.spine(_book, ribbon: false, px: _px) != null) return;
-    Spines.loadSpine(_book, ribbon: false, px: _px, onDrawn: () => mounted ? setState(() {}) : null).ignore();
-  }
-
-  @override
-  Widget build(BuildContext context) {
-    final image = Spines.spine(_book, ribbon: false, px: _px);
-    return Container(
-      width: widget.width,
-      height: widget.height,
-      decoration: BoxDecoration(color: Spines.toneOf(widget.art.title), boxShadow: _standing),
-      child: image == null ? null : RawImage(image: image, fit: BoxFit.fill, filterQuality: FilterQuality.medium),
-    );
-  }
-}
-
-/// Spines for the cards with no books of their own yet: titles anyone may use.
-const classics = <PlaceArt>[
-  (title: 'Emma', cover: null),
-  (title: 'Dracula', cover: null),
-  (title: 'The Time Machine', cover: null),
-  (title: 'Jane Eyre', cover: null),
-  (title: 'Moby-Dick', cover: null),
-  (title: 'Little Women', cover: null),
-  (title: 'Frankenstein', cover: null),
-  (title: 'Middlemarch', cover: null),
-  (title: 'Treasure Island', cover: null),
-  (title: 'The Secret Garden', cover: null),
-  (title: 'Persuasion', cover: null),
-];
-
-/// A row of [classics] with these heights; [lean] tips the last one over.
-class SpineRow extends StatelessWidget {
-  const SpineRow(this.heights, {super.key, this.lean = false});
-
-  final List<double> heights;
-  final bool lean;
-
-  @override
-  Widget build(BuildContext context) => Row(
-    mainAxisSize: MainAxisSize.min,
-    crossAxisAlignment: CrossAxisAlignment.end,
-    children: [
-      for (final (i, h) in heights.indexed) ...[
-        if (i > 0) const SizedBox(width: 2),
-        if (lean && i == heights.length - 1)
-          Transform.translate(
-            offset: const Offset(14, 0),
-            child: Transform.rotate(
-              angle: -9 * math.pi / 180,
-              alignment: Alignment.bottomRight,
-              child: SpineArt(classics[i], width: (h * 0.285).roundToDouble(), height: h),
-            ),
-          )
-        else
-          SpineArt(classics[i], width: (h * 0.285).roundToDouble(), height: h),
-      ],
-    ],
-  );
-}
-
-/// What stands on a place's card: a cover among spines, or a folder.
-class PlaceArtView extends StatelessWidget {
-  const PlaceArtView(this.place, {super.key});
-
-  final Place place;
-
-  @override
-  Widget build(BuildContext context) {
-    if (place.kind.cloud) {
-      return const Align(
-        alignment: Alignment.bottomLeft,
-        child: Padding(padding: EdgeInsets.only(left: 26), child: FolderArt(width: 108)),
-      );
-    }
-    final own = place.art;
-    PlaceArt at(int i) => i < own.length ? own[i] : classics[i];
-    final row = Row(
-      mainAxisSize: MainAxisSize.min,
-      crossAxisAlignment: CrossAxisAlignment.end,
-      children: [
-        SpineArt(at(1), width: 24, height: 86),
-        const SizedBox(width: 2),
-        Container(
-          width: 63,
-          height: 94,
-          decoration: const BoxDecoration(boxShadow: _standing),
-          child: ClipRRect(
-            borderRadius: const BorderRadius.horizontal(left: Radius.circular(1), right: Radius.circular(3)),
-            child: BookCover(title: at(0).title, url: at(0).cover, radius: 0),
-          ),
-        ),
-        const SizedBox(width: 2),
-        SpineArt(at(2), width: 25, height: 90),
-        const SizedBox(width: 2),
-        SpineArt(at(3), width: 22, height: 80),
-      ],
-    );
-    if (place.offline == null && !place.locked) return row;
-    return Opacity(
-      opacity: 0.45,
-      child: ColorFiltered(
-        colorFilter: const ColorFilter.matrix([
-          0.2126, 0.7152, 0.0722, 0, 0, //
-          0.2126, 0.7152, 0.0722, 0, 0, //
-          0.2126, 0.7152, 0.0722, 0, 0, //
-          0, 0, 0, 1, 0,
-        ]),
-        child: row,
-      ),
-    );
-  }
 }
 
 /// An open folder with pages in it, for the cloud drives.

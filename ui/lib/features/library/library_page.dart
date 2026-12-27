@@ -484,19 +484,6 @@ class _LibraryPageState extends State<LibraryPage> {
   }
 
   /// Half of the + | ••• capsule.
-  Widget _headerButton(String key, String icon, String label, void Function(BuildContext button)? onTap) => Builder(
-    builder: (button) => Semantics(
-      button: true,
-      enabled: onTap != null,
-      label: label,
-      child: Pressable(
-        key: Key(key),
-        onTap: onTap == null ? null : () => onTap(button),
-        child: SizedBox.square(dimension: 44, child: Center(child: BtIcon(icon, size: 24))),
-      ),
-    ),
-  );
-
   /// + menu: a file, or a place books are kept (Claude Design "Booktale sources" v5).
   Future<void> _addMenu(BuildContext button) async {
     await Places.load();
@@ -901,15 +888,18 @@ class _LibraryPageState extends State<LibraryPage> {
                   )
                 else
                   // + opens where books can come from; ••• the view and shelves.
-                  Glass(
-                    radius: 22,
-                    child: Row(
-                      mainAxisSize: MainAxisSize.min,
-                      children: [
-                        _headerButton('library-add', 'add', 'Add Books', _importing ? null : _addMenu),
-                        SizedBox(width: 1, height: 20, child: ColoredBox(color: Palette.of(context).sep)),
-                        _headerButton('library-more', 'more', 'Library Menu', _moreMenu),
-                      ],
+                  GlassPair(
+                    GlassPairButton(
+                      key: const Key('library-add'),
+                      icon: 'add',
+                      label: 'Add Books',
+                      onTap: _importing ? null : _addMenu,
+                    ),
+                    GlassPairButton(
+                      key: const Key('library-more'),
+                      icon: 'more',
+                      label: 'Library Menu',
+                      onTap: _moreMenu,
                     ),
                   ),
               ],

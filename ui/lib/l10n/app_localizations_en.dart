@@ -712,14 +712,17 @@ class AppLocalizationsEn extends AppLocalizations {
   String get sources => 'Sources';
 
   @override
+  String get allSources => 'All Sources';
+
+  @override
+  String get addSource => 'Add a Source';
+
+  @override
+  String get noSourcesHint =>
+      'Add a website to read novels from, or a server where you keep your own books.';
+
+  @override
   String get noSourcesYet => 'No Sources Yet';
-
-  @override
-  String get sourcesLoadNovelsFromWebsitesBooktale =>
-      'Sources load novels from websites. Booktale doesn’t host any novels.';
-
-  @override
-  String get findSources => 'Find Sources';
 
   @override
   String get pinned => 'Pinned';
@@ -1299,9 +1302,6 @@ class AppLocalizationsEn extends AppLocalizations {
 
   @override
   String get on => 'On';
-
-  @override
-  String get allSources => 'All Sources';
 
   @override
   String get suggested => 'Suggested';
