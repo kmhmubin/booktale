@@ -62,7 +62,7 @@ Future<void> pickBookFiles(BuildContext context, {required VoidCallback onStart}
       if (context.mounted) Toast.show(context, 'Added ${f.name}', icon: 'tick', done: true);
     } catch (e) {
       if (e is PdfProblem && e.canceled) continue;
-      if (context.mounted) Toast.show(context, 'Couldn’t add ${f.name}: $e');
+      if (context.mounted) Toast.show(context, 'Couldn’t add ${f.name}: $e', icon: 'alert');
     }
   }
   libraryChanged.value++;

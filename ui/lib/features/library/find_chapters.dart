@@ -57,7 +57,7 @@ Future<int?> showFindChapters(BuildContext context, String fileName, String path
         final id = await importTxt(fileName: fileName, path: path, title: title, split: arg(), encoding: encoding);
         if (sheet.mounted) Navigator.of(sheet).pop(id.toInt());
       } catch (e) {
-        if (sheet.mounted) Toast.show(sheet, 'Couldn’t add $fileName: $e');
+        if (sheet.mounted) Toast.show(sheet, 'Couldn’t add $fileName: $e', icon: 'alert');
       }
     },
     builder: (sheet, setState) {

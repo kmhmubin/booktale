@@ -3,7 +3,7 @@ import 'dart:math' show max, min;
 import 'dart:ui' show ImageFilter;
 
 import 'package:flutter/foundation.dart' show TargetPlatform, ValueListenable, defaultTargetPlatform;
-import 'package:flutter/services.dart' show HapticFeedback;
+import 'package:flutter/services.dart' show HapticFeedback, MethodChannel;
 
 import 'package:flutter_svg/flutter_svg.dart';
 import 'package:material_ui/material_ui.dart';
@@ -1351,6 +1351,13 @@ abstract final class Toast {
   static GlobalKey<_ToastViewState>? _view;
   static Timer? _timer;
 
+  /// How long a toast stays: long enough to read, and to reach its button when it has one. Problems and buttons get
+  /// more. Swiping it down ends it sooner.
+  static Duration stay(String text, {bool problem = false, bool button = false}) {
+    final (least, most) = button ? (6000, 8000) : problem ? (5000, 8000) : (2500, 5000);
+    return Duration(milliseconds: (1500 + 60 * text.length).clamp(least, most));
+  }
+
   /// [undo] adds a dimmed action after the text, labelled [action]. [bottom] overrides the distance
   /// from the bottom inset (default: just above the tab bar and reader pill).
   ///
@@ -1390,47 +1397,50 @@ abstract final class Toast {
         child: _ToastView(
           key: view,
           child: Center(
-            child: Material(
-              type: MaterialType.transparency,
-              child: Container(
-                key: key,
-                constraints: const BoxConstraints(minHeight: 44),
-                padding: const EdgeInsets.symmetric(horizontal: 16),
-                decoration: BoxDecoration(
-                  color: Paper.inverse.withValues(alpha: 0.84),
-                  borderRadius: BorderRadius.circular(22),
-                  boxShadow: Paper.glassShadow,
-                ),
-                child: Row(
-                  mainAxisSize: MainAxisSize.min,
-                  children: [
-                    if (leading != null) ...[leading, const SizedBox(width: 10)],
-                    if (icon != null) ...[BtIcon(icon, size: 18, color: Paper.onInverse), const SizedBox(width: 10)],
-                    Flexible(
-                      child: Padding(
-                        padding: const EdgeInsets.symmetric(vertical: 10),
-                        child: Text(
-                          text,
-                          style: Txt.subhead.copyWith(color: Paper.onInverse),
-                          maxLines: 3, // what went wrong is often at the end
-                          overflow: TextOverflow.ellipsis,
-                        ),
-                      ),
-                    ),
-                    if (undo != null) ...[
-                      const SizedBox(width: 10),
-                      Pressable(
-                        onTap: () {
-                          hide();
-                          undo();
-                        },
+            child: Semantics(
+              liveRegion: true, // read aloud when it appears
+              child: Material(
+                type: MaterialType.transparency,
+                child: Container(
+                  key: key,
+                  constraints: const BoxConstraints(minHeight: 44),
+                  padding: const EdgeInsets.symmetric(horizontal: 16),
+                  decoration: BoxDecoration(
+                    color: Paper.inverse.withValues(alpha: 0.84),
+                    borderRadius: BorderRadius.circular(22),
+                    boxShadow: Paper.glassShadow,
+                  ),
+                  child: Row(
+                    mainAxisSize: MainAxisSize.min,
+                    children: [
+                      if (leading != null) ...[leading, const SizedBox(width: 10)],
+                      if (icon != null) ...[BtIcon(icon, size: 18, color: Paper.onInverse), const SizedBox(width: 10)],
+                      Flexible(
                         child: Padding(
-                          padding: const EdgeInsets.symmetric(vertical: 12),
-                          child: Text(action, style: Txt.subhead.copyWith(color: Paper.onInverse.withValues(alpha: 0.7))),
+                          padding: const EdgeInsets.symmetric(vertical: 10),
+                          child: Text(
+                            text,
+                            style: Txt.subhead.copyWith(color: Paper.onInverse),
+                            maxLines: 3, // what went wrong is often at the end
+                            overflow: TextOverflow.ellipsis,
+                          ),
                         ),
                       ),
+                      if (undo != null) ...[
+                        const SizedBox(width: 10),
+                        Pressable(
+                          onTap: () {
+                            hide();
+                            undo();
+                          },
+                          child: Padding(
+                            padding: const EdgeInsets.symmetric(vertical: 12),
+                            child: Text(action, style: Txt.subhead.copyWith(color: Paper.onInverse.withValues(alpha: 0.7))),
+                          ),
+                        ),
+                      ],
                     ],
-                  ],
+                  ),
                 ),
               ),
             ),
@@ -1439,7 +1449,16 @@ abstract final class Toast {
       ),
     );
     overlay.insert(_entry!);
-    _timer = Timer(const Duration(seconds: 8), hide);
+    final time = stay(text, problem: icon == 'alert' || icon == 'wifi-off', button: undo != null);
+    _timer = Timer(time, hide);
+    // Android's "Time to take action" setting: people who asked for longer get it.
+    const MethodChannel('booktale/screen')
+        .invokeMethod<int>('readingTime', {'ms': time.inMilliseconds, 'button': undo != null})
+        .then((ms) {
+          if (ms == null || ms <= time.inMilliseconds || _view != view) return;
+          _timer?.cancel();
+          _timer = Timer(Duration(milliseconds: ms), hide);
+        }, onError: (_) {});
   }
 
   /// Slides the toast away (180 ms, quicker than it came), then removes it.

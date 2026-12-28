@@ -387,6 +387,14 @@ class MainActivity : FlutterFragmentActivity() {
                         if (call.arguments as Boolean) window.addFlags(flag) else window.clearFlags(flag)
                         result.success(null)
                     }
+                    // How long a toast should stay for this person (Accessibility > Time to take action).
+                    "readingTime" -> {
+                        val ms = call.argument<Int>("ms")!!
+                        val am = getSystemService(android.view.accessibility.AccessibilityManager::class.java)
+                        val flags = android.view.accessibility.AccessibilityManager.FLAG_CONTENT_TEXT or
+                            if (call.argument<Boolean>("button") == true) android.view.accessibility.AccessibilityManager.FLAG_CONTENT_CONTROLS else 0
+                        result.success(if (Build.VERSION.SDK_INT >= 29) am.getRecommendedTimeoutMillis(ms, flags) else ms)
+                    }
                     // Source Menu > Open in Browser (Figma 2.11).
                     "openUrl" -> {
                         startActivity(Intent(Intent.ACTION_VIEW, android.net.Uri.parse(call.arguments as String)))

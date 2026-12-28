@@ -45,7 +45,7 @@ class _BackupPageState extends State<BackupPage> {
       final n = await backupNow();
       if (mounted) Toast.show(context, 'Backed up · ${_novels(n)}', icon: 'check-circle', done: true);
     } catch (e) {
-      if (mounted) Toast.show(context, 'Couldn’t back up. $e');
+      if (mounted) Toast.show(context, 'Couldn’t back up. $e', icon: 'alert');
     }
     _busy = false;
     _load();
