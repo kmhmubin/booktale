@@ -72,14 +72,14 @@ List<BookItem> applyView(List<BookItem> books, LibrarySettings v) {
 }
 
 /// ••• Library menu (Figma 1.14). Sort By, Show, Unread Badge and Cover Size open in place (1.15–1.18)
-/// with a ‹ row back. Options apply at once through [onChanged]; Add and Edit Shelves pop their value.
+/// with a ‹ row back. Options apply at once through [onChanged]; Add and Shelves pop their value.
 class LibraryMenu extends StatefulWidget {
   const LibraryMenu({super.key, required this.view, required this.onChanged, required this.extra});
 
   final LibrarySettings view;
   final ValueChanged<LibrarySettings> onChanged;
 
-  /// Rows after Edit Shelves (debug builds).
+  /// Rows after Shelves (debug builds).
   final List<Widget> extra;
 
   @override
@@ -102,8 +102,9 @@ class _LibraryMenuState extends State<LibraryMenu> {
     onTap: onTap,
   );
 
-  Widget _sub(String label, String detail, String page) => MenuRow(
+  Widget _sub(String label, String detail, String page, String icon) => MenuRow(
     key: Key('menu-$page'),
+    icon: icon,
     label: label,
     detail: detail,
     trailing: BtIcon('chev-right', size: 15, color: Palette.of(context).fg2),
@@ -136,7 +137,6 @@ class _LibraryMenuState extends State<LibraryMenu> {
             children: [
               for (final (id, label, icon) in [
                 ('grid', 'Grid', 'grid'),
-                ('compact', 'Compact', 'grid'),
                 ('list', 'List', 'list'),
                 ('bookshelf', 'Shelf', 'library'),
               ])
@@ -153,15 +153,15 @@ class _LibraryMenuState extends State<LibraryMenu> {
           ),
         ),
         const MenuGap(),
-        _sub('Sort By', sortLabels[v.sort]!, 'sort'),
-        _sub('Show', showLabels[v.filter]!, 'show'),
+        _sub('Sort By', sortLabels[v.sort]!, 'sort', 'sort'),
+        _sub('Show', showLabels[v.filter]!, 'show', 'filter'),
         const MenuGap(),
-        _sub('Unread Badge', badgeLabels[v.badge]!, 'badge'),
-        _sub('Cover Size', sizeLabels[v.coverSize]!, 'size'),
+        _sub('Unread Badge', badgeLabels[v.badge]!, 'badge', 'notify'),
+        _sub('Cover Size', sizeLabels[v.coverSize]!, 'size', 'book'),
         const MenuGap(),
         MenuRow(
           key: const Key('menu-edit-shelves'),
-          label: 'Edit Shelves',
+          label: 'Shelves',
           icon: 'folder',
           onTap: () => Navigator.of(context).pop('edit'),
         ),
@@ -206,7 +206,7 @@ class _LibraryMenuState extends State<LibraryMenu> {
   }
 }
 
-/// Grid · Compact · List · Shelf segment in the Library menu (Figma 1.14 "Layout").
+/// Grid · List · Shelf segment in the Library menu (Figma 1.14 "Layout").
 class _LayoutButton extends StatelessWidget {
   const _LayoutButton({super.key, required this.label, required this.icon, required this.on, required this.onTap});
 

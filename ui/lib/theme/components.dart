@@ -201,6 +201,18 @@ class GlassPair extends StatelessWidget {
 
   final GlassPairButton first, second;
 
+  /// The whole capsule behind one of its buttons: menus of both halves line up with its right edge, so neither
+  /// hangs from the middle.
+  static Rect rectAround(BuildContext button) {
+    var pair = button;
+    button.visitAncestorElements((e) {
+      if (e.widget is! GlassPair) return true;
+      pair = e;
+      return false;
+    });
+    return rectOf(pair);
+  }
+
   @override
   Widget build(BuildContext context) => Glass(
     radius: 22,
@@ -625,7 +637,9 @@ class Group extends StatelessWidget {
   );
 }
 
-/// One menu or group row: label (and optional detail) with a trailing icon.
+/// One menu or group row: what it is ([icon], or any [leading]) on the left, then the label and optional detail;
+/// [trailing] is for what it shows or opens (a tick, a status, ›). In a menu where some rows have an icon, give all
+/// of them one, so the labels line up.
 class MenuRow extends StatelessWidget {
   const MenuRow({
     super.key,
@@ -637,7 +651,7 @@ class MenuRow extends StatelessWidget {
     this.color,
     this.onTap,
     this.onLongPress,
-  });
+  }) : assert(icon == null || leading == null);
 
   final String label;
   final String? detail;
@@ -649,6 +663,7 @@ class MenuRow extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final color = this.color ?? Palette.of(context).fg;
+    final leading = icon == null ? this.leading : BtIcon(icon!, color: color);
     return Semantics(
       button: onTap != null,
       child: Pressable(
@@ -660,7 +675,14 @@ class MenuRow extends StatelessWidget {
           padding: const EdgeInsets.symmetric(horizontal: 18),
           child: Row(
             children: [
-              if (leading != null) ...[leading!, const SizedBox(width: 12)],
+              if (leading != null) ...[
+                // Ticks and icons differ in size; labels start at the same place.
+                ConstrainedBox(
+                  constraints: const BoxConstraints(minWidth: 20),
+                  child: Align(widthFactor: 1, heightFactor: 1, child: leading),
+                ),
+                const SizedBox(width: 12),
+              ],
               Expanded(
                 child: Column(
                   crossAxisAlignment: CrossAxisAlignment.start,
@@ -683,7 +705,6 @@ class MenuRow extends StatelessWidget {
                 ),
               ),
               if (trailing != null) ...[const SizedBox(width: 12), trailing!],
-              if (icon != null) ...[const SizedBox(width: 12), BtIcon(icon!, color: color)],
             ],
           ),
         ),
@@ -800,6 +821,7 @@ class MenuGap extends StatelessWidget {
 /// Rows pop the route with their value via [MenuRow.onTap] → `Navigator.pop(context, value)`.
 /// [preview] (the cover menu's lifted cover) is drawn above the card; [dim] darkens the screen.
 /// [lifted] is drawn over [anchor] in place (a held row, Figma 4.11/4.15), the menu placed as without a preview.
+/// [from] is the button it grows out of, when that isn't the anchor (half of a [GlassPair]).
 Future<T?> showPopover<T>(
   BuildContext context, {
   required Rect anchor,
@@ -810,6 +832,7 @@ Future<T?> showPopover<T>(
   Size previewSize = Size.zero,
   bool above = false,
   Widget? lifted,
+  Rect? from,
 }) {
   Toast.hide(); // a toast would float over the menu
   if (preview != null || lifted != null) holdTap(); // a held menu
@@ -906,7 +929,7 @@ Future<T?> showPopover<T>(
             : preview != null
             ? Alignment.center
             : Alignment(
-                (anchor.right.clamp(0.0, size.width) / size.width) * 2 - 1,
+                ((from?.center.dx ?? anchor.right).clamp(0.0, size.width) / size.width) * 2 - 1,
                 ((up ? anchor.top : anchor.bottom).clamp(0.0, size.height) / size.height) * 2 - 1,
               );
         return fadeScale(a, child, alignment: origin);

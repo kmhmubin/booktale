@@ -465,12 +465,12 @@ class _PdfReaderPageState extends State<PdfReaderPage> {
 
   Future<void> _more(BuildContext anchor) async {
     final marked = _marks.containsKey(_page);
-    Widget row(String id, String label, {String? icon, Widget? trailing}) => Builder(
+    Widget row(String id, String label, {String? icon, Widget? leading}) => Builder(
       builder: (context) => MenuRow(
         key: Key('pdf-$id'),
         label: label,
         icon: icon,
-        trailing: trailing,
+        leading: leading,
         onTap: () => Navigator.of(context).pop(id),
       ),
     );
@@ -484,14 +484,15 @@ class _PdfReaderPageState extends State<PdfReaderPage> {
         row(
           'bookmark',
           marked ? l10n.removeBookmark : l10n.bookmarkPage,
-          trailing: BtIcon('bookmark', color: marked ? Palette.of(context).accent : null),
+          leading: BtIcon('bookmark', color: marked ? Palette.of(context).accent : null),
         ),
         if (_canFind) row('search', 'Search', icon: 'search'),
         row('goto', 'Go to Page', icon: 'book-open'),
         const MenuGap(),
         row('turn', _paged ? 'Scroll' : 'Turn Pages', icon: _paged ? 'list' : 'layers'),
+        const MenuGap(),
         for (final l in _PdfLook.values)
-          row('look-${l.name}', l.label, trailing: l == _look ? const BtIcon('tick') : null),
+          row('look-${l.name}', l.label, leading: l == _look ? const BtIcon('tick') : const SizedBox()),
       ],
     );
     if (pick == null || !mounted) return;

@@ -166,7 +166,7 @@ Future<bool> showMoveToShelfSheet(BuildContext context, List<BookItem> books) as
   return saved ?? false;
 }
 
-/// Edit Shelves (Figma 1.32): tap to rename, drag to reorder, bin to delete, Hidden row opens the
+/// Shelves (Figma 1.32): make one, tap to rename, drag to reorder, bin to delete, Hidden row opens the
 /// Hidden Shelf. Returns true when the Hidden row was chosen.
 Future<bool> showEditShelvesSheet(BuildContext context) async {
   var shelves = await libraryShelves();
@@ -287,6 +287,7 @@ Future<bool> showEditShelvesSheet(BuildContext context) async {
           Group(
             children: [
               MenuRow(
+                key: const Key('new-shelf'),
                 label: 'New Shelf…',
                 color: Paper.accent,
                 leading: BtIcon('add', size: 18, color: Paper.accent),
@@ -297,11 +298,10 @@ Future<bool> showEditShelvesSheet(BuildContext context) async {
               ),
             ],
           ),
-          const SizedBox(height: 14),
-          Text(
-            'Tap to rename. Drag to reorder.',
-            style: Txt.caption,
-          ),
+          if (shelves.isNotEmpty) ...[
+            const SizedBox(height: 14),
+            Text('Tap to rename. Drag to reorder.', style: Txt.caption),
+          ],
         ],
       );
     },

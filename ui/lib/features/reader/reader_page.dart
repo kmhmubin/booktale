@@ -2396,7 +2396,7 @@ class _ReaderPageState extends State<ReaderPage> with SingleTickerProviderStateM
         MenuRow(
           key: const Key('menu-bookmark'),
           label: mark == null ? l10n.bookmarkPage : l10n.removeBookmark,
-          trailing: BtIcon('bookmark', color: mark == null ? null : Palette.of(context).accent),
+          leading: BtIcon('bookmark', color: mark == null ? null : Palette.of(context).accent),
           onTap: () => Navigator.of(context).pop('bookmark'),
         ),
         MenuRow(

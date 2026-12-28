@@ -164,7 +164,7 @@ class _SearchPageState extends State<SearchPage> {
         MenuRow(
           key: const Key('search-in-all'),
           label: l10n.allSources,
-          icon: _scope == null ? 'tick' : null,
+          trailing: _scope == null ? BtIcon('tick', size: 18, color: Paper.accent) : null,
           onTap: () => Navigator.of(context).pop(''),
         ),
         const MenuGap(),
@@ -172,7 +172,7 @@ class _SearchPageState extends State<SearchPage> {
           MenuRow(
             key: Key('search-in-${s.id}'),
             label: s.name,
-            icon: _scope?.contains(s.id) ?? false ? 'tick' : null,
+            trailing: _scope?.contains(s.id) ?? false ? BtIcon('tick', size: 18, color: Paper.accent) : null,
             onTap: () => Navigator.of(context).pop(s.id),
           ),
       ],

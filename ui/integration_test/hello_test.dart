@@ -255,6 +255,10 @@ void main() {
     await pump();
 
     // New Shelf, then a duplicate name is refused with Rust's message.
+    await tester.tap(find.byKey(const Key('library-more')));
+    await pump();
+    await tester.tap(find.byKey(const Key('menu-edit-shelves')));
+    await pump();
     for (final name in ['Favourites', 'favourites']) {
       await tester.tap(find.byKey(const Key('new-shelf')));
       await pump();
@@ -264,6 +268,8 @@ void main() {
     }
     expect(find.text('You already have a shelf named “favourites”.'), findsOneWidget);
     await tester.tap(find.text('Cancel'));
+    await pump();
+    await tester.tapAt(const Offset(20, 60)); // outside the sheet
     await pump();
     expect(find.text('Favourites'), findsOneWidget);
 

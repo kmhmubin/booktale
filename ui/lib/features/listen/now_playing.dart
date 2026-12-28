@@ -282,6 +282,7 @@ class _NowPlayingPageState extends State<NowPlayingPage> {
         MenuRow(
           key: const Key('more-voices'),
           label: l10n.moreVoices,
+          leading: _check(false),
           color: Paper.accent,
           onTap: () => Navigator.of(context).pop(_moreVoices),
         ),

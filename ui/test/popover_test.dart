@@ -31,4 +31,35 @@ void main() {
       expect(await picked, 7);
     });
   }
+
+  testWidgets('menus of both halves of a button pair end at its right edge', (t) async {
+    void open(BuildContext b) => showPopover<void>(
+      b,
+      anchor: GlassPair.rectAround(b),
+      from: rectOf(b),
+      items: (_) => [const SizedBox(key: Key('row'), width: double.infinity, height: 40)],
+    );
+    await t.pumpWidget(
+      MaterialApp(
+        home: Align(
+          alignment: Alignment.topRight,
+          child: Padding(
+            padding: const EdgeInsets.all(20),
+            child: GlassPair(
+              GlassPairButton(key: const Key('a'), icon: 'add', label: 'A', onTap: open),
+              GlassPairButton(key: const Key('b'), icon: 'more', label: 'B', onTap: open),
+            ),
+          ),
+        ),
+      ),
+    );
+    final edge = t.getRect(find.byType(GlassPair)).right;
+    for (final k in ['a', 'b']) {
+      await t.tap(find.byKey(Key(k)));
+      await t.pumpAndSettle();
+      expect(t.getRect(find.byKey(const Key('row'))).right, edge);
+      await t.tapAt(const Offset(10, 500));
+      await t.pumpAndSettle();
+    }
+  });
 }

@@ -326,7 +326,7 @@ Future<void> showSyncSettings(BuildContext context) async {
                             MenuRow(
                               key: Key('sync-every-$value'),
                               label: label,
-                              icon: value == s.every ? 'tick' : null,
+                              trailing: value == s.every ? BtIcon('tick', size: 18, color: Paper.accent) : null,
                               onTap: () => Navigator.of(context).pop((value,)),
                             ),
                         ],

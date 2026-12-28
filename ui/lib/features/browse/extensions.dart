@@ -446,7 +446,7 @@ class _NovelSourcesPageState extends State<NovelSourcesPage> {
         const MenuGap(),
         MenuRow(
           key: const Key('sources-check'),
-          leading: tick(false),
+          icon: 'refresh',
           label: 'Check for Updates',
           onTap: () => Navigator.of(context).pop('check'),
         ),

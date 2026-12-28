@@ -935,6 +935,7 @@ class ForYouViewState extends State<ForYouView> {
         MenuRow(
           key: const Key('foryou-all-sources'),
           label: 'Use All My Sources',
+          icon: 'globe',
           trailing: allSources ? BtIcon('tick', color: Paper.fg) : const SizedBox(width: 20),
           onTap: () => Navigator.of(context).pop('all'),
         ),
