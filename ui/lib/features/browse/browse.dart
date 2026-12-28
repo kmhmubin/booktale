@@ -20,7 +20,7 @@ import 'package:flutter_rust_bridge/flutter_rust_bridge_for_generated.dart' show
 import '../../src/rust/api/library.dart' show appPref, removeBooks, restoreBooks, setAppPref;
 import '../library/library_page.dart' show BookCover, libraryChanged;
 import '../../src/rust/api/extensions.dart'
-    show ExtensionRow, ExtensionsView, extensionsView, extensionsRefresh, extensionsUpdateAll, sourceIcon;
+    show ExtensionRow, ExtensionsView, extensionsView, extensionsRefresh, sourceIcon;
 import '../more/settings_help.dart' show extensionsFaq;
 import '../../theme/faq.dart' show showHelp;
 import 'place_pages.dart' show PlaceLogo, addPlace, openPlace, placeMenu;
@@ -94,14 +94,9 @@ class _BrowsePageState extends State<BrowsePage> {
 
   Future<void> _update() async {
     setState(() => _updating = true);
-    final n = await extensionsUpdateAll().catchError((_) => 0);
+    await updateSources(context);
     if (!mounted) return;
     setState(() => _updating = false);
-    Toast.show(
-      context,
-      n == 0 ? l10n.couldntUpdate : '$n source${n == 1 ? '' : 's'} updated',
-      icon: n == 0 ? 'alert' : 'tick',
-    );
     _reload();
   }
 

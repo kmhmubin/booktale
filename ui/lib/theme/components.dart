@@ -1394,7 +1394,7 @@ abstract final class Toast {
               type: MaterialType.transparency,
               child: Container(
                 key: key,
-                height: 44,
+                constraints: const BoxConstraints(minHeight: 44),
                 padding: const EdgeInsets.symmetric(horizontal: 16),
                 decoration: BoxDecoration(
                   color: Paper.inverse.withValues(alpha: 0.84),
@@ -1407,11 +1407,14 @@ abstract final class Toast {
                     if (leading != null) ...[leading, const SizedBox(width: 10)],
                     if (icon != null) ...[BtIcon(icon, size: 18, color: Paper.onInverse), const SizedBox(width: 10)],
                     Flexible(
-                      child: Text(
-                        text,
-                        style: Txt.subhead.copyWith(color: Paper.onInverse),
-                        maxLines: 1,
-                        overflow: TextOverflow.ellipsis,
+                      child: Padding(
+                        padding: const EdgeInsets.symmetric(vertical: 10),
+                        child: Text(
+                          text,
+                          style: Txt.subhead.copyWith(color: Paper.onInverse),
+                          maxLines: 3, // what went wrong is often at the end
+                          overflow: TextOverflow.ellipsis,
+                        ),
                       ),
                     ),
                     if (undo != null) ...[

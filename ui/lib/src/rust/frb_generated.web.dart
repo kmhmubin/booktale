@@ -802,6 +802,9 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
   UpdateProblemItem dco_decode_update_problem_item(dynamic raw);
 
   @protected
+  UpdateResult dco_decode_update_result(dynamic raw);
+
+  @protected
   UpdateSettings dco_decode_update_settings(dynamic raw);
 
   @protected
@@ -1642,6 +1645,9 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
   UpdateProblemItem sse_decode_update_problem_item(
     SseDeserializer deserializer,
   );
+
+  @protected
+  UpdateResult sse_decode_update_result(SseDeserializer deserializer);
 
   @protected
   UpdateSettings sse_decode_update_settings(SseDeserializer deserializer);
@@ -2749,6 +2755,9 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
     UpdateProblemItem self,
     SseSerializer serializer,
   );
+
+  @protected
+  void sse_encode_update_result(UpdateResult self, SseSerializer serializer);
 
   @protected
   void sse_encode_update_settings(

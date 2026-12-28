@@ -544,11 +544,13 @@ class _DownloadSettingsPageState extends State<DownloadSettingsPage> {
 
   /// The Booktale folder ("Documents/Booktale"); null: inside the app.
   String? _folder;
+  var _folderLost = false;
 
   /// Where the folder sits ("Documents"): the row already says Booktale Folder, and the full path doesn't fit.
   String get _folderPlace {
     final f = _folder;
     if (f == null) return 'Inside the App';
+    if (_folderLost) return 'Choose It Again';
     final place = f.replaceFirst(RegExp(r'/?Booktale$'), '');
     return place.isEmpty ? 'Device storage' : place;
   }
@@ -561,7 +563,7 @@ class _DownloadSettingsPageState extends State<DownloadSettingsPage> {
       items: (context) => [
         MenuRow(
           key: const Key('folder-choose'),
-          label: _folder == null ? 'Choose Folder…' : 'Choose Another Folder…',
+          label: _folder == null || _folderLost ? 'Choose Folder…' : 'Choose Another Folder…',
           onTap: () => Navigator.of(context).pop(true),
         ),
         if (_folder != null)
@@ -627,6 +629,7 @@ class _DownloadSettingsPageState extends State<DownloadSettingsPage> {
     final books = await deviceBooks();
     final card = await contentDir();
     final folder = await folderWhere();
+    final lost = await folderLost();
     if (!mounted) return;
     setState(() {
       _p = p;
@@ -634,6 +637,7 @@ class _DownloadSettingsPageState extends State<DownloadSettingsPage> {
       _using = sizeOf(books.fold(0, (n, b) => n + b.bytes.toInt()));
       _onCard = card != null;
       _folder = folder;
+      _folderLost = lost;
     });
   }
 

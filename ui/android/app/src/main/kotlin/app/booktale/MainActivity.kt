@@ -465,6 +465,7 @@ class MainActivity : FlutterFragmentActivity() {
             .setMethodCallHandler { call, result ->
                 when (call.method) {
                     "where" -> result.success(Folder.where())
+                    "lost" -> result.success(Folder.lost())
                     "pick" -> {
                         pendingFolder?.success(null)
                         pendingFolder = result

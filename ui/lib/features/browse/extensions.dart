@@ -1,6 +1,7 @@
 import 'package:flutter/foundation.dart' show kDebugMode, setEquals;
 import 'package:material_ui/material_ui.dart';
 
+import '../../l10n/l10n.dart';
 import '../../src/rust/api/extensions.dart';
 import '../../src/rust/api/sources.dart' show setSourceWebsite, sourceWebsite, sourcesList;
 import '../../theme/components.dart';
@@ -35,6 +36,36 @@ Future<void> browseSource(BuildContext context, String id) async {
   final s = (await sourcesList()).where((s) => s.id == id).firstOrNull;
   if (s == null || !context.mounted) return;
   await Navigator.of(context).push(MaterialPageRoute<void>(builder: (_) => SourcePage(source: s)));
+}
+
+/// Update All, wherever it is tapped: updates what it can, then says what happened and, when a repository didn't
+/// answer, leads to it.
+Future<void> updateSources(BuildContext context) async {
+  UpdateResult? r;
+  try {
+    r = await extensionsUpdateAll();
+  } catch (_) {}
+  if (!context.mounted) return;
+  final n = r?.updated ?? 0, failed = r?.failed ?? 0, gone = r?.unreachable ?? 0;
+  if (r != null && failed == 0) {
+    final done = n == 0 ? 'Sources are up to date' : '$n source${n == 1 ? '' : 's'} updated';
+    return Toast.show(context, done, icon: 'tick', done: true);
+  }
+  Toast.show(
+    context,
+    n > 0
+        ? '$n updated, $failed couldn’t be'
+        : gone > 0
+        ? (gone == 1 ? 'A repository didn’t answer' : '$gone repositories didn’t answer')
+        : l10n.couldntUpdate,
+    icon: 'alert',
+    action: 'Show',
+    undo: gone == 0
+        ? null
+        : () {
+            if (context.mounted) Navigator.of(context).push(MaterialPageRoute<void>(builder: (_) => const ReposPage()));
+          },
+  );
 }
 
 /// More › Sources: every place books come from. Only the ways in; each list has a page of its own.
@@ -180,20 +211,10 @@ class _NovelSourcesPageState extends State<NovelSourcesPage> {
 
   Future<void> _updateAll() async {
     setState(() => _updating = true);
-    var n = 0;
-    try {
-      n = await extensionsUpdateAll();
-    } catch (_) {}
+    await updateSources(context);
     if (!mounted) return;
     setState(() => _updating = false);
     await _reload();
-    if (mounted) {
-      Toast.show(
-        context,
-        n == 0 ? 'Couldn’t update' : '$n source${n == 1 ? '' : 's'} updated',
-        icon: n == 0 ? 'alert' : 'tick',
-      );
-    }
   }
 
   Future<void> _review(ExtensionRow r) async {
@@ -952,7 +973,14 @@ class _ReposPageState extends State<ReposPage> {
                       const SizedBox(width: 14),
                       LetterTile('', size: 30, tint: true, child: BtIcon('extension', size: 16, color: Paper.accent)),
                       const SizedBox(width: 12),
-                      Text('Add Developer Repository', style: Txt.body.copyWith(color: Paper.accent)),
+                      Flexible(
+                        child: Text(
+                          'Add Developer Repository',
+                          maxLines: 1,
+                          overflow: TextOverflow.ellipsis,
+                          style: Txt.body.copyWith(color: Paper.accent),
+                        ),
+                      ),
                     ],
                   ),
                 ),

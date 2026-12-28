@@ -170,6 +170,15 @@ object Folder {
         return if (volume == "primary") path.ifEmpty { "Device storage" } else "SD card" + (if (path.isEmpty()) "" else "/$path")
     }
 
+    /**
+     * A folder is chosen but Android no longer lets us in (seen after the app's data was put back by hand). Every
+     * read and write there fails quietly until it is picked again.
+     */
+    fun lost(): Boolean {
+        val tree = at(0)?.first ?: return false
+        return app.contentResolver.persistedUriPermissions.none { it.uri == tree && it.isWritePermission }
+    }
+
     /** The system folder picker, opening at Documents. */
     fun pickIntent(): Intent = Intent(Intent.ACTION_OPEN_DOCUMENT_TREE).apply {
         putExtra(DocumentsContract.EXTRA_INITIAL_URI, DocumentsContract.buildDocumentUri(AUTHORITY, "primary:Documents"))
@@ -181,7 +190,8 @@ object Folder {
 
     /**
      * The picker answered. Keeps access, makes a Booktale folder inside the pick unless it is one, and saves it as the
-     * new location (slot 1). Returns where it is, or an error message (null: nothing picked).
+     * new location (slot 1). Returns where it is, or an error message (null: nothing picked). The current folder picked
+     * again after its access was [lost] is in use at once, with nothing pending to move.
      */
     fun picked(resultCode: Int, data: Intent?): Result<String>? {
         val tree = data?.data?.takeIf { resultCode == Activity.RESULT_OK } ?: return null
@@ -190,14 +200,16 @@ object Folder {
         }
         return try {
             val flags = Intent.FLAG_GRANT_READ_URI_PERMISSION or Intent.FLAG_GRANT_WRITE_URI_PERMISSION
+            val lost = lost() // before taking the new access, which may be to the same folder
             app.contentResolver.takePersistableUriPermission(tree, flags)
             val picked = DocumentsContract.getTreeDocumentId(tree)
             val isBooktale = picked.substringAfterLast('/').substringAfterLast(':').equals("Booktale", ignoreCase = true)
             val base = if (isBooktale) picked else "$picked${if (picked.endsWith(':')) "" else "/"}Booktale"
-            if (prefs.getString("tree.base", null) == base) {
-                return Result.failure(Exception("That's where the Booktale folder is already."))
-            }
-            prefs.edit().putString("pending", tree.toString()).putString("pending.base", base).commit()
+            val same = prefs.getString("tree.base", null) == base
+            if (same && !lost) return Result.failure(Exception("That's where the Booktale folder is already."))
+            val slot = if (same) "tree" else "pending"
+            prefs.edit().putString(slot, tree.toString()).putString("$slot.base", base).commit()
+            if (same) dirs.clear()
             // The Booktale folder itself, made inside the pick.
             if (!isBooktale && !exists(uri(tree, base))) {
                 DocumentsContract.createDocument(app.contentResolver, uri(tree, picked), Document.MIME_TYPE_DIR, "Booktale")

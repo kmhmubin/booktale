@@ -383,7 +383,7 @@ abstract class RustLibApi extends BaseApi {
 
   Future<int> crateApiExtensionsExtensionsRefresh();
 
-  Future<int> crateApiExtensionsExtensionsUpdateAll();
+  Future<UpdateResult> crateApiExtensionsExtensionsUpdateAll();
 
   Future<ExtensionsView> crateApiExtensionsExtensionsView();
 
@@ -3369,7 +3369,7 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
       const TaskConstMeta(debugName: "extensions_refresh", argNames: []);
 
   @override
-  Future<int> crateApiExtensionsExtensionsUpdateAll() {
+  Future<UpdateResult> crateApiExtensionsExtensionsUpdateAll() {
     return handler.executeNormal(
       NormalTask(
         callFfi: (port_) {
@@ -3382,7 +3382,7 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
           );
         },
         codec: SseCodec(
-          decodeSuccessData: sse_decode_u_32,
+          decodeSuccessData: sse_decode_update_result,
           decodeErrorData: sse_decode_String,
         ),
         constMeta: kCrateApiExtensionsExtensionsUpdateAllConstMeta,
@@ -12083,6 +12083,19 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
   }
 
   @protected
+  UpdateResult dco_decode_update_result(dynamic raw) {
+    // Codec=Dco (DartCObject based), see doc to use other codecs
+    final arr = raw as List<dynamic>;
+    if (arr.length != 3)
+      throw Exception('unexpected arr length: expect 3 but see ${arr.length}');
+    return UpdateResult(
+      updated: dco_decode_u_32(arr[0]),
+      failed: dco_decode_u_32(arr[1]),
+      unreachable: dco_decode_u_32(arr[2]),
+    );
+  }
+
+  @protected
   UpdateSettings dco_decode_update_settings(dynamic raw) {
     // Codec=Dco (DartCObject based), see doc to use other codecs
     final arr = raw as List<dynamic>;
@@ -15357,6 +15370,19 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
   }
 
   @protected
+  UpdateResult sse_decode_update_result(SseDeserializer deserializer) {
+    // Codec=Sse (Serialization based), see doc to use other codecs
+    var var_updated = sse_decode_u_32(deserializer);
+    var var_failed = sse_decode_u_32(deserializer);
+    var var_unreachable = sse_decode_u_32(deserializer);
+    return UpdateResult(
+      updated: var_updated,
+      failed: var_failed,
+      unreachable: var_unreachable,
+    );
+  }
+
+  @protected
   UpdateSettings sse_decode_update_settings(SseDeserializer deserializer) {
     // Codec=Sse (Serialization based), see doc to use other codecs
     var var_intervalHours = sse_decode_u_32(deserializer);
@@ -18044,6 +18070,14 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
     sse_encode_String(self.sourceName, serializer);
     sse_encode_opt_String(self.url, serializer);
     sse_encode_i_64(self.since, serializer);
+  }
+
+  @protected
+  void sse_encode_update_result(UpdateResult self, SseSerializer serializer) {
+    // Codec=Sse (Serialization based), see doc to use other codecs
+    sse_encode_u_32(self.updated, serializer);
+    sse_encode_u_32(self.failed, serializer);
+    sse_encode_u_32(self.unreachable, serializer);
   }
 
   @protected

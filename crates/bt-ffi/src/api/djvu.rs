@@ -7,7 +7,7 @@ use std::sync::{Arc, Mutex, MutexGuard, PoisonError};
 
 use djvu_rs::annotation::Shape;
 use djvu_rs::djvu_document::{DjVuBookmark, DjVuPage, MmapDocument};
-use djvu_rs::djvu_render::{RenderOptions, RenderRect, RenderRequest};
+use djvu_rs::djvu_render::{Quality, RenderOptions, RenderRect, RenderRequest};
 use djvu_rs::resource_limits::ResourceLimits;
 use djvu_rs::text::{TextZone, TextZoneKind};
 use djvu_rs::{Rotation, render_cache};
@@ -118,6 +118,26 @@ pub fn djvu_close(id: u32) {
     }
 }
 
+/// How much of a page's picture to read. Shown small, djvu-rs reads only its first layer, which is enough when that
+/// holds most of it, as in files made by DjVuLibre (74 slices or so); in files with thin layers it is flat grey.
+fn quality(p: &DjVuPage, small: bool) -> Quality {
+    const ENOUGH: usize = 74;
+    let layers = p.bg44_chunks();
+    if !small || layers.len() < 2 {
+        return Quality::Full;
+    }
+    // Each layer starts with its number and how many slices it holds.
+    let mut sum = 0;
+    let enough = layers.iter().position(|l| {
+        sum += l.get(1).map_or(0, |n| *n as usize);
+        sum >= ENOUGH
+    });
+    match enough {
+        Some(0) => Quality::Full,
+        n => Quality::Step(n.unwrap_or(layers.len() - 1)),
+    }
+}
+
 /// The part at (`x`, `y`) of the page drawn `full_width` wide, `width` × `height` pixels, as BGRA. `dark`: light letters on black.
 #[allow(clippy::too_many_arguments)]
 pub fn djvu_render(id: u32, page: u32, full_width: u32, full_height: u32, x: u32, y: u32, width: u32, height: u32, dark: bool) -> Result<Vec<u8>, String> {
@@ -126,7 +146,8 @@ pub fn djvu_render(id: u32, page: u32, full_width: u32, full_height: u32, x: u32
     let (w, h) = if sideways(p) { (full_height, full_width) } else { (full_width, full_height) };
     let look = RenderOptions::new(w.max(1), h.max(1)).with_permissive(true).with_mask_aa(true);
     let whole = (x, y, width, height) == (0, 0, full_width, full_height);
-    let mut ask = RenderRequest::new(look).limits(Some(ResourceLimits::default().with_max_decoded_bytes(Some(MAX_DECODED))));
+    let small = w * 2 < p.width() as u32;
+    let mut ask = RenderRequest::new(look).quality(quality(p, small)).limits(Some(ResourceLimits::default().with_max_decoded_bytes(Some(MAX_DECODED))));
     if !whole {
         ask = ask.region(RenderRect { x, y, width, height }).cached(true);
     }
@@ -288,6 +309,30 @@ mod tests {
         }
         w.add_document_chunk(*b"NAVM", &djvu_rs::navm_encode::encode_navm(marks).unwrap()).unwrap();
         w.finish().unwrap();
+    }
+
+    /// A picture shown small (a cover) has its colours, also when the file keeps it in many thin layers.
+    #[test]
+    fn small_pictures_have_colour() {
+        let (w, h) = (1200, 1600);
+        let mut pm = djvu_rs::Pixmap::white(w, h);
+        for (i, p) in pm.data.chunks_exact_mut(4).enumerate() {
+            p[..3].copy_from_slice(if i as u32 / w < h / 2 { &[200, 30, 30] } else { &[30, 60, 200] });
+        }
+        let page = PageEncoder::from_pixmap(&pm).with_quality(EncodeQuality::Photo).encode().unwrap();
+        let path = std::env::temp_dir().join(format!("djvu-small-{}.djvu", std::process::id()));
+        bundle(&path, &[page], 1, &[mark("One", "#1", vec![])]);
+        let f = djvu_open(path.display().to_string()).unwrap();
+        for (fw, fh) in [(150, 200), (300, 400), (480, 640), (900, 1200)] {
+            for height in [fh, fh - 1] {
+                let d = djvu_render(f.id, 0, fw, fh, 0, 0, fw, height, false).unwrap();
+                let at = |y: u32| &d[((y * fw + fw / 2) * 4) as usize..][..3]; // BGR
+                let near = |a: &[u8], b: [u8; 3]| a.iter().zip(b).all(|(a, b)| a.abs_diff(b) < 25);
+                assert!(near(at(fh / 4), [30, 30, 200]) && near(at(fh * 3 / 4), [200, 60, 30]), "{fw}: {:?} {:?}", at(fh / 4), at(fh * 3 / 4));
+            }
+        }
+        djvu_close(f.id);
+        std::fs::remove_file(path).unwrap();
     }
 
     #[test]

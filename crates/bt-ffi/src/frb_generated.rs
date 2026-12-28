@@ -12643,6 +12643,20 @@ impl SseDecode for crate::api::updates::UpdateProblemItem {
     }
 }
 
+impl SseDecode for crate::api::extensions::UpdateResult {
+    // Codec=Sse (Serialization based), see doc to use other codecs
+    fn sse_decode(deserializer: &mut flutter_rust_bridge::for_generated::SseDeserializer) -> Self {
+        let mut var_updated = <u32>::sse_decode(deserializer);
+        let mut var_failed = <u32>::sse_decode(deserializer);
+        let mut var_unreachable = <u32>::sse_decode(deserializer);
+        return crate::api::extensions::UpdateResult {
+            updated: var_updated,
+            failed: var_failed,
+            unreachable: var_unreachable,
+        };
+    }
+}
+
 impl SseDecode for crate::api::updates::UpdateSettings {
     // Codec=Sse (Serialization based), see doc to use other codecs
     fn sse_decode(deserializer: &mut flutter_rust_bridge::for_generated::SseDeserializer) -> Self {
@@ -15692,6 +15706,28 @@ impl flutter_rust_bridge::IntoIntoDart<crate::api::updates::UpdateProblemItem>
     }
 }
 // Codec=Dco (DartCObject based), see doc to use other codecs
+impl flutter_rust_bridge::IntoDart for crate::api::extensions::UpdateResult {
+    fn into_dart(self) -> flutter_rust_bridge::for_generated::DartAbi {
+        [
+            self.updated.into_into_dart().into_dart(),
+            self.failed.into_into_dart().into_dart(),
+            self.unreachable.into_into_dart().into_dart(),
+        ]
+        .into_dart()
+    }
+}
+impl flutter_rust_bridge::for_generated::IntoDartExceptPrimitive
+    for crate::api::extensions::UpdateResult
+{
+}
+impl flutter_rust_bridge::IntoIntoDart<crate::api::extensions::UpdateResult>
+    for crate::api::extensions::UpdateResult
+{
+    fn into_into_dart(self) -> crate::api::extensions::UpdateResult {
+        self
+    }
+}
+// Codec=Dco (DartCObject based), see doc to use other codecs
 impl flutter_rust_bridge::IntoDart for crate::api::updates::UpdateSettings {
     fn into_dart(self) -> flutter_rust_bridge::for_generated::DartAbi {
         [
@@ -18028,6 +18064,15 @@ impl SseEncode for crate::api::updates::UpdateProblemItem {
         <String>::sse_encode(self.source_name, serializer);
         <Option<String>>::sse_encode(self.url, serializer);
         <i64>::sse_encode(self.since, serializer);
+    }
+}
+
+impl SseEncode for crate::api::extensions::UpdateResult {
+    // Codec=Sse (Serialization based), see doc to use other codecs
+    fn sse_encode(self, serializer: &mut flutter_rust_bridge::for_generated::SseSerializer) {
+        <u32>::sse_encode(self.updated, serializer);
+        <u32>::sse_encode(self.failed, serializer);
+        <u32>::sse_encode(self.unreachable, serializer);
     }
 }
 

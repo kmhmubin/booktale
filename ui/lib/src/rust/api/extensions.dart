@@ -7,7 +7,7 @@ import '../frb_generated.dart';
 
 import 'package:flutter_rust_bridge/flutter_rust_bridge_for_generated.dart';
 
-// These functions are ignored because they are not marked as `pub`: `fetch_logo`, `fetch`, `installed_on`, `latest`, `load_index`, `logo_path`, `logo_urls`, `name_of`, `plugin_code`, `repo_name`, `repo_row`, `resolve`, `save`, `short`, `state`
+// These functions are ignored because they are not marked as `pub`: `change`, `fetch_logo`, `fetch`, `installed_on`, `listings`, `load_index`, `logo_path`, `logo_urls`, `name_of`, `newer_listings`, `plugin_code`, `refresh`, `repo_name`, `repo_row`, `resolve`, `short`, `state`
 
 /// A source's logo (PNG bytes), kept on the device once it has loaded. None when it can't be had right now; the app
 /// shows the name's first letter then.
@@ -18,7 +18,7 @@ Future<Uint8List?> sourceIcon({required String id}) =>
 Future<ExtensionsView> extensionsView() =>
     RustLib.instance.api.crateApiExtensionsExtensionsView();
 
-/// Fetch every repository's index; a repository that fails keeps its last copy. Returns how many failed.
+/// Fetch every repository's index. Returns how many failed.
 Future<int> extensionsRefresh() =>
     RustLib.instance.api.crateApiExtensionsExtensionsRefresh();
 
@@ -27,9 +27,11 @@ Future<int> extensionsRefresh() =>
 Future<void> extensionInstall({required String id}) =>
     RustLib.instance.api.crateApiExtensionsExtensionInstall(id: id);
 
-/// Update every extension with a newer version (Figma 5.34 → 5.35); returns how many were updated. An update
-/// that reaches a new domain turns the extension off until reviewed.
-Future<int> extensionsUpdateAll() =>
+/// Update every extension with a newer version (Figma 5.34 → 5.35). Listings are fetched first: a saved one may be
+/// older than the code it points to, which then wouldn't match its hash. One that fails doesn't stop the others, and
+/// is tried from each repository that lists it. An update that reaches a new domain turns the extension off until
+/// reviewed.
+Future<UpdateResult> extensionsUpdateAll() =>
     RustLib.instance.api.crateApiExtensionsExtensionsUpdateAll();
 
 /// Trust and Turn On (Figma 5.36).
@@ -260,4 +262,33 @@ class RepoRow {
           name == other.name &&
           count == other.count &&
           trusted == other.trusted;
+}
+
+/// What [extensions_update_all] did.
+class UpdateResult {
+  final int updated;
+
+  /// Sources with a newer version that couldn't be fetched.
+  final int failed;
+
+  /// Repositories that didn't answer.
+  final int unreachable;
+
+  const UpdateResult({
+    required this.updated,
+    required this.failed,
+    required this.unreachable,
+  });
+
+  @override
+  int get hashCode => updated.hashCode ^ failed.hashCode ^ unreachable.hashCode;
+
+  @override
+  bool operator ==(Object other) =>
+      identical(this, other) ||
+      other is UpdateResult &&
+          runtimeType == other.runtimeType &&
+          updated == other.updated &&
+          failed == other.failed &&
+          unreachable == other.unreachable;
 }

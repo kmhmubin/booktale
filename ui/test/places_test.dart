@@ -127,10 +127,13 @@ class _Rust implements RustLibApi {
     repo: 'r',
   );
   @override
-  Future<int> crateApiExtensionsExtensionsUpdateAll() async {
+  Future<UpdateResult> crateApiExtensionsExtensionsUpdateAll() async {
+    if (gone) return const UpdateResult(updated: 0, failed: 2, unreachable: 1);
     stale = false;
-    return 2;
+    return const UpdateResult(updated: 2, failed: 0, unreachable: 0);
   }
+
+  var gone = false;
 
   @override
   Future<List<SourceInfo>> crateApiSourcesSourcesList() async => [
@@ -315,8 +318,21 @@ void main() {
     await settle(t);
     expect(find.text('Pinned'), findsNothing);
     expect(y('Bramble') < y('Calibre') && y('Calibre') < y('Zinnia'), isTrue, reason: 'A to Z with the rest');
+    // A repository that is gone says so, and the updates keep waiting.
+    rust.gone = true;
     await t.tap(find.byKey(const Key('source-update-all')));
     await settle(t);
+    expect(find.text('A repository didn’t answer'), findsOneWidget);
+    expect(find.text('2 Updates'), findsOneWidget);
+    await t.tap(find.text('Show'));
+    await settle(t);
+    expect(find.byType(ReposPage), findsOneWidget);
+    await t.tap(find.bySemanticsLabel('Back').last);
+    await settle(t);
+    rust.gone = false;
+    await t.tap(find.byKey(const Key('source-update-all')));
+    await settle(t);
+    expect(find.text('2 sources updated'), findsOneWidget);
     expect(find.text('2 Updates'), findsNothing);
     expect(find.text('Update available'), findsNothing);
 

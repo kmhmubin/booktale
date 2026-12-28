@@ -49,8 +49,16 @@ fn logo_urls(s: &State, id: &str) -> Vec<String> {
     urls
 }
 
-fn save(s: &State) -> Result<(), String> {
-    with(|st| st.set_extensions(s))
+/// Change the saved state in one step. Whatever needs the network is fetched before, never between reading the state
+/// and saving it: a slow answer would put back what the reader changed meanwhile.
+fn change<T>(f: impl FnOnce(&mut State) -> T) -> Result<T, String> {
+    with(|st| {
+        let mut s = st.extensions()?;
+        s.repos.retain(|r| !r.official);
+        let out = f(&mut s);
+        st.set_extensions(&s)?;
+        Ok(out)
+    })
 }
 
 fn fetch(url: &str) -> Result<Vec<u8>, String> {
@@ -115,16 +123,25 @@ fn repo_name(s: &State, url: &str) -> String {
     s.repos.iter().find(|r| r.url == url).and_then(|r| r.index.as_ref()).map_or_else(|| url.to_owned(), |i| i.name.clone())
 }
 
-/// The newest listing of `id` in a trusted repository, or in the repository it was installed from (so an
-/// extension from an untrusted repository still gets its updates, off until reviewed), with that repository's URL.
-fn latest<'a>(s: &'a State, id: &str) -> Option<(&'a str, &'a Entry)> {
+/// The listings of `id` in trusted repositories, and in the repository it was installed from (so an extension from an
+/// untrusted repository still gets its updates, off until reviewed), newest first.
+fn listings<'a>(s: &'a State, id: &str) -> Vec<(&'a Repo, &'a Entry)> {
     let from = s.installed.get(id).map(|i| i.repo.as_str());
-    s.repos
+    let mut all: Vec<_> = s
+        .repos
         .iter()
         .filter(|r| r.trusted || Some(r.url.as_str()) == from)
-        .flat_map(|r| r.index.iter().flat_map(|i| i.plugins.iter()).map(move |e| (r.url.as_str(), e)))
+        .flat_map(|r| r.index.iter().flat_map(|i| i.plugins.iter()).map(move |e| (r, e)))
         .filter(|(_, e)| e.id == id)
-        .max_by(|a, b| if newer(&a.1.version, &b.1.version) { std::cmp::Ordering::Greater } else { std::cmp::Ordering::Less })
+        .collect();
+    all.sort_by(|a, b| newer(&b.1.version, &a.1.version).cmp(&newer(&a.1.version, &b.1.version)));
+    all
+}
+
+/// Those with a later version than the installed one.
+fn newer_listings<'a>(s: &'a State, id: &str) -> Vec<(&'a Repo, &'a Entry)> {
+    let Some(own) = s.installed.get(id) else { return Vec::new() };
+    listings(s, id).into_iter().filter(|(_, e)| newer(&e.version, &own.entry.version)).collect()
 }
 
 /// Extensions (Figma 5.27): Updates, Installed, Available, from the saved indexes (no network).
@@ -144,7 +161,7 @@ pub fn extensions_view() -> Result<ExtensionsView, String> {
     let (mut updates, mut installed) = (Vec::new(), Vec::new());
     for i in s.installed.values() {
         let mut r = row(&i.entry, &i.repo, !i.trusted);
-        match latest(&s, &i.entry.id).filter(|(_, e)| newer(&e.version, &i.entry.version)) {
+        match newer_listings(&s, &i.entry.id).first() {
             Some((_, e)) => {
                 r.update_to = Some(e.version.clone());
                 r.changes = e.changes.clone();
@@ -167,26 +184,36 @@ pub fn extensions_view() -> Result<ExtensionsView, String> {
     Ok(ExtensionsView { updates, installed, available })
 }
 
-/// Fetch every repository's index; a repository that fails keeps its last copy. Returns how many failed.
-pub fn extensions_refresh() -> Result<u32, String> {
-    let mut s = state()?;
-    let mut failed = 0;
-    for r in &mut s.repos {
-        match load_index(&r.url) {
-            Ok(i) => r.index = Some(i),
-            Err(_) => failed += 1,
+/// Fetch every repository's index, all at once; a repository that fails keeps its last copy. Returns those that failed.
+fn refresh() -> Result<Vec<String>, String> {
+    let urls: Vec<String> = state()?.repos.into_iter().map(|r| r.url).collect();
+    let got: Vec<_> = std::thread::scope(|t| {
+        let asked: Vec<_> = urls.iter().map(|u| t.spawn(|| load_index(u))).collect();
+        asked.into_iter().map(|a| a.join().unwrap_or_else(|_| Err("stopped".into()))).collect()
+    });
+    let mut failed = Vec::new();
+    change(|s| {
+        for (url, index) in urls.into_iter().zip(got) {
+            match index {
+                Ok(i) => s.repos.iter_mut().filter(|r| r.url == url).for_each(|r| r.index = Some(i.clone())),
+                Err(_) => failed.push(url),
+            }
         }
-    }
-    save(&s)?;
+    })?;
     Ok(failed)
+}
+
+/// Fetch every repository's index. Returns how many failed.
+pub fn extensions_refresh() -> Result<u32, String> {
+    Ok(refresh()?.len() as u32)
 }
 
 /// Install `id` from the first repository listing it (Figma 5.27 Install → 5.28). Off until reviewed when the
 /// repository isn't trusted.
 pub fn extension_install(id: String) -> Result<(), String> {
-    let mut s = state()?;
-    let (repo, entry, trusted) = match latest(&s, &id) {
-        Some((u, e)) => (u.to_owned(), e.clone(), s.repos.iter().any(|r| r.url == u && r.trusted)),
+    let s = state()?;
+    let (repo, entry, trusted) = match listings(&s, &id).first() {
+        Some((r, e)) => (r.url.clone(), (*e).clone(), r.trusted),
         None => s
             .repos
             .iter()
@@ -194,49 +221,61 @@ pub fn extension_install(id: String) -> Result<(), String> {
             .ok_or("no repository lists this extension")?,
     };
     let code = plugin_code(&repo, &entry)?;
-    s.installed.insert(id, Installed { entry, repo, code, trusted });
-    save(&s)
+    change(|s| drop(s.installed.insert(id, Installed { entry, repo, code, trusted })))
 }
 
-/// Update every extension with a newer version (Figma 5.34 → 5.35); returns how many were updated. An update
-/// that reaches a new domain turns the extension off until reviewed.
-pub fn extensions_update_all() -> Result<u32, String> {
-    let mut s = state()?;
-    let mut n = 0;
-    let mut updated = Vec::new();
-    let ids: Vec<String> = s.installed.keys().cloned().collect();
-    for id in ids {
-        let Some((repo, e)) = latest(&s, &id).map(|(u, e)| (u.to_owned(), e.clone())) else { continue };
-        let old = &s.installed[&id];
-        if !newer(&e.version, &old.entry.version) {
+/// What [extensions_update_all] did.
+pub struct UpdateResult {
+    pub updated: u32,
+    /// Sources with a newer version that couldn't be fetched.
+    pub failed: u32,
+    /// Repositories that didn't answer.
+    pub unreachable: u32,
+}
+
+/// Update every extension with a newer version (Figma 5.34 → 5.35). Listings are fetched first: a saved one may be
+/// older than the code it points to, which then wouldn't match its hash. One that fails doesn't stop the others, and
+/// is tried from each repository that lists it. An update that reaches a new domain turns the extension off until
+/// reviewed.
+pub fn extensions_update_all() -> Result<UpdateResult, String> {
+    let gone = refresh()?;
+    let s = state()?;
+    let (mut updated, mut failed) = (Vec::new(), 0);
+    for (id, old) in &s.installed {
+        let listed = newer_listings(&s, id);
+        if listed.is_empty() {
             continue;
         }
-        // New code from an untrusted repository, or reaching new domains, waits for a review.
-        let repo_trusted = s.repos.iter().any(|r| r.url == repo && r.trusted);
-        let trusted = old.trusted && repo_trusted && !widens(&old.entry, &e);
-        let code = plugin_code(&repo, &e)?;
-        updated.push(id.clone());
-        s.installed.insert(id, Installed { entry: e, repo, code, trusted });
-        n += 1;
+        let new = listed.into_iter().filter(|(r, _)| !gone.contains(&r.url)).find_map(|(r, e)| {
+            // New code from an untrusted repository, or reaching new domains, waits for a review.
+            let trusted = old.trusted && r.trusted && !widens(&old.entry, e);
+            Some(Installed { code: plugin_code(&r.url, e).ok()?, entry: e.clone(), repo: r.url.clone(), trusted })
+        });
+        // Saved one by one: closing the app halfway keeps those that are done.
+        match new {
+            Some(new) => {
+                // Only if it is still installed.
+                change(|s| s.installed.get_mut(id).map(|i| *i = new))?;
+                updated.push(id.clone());
+            }
+            None => failed += 1,
+        }
     }
-    save(&s)?;
+    let n = updated.len() as u32;
     // Their logos may have changed too; the old ones show until then.
+    let s = state()?;
     std::thread::spawn(move || updated.iter().for_each(|id| drop(fetch_logo(&s, id))));
-    Ok(n)
+    Ok(UpdateResult { updated: n, failed, unreachable: gone.len() as u32 })
 }
 
 /// Trust and Turn On (Figma 5.36).
 pub fn extension_trust(id: String) -> Result<(), String> {
-    let mut s = state()?;
-    s.installed.get_mut(&id).ok_or("not installed")?.trusted = true;
-    save(&s)
+    change(|s| s.installed.get_mut(&id).map(|i| i.trusted = true))?.ok_or_else(|| "not installed".into())
 }
 
 /// Uninstall / Remove Extension (Figma 5.33, 5.36). Library novels stay.
 pub fn extension_uninstall(id: String) -> Result<(), String> {
-    let mut s = state()?;
-    s.installed.remove(&id);
-    save(&s)
+    change(|s| drop(s.installed.remove(&id)))
 }
 
 pub struct ExtensionDetail {
@@ -350,29 +389,27 @@ pub fn repo_link(url: String) -> String {
 /// repository" (5.58).
 pub fn repo_add(link: String) -> Result<RepoRow, String> {
     let url = index_url(&link).ok_or("not a link")?;
-    let mut s = state()?;
-    if let Some(r) = s.repos.iter().find(|r| r.url == url) {
+    if let Some(r) = state()?.repos.iter().find(|r| r.url == url) {
         return Ok(repo_row(r));
     }
     let r = Repo { index: Some(load_index(&url)?), url, trusted: false, official: false };
     let row = repo_row(&r);
-    s.repos.push(r);
-    save(&s)?;
+    change(|s| {
+        if s.repos.iter().all(|o| o.url != r.url) {
+            s.repos.push(r);
+        }
+    })?;
     Ok(row)
 }
 
 /// Trust Repository (Figma 5.59): its extensions install and update without a review.
 pub fn repo_trust(url: String) -> Result<(), String> {
-    let mut s = state()?;
-    s.repos.iter_mut().find(|r| r.url == url).ok_or("unknown repository")?.trusted = true;
-    save(&s)
+    change(|s| s.repos.iter_mut().find(|r| r.url == url).map(|r| r.trusted = true))?.ok_or_else(|| "unknown repository".into())
 }
 
 /// Remove Repository (Figma 5.56, 5.59). Installed extensions stay, without updates from it.
 pub fn repo_remove(url: String) -> Result<(), String> {
-    let mut s = state()?;
-    s.repos.retain(|r| r.url != url);
-    save(&s)
+    change(|s| s.repos.retain(|r| r.url != url))
 }
 
 /// The extensions a repository lists, for Repository Detail (Figma 5.56).
@@ -405,6 +442,27 @@ pub fn installed_ids() -> Result<Vec<String>, String> {
 mod tests {
     use super::*;
 
+    /// An empty library of the test's own. The app has one at a time, so these tests take turns.
+    struct Library(std::path::PathBuf, #[allow(dead_code)] std::sync::MutexGuard<'static, ()>);
+
+    impl Drop for Library {
+        fn drop(&mut self) {
+            let _ = std::fs::remove_dir_all(&self.0);
+        }
+    }
+
+    fn open(name: &str) -> Library {
+        static TURN: std::sync::Mutex<()> = std::sync::Mutex::new(());
+        let turn = TURN.lock().unwrap_or_else(|p| p.into_inner());
+        let dir = std::env::temp_dir().join(format!("bt-ext-{name}-{}", std::process::id()));
+        super::super::library::library_open(dir.display().to_string()).unwrap();
+        Library(dir, turn)
+    }
+
+    fn put(new: State) {
+        change(|s| *s = new).unwrap();
+    }
+
     fn sample() -> Entry {
         serde_json::from_str(r#"{"id":"x","name":"X","lang":"en","version":"1.0.0","base_url":"https://x.test","url":"x.js","sha256":""}"#).unwrap()
     }
@@ -425,11 +483,11 @@ mod tests {
             [(id.clone(), Installed { entry: entry("1.0.0"), repo: from.into(), code: String::new(), trusted: true })].into()
         };
         let s = State { installed: installed("own"), repos: vec![repo("own", false, "1.0.1"), repo("other", false, "9.0.0")] };
-        assert_eq!(latest(&s, &id).map(|(u, e)| (u, e.version.as_str())), Some(("own", "1.0.1")));
+        assert_eq!(listings(&s, &id).first().map(|(r, e)| (r.url.as_str(), e.version.as_str())), Some(("own", "1.0.1")));
         let s = State { installed: installed("own"), repos: vec![repo("own", false, "1.0.1"), repo("trusted", true, "2.0.0")] };
-        assert_eq!(latest(&s, &id).map(|(u, _)| u), Some("trusted"));
+        assert_eq!(listings(&s, &id).first().map(|(r, _)| r.url.as_str()), Some("trusted"));
         let s = State { installed: Default::default(), repos: vec![repo("other", false, "9.0.0")] };
-        assert!(latest(&s, &id).is_none(), "not installed: an untrusted listing is no update source");
+        assert!(listings(&s, &id).is_empty(), "not installed: an untrusted listing is no update source");
     }
 
     /// A source whose repository is gone still finds its logo.
@@ -456,16 +514,93 @@ mod tests {
     /// with and keeps what it installed.
     #[test]
     fn no_sources_and_no_repository_of_our_own() {
-        let dir = std::env::temp_dir().join(format!("bt-ext-{}", std::process::id()));
-        super::super::library::library_open(dir.display().to_string()).unwrap();
+        let _library = open("none");
         let s = state().unwrap();
         assert!(s.installed.is_empty() && s.repos.is_empty());
         let own = Repo { url: "https://own.test/index.json".into(), trusted: true, official: false, index: None };
         let old = Repo { url: "https://old.test/index.json".into(), official: true, ..own.clone() };
         let x = Installed { entry: sample(), repo: old.url.clone(), code: "code".into(), trusted: true };
-        save(&State { installed: [("x".to_owned(), x.clone())].into(), repos: vec![old, own.clone()] }).unwrap();
+        put(State { installed: [("x".to_owned(), x.clone())].into(), repos: vec![old, own.clone()] });
         let s = state().unwrap();
         assert_eq!((s.repos, &s.installed["x"]), (vec![own], &x));
-        let _ = std::fs::remove_dir_all(dir);
+    }
+
+    /// A repository on this computer: `answer` gives each path's body, None is a 404.
+    fn serve(answer: impl Fn(&str) -> Option<String> + Send + 'static) -> String {
+        use std::io::{BufRead, BufReader, Write};
+        let l = std::net::TcpListener::bind("127.0.0.1:0").unwrap();
+        let url = format!("http://{}/index.json", l.local_addr().unwrap());
+        std::thread::spawn(move || {
+            for c in l.incoming().flatten() {
+                let mut lines = BufReader::new(&c).lines().map_while(Result::ok);
+                let path = lines.next().unwrap_or_default().split(' ').nth(1).unwrap_or_default().to_owned();
+                lines.take_while(|l| !l.is_empty()).for_each(drop);
+                let (status, body) = answer(&path).map_or(("404 Not Found", String::new()), |b| ("200 OK", b));
+                let _ = write!(&c, "HTTP/1.1 {status}\r\nContent-Length: {}\r\nConnection: close\r\n\r\n{body}", body.len());
+            }
+        });
+        url
+    }
+
+    fn listing(id: &str, version: &str, code: &str) -> Entry {
+        Entry { id: id.into(), name: id.to_uppercase(), version: version.into(), url: format!("{id}.js"), sha256: sha256_hex(code.as_bytes()), ..sample() }
+    }
+
+    fn index(plugins: Vec<Entry>) -> Index {
+        Index { name: "R".into(), plugins }
+    }
+
+    /// One source that can't be fetched doesn't hold back the others, and neither does a repository that is gone
+    /// or a saved listing older than the code it points to.
+    #[test]
+    fn one_failed_update_does_not_stop_the_rest() {
+        let _library = open("update");
+        let live = serve(|path| match path {
+            "/index.json" => Some(serde_json::to_string(&index(vec![listing("a", "2", "missing"), listing("b", "3", "new b"), listing("c", "2", "new c")])).unwrap()),
+            "/b.js" => Some("new b".into()),
+            "/c.js" => Some("new c".into()),
+            _ => None,
+        });
+        let gone = "http://127.0.0.1:9/index.json".to_owned();
+        let installed = |id: &str| Installed { entry: listing(id, "1", "old"), repo: gone.clone(), code: "old".into(), trusted: true };
+        let repo = |url: &str, plugins| Repo { url: url.into(), trusted: true, official: false, index: Some(index(plugins)) };
+        put(State {
+            installed: ["a", "b", "c", "d"].map(|id| (id.to_owned(), installed(id))).into(),
+            // The saved listing of b is a version behind; c is listed by both; d only by the one that is gone.
+            repos: vec![
+                repo(&live, vec![listing("b", "2", "older b")]),
+                repo(&gone, vec![listing("c", "2", "new c"), listing("d", "2", "new d")]),
+            ],
+        });
+        let r = extensions_update_all().unwrap();
+        let s = state().unwrap();
+        let code = |id: &str| s.installed[id].code.as_str();
+        assert_eq!([code("a"), code("b"), code("c"), code("d")], ["old", "new b", "new c", "old"]);
+        assert_eq!(s.installed["b"].entry.version, "3");
+        assert_eq!((r.updated, r.failed, r.unreachable), (2, 2, 1));
+    }
+
+    /// The network takes seconds; what the reader does meanwhile must not be undone when the answer is saved.
+    #[test]
+    fn a_slow_refresh_keeps_what_changed_meanwhile() {
+        let _library = open("refresh");
+        let (asked, was_asked) = std::sync::mpsc::channel();
+        let (go, wait) = std::sync::mpsc::channel::<()>();
+        let url = serve(move |_| {
+            asked.send(()).unwrap();
+            wait.recv().unwrap();
+            Some(serde_json::to_string(&index(vec![listing("a", "2", "new")])).unwrap())
+        });
+        let old = Installed { entry: listing("a", "1", "old"), repo: url.clone(), code: "old".into(), trusted: true };
+        let repos = vec![Repo { url, trusted: true, official: false, index: None }];
+        put(State { installed: [("a".to_owned(), old)].into(), repos });
+        let refresh = std::thread::spawn(extensions_refresh);
+        was_asked.recv().unwrap();
+        extension_uninstall("a".into()).unwrap();
+        go.send(()).unwrap();
+        assert_eq!(refresh.join().unwrap(), Ok(0));
+        let s = state().unwrap();
+        assert!(s.installed.is_empty(), "the refresh brought an uninstalled source back");
+        assert_eq!(s.repos[0].index.as_ref().unwrap().plugins[0].version, "2");
     }
 }

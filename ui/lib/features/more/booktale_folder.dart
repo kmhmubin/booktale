@@ -15,14 +15,24 @@ const _channel = MethodChannel('booktale/folder');
 /// Where the folder is ("Documents/Booktale"), or null when everything is inside the app.
 Future<String?> folderWhere() => _channel.invokeMethod<String>('where').catchError((_) => null);
 
-/// Pick a folder and move everything there. True when it moved.
+/// Whether Android took back the access to it; picking it again gives it back.
+Future<bool> folderLost() async => await _channel.invokeMethod<bool>('lost').catchError((_) => null) ?? false;
+
+/// Pick a folder and move everything there. True when it moved, or when a lost folder is back.
 Future<bool> chooseBooktaleFolder(BuildContext context) async {
+  final before = await folderLost() ? await folderWhere() : null;
   final r = await _channel.invokeMapMethod<String, String>('pick').catchError((_) => null);
   if (r == null || !context.mounted) return false;
   final where = r['where'];
   if (where == null) {
     Toast.show(context, r['error'] ?? 'Booktale can’t use that folder. Try another.');
     return false;
+  }
+  if (where == before) {
+    logLine('Booktale folder: $where is back');
+    Toast.show(context, 'Booktale folder: $where', icon: 'check-circle');
+    bringLocalBooks();
+    return true;
   }
   return _move(context, true, where);
 }
