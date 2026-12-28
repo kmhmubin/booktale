@@ -250,6 +250,12 @@ const reposFaq = [
     url: null,
   ),
   (
+    q: 'What does signed mean?',
+    a: 'The owner signs the list with a key only they have. Booktale remembers that key when you add the repository, and stops updates if the list is ever signed by someone else. It shows who the updates come from, not that the sources are safe.',
+    link: null,
+    url: null,
+  ),
+  (
     q: 'What happens if I remove one?',
     a: 'Sources you installed from it stay and keep working, but won’t get updates from it.',
     link: null,

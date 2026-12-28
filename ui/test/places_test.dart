@@ -128,9 +128,9 @@ class _Rust implements RustLibApi {
   );
   @override
   Future<UpdateResult> crateApiExtensionsExtensionsUpdateAll() async {
-    if (gone) return const UpdateResult(updated: 0, failed: 2, unreachable: 1);
+    if (gone) return const UpdateResult(updated: 0, failed: 2, unreachable: 1, keyChanged: 0);
     stale = false;
-    return const UpdateResult(updated: 2, failed: 0, unreachable: 0);
+    return const UpdateResult(updated: 2, failed: 0, unreachable: 0, keyChanged: 0);
   }
 
   var gone = false;
@@ -155,7 +155,28 @@ class _Rust implements RustLibApi {
   @override
   Future<int> crateApiExtensionsExtensionsRefresh() async => 0;
   @override
-  Future<List<RepoRow>> crateApiExtensionsReposList() async => const [];
+  Future<List<RepoRow>> crateApiExtensionsReposList() async => repos;
+  var repos = const <RepoRow>[];
+  @override
+  Future<String> crateApiExtensionsRepoLink({required String url}) async => url;
+  @override
+  Future<void> crateApiExtensionsRepoTrust({required String url}) async => repos = [_repo('Moved')];
+  @override
+  Future<void> crateApiExtensionsRepoSetOff({required String url, required bool off}) async =>
+      repos = [_repo('Moved', off: off)];
+  @override
+  Future<List<ExtensionRow>> crateApiExtensionsRepoExtensions({required String url}) async => [_site('Sorrel')];
+  @override
+  Future<List<String>> crateApiExtensionsInstalledIds() async => const [];
+  static RepoRow _repo(String name, {bool signed = true, bool keyChanged = false, bool off = false}) => RepoRow(
+    url: 'example.org/$name',
+    name: name,
+    count: 1,
+    trusted: true,
+    signed: signed,
+    keyChanged: keyChanged,
+    off: off,
+  );
 
   @override
   dynamic noSuchMethod(Invocation i) => throw UnimplementedError('${i.memberName}');
@@ -309,6 +330,7 @@ void main() {
     await settle(t);
     expect(find.text('2 Updates'), findsOneWidget);
     expect(find.text('Update available'), findsNWidgets(2));
+    expect(sourceUpdates.value, 2);
     expect(find.bySemanticsLabel(RegExp('Sources\\s+Update available')), findsOneWidget);
     double y(String name) => t.getTopLeft(find.text(name)).dy;
     expect(y('Calibre') < y('Alder') && y('Bramble') < y('Zinnia'), isTrue);
@@ -333,6 +355,7 @@ void main() {
     await t.tap(find.byKey(const Key('source-update-all')));
     await settle(t);
     expect(find.text('2 sources updated'), findsOneWidget);
+    expect(sourceUpdates.value, 0);
     expect(find.text('2 Updates'), findsNothing);
     expect(find.text('Update available'), findsNothing);
 
@@ -355,5 +378,33 @@ void main() {
     expect(rust.prefs['places'], '[]');
     await t.pumpWidget(const SizedBox());
     await settle(t, 3000);
+  });
+
+  // A repository whose signing key changed is stopped until it is trusted again; any can be turned off.
+  testWidgets('repositories: signed, key changed, off', (t) async {
+    t.view.physicalSize = const Size(720, 1600);
+    t.view.devicePixelRatio = 2;
+    addTearDown(t.view.reset);
+    rust.repos = [_Rust._repo('Moved', keyChanged: true), _Rust._repo('Plain', signed: false)];
+    await t.pumpWidget(MaterialApp(theme: Paper.theme(), home: const ReposPage()));
+    await t.pumpAndSettle();
+    expect(find.text('1 source · Key changed'), findsOneWidget);
+    expect(find.text('1 source · Not signed'), findsOneWidget);
+    await t.tap(find.byKey(const Key('repo-Moved')));
+    await t.pumpAndSettle();
+    expect(find.text('Signing Key Changed'), findsOneWidget);
+    await t.tap(find.byKey(const Key('sheet-primary')));
+    await t.pumpAndSettle();
+    expect(find.text('1 source · Signed'), findsOneWidget);
+
+    await t.tap(find.byKey(const Key('repo-Moved')));
+    await t.pumpAndSettle();
+    expect(find.text('Install'), findsOneWidget);
+    await t.tap(find.byKey(const Key('repo-on')));
+    await t.pumpAndSettle();
+    expect(find.text('Install'), findsNothing);
+    await t.tap(find.bySemanticsLabel('Back').last);
+    await t.pumpAndSettle();
+    expect(find.text('1 source · Off'), findsOneWidget);
   });
 }

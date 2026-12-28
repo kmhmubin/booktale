@@ -15,6 +15,7 @@ import '../src/rust/api/library.dart' show BookItem, appPref, bookItem, setAppPr
 import '../theme/components.dart';
 import '../theme/paper.dart';
 import 'browse/browse.dart';
+import 'browse/extensions.dart' show checkSources, sourceUpdates, warnChangedKeys;
 import 'library/hidden_shelf.dart';
 import 'library/library_page.dart';
 import 'more/booktale_folder.dart' show bringLocalBooks;
@@ -71,7 +72,14 @@ class _HomeShellState extends State<HomeShell> with WidgetsBindingObserver {
       showWhatsNewOnce(context, appVersion).then((_) {
         if (mounted) showRestDayNotice(context);
       });
+      _checkSources();
     });
+  }
+
+  /// Source updates, for the count on Browse.
+  Future<void> _checkSources() async {
+    await checkSources();
+    if (mounted) await warnChangedKeys(context);
   }
 
   // Back to the app on a new day: "Yesterday was a rest day" (7.15) shows then too, not only at start.
@@ -83,6 +91,7 @@ class _HomeShellState extends State<HomeShell> with WidgetsBindingObserver {
     if (state == AppLifecycleState.paused) Sync.auto('leave');
     if (state != AppLifecycleState.resumed || !mounted) return;
     showRestDayNotice(context);
+    _checkSources();
     bringLocalBooks(); // files dropped in Booktale/Local while away
   }
 
@@ -285,14 +294,14 @@ class _HomeShellState extends State<HomeShell> with WidgetsBindingObserver {
               for (var i = 0; i < _tabs.length; i++)
                 Expanded(
                   child: Builder(
-                    builder: (tabContext) => ValueListenableBuilder(
-                      valueListenable: recentBadge,
-                      builder: (_, badge, _) => _TabCell(
+                    builder: (tabContext) => ListenableBuilder(
+                      listenable: _badges,
+                      builder: (_, _) => _TabCell(
                         key: Key('tab-${_tabs[i].$1.toLowerCase()}'),
                         label: _tabs[i].$1,
                         icon: _tabs[i].$2,
                         selected: _tab == i,
-                        badge: i == 1 ? badge : 0,
+                        badge: _badge(i),
                         onTap: () => _goTab(i),
                         onLongPress: i == 0 ? () => _libraryHold(tabContext) : null,
                       ),
@@ -393,12 +402,11 @@ class _HomeShellState extends State<HomeShell> with WidgetsBindingObserver {
     final pad = MediaQuery.paddingOf(context);
     final sidebar = !_sidebarHidden && MediaQuery.sizeOf(context).width >= 1100; // Figma T9.1 sidebar; 1100 so an 11" tablet in landscape (Xiaomi Pad 7: 1164 dp) gets it
     final side = pad.left + 8 + (sidebar ? 232 : 80);
-    final nav = ValueListenableBuilder(
-      valueListenable: recentBadge,
-      builder: (context, badge, _) => sidebar
+    final nav = ListenableBuilder(
+      listenable: _badges,
+      builder: (context, _) => sidebar
           ? _Sidebar(
               tab: _searching ? -1 : _tab,
-              badge: badge,
               onTab: _goTab,
               onLibraryHold: _libraryHold,
               onSearch: _openSearch,
@@ -406,7 +414,6 @@ class _HomeShellState extends State<HomeShell> with WidgetsBindingObserver {
             )
           : _Rail(
               tab: _tab,
-              badge: badge,
               onTab: _goTab,
               onLibraryHold: _libraryHold,
               onSearch: _openSearch,
@@ -512,6 +519,15 @@ class _HomeShellState extends State<HomeShell> with WidgetsBindingObserver {
   }
 }
 
+final _badges = Listenable.merge([recentBadge, sourceUpdates]);
+
+/// The count on a tab: unread new chapters on Recent, source updates on Browse.
+int _badge(int tab) => switch (tab) {
+  1 => recentBadge.value,
+  2 => sourceUpdates.value,
+  _ => 0,
+};
+
 class _TabCell extends StatelessWidget {
   const _TabCell({
     super.key,
@@ -526,7 +542,7 @@ class _TabCell extends StatelessWidget {
   final String label, icon;
   final bool selected;
 
-  /// Count on the icon (Recent: unread new chapters, Figma 1.1).
+  /// Count on the icon (Figma 1.1).
   final int badge;
   final VoidCallback onTap;
   final VoidCallback? onLongPress;
@@ -589,14 +605,13 @@ const _navTabs = [('Library', 'library'), ('Recent', 'clock'), ('Browse', 'brows
 class _Sidebar extends StatelessWidget {
   const _Sidebar({
     required this.tab,
-    required this.badge,
     required this.onTab,
     required this.onLibraryHold,
     required this.onSearch,
     required this.onHide,
   });
 
-  final int tab, badge;
+  final int tab;
   final ValueChanged<int> onTab;
   final void Function(BuildContext) onLibraryHold;
   final VoidCallback onSearch, onHide;
@@ -661,7 +676,7 @@ class _Sidebar extends StatelessWidget {
                     label: _navTabs[i].$1,
                     icon: _navTabs[i].$2,
                     selected: tab == i,
-                    trailing: i == 1 && badge > 0 ? _Badge(badge, key: const Key('tab-badge-Recent')) : null,
+                    trailing: _badge(i) > 0 ? _Badge(_badge(i), key: Key('tab-badge-${_navTabs[i].$1}')) : null,
                     onTap: () => onTab(i),
                     onLongPress: i == 0 ? () => onLibraryHold(rowContext) : null,
                   ),
@@ -746,14 +761,13 @@ class _Badge extends StatelessWidget {
 class _Rail extends StatelessWidget {
   const _Rail({
     required this.tab,
-    required this.badge,
     required this.onTab,
     required this.onLibraryHold,
     required this.onSearch,
     this.onShow,
   });
 
-  final int tab, badge;
+  final int tab;
   final ValueChanged<int> onTab;
   final void Function(BuildContext) onLibraryHold;
   final VoidCallback onSearch;
@@ -801,7 +815,7 @@ class _Rail extends StatelessWidget {
                     label: _navTabs[i].$1,
                     icon: _navTabs[i].$2,
                     selected: tab == i,
-                    badge: i == 1 ? badge : 0,
+                    badge: _badge(i),
                     onTap: () => onTab(i),
                     onLongPress: i == 0 ? () => onLibraryHold(cell) : null,
                   ),

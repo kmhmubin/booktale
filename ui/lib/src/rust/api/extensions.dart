@@ -63,13 +63,19 @@ Future<String> repoLink({required String url}) =>
     RustLib.instance.api.crateApiExtensionsRepoLink(url: url);
 
 /// Add Repository (Figma 5.57): fetch the pasted link's index; it joins as Not Trusted. Err = "That link isn't a
-/// repository" (5.58).
+/// repository" (5.58), or "signature" when it is one but its signature doesn't fit.
 Future<RepoRow> repoAdd({required String link}) =>
     RustLib.instance.api.crateApiExtensionsRepoAdd(link: link);
 
-/// Trust Repository (Figma 5.59): its extensions install and update without a review.
+/// Trust Repository (Figma 5.59): its extensions install and update without a review. When its signing key changed,
+/// this takes the new one.
 Future<void> repoTrust({required String url}) =>
     RustLib.instance.api.crateApiExtensionsRepoTrust(url: url);
+
+/// Turn a repository on or off. Off, it isn't asked for anything and its sources aren't offered; installed ones keep
+/// working, without updates from it.
+Future<void> repoSetOff({required String url, required bool off}) =>
+    RustLib.instance.api.crateApiExtensionsRepoSetOff(url: url, off: off);
 
 /// Remove Repository (Figma 5.56, 5.59). Installed extensions stay, without updates from it.
 Future<void> repoRemove({required String url}) =>
@@ -242,16 +248,32 @@ class RepoRow {
   final int count;
   final bool trusted;
 
+  /// Its list is signed: only its owner can send updates.
+  final bool signed;
+
+  /// Stopped until trusted again: it no longer signs with the key it had.
+  final bool keyChanged;
+  final bool off;
+
   const RepoRow({
     required this.url,
     required this.name,
     required this.count,
     required this.trusted,
+    required this.signed,
+    required this.keyChanged,
+    required this.off,
   });
 
   @override
   int get hashCode =>
-      url.hashCode ^ name.hashCode ^ count.hashCode ^ trusted.hashCode;
+      url.hashCode ^
+      name.hashCode ^
+      count.hashCode ^
+      trusted.hashCode ^
+      signed.hashCode ^
+      keyChanged.hashCode ^
+      off.hashCode;
 
   @override
   bool operator ==(Object other) =>
@@ -261,7 +283,10 @@ class RepoRow {
           url == other.url &&
           name == other.name &&
           count == other.count &&
-          trusted == other.trusted;
+          trusted == other.trusted &&
+          signed == other.signed &&
+          keyChanged == other.keyChanged &&
+          off == other.off;
 }
 
 /// What [extensions_update_all] did.
@@ -274,14 +299,22 @@ class UpdateResult {
   /// Repositories that didn't answer.
   final int unreachable;
 
+  /// Repositories stopped because their signing key changed.
+  final int keyChanged;
+
   const UpdateResult({
     required this.updated,
     required this.failed,
     required this.unreachable,
+    required this.keyChanged,
   });
 
   @override
-  int get hashCode => updated.hashCode ^ failed.hashCode ^ unreachable.hashCode;
+  int get hashCode =>
+      updated.hashCode ^
+      failed.hashCode ^
+      unreachable.hashCode ^
+      keyChanged.hashCode;
 
   @override
   bool operator ==(Object other) =>
@@ -290,5 +323,6 @@ class UpdateResult {
           runtimeType == other.runtimeType &&
           updated == other.updated &&
           failed == other.failed &&
-          unreachable == other.unreachable;
+          unreachable == other.unreachable &&
+          keyChanged == other.keyChanged;
 }

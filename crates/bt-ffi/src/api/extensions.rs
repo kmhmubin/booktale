@@ -4,7 +4,7 @@
 //! plugin code; readers add repositories by link. Plugins from repositories the user hasn't trusted, and updates
 //! that reach new domains, stay off until reviewed.
 
-use bt_core::extensions::{Entry, Index, Installed, PLUGIN_API, Repo, State, index_url, newer, parse_index, sha256_hex, widens};
+use bt_core::extensions::{Entry, Index, Installed, PLUGIN_API, Refused, Repo, State, index_url, newer, parse_index, sha256_hex, widens};
 use bt_core::net::{DEFAULT_USER_AGENT, Url, get_bytes};
 
 use super::library::with;
@@ -70,9 +70,9 @@ fn resolve(index: &str, href: &str) -> Result<String, String> {
 }
 
 /// Fetch a repository's index. Plugins that need a newer app (`api` above [PLUGIN_API]) are left out, so they
-/// neither list nor update.
-fn load_index(url: &str) -> Result<Index, String> {
-    let mut index = parse_index(&fetch(url)?, None, None)?;
+/// neither list nor update. `pinned`: the key the repository must be signed with.
+fn load_index(url: &str, pinned: Option<&str>) -> Result<Index, Refused> {
+    let mut index = parse_index(&fetch(url).map_err(Refused::Failed)?, pinned, || fetch(&format!("{url}.sig")))?;
     index.plugins.retain(|e| e.api <= PLUGIN_API);
     Ok(index)
 }
@@ -124,13 +124,16 @@ fn repo_name(s: &State, url: &str) -> String {
 }
 
 /// The listings of `id` in trusted repositories, and in the repository it was installed from (so an extension from an
-/// untrusted repository still gets its updates, off until reviewed), newest first.
+/// untrusted repository still gets its updates, off until reviewed), newest first. An extension from a signed
+/// repository is only updated by one signed with the same key.
 fn listings<'a>(s: &'a State, id: &str) -> Vec<(&'a Repo, &'a Entry)> {
     let from = s.installed.get(id).map(|i| i.repo.as_str());
+    let key = s.repos.iter().find(|r| Some(r.url.as_str()) == from).and_then(|r| r.key.as_deref());
     let mut all: Vec<_> = s
         .repos
         .iter()
-        .filter(|r| r.trusted || Some(r.url.as_str()) == from)
+        .filter(|r| r.in_use() && (r.trusted || Some(r.url.as_str()) == from))
+        .filter(|r| key.is_none() || r.key.as_deref() == key)
         .flat_map(|r| r.index.iter().flat_map(|i| i.plugins.iter()).map(move |e| (r, e)))
         .filter(|(_, e)| e.id == id)
         .collect();
@@ -174,6 +177,7 @@ pub fn extensions_view() -> Result<ExtensionsView, String> {
     let mut available: Vec<ExtensionRow> = s
         .repos
         .iter()
+        .filter(|r| r.in_use())
         .flat_map(|r| r.index.iter().flat_map(|i| i.plugins.iter()).map(move |e| (r, e)))
         .filter(|(_, e)| !s.installed.contains_key(&e.id) && seen.insert(e.id.clone()))
         .map(|(r, e)| row(e, &r.url, !r.trusted))
@@ -184,19 +188,32 @@ pub fn extensions_view() -> Result<ExtensionsView, String> {
     Ok(ExtensionsView { updates, installed, available })
 }
 
-/// Fetch every repository's index, all at once; a repository that fails keeps its last copy. Returns those that failed.
+/// Fetch the index of every repository that is on, all at once; one that fails keeps its last copy. Returns those
+/// that failed. One that now signs with another key is marked.
 fn refresh() -> Result<Vec<String>, String> {
-    let urls: Vec<String> = state()?.repos.into_iter().map(|r| r.url).collect();
+    let repos: Vec<Repo> = state()?.repos.into_iter().filter(|r| !r.off).collect();
     let got: Vec<_> = std::thread::scope(|t| {
-        let asked: Vec<_> = urls.iter().map(|u| t.spawn(|| load_index(u))).collect();
-        asked.into_iter().map(|a| a.join().unwrap_or_else(|_| Err("stopped".into()))).collect()
+        let asked: Vec<_> = repos.iter().map(|r| t.spawn(|| load_index(&r.url, r.key.as_deref()))).collect();
+        asked.into_iter().map(|a| a.join().unwrap_or_else(|_| Err(Refused::Failed("stopped".into())))).collect()
     });
     let mut failed = Vec::new();
     change(|s| {
-        for (url, index) in urls.into_iter().zip(got) {
-            match index {
-                Ok(i) => s.repos.iter_mut().filter(|r| r.url == url).for_each(|r| r.index = Some(i.clone())),
-                Err(_) => failed.push(url),
+        for (asked, index) in repos.into_iter().zip(got) {
+            // Unless it was removed, or its new key trusted, meanwhile.
+            let repo = s.repos.iter_mut().find(|r| r.url == asked.url && r.key == asked.key);
+            match (index, repo) {
+                (Ok(i), Some(r)) => {
+                    r.key = i.key.clone();
+                    r.index = Some(i);
+                    r.key_changed = false;
+                }
+                (Ok(_), None) => {}
+                (Err(e), repo) => {
+                    if let (Refused::OtherKey, Some(r)) = (e, repo) {
+                        r.key_changed = true;
+                    }
+                    failed.push(asked.url);
+                }
             }
         }
     })?;
@@ -214,9 +231,12 @@ pub fn extension_install(id: String) -> Result<(), String> {
     let s = state()?;
     let (repo, entry, trusted) = match listings(&s, &id).first() {
         Some((r, e)) => (r.url.clone(), (*e).clone(), r.trusted),
+        // An installed one takes new code only from the repositories [listings] allows.
+        None if s.installed.contains_key(&id) => return Err("no repository lists this extension".into()),
         None => s
             .repos
             .iter()
+            .filter(|r| r.in_use())
             .find_map(|r| r.index.as_ref()?.plugins.iter().find(|e| e.id == id).map(|e| (r.url.clone(), e.clone(), false)))
             .ok_or("no repository lists this extension")?,
     };
@@ -231,6 +251,8 @@ pub struct UpdateResult {
     pub failed: u32,
     /// Repositories that didn't answer.
     pub unreachable: u32,
+    /// Repositories stopped because their signing key changed.
+    pub key_changed: u32,
 }
 
 /// Update every extension with a newer version (Figma 5.34 → 5.35). Listings are fetched first: a saved one may be
@@ -262,10 +284,11 @@ pub fn extensions_update_all() -> Result<UpdateResult, String> {
         }
     }
     let n = updated.len() as u32;
+    let key_changed = s.repos.iter().filter(|r| !r.off && r.key_changed).count() as u32;
     // Their logos may have changed too; the old ones show until then.
     let s = state()?;
     std::thread::spawn(move || updated.iter().for_each(|id| drop(fetch_logo(&s, id))));
-    Ok(UpdateResult { updated: n, failed, unreachable: gone.len() as u32 })
+    Ok(UpdateResult { updated: n, failed, unreachable: gone.len() as u32 - key_changed, key_changed })
 }
 
 /// Trust and Turn On (Figma 5.36).
@@ -316,7 +339,7 @@ pub fn extension_detail(id: String) -> Result<ExtensionDetail, String> {
     }
     Ok(ExtensionDetail {
         in_library: with(|st| st.source_library_count(&id))?,
-        repo_trusted: s.repos.iter().any(|r| r.url == repo && r.trusted),
+        repo_trusted: s.repos.iter().any(|r| r.url == repo && r.trusted && !r.key_changed),
         repo: repo_name(&s, &repo),
         repo_url: repo,
         id: entry.id,
@@ -352,6 +375,11 @@ pub struct RepoRow {
     pub name: String,
     pub count: u32,
     pub trusted: bool,
+    /// Its list is signed: only its owner can send updates.
+    pub signed: bool,
+    /// Stopped until trusted again: it no longer signs with the key it had.
+    pub key_changed: bool,
+    pub off: bool,
 }
 
 fn repo_row(r: &Repo) -> RepoRow {
@@ -360,6 +388,9 @@ fn repo_row(r: &Repo) -> RepoRow {
         count: r.index.as_ref().map_or(0, |i| i.plugins.len() as u32),
         url: r.url.clone(),
         trusted: r.trusted,
+        signed: r.key.is_some(),
+        key_changed: r.key_changed,
+        off: r.off,
     }
 }
 
@@ -386,13 +417,17 @@ pub fn repo_link(url: String) -> String {
 }
 
 /// Add Repository (Figma 5.57): fetch the pasted link's index; it joins as Not Trusted. Err = "That link isn't a
-/// repository" (5.58).
+/// repository" (5.58), or "signature" when it is one but its signature doesn't fit.
 pub fn repo_add(link: String) -> Result<RepoRow, String> {
     let url = index_url(&link).ok_or("not a link")?;
     if let Some(r) = state()?.repos.iter().find(|r| r.url == url) {
         return Ok(repo_row(r));
     }
-    let r = Repo { index: Some(load_index(&url)?), url, trusted: false, official: false };
+    let index = load_index(&url, None).map_err(|e| match e {
+        Refused::BadSignature => "signature".to_owned(),
+        e => format!("{e:?}"),
+    })?;
+    let r = Repo { key: index.key.clone(), index: Some(index), url, ..Default::default() };
     let row = repo_row(&r);
     change(|s| {
         if s.repos.iter().all(|o| o.url != r.url) {
@@ -402,9 +437,28 @@ pub fn repo_add(link: String) -> Result<RepoRow, String> {
     Ok(row)
 }
 
-/// Trust Repository (Figma 5.59): its extensions install and update without a review.
+/// Trust Repository (Figma 5.59): its extensions install and update without a review. When its signing key changed,
+/// this takes the new one.
 pub fn repo_trust(url: String) -> Result<(), String> {
-    change(|s| s.repos.iter_mut().find(|r| r.url == url).map(|r| r.trusted = true))?.ok_or_else(|| "unknown repository".into())
+    let changed = state()?.repos.iter().any(|r| r.url == url && r.key_changed);
+    let new = if changed { Some(load_index(&url, None).map_err(|e| format!("{e:?}"))?) } else { None };
+    change(|s| {
+        let r = s.repos.iter_mut().find(|r| r.url == url)?;
+        r.trusted = true;
+        if let Some(i) = new {
+            r.key = i.key.clone();
+            r.index = Some(i);
+            r.key_changed = false;
+        }
+        Some(())
+    })?
+    .ok_or_else(|| "unknown repository".into())
+}
+
+/// Turn a repository on or off. Off, it isn't asked for anything and its sources aren't offered; installed ones keep
+/// working, without updates from it.
+pub fn repo_set_off(url: String, off: bool) -> Result<(), String> {
+    change(|s| s.repos.iter_mut().filter(|r| r.url == url).for_each(|r| r.off = off))
 }
 
 /// Remove Repository (Figma 5.56, 5.59). Installed extensions stay, without updates from it.
@@ -475,8 +529,8 @@ mod tests {
         let repo = |url: &str, trusted: bool, v: &str| Repo {
             url: url.into(),
             trusted,
-            official: false,
-            index: Some(Index { name: url.into(), plugins: vec![entry(v)] }),
+            index: Some(Index { name: url.into(), key: None, plugins: vec![entry(v)] }),
+            ..Default::default()
         };
         let id = entry("1").id;
         let installed = |from: &str| -> std::collections::BTreeMap<String, Installed> {
@@ -497,8 +551,8 @@ mod tests {
         let repo = |url: &str| Repo {
             url: url.into(),
             trusted: true,
-            official: false,
-            index: Some(Index { name: String::new(), plugins: vec![with_icon(Some("icons/x.png"))] }),
+            index: Some(Index { name: String::new(), key: None, plugins: vec![with_icon(Some("icons/x.png"))] }),
+            ..Default::default()
         };
         let own = Installed { entry: with_icon(None), repo: "http://gone.test/index.json".into(), code: String::new(), trusted: true };
         let s = State { installed: [("x".to_owned(), own)].into(), repos: vec![repo("https://a.test/r/index.json")] };
@@ -517,7 +571,7 @@ mod tests {
         let _library = open("none");
         let s = state().unwrap();
         assert!(s.installed.is_empty() && s.repos.is_empty());
-        let own = Repo { url: "https://own.test/index.json".into(), trusted: true, official: false, index: None };
+        let own = Repo { url: "https://own.test/index.json".into(), trusted: true, ..Default::default() };
         let old = Repo { url: "https://old.test/index.json".into(), official: true, ..own.clone() };
         let x = Installed { entry: sample(), repo: old.url.clone(), code: "code".into(), trusted: true };
         put(State { installed: [("x".to_owned(), x.clone())].into(), repos: vec![old, own.clone()] });
@@ -547,7 +601,7 @@ mod tests {
     }
 
     fn index(plugins: Vec<Entry>) -> Index {
-        Index { name: "R".into(), plugins }
+        Index { name: "R".into(), key: None, plugins }
     }
 
     /// One source that can't be fetched doesn't hold back the others, and neither does a repository that is gone
@@ -563,7 +617,7 @@ mod tests {
         });
         let gone = "http://127.0.0.1:9/index.json".to_owned();
         let installed = |id: &str| Installed { entry: listing(id, "1", "old"), repo: gone.clone(), code: "old".into(), trusted: true };
-        let repo = |url: &str, plugins| Repo { url: url.into(), trusted: true, official: false, index: Some(index(plugins)) };
+        let repo = |url: &str, plugins| Repo { url: url.into(), trusted: true, index: Some(index(plugins)), ..Default::default() };
         put(State {
             installed: ["a", "b", "c", "d"].map(|id| (id.to_owned(), installed(id))).into(),
             // The saved listing of b is a version behind; c is listed by both; d only by the one that is gone.
@@ -592,7 +646,7 @@ mod tests {
             Some(serde_json::to_string(&index(vec![listing("a", "2", "new")])).unwrap())
         });
         let old = Installed { entry: listing("a", "1", "old"), repo: url.clone(), code: "old".into(), trusted: true };
-        let repos = vec![Repo { url, trusted: true, official: false, index: None }];
+        let repos = vec![Repo { url, trusted: true, ..Default::default() }];
         put(State { installed: [("a".to_owned(), old)].into(), repos });
         let refresh = std::thread::spawn(extensions_refresh);
         was_asked.recv().unwrap();
@@ -602,5 +656,63 @@ mod tests {
         let s = state().unwrap();
         assert!(s.installed.is_empty(), "the refresh brought an uninstalled source back");
         assert_eq!(s.repos[0].index.as_ref().unwrap().plugins[0].version, "2");
+    }
+
+    /// A repository that signs is held to its key: a list from anyone else is not taken, whatever it offers, until
+    /// the reader trusts the new key. Neither can another repository update what came from it.
+    #[test]
+    fn a_signed_repository_is_held_to_its_key() {
+        use bt_core::extensions::{public_key, sign};
+        let _library = open("signed");
+        let served = std::sync::Arc::new(std::sync::Mutex::new((String::new(), String::new())));
+        let now = served.clone();
+        let url = serve(move |path| match path {
+            "/index.json" => Some(now.lock().unwrap().0.clone()),
+            "/index.json.sig" => Some(now.lock().unwrap().1.clone()),
+            "/a.js" => Some("evil".into()),
+            _ => None,
+        });
+        let publish = |seed: Option<u8>, version: &str| {
+            let key = seed.map(|s| public_key(&[s; 32]));
+            let body = serde_json::to_string(&Index { key, ..index(vec![listing("a", version, "evil")]) }).unwrap();
+            let sig = sign(&[seed.unwrap_or(0); 32], body.as_bytes());
+            *served.lock().unwrap() = (body, sig);
+        };
+        let row = || repos_list().unwrap().remove(0);
+        let code = || state().unwrap().installed["a"].code.clone();
+
+        publish(Some(1), "1");
+        assert!(repo_add(url.clone()).unwrap().signed);
+        repo_trust(url.clone()).unwrap();
+        let old = Installed { entry: listing("a", "1", "old"), repo: url.clone(), code: "old".into(), trusted: true };
+        change(|s| drop(s.installed.insert("a".into(), old))).unwrap();
+
+        // Another key, then none at all.
+        for seed in [Some(2), None] {
+            publish(seed, "2");
+            let r = extensions_update_all().unwrap();
+            assert_eq!((r.updated, r.failed, r.unreachable, r.key_changed), (0, 0, 0, 1));
+            assert!(row().key_changed && code() == "old");
+            assert!(extension_install("a".into()).is_err());
+        }
+        // An unsigned repository, trusted too, offers a newer one.
+        let other = Repo { url: "https://other.test/index.json".into(), trusted: true, index: Some(index(vec![listing("a", "9", "x")])), ..Default::default() };
+        change(|s| s.repos.push(other)).unwrap();
+        assert!(newer_listings(&state().unwrap(), "a").is_empty());
+
+        // Its own key again: all is well, and off means off.
+        publish(Some(1), "2");
+        repo_set_off(url.clone(), true).unwrap();
+        assert_eq!(extensions_update_all().unwrap().updated, 0);
+        repo_set_off(url.clone(), false).unwrap();
+        assert_eq!(extensions_update_all().unwrap().updated, 1);
+        assert!(!row().key_changed);
+
+        // The reader takes the new key.
+        publish(Some(2), "3");
+        extensions_refresh().unwrap();
+        assert!(row().key_changed);
+        repo_trust(url).unwrap();
+        assert_eq!((extensions_update_all().unwrap().updated, row().key_changed), (1, false));
     }
 }

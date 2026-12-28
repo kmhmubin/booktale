@@ -20,7 +20,7 @@ import 'package:flutter_rust_bridge/flutter_rust_bridge_for_generated.dart' show
 import '../../src/rust/api/library.dart' show appPref, removeBooks, restoreBooks, setAppPref;
 import '../library/library_page.dart' show BookCover, libraryChanged;
 import '../../src/rust/api/extensions.dart'
-    show ExtensionRow, ExtensionsView, extensionsView, extensionsRefresh, sourceIcon;
+    show ExtensionRow, ExtensionsView, sourceIcon;
 import '../more/settings_help.dart' show extensionsFaq;
 import '../../theme/faq.dart' show showHelp;
 import 'place_pages.dart' show PlaceLogo, addPlace, openPlace, placeMenu;
@@ -47,6 +47,7 @@ class _BrowsePageState extends State<BrowsePage> {
 
   @override
   void dispose() {
+    sourceUpdates.removeListener(_reload);
     _edge.dispose();
     super.dispose();
   }
@@ -55,20 +56,17 @@ class _BrowsePageState extends State<BrowsePage> {
   final _forYou = GlobalKey<ForYouViewState>();
   List<SourceInfo>? _sources;
   ExtensionsView? _ext;
-  static var _refreshed = false; // repository indexes fetched once per app run
 
   @override
   void initState() {
     super.initState();
     _reload();
     Places.look().ignore();
-    if (!_refreshed) {
-      _refreshed = true;
-      extensionsRefresh().then((_) => _reload()).catchError((_) {});
-    }
+    sourceUpdates.addListener(_reload);
+    checkSources().then((_) => _reload());
   }
 
-  void _reload() => Future.wait([sourcesList(), extensionsView()]).then((r) {
+  void _reload() => Future.wait([sourcesList(), loadSources()]).then((r) {
     if (mounted) {
       setState(() {
         _sources = r[0] as List<SourceInfo>;

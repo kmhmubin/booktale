@@ -9,7 +9,7 @@ import 'package:flutter_rust_bridge/flutter_rust_bridge_for_generated.dart';
 
 import 'pdf.dart';
 
-// These functions are ignored because they are not marked as `pub`: `add`, `all`, `doc`, `entries`, `gap`, `scale`, `shown`, `sideways`, `target`
+// These functions are ignored because they are not marked as `pub`: `add`, `all`, `doc`, `entries`, `gap`, `quality`, `scale`, `shown`, `sideways`, `target`
 // These types are ignored because they are neither used by any `pub` functions nor (for structs and enums) marked `#[frb(unignore)]`: `Open`, `Words`
 // These functions are ignored (category: IgnoreBecauseOwnerTyShouldIgnore): `default`
 

@@ -1,10 +1,10 @@
 //! Extensions (spec §9.1, Figma 5.27–5.36, 5.55–5.59): repositories publish `index.json` listing source plugins;
-//! an index may be signed (`index.json.sig`, Ed25519 over the exact bytes). Every plugin's bytes must match its
+//! an index may name its owner's `key` and is then signed (`index.json.sig`, Ed25519 over the exact bytes). Every plugin's bytes must match its
 //! `sha256`. Installed plugins and repositories are kept in settings group `extensions`.
 
 use std::collections::BTreeMap;
 
-use ed25519_dalek::{Signature, Signer, SigningKey, Verifier, VerifyingKey};
+use ed25519_dalek::{Signature, Signer, SigningKey, VerifyingKey};
 use serde::{Deserialize, Serialize};
 use sha2::{Digest, Sha256};
 
@@ -20,6 +20,9 @@ pub const PLUGIN_API: u32 = 2;
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
 pub struct Index {
     pub name: String,
+    /// The owner's public key (hex Ed25519) when the index is signed.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub key: Option<String>,
     pub plugins: Vec<Entry>,
 }
 
@@ -68,7 +71,7 @@ pub struct Installed {
     pub trusted: bool,
 }
 
-#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+#[derive(Debug, Clone, Default, PartialEq, Serialize, Deserialize)]
 pub struct Repo {
     /// Index URL.
     pub url: String,
@@ -78,6 +81,22 @@ pub struct Repo {
     pub official: bool,
     /// Last index fetched.
     pub index: Option<Index>,
+    /// The key it signed with when first seen. From then on only an index signed with it is taken.
+    #[serde(default)]
+    pub key: Option<String>,
+    /// It now answers with another key, or none: nothing comes from it until the user trusts it again.
+    #[serde(default)]
+    pub key_changed: bool,
+    /// Turned off by the user: not asked, and its sources aren't offered or updated.
+    #[serde(default)]
+    pub off: bool,
+}
+
+impl Repo {
+    /// Sources and updates may come from it.
+    pub fn in_use(&self) -> bool {
+        !self.off && !self.key_changed
+    }
 }
 
 #[derive(Debug, Clone, Default, PartialEq, Serialize, Deserialize)]
@@ -101,15 +120,36 @@ pub fn sha256_hex(bytes: &[u8]) -> String {
     hex(&Sha256::digest(bytes))
 }
 
-/// Parse `index.json`; when `key` is given, `sig` (hex) must be its Ed25519 signature over `bytes`.
-pub fn parse_index(bytes: &[u8], sig: Option<&str>, key: Option<&[u8; 32]>) -> Result<Index, String> {
-    if let Some(key) = key {
-        let key = VerifyingKey::from_bytes(key).map_err(|e| e.to_string())?;
-        let sig = unhex(sig.ok_or("index is not signed")?.trim()).ok_or("bad signature")?;
-        let sig = Signature::from_slice(&sig).map_err(|e| e.to_string())?;
-        key.verify(bytes, &sig).map_err(|_| "index signature does not match")?;
+/// Why an index wasn't taken.
+#[derive(Debug, Clone, PartialEq)]
+pub enum Refused {
+    /// Signed with another key than the repository's, or no longer signed.
+    OtherKey,
+    /// It names a key its signature doesn't fit. Also seen for a few minutes after a release, while a host still
+    /// serves the old one of the two files.
+    BadSignature,
+    /// No answer, or not an index.
+    Failed(String),
+}
+
+/// Parse `index.json` and check who signed it. `pinned` is the key the repository is known by; `sig` fetches
+/// `index.json.sig` (hex), asked for only when the index names a key.
+pub fn parse_index(bytes: &[u8], pinned: Option<&str>, sig: impl FnOnce() -> Result<Vec<u8>, String>) -> Result<Index, Refused> {
+    let index: Index = serde_json::from_slice(bytes).map_err(|e| Refused::Failed(format!("not a repository index: {e}")))?;
+    if pinned.is_some() && index.key.as_deref() != pinned {
+        return Err(Refused::OtherKey);
     }
-    serde_json::from_slice(bytes).map_err(|e| format!("not a repository index: {e}"))
+    if let Some(key) = &index.key {
+        let sig = sig().map_err(Refused::Failed)?;
+        verify(key, bytes, &sig).ok_or(Refused::BadSignature)?;
+    }
+    Ok(index)
+}
+
+fn verify(key: &str, bytes: &[u8], sig: &[u8]) -> Option<()> {
+    let key = VerifyingKey::from_bytes(&unhex(key)?.try_into().ok()?).ok()?;
+    let sig = Signature::from_slice(&unhex(std::str::from_utf8(sig).ok()?.trim())?).ok()?;
+    key.verify_strict(bytes, &sig).ok()
 }
 
 /// Hex Ed25519 signature of `bytes` with the 32-byte `seed` (booktale-cli, when publishing the index).
@@ -180,14 +220,26 @@ mod tests {
     #[test]
     fn signed_index_round_trip() {
         let seed = [7u8; 32];
-        let key: [u8; 32] = unhex(&public_key(&seed)).unwrap().try_into().unwrap();
-        let body = br#"{"name":"Booktale","plugins":[]}"#;
-        let sig = sign(&seed, body);
-        assert_eq!(parse_index(body, Some(&sig), Some(&key)).unwrap().name, "Booktale");
-        let tampered = br#"{"name":"Bookta1e","plugins":[]}"#;
-        assert!(parse_index(tampered, Some(&sig), Some(&key)).is_err());
-        assert!(parse_index(body, None, Some(&key)).is_err());
-        assert!(parse_index(body, None, None).is_ok(), "unsigned repositories parse; trust is the user's call");
+        let key = public_key(&seed);
+        let body = |name: &str, key: &str| format!(r#"{{"name":"{name}","key":"{key}","plugins":[]}}"#);
+        let check = |body: &str, pinned: Option<&str>, sig: Option<String>| {
+            parse_index(body.as_bytes(), pinned, || sig.map(String::into_bytes).ok_or("404".into())).map(|i| i.name)
+        };
+        let good = body("R", &key);
+        let sig = Some(sign(&seed, good.as_bytes()));
+        assert_eq!(check(&good, None, sig.clone()), Ok("R".into()));
+        assert_eq!(check(&good, Some(&key), sig.clone()), Ok("R".into()));
+        // Changed after signing, no signature, a signature or key that is no such thing.
+        assert_eq!(check(&body("Q", &key), Some(&key), sig.clone()), Err(Refused::BadSignature));
+        assert_eq!(check(&good, None, None), Err(Refused::Failed("404".into())));
+        assert_eq!(check(&good, None, Some("é".into())), Err(Refused::BadSignature));
+        assert_eq!(check(&body("R", "zz"), None, sig.clone()), Err(Refused::BadSignature));
+        // Someone else's key, however well signed, and an index that dropped its key.
+        let other = body("R", &public_key(&[8; 32]));
+        assert_eq!(check(&other, Some(&key), Some(sign(&[8; 32], other.as_bytes()))), Err(Refused::OtherKey));
+        let unsigned = r#"{"name":"R","plugins":[]}"#;
+        assert_eq!(check(unsigned, Some(&key), sig), Err(Refused::OtherKey));
+        assert_eq!(check(unsigned, None, None), Ok("R".into()), "signing is the owner's choice");
     }
 
     #[test]

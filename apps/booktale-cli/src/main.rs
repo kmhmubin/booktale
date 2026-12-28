@@ -54,11 +54,11 @@ fn main() -> ExitCode {
             if ok { ExitCode::SUCCESS } else { ExitCode::FAILURE }
         }
         Some("plugins-index") => {
-            let (Some(dir), Some(key)) = (std::env::args().nth(2), std::env::args().nth(3)) else {
-                eprintln!("usage: booktale-cli plugins-index <plugins dir> <signing key file>");
+            let Some(dir) = std::env::args().nth(2) else {
+                eprintln!("usage: booktale-cli plugins-index <plugins dir> [signing key file]");
                 return ExitCode::from(2);
             };
-            match plugins_index(&dir, &key) {
+            match plugins_index(&dir, std::env::args().nth(3).as_deref()) {
                 Ok(n) => {
                     println!("{n}");
                     ExitCode::SUCCESS
@@ -116,7 +116,7 @@ fn main() -> ExitCode {
         },
         _ => {
             eprintln!(
-                "usage: booktale-cli hello | fetch <url> | test-sources <plugin.js>... | plugins-index <dir> <key> | source-novel <plugin.js> <url> | source-read <plugin.js> <url> | import <book.epub|book.txt> | books | chapters <book_id> | read <chapter_id>\n\
+                "usage: booktale-cli hello | fetch <url> | test-sources <plugin.js>... | plugins-index <dir> [key] | source-novel <plugin.js> <url> | source-read <plugin.js> <url> | import <book.epub|book.txt> | books | chapters <book_id> | read <chapter_id>\n\
                  library commands use $BOOKTALE_DATA (default ./booktale-data)"
             );
             ExitCode::from(2)
@@ -124,19 +124,25 @@ fn main() -> ExitCode {
     }
 }
 
-/// Write `<dir>/index.json` for every `<dir>/*.js` plugin and sign it into `index.json.sig` (spec §9.1). The key
-/// file holds a hex 32-byte Ed25519 seed; a missing one is created from /dev/urandom. Keep it out of the repo.
-fn plugins_index(dir: &str, key_file: &str) -> Result<String, Box<dyn std::error::Error>> {
-    use bt_core::extensions::{Entry, Index, public_key, sha256_hex, sign, unhex};
-    use std::io::Read;
-    if !std::path::Path::new(key_file).exists() {
-        let mut seed = [0u8; 32];
-        std::fs::File::open("/dev/urandom")?.read_exact(&mut seed)?;
-        std::fs::write(key_file, seed.iter().map(|b| format!("{b:02x}")).collect::<String>())?;
+/// Write `<dir>/index.json` for every `<dir>/*.js` plugin (spec §9.1). With a key file, sign it into
+/// `index.json.sig`; the file holds a hex 32-byte Ed25519 seed and a missing one is created. The repository's name is
+/// kept from the index that is there, else it is the folder's.
+fn plugins_index(dir: &str, key_file: Option<&str>) -> Result<String, Box<dyn std::error::Error>> {
+    use bt_core::extensions::{Entry, Index, public_key, sha256_hex, sign};
+    let dir = std::path::Path::new(dir);
+    let old: Option<Index> = std::fs::read(dir.join("index.json")).ok().and_then(|b| serde_json::from_slice(&b).ok());
+    let seed = key_file.map(|f| signing_key(dir, std::path::Path::new(f))).transpose()?;
+    let key = seed.as_ref().map(public_key);
+    // Readers' apps stop a repository whose key changes or goes away: never do that by accident.
+    if let Some(was) = old.as_ref().and_then(|i| i.key.as_ref())
+        && Some(was) != key.as_ref()
+    {
+        return Err(format!(
+            "this repository is signed with another key ({was}). Pass its key file. To change the key for good, delete index.json first: \
+             everyone who uses the repository will have to trust it again"
+        )
+        .into());
     }
-    let seed: [u8; 32] = unhex(std::fs::read_to_string(key_file)?.trim())
-        .and_then(|v| v.try_into().ok())
-        .ok_or("key file must hold 64 hex characters")?;
     let mut files: Vec<_> = std::fs::read_dir(dir)?
         .filter_map(|e| e.ok().map(|e| e.path()))
         .filter(|p| p.extension().is_some_and(|x| x == "js"))
@@ -148,7 +154,7 @@ fn plugins_index(dir: &str, key_file: &str) -> Result<String, Box<dyn std::error
         let s = bt_sources::Source::load(&code)?;
         // The site's logo, when `icons/<id>.png` sits beside the plugins.
         let icon = format!("icons/{}.png", s.id);
-        let icon = std::path::Path::new(dir).join(&icon).exists().then_some(icon);
+        let icon = dir.join(&icon).exists().then_some(icon);
         plugins.push(Entry {
             url: f.file_name().unwrap().to_string_lossy().into_owned(),
             sha256: sha256_hex(code.as_bytes()),
@@ -165,10 +171,36 @@ fn plugins_index(dir: &str, key_file: &str) -> Result<String, Box<dyn std::error
         });
     }
     let n = plugins.len();
-    let body = serde_json::to_vec_pretty(&Index { name: "Booktale".into(), plugins })?;
-    std::fs::write(format!("{dir}/index.json"), &body)?;
-    std::fs::write(format!("{dir}/index.json.sig"), sign(&seed, &body))?;
-    Ok(format!("{n} plugins signed; public key {}", public_key(&seed)))
+    let folder = || dir.canonicalize().ok()?.file_name().map(|f| f.to_string_lossy().into_owned());
+    let name = old.map(|i| i.name).or_else(folder).unwrap_or_else(|| "Sources".into());
+    let body = serde_json::to_vec_pretty(&Index { name, key: key.clone(), plugins })?;
+    std::fs::write(dir.join("index.json"), &body)?;
+    let Some(seed) = seed else { return Ok(format!("{n} plugins listed, not signed")) };
+    std::fs::write(dir.join("index.json.sig"), sign(&seed, &body))?;
+    Ok(format!("{n} plugins signed; public key {}", key.unwrap_or_default()))
+}
+
+/// The seed in `file`, made when there is none. Not inside `dir`: that folder is published.
+fn signing_key(dir: &std::path::Path, file: &std::path::Path) -> Result<[u8; 32], Box<dyn std::error::Error>> {
+    use std::io::Write;
+    let parent = file.parent().filter(|p| !p.as_os_str().is_empty()).unwrap_or(std::path::Path::new("."));
+    std::fs::create_dir_all(parent)?;
+    if parent.canonicalize()?.starts_with(dir.canonicalize()?) {
+        return Err("keep the key file outside the plugins folder, or it gets published with it".into());
+    }
+    if !file.exists() {
+        let mut seed = [0u8; 32];
+        getrandom::fill(&mut seed).map_err(|e| e.to_string())?;
+        let mut new = std::fs::OpenOptions::new();
+        new.write(true).create_new(true);
+        #[cfg(unix)]
+        std::os::unix::fs::OpenOptionsExt::mode(&mut new, 0o600);
+        new.open(file)?.write_all(bt_core::storage::hex(&seed).as_bytes())?;
+        eprintln!("New signing key: {}. Back it up, and never publish it.", file.display());
+    }
+    bt_core::extensions::unhex(std::fs::read_to_string(file)?.trim())
+        .and_then(|v| v.try_into().ok())
+        .ok_or_else(|| "key file must hold 64 hex characters".into())
 }
 
 /// Library commands against the data directory in `$BOOKTALE_DATA`.

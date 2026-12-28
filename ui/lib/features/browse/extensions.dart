@@ -1,4 +1,4 @@
-import 'package:flutter/foundation.dart' show kDebugMode, setEquals;
+import 'package:flutter/foundation.dart' show ValueNotifier, kDebugMode, setEquals;
 import 'package:material_ui/material_ui.dart';
 
 import '../../l10n/l10n.dart';
@@ -38,6 +38,48 @@ Future<void> browseSource(BuildContext context, String id) async {
   await Navigator.of(context).push(MaterialPageRoute<void>(builder: (_) => SourcePage(source: s)));
 }
 
+/// Source updates waiting: the count on Browse.
+final sourceUpdates = ValueNotifier(0);
+
+/// [extensionsView], keeping the count on Browse right.
+Future<ExtensionsView> loadSources() async {
+  final v = await extensionsView();
+  sourceUpdates.value = v.updates.length;
+  return v;
+}
+
+DateTime? _nextCheck;
+Future<void>? _checking;
+
+/// Ask the repositories for updates: when the app starts, and when it comes back after half a day (an hour when one
+/// didn't answer).
+Future<void> checkSources() => _checking ??= _check().whenComplete(() => _checking = null);
+
+Future<void> _check() async {
+  if (_nextCheck?.isAfter(DateTime.now()) ?? false) return;
+  try {
+    await loadSources(); // what is known already, also offline
+    final failed = await extensionsRefresh();
+    _nextCheck = DateTime.now().add(Duration(hours: failed == 0 ? 12 : 1));
+    await loadSources();
+  } catch (_) {}
+}
+
+void _openRepos(BuildContext context) {
+  if (context.mounted) Navigator.of(context).push(MaterialPageRoute<void>(builder: (_) => const ReposPage()));
+}
+
+var _warned = false;
+
+/// Once per run, when a repository was stopped because someone else signs it now.
+Future<void> warnChangedKeys(BuildContext context) async {
+  if (_warned || !(await reposList()).any((r) => !r.off && r.keyChanged) || !context.mounted) return;
+  _warned = true;
+  Toast.show(context, _keyChanged, icon: 'alert', action: 'Show', undo: () => _openRepos(context));
+}
+
+const _keyChanged = 'A repository’s signing key changed';
+
 /// Update All, wherever it is tapped: updates what it can, then says what happened and, when a repository didn't
 /// answer, leads to it.
 Future<void> updateSources(BuildContext context) async {
@@ -46,25 +88,23 @@ Future<void> updateSources(BuildContext context) async {
     r = await extensionsUpdateAll();
   } catch (_) {}
   if (!context.mounted) return;
-  final n = r?.updated ?? 0, failed = r?.failed ?? 0, gone = r?.unreachable ?? 0;
-  if (r != null && failed == 0) {
+  final n = r?.updated ?? 0, failed = r?.failed ?? 0, gone = r?.unreachable ?? 0, changed = r?.keyChanged ?? 0;
+  if (r != null && failed == 0 && changed == 0) {
     final done = n == 0 ? 'Sources are up to date' : '$n source${n == 1 ? '' : 's'} updated';
     return Toast.show(context, done, icon: 'tick', done: true);
   }
   Toast.show(
     context,
-    n > 0
+    changed > 0
+        ? (n > 0 ? '$n updated. $_keyChanged' : _keyChanged)
+        : n > 0
         ? '$n updated, $failed couldn’t be'
         : gone > 0
         ? (gone == 1 ? 'A repository didn’t answer' : '$gone repositories didn’t answer')
         : l10n.couldntUpdate,
     icon: 'alert',
     action: 'Show',
-    undo: gone == 0
-        ? null
-        : () {
-            if (context.mounted) Navigator.of(context).push(MaterialPageRoute<void>(builder: (_) => const ReposPage()));
-          },
+    undo: gone + changed == 0 ? null : () => _openRepos(context),
   );
 }
 
@@ -87,7 +127,7 @@ class _SourcesPageState extends State<SourcesPage> {
   }
 
   Future<void> _reload() async {
-    final (v, repos) = (await extensionsView(), await reposList());
+    final (v, repos) = (await loadSources(), await reposList());
     if (!mounted) return;
     setState(() {
       _view = v;
@@ -168,7 +208,7 @@ class _NovelSourcesPageState extends State<NovelSourcesPage> {
   }
 
   Future<void> _reload() async {
-    final v = await extensionsView();
+    final v = await loadSources();
     if (!mounted) return;
     Set<String> on(ExtensionsView? v) => {
       for (final r in [...?v?.updates, ...?v?.installed])
@@ -770,10 +810,38 @@ class _ReposPageState extends State<ReposPage> {
     if (mounted) setState(() => _repos = r);
   }
 
-  /// Review Repository (Figma 5.59).
+  /// Review Repository (Figma 5.59), or, once its signing key changed, whether to take the new one.
   Future<void> _review(RepoRow r) async {
     final link = _links[r.url] ?? await repoLink(url: r.url);
     if (!mounted) return;
+    if (r.keyChanged) {
+      final v = await _cardSheet(
+        context,
+        tile: LetterTile('', size: 64, child: BtIcon('alert', size: 30, color: Paper.danger)),
+        title: 'Signing Key Changed',
+        subtitle:
+            'Updates from ${r.name} stopped because it’s no longer signed by the same owner. '
+            'Check with the owner before you trust it again.',
+        facts: [
+          ('folder', link, false),
+          ('tick', 'Your installed sources keep working', false),
+          ('alert', 'Someone else may have taken it over', true),
+        ],
+        primary: 'Trust New Key',
+        danger: true,
+        link: 'Remove Repository',
+      );
+      if (v == 'primary') {
+        try {
+          await repoTrust(url: r.url);
+          await loadSources();
+        } catch (_) {
+          if (mounted) Toast.show(context, 'The repository didn’t answer. Try again later.', icon: 'alert');
+        }
+      }
+      if (v == 'link') await repoRemove(url: r.url);
+      return _reload();
+    }
     final host = link.split('/').first;
     final v = await _cardSheet(
       context,
@@ -783,6 +851,10 @@ class _ReposPageState extends State<ReposPage> {
       facts: [
         ('globe', 'Lets you install ${r.count} source${r.count == 1 ? '' : 's'}', false),
         ('tick', 'Can’t see your library, notes or files', false),
+        if (r.signed)
+          ('tick', 'Signed: only its owner can send updates', false)
+        else
+          ('alert', 'Not signed: anyone who takes it over can send updates', true),
         ('alert', 'Not verified by Booktale', true),
       ],
       primary: 'Trust Repository',
@@ -807,8 +879,12 @@ class _ReposPageState extends State<ReposPage> {
         try {
           added = await repoAdd(link: field.text);
           if (sheet.mounted) Navigator.of(sheet).pop();
-        } catch (_) {
-          redraw?.call(() => error = 'That link isn’t a repository. Check it and try again.');
+        } catch (e) {
+          redraw?.call(
+            () => error = '$e'.contains('signature')
+                ? 'This repository’s signature doesn’t match. If it was just updated, try again in a few minutes.'
+                : 'That link isn’t a repository. Check it and try again.',
+          );
         }
       },
       builder: (context, setState) {
@@ -866,10 +942,22 @@ class _ReposPageState extends State<ReposPage> {
 
   Widget _row(RepoRow r) {
     final link = _links[r.url] ?? r.name;
+    final warn = !r.trusted || r.keyChanged;
+    final state = r.off
+        ? 'Off'
+        : r.keyChanged
+        ? 'Key changed'
+        : !r.trusted
+        ? 'Not verified'
+        : r.signed
+        ? 'Signed'
+        : 'Not signed';
     return GestureDetector(
       key: Key('repo-${r.name}'),
       behavior: HitTestBehavior.opaque,
-      onTap: r.trusted
+      onTap: r.keyChanged
+          ? () => _review(r)
+          : r.trusted
           ? () async {
               await Navigator.of(context).push(MaterialPageRoute<void>(builder: (_) => RepoDetailPage(repo: r)));
               _reload();
@@ -885,9 +973,9 @@ class _ReposPageState extends State<ReposPage> {
               size: 30,
               tint: true,
               child: BtIcon(
-                r.trusted ? 'folder' : 'alert',
+                warn ? 'alert' : 'folder',
                 size: 16,
-                color: r.trusted ? Paper.accent : Paper.danger,
+                color: warn ? Paper.danger : Paper.accent,
               ),
             ),
             const SizedBox(width: 12),
@@ -898,16 +986,20 @@ class _ReposPageState extends State<ReposPage> {
                 children: [
                   Text(r.trusted ? r.name : link, style: Txt.body, maxLines: 1, overflow: TextOverflow.ellipsis),
                   Text(
-                    '${r.count} source${r.count == 1 ? '' : 's'}${r.trusted ? '' : ' · Not verified'}',
+                    '${r.count} source${r.count == 1 ? '' : 's'} · $state',
+                    maxLines: 1,
+                    overflow: TextOverflow.ellipsis,
                     style: Txt.caption.copyWith(
                       fontWeight: FontWeight.w400, fontVariations: const [FontVariation.weight(400)],
-                      color: r.trusted ? Paper.fg2 : Paper.danger,
+                      color: warn ? Paper.danger : Paper.fg2,
                     ),
                   ),
                 ],
               ),
             ),
-            if (r.trusted)
+            if (r.keyChanged)
+              TintButton(key: Key('repo-key-${r.name}'), label: 'Review…', onTap: () => _review(r))
+            else if (r.trusted)
               BtIcon('chev-right', size: 15, color: Paper.fg2)
             else
               TintButton(key: Key('repo-trust-${r.name}'), label: 'Trust…', onTap: () => _review(r)),
@@ -1006,11 +1098,19 @@ class _RepoDetailPageState extends State<RepoDetailPage> {
   List<ExtensionRow>? _exts;
   var _installed = <String>{};
   var _link = '';
+  late var _on = !widget.repo.off;
 
   @override
   void initState() {
     super.initState();
     _load();
+  }
+
+  Future<void> _toggle() async {
+    setState(() => _on = !_on);
+    await repoSetOff(url: widget.repo.url, off: !_on);
+    await loadSources();
+    if (_on) extensionsRefresh().then((_) => loadSources()).ignore();
   }
 
   Future<void> _load() async {
@@ -1031,15 +1131,22 @@ class _RepoDetailPageState extends State<RepoDetailPage> {
     final r = widget.repo;
     return TitlePage(
       children: [
-        pageTitle(r.name, '${r.count} source${r.count == 1 ? '' : 's'} · Trusted'),
+        pageTitle(r.name, '${r.count} source${r.count == 1 ? '' : 's'} · Trusted · ${r.signed ? 'Signed' : 'Not signed'}'),
         Group(
           children: [
             OptionRow(
               label: 'Link',
               trailing: Text(_link, style: Txt.body.copyWith(color: Paper.fg2)),
             ),
+            OptionRow(
+              key: const Key('repo-on'),
+              label: 'Use This Repository',
+              trailing: BtSwitch(on: _on),
+              onTap: _toggle,
+            ),
           ],
         ),
+        pageNote('When off, its sources aren’t offered or updated. Installed ones keep working.'),
         pageLabel('Sources'),
         Group(
           children: [
@@ -1048,8 +1155,10 @@ class _RepoDetailPageState extends State<RepoDetailPage> {
                 label: e.name,
                 trailing: _installed.contains(e.id)
                     ? Text('Installed', style: Txt.body.copyWith(color: Paper.fg2))
-                    : Text('Install', style: Txt.body.copyWith(color: Paper.accent)),
-                onTap: _installed.contains(e.id)
+                    : _on
+                    ? Text('Install', style: Txt.body.copyWith(color: Paper.accent))
+                    : const SizedBox(),
+                onTap: _installed.contains(e.id) || !_on
                     ? null
                     : () async {
                         await extensionInstall(id: e.id);

@@ -188,6 +188,7 @@ version = "0.1.0"
 dependencies = [
  "bt-core",
  "bt-sources",
+ "getrandom 0.4.3",
  "serde_json",
 ]
 
