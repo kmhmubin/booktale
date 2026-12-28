@@ -1136,7 +1136,14 @@ class _RepoDetailPageState extends State<RepoDetailPage> {
           children: [
             OptionRow(
               label: 'Link',
-              trailing: Text(_link, style: Txt.body.copyWith(color: Paper.fg2)),
+              // A long link shrinks to fit beside its label.
+              trailing: Flexible(
+                flex: 5,
+                child: FittedBox(
+                  fit: BoxFit.scaleDown,
+                  child: Text(_link, style: Txt.body.copyWith(color: Paper.fg2)),
+                ),
+              ),
             ),
             OptionRow(
               key: const Key('repo-on'),

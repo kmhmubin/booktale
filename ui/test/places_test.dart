@@ -158,7 +158,7 @@ class _Rust implements RustLibApi {
   Future<List<RepoRow>> crateApiExtensionsReposList() async => repos;
   var repos = const <RepoRow>[];
   @override
-  Future<String> crateApiExtensionsRepoLink({required String url}) async => url;
+  Future<String> crateApiExtensionsRepoLink({required String url}) async => 'github.com/somebody-with-a-long-name/their-booktale-extensions';
   @override
   Future<void> crateApiExtensionsRepoTrust({required String url}) async => repos = [_repo('Moved')];
   @override
@@ -399,6 +399,7 @@ void main() {
 
     await t.tap(find.byKey(const Key('repo-Moved')));
     await t.pumpAndSettle();
+    expect(t.getSize(find.text('Link')).width, greaterThan(20), reason: 'a long link leaves room for its label');
     expect(find.text('Install'), findsOneWidget);
     await t.tap(find.byKey(const Key('repo-on')));
     await t.pumpAndSettle();
