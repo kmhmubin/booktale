@@ -1710,7 +1710,7 @@ class _AiHelpersPageState extends State<AiHelpersPage> {
           ],
         ),
         pageNote(
-          'AI Picks sends the titles and genres of novels in your library. Recap and Characters send the text of '
+          'AI Picks sends what’s in your library, how far you’ve read, Your Taste and the picks it chooses from. Recap and Characters send the text of '
           'chapters you’ve read, never later ones. Images send only the description you write. Everything goes '
           'only to the provider you chose, and keys stay sealed on this device.',
         ),

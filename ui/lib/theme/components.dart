@@ -331,11 +331,7 @@ class GlassPair extends StatelessWidget {
       mainAxisSize: MainAxisSize.min,
       children: [
         first,
-        // Clear glass holds both without a line between.
-        if (LiquidScope.isOn(context))
-          const SizedBox(width: 1)
-        else
-          SizedBox(width: 1, height: 20, child: ColoredBox(color: Palette.of(context).sep)),
+        SizedBox(width: 1, height: 20, child: ColoredBox(color: Palette.of(context).fg.withValues(alpha: 0.16))),
         second,
       ],
     ),
@@ -970,6 +966,7 @@ class MenuGap extends StatelessWidget {
 /// [preview] (the cover menu's lifted cover) is drawn above the card; [dim] darkens the screen.
 /// [lifted] is drawn over [anchor] in place (a held row, Figma 4.11/4.15), the menu placed as without a preview.
 /// [from] is the button it grows out of, when that isn't the anchor (half of a [GlassPair]).
+/// As wide as its words need, up to [width].
 Future<T?> showPopover<T>(
   BuildContext context, {
   required Rect anchor,
@@ -1031,15 +1028,27 @@ Future<T?> showPopover<T>(
                 color: palette.raised,
                 cover: 0.66,
                 child: ConstrainedBox(
-                  constraints: BoxConstraints(minWidth: width, maxWidth: width, maxHeight: room),
+                  constraints: BoxConstraints(minWidth: min(180, width), maxWidth: width, maxHeight: room),
                   child: SingleChildScrollView(
                     padding: const EdgeInsets.symmetric(vertical: 6),
                     child: Material(
                       type: MaterialType.transparency,
-                      child: Column(mainAxisSize: MainAxisSize.min, children: items(context)),
+                      child: IntrinsicWidth(
+                        child: Column(mainAxisSize: MainAxisSize.min, children: items(context)),
+                      ),
                     ),
                   ),
                 ),
+              );
+              // A narrow menu keeps to its button's side of the [width] it may take.
+              final placed = Align(
+                alignment: pv != null
+                    ? (menuLeft > pv.left ? Alignment.centerLeft : Alignment.centerRight)
+                    : preview != null
+                    ? Alignment.center
+                    : (menuLeft > anchor.right - width ? Alignment.centerLeft : Alignment.centerRight),
+                heightFactor: 1,
+                child: card,
               );
               final previewTop = (anchor.center.dy - previewSize.height / 2).clamp(
                 pad.top + 8,
@@ -1054,8 +1063,9 @@ Future<T?> showPopover<T>(
                     Positioned.fromRect(rect: pv, child: faded(preview!)),
                     Positioned(
                       left: menuLeft,
+                      width: width,
                       top: max(pad.top + 8, min(pv.top, box.maxHeight - 8 - 480)), // ponytail: ~480 menu height, measure if menus grow
-                      child: card,
+                      child: placed,
                     ),
                   ] else ...[
                   if (preview != null)
@@ -1068,9 +1078,10 @@ Future<T?> showPopover<T>(
                     ),
                   Positioned(
                     left: menuLeft,
+                    width: width,
                     top: preview != null ? previewTop + previewSize.height + 16 : (up ? null : anchor.bottom + 8),
                     bottom: up ? box.maxHeight - anchor.top + 8 : null,
-                    child: card,
+                    child: placed,
                   ),
                   ],
                 ],

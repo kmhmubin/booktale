@@ -61,6 +61,14 @@ const _slack = 6.0; // note glyphs widen a line a little; keep a hair of room
   return name.isEmpty ? (null, 'Chapter ${m[1]}') : ('Chapter ${m[1]}', name);
 }
 
+/// A chapter in a few words, as its book names it: "Chapter 12" ("Chapter 12: The Storm"), "Prologue". Its place in the
+/// list only when it has no title: a book file's list also counts its cover and copyright pages.
+String chapterLabel(int index, String title) {
+  final m = _numbered.firstMatch(title);
+  if (m != null) return 'Chapter ${m[1]}';
+  return title.trim().isEmpty ? 'Chapter ${index + 1}' : title.trim();
+}
+
 final _numbered = RegExp(r'^\s*(?:chapter|chap\.?|ch\.?)\s*(\d+)\b\s*[:.\-–—·|]?\s*(.*)$', caseSensitive: false, dotAll: true);
 
 /// A chapter's pages, one at a time: [_PagesState] takes only what it needs now and lays out the rest between

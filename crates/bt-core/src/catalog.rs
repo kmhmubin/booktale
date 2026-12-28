@@ -392,7 +392,17 @@ fn addresses(kind: &str, typed: &str) -> Vec<String> {
         "kavita" => &[""],
         _ => &["", "/opds", "/opds/v1.2/catalog"],
     };
-    schemes.iter().flat_map(|s| ends.iter().map(move |e| format!("{s}{typed}{e}"))).collect()
+    // Copied from a browser, it ends in the page that was open ("/dashboard"): then the server itself is worth a try.
+    // Second, because a server can also live under a path.
+    let bare = typed.split(['?', '#']).next().unwrap_or_default().trim_end_matches('/');
+    let host = bare.find("://").map_or(0, |i| i + 3);
+    let root = bare[host..].find('/').map(|i| &bare[..host + i]).filter(|_| ends != [""]);
+    let typed = if root.is_some() { bare } else { typed };
+    [Some(typed), root]
+        .into_iter()
+        .flatten()
+        .flat_map(|t| schemes.iter().flat_map(move |s| ends.iter().map(move |e| format!("{s}{t}{e}"))))
+        .collect()
 }
 
 fn at_home(typed: &str) -> bool {
@@ -851,6 +861,11 @@ mod tests {
         assert_eq!(addresses("komga", "attic-pc:25600")[0], "http://attic-pc:25600/opds/v1.2/catalog");
         assert_eq!(addresses("calibre", "books.example.org"), ["https://books.example.org/opds"]);
         assert_eq!(addresses("kavita", "http://a.b/api/opds/k"), ["http://a.b/api/opds/k"]);
+        assert_eq!(
+            addresses("komga", "http://192.168.1.20:25600/libraries/all?page=1"),
+            ["http://192.168.1.20:25600/libraries/all/opds/v1.2/catalog", "http://192.168.1.20:25600/opds/v1.2/catalog"]
+        );
+        assert_eq!(addresses("bookorbit", "http://192.168.1.20:3000/"), ["http://192.168.1.20:3000/api/v1/opds"]);
     }
 
     #[test]

@@ -275,7 +275,7 @@ void main() {
 
     // Move the TXT book to the shelf; the chip narrows the grid.
     await holdBook(txt);
-    await tester.tap(find.text('Move to Shelf'));
+    await tester.tap(find.text('Add to Shelf'));
     await pump();
     await tester.tap(find.text('Favourites').last);
     await tester.tap(find.byKey(const Key('move-to-shelf-done')));
@@ -292,7 +292,7 @@ void main() {
       await holdBook(epub);
       await tester.tap(find.text('Move to Hidden Shelf'));
       await pump();
-      expect(find.text('Moved to Hidden'), findsOneWidget);
+      expect(find.text('Moved to Hidden Shelf'), findsOneWidget);
       expect(find.text(epub), findsNothing);
     }
 
@@ -306,9 +306,9 @@ void main() {
     await pump();
     await hideEpub();
 
-    // Touch and hold the Library tab -> Show Hidden Shelf.
+    // Touch and hold the Library tab -> Open Hidden Shelf.
     await hold(find.byKey(const Key('tab-library')));
-    await tester.tap(find.text('Show Hidden Shelf'));
+    await tester.tap(find.text('Open Hidden Shelf'));
     await pump();
     await expectSoon(find.text(epub), findsOneWidget);
     expect(find.text(txt), findsNothing);
@@ -341,14 +341,14 @@ void main() {
 
     // List layout (Figma 1.4): the TXT book read in the first test shows its chapter line.
     await menu(['layout-list']);
-    expect(find.textContaining(RegExp(r'^Chapter \d+ of \d+$')), findsOneWidget);
+    expect(find.textContaining(RegExp(r'^\d+% read$')), findsOneWidget);
 
     // Show › Started (1.16, 1.12): filter line under the title, Show All clears it.
     await menu(['menu-show', 'option-started']);
-    expect(find.text('Started · 1 novel'), findsOneWidget);
+    expect(find.text('Started · 1 book'), findsOneWidget);
     await tester.tap(find.byKey(const Key('show-all')));
     await pump();
-    expect(find.text('Started · 1 novel'), findsNothing);
+    expect(find.text('Started · 1 book'), findsNothing);
 
     // Sort By › Title (1.15), back to Grid; all of it is saved in Rust.
     await menu(['menu-sort', 'option-title', 'menu-back', 'layout-grid']);
@@ -387,7 +387,7 @@ void main() {
     await select();
     await tester.tap(find.byKey(const Key('select-read')));
     await pump();
-    await soon(find.text('Marked 1 novel as read'));
+    await soon(find.text('Marked 1 book as read'));
     expect(tester.widget<Text>(find.byKey(const Key('library-title'))).data, 'Library');
     final read = (await libraryBooks(hidden: false, shelfId: null)).firstWhere((b) => b.title == txt);
     expect(read.unread, 0);
@@ -398,7 +398,7 @@ void main() {
     await soon(find.text('Remove 1 Novel?'));
     await tester.tap(find.byKey(const Key('remove-confirm')));
     await pump();
-    await soon(find.text('Removed 1 novel'));
+    await soon(find.text('Removed 1 book'));
     expect(find.text(txt), findsNothing);
 
     // Adding the same file again brings the book back on the same rows, with its progress.
@@ -590,7 +590,7 @@ void main() {
     await tester.tap(find.byKey(const Key('source-more')));
     await tester.pumpAndSettle();
     await tester.tap(find.byKey(const Key('source-menu-pin')));
-    await until(find.text('Pinned to Sources'));
+    await until(find.text('Pinned'));
     Toast.hide();
     final fwn = (await sourcesList()).singleWhere((s) => s.id == siteA.id);
     expect((fwn.pinned, fwn.lastUsed != null), (true, true));
@@ -925,7 +925,7 @@ void main() {
       await tester.pumpAndSettle();
     }
     await tester.tap(find.byKey(const Key('tab-recent')));
-    await until(find.text('Updated just now'), tries: 120);
+    await until(find.text('Checked just now'), tries: 120);
     expect(find.byKey(const Key('recent-empty')), findsOneWidget);
     expect(await updatesChecked(), isNotNull);
     await tester.tap(find.text('History'));

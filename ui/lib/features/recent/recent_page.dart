@@ -22,10 +22,6 @@ import 'update_settings.dart';
 /// Unread new chapters, for the Recent tab badge (Figma 1.1).
 final recentBadge = ValueNotifier(0);
 
-/// Recent's subtitle when there is nothing to check: an empty library (Figma 4.8), or one holding only your own
-/// book files, which never get new chapters.
-String emptySubtitle(int books) => books == 0 ? 'Your library is empty' : 'Nothing to check';
-
 /// Recent (Figma 4.1–4.8, 4.19, 4.27): New chapters found by update checks, and reading History.
 class RecentPage extends StatefulWidget {
   const RecentPage({super.key, required this.visible, required this.onBrowse, required this.selecting});
@@ -50,7 +46,6 @@ class RecentPageState extends State<RecentPage> {
   final _historyField = TextEditingController();
   int? _checked;
   int _targets = 0;
-  int _books = 0; // library books, own book files included
   final _edge = ValueNotifier(false); // scrolled past the title
   (int, int)? _progress; // checking i of n
   List<UpdateProblemItem> _problems = const [];
@@ -107,10 +102,6 @@ class RecentPageState extends State<RecentPage> {
       historyPaused(),
       downloadQueue(),
     ]);
-    // Only the empty screen's subtitle needs it, and loading every book is the slowest part with a big library.
-    final books = (results[3] as List).isEmpty && (results[0] as List).isEmpty
-        ? (await libraryBooks(hidden: false)).length + await hiddenCount()
-        : _books;
     if (!mounted) return;
     setState(() {
       _new = results[0] as List<NewGroup>;
@@ -120,7 +111,6 @@ class RecentPageState extends State<RecentPage> {
       _problems = results[4] as List<UpdateProblemItem>;
       _paused = results[5] as bool;
       _queue = {for (final q in results[6] as List<QueueRow>) q.bookId.toInt(): q};
-      _books = books;
       if (_open.isEmpty && _new!.isNotEmpty) _open.add(_new!.first.book.id); // newest card starts open (4.1)
     });
     // ponytail: polls every 2 s while anything downloads; a progress stream if that ever shows.
@@ -224,15 +214,15 @@ class RecentPageState extends State<RecentPage> {
           ),
         MenuRow(
           key: const Key('history-pause'),
-          label: _paused ? 'Resume History' : 'Pause History',
-          icon: _paused ? 'play' : 'pause',
+          label: _paused ? 'Turn Off Incognito' : 'Turn On Incognito', // the same switch as in More
+          icon: _paused ? 'eye-off' : 'eye',
           onTap: () => Navigator.of(context).pop('pause'),
         ),
         if (_history?.isNotEmpty ?? false) ...[
           const MenuGap(),
           MenuRow(
             key: const Key('history-clear'),
-            label: 'Clear History…',
+            label: 'Clear History',
             icon: 'delete',
             color: Paper.danger,
             onTap: () => Navigator.of(context).pop('clear'),
@@ -254,8 +244,8 @@ class RecentPageState extends State<RecentPage> {
           animationStyle: einkStyle,
           barrierColor: Paper.dim,
           builder: (context) => BtAlert(
-            title: 'Clear Reading History?',
-            message: 'Your place in each novel is kept.',
+            title: 'Clear History?',
+            message: 'Your place in every book is kept.',
             action: 'Clear',
             actionKey: const Key('history-clear-confirm'),
             destructive: true,
@@ -290,7 +280,7 @@ class RecentPageState extends State<RecentPage> {
     if (!mounted || id == null) return;
     Toast.show(
       context,
-      'Chapter ${h.chapterIndex + 1} marked as unread',
+      'Marked as unread',
       icon: 'eye',
       undo: () async {
         await setChaptersRead(chapterIds: Int64List.fromList([id]), read: true);
@@ -313,7 +303,8 @@ class RecentPageState extends State<RecentPage> {
           icon: 'book-open',
           onTap: () => Navigator.of(context).pop('read'),
         ),
-        MenuRow(label: 'Open Novel', icon: 'book', onTap: () => Navigator.of(context).pop('open')),
+        if (h.book.sourceId != null) // a book file has no page of its own
+          MenuRow(label: 'Open Novel', icon: 'book', onTap: () => Navigator.of(context).pop('open')),
         MenuRow(
           key: const Key('history-menu-unread'),
           label: 'Mark as Unread',
@@ -351,19 +342,10 @@ class RecentPageState extends State<RecentPage> {
       anchor: anchor,
       width: 240,
       items: (context) => [
-        if (_problems.isNotEmpty) ...[
-          MenuRow(
-            key: const Key('recent-problems-menu'),
-            label: 'Update Problems · ${_problems.length}',
-            icon: 'alert',
-            onTap: () => Navigator.of(context).pop('problems'),
-          ),
-          const MenuGap(),
-        ],
         if (_new?.isNotEmpty ?? false)
           MenuRow(
             key: const Key('recent-select'),
-            label: 'Select Chapters',
+            label: 'Select',
             icon: 'check-circle',
             onTap: () => Navigator.of(context).pop('select'),
           ),
@@ -386,7 +368,6 @@ class RecentPageState extends State<RecentPage> {
     );
     if (v == 'check') _check();
     if (v == 'select') _selectMode(true);
-    if (v == 'problems') openProblems();
     if (v == 'read') _markAll();
     if (v == 'settings' && mounted) {
       await showUpdateSettings(context, checkedAt: _checked);
@@ -394,7 +375,7 @@ class RecentPageState extends State<RecentPage> {
     }
   }
 
-  /// Update Problems (Figma 4.31), from the banner, the menu or the notification's Review.
+  /// Update Problems (Figma 4.31), from the banner or the notification's Review.
   Future<void> openProblems() async {
     Toast.hide();
     await Navigator.of(context).push(MaterialPageRoute<void>(builder: (_) => const ProblemsPage()));
@@ -440,7 +421,8 @@ class RecentPageState extends State<RecentPage> {
         ),
         MenuRow(
           key: const Key('recent-menu-read-chapter'),
-          label: 'Read Chapter ${first.chapterIndex + 1}',
+          label: 'Read Next Chapter',
+          detail: first.title,
           icon: 'book-open',
           onTap: () => Navigator.of(context).pop('read'),
         ),
@@ -454,7 +436,7 @@ class RecentPageState extends State<RecentPage> {
           ),
         MenuRow(
           key: const Key('recent-menu-mark'),
-          label: unread.isEmpty ? 'Mark ${g.chapters.length} as Unread' : 'Mark ${unread.length} as Read',
+          label: unread.isEmpty ? 'Mark as Unread' : 'Mark as Read',
           icon: unread.isEmpty ? 'eye' : 'tick-double',
           onTap: () => Navigator.of(context).pop('mark'),
         ),
@@ -621,7 +603,11 @@ class RecentPageState extends State<RecentPage> {
     if (!mounted) return;
     Toast.show(
       context,
-      'Read up to Chapter ${c.chapterIndex}',
+      switch (ids.length) {
+        0 => 'Already read',
+        1 => 'Marked as read',
+        final n => '$n chapters marked as read',
+      },
       icon: 'tick-double',
       undo: ids.isEmpty ? null : () => _setRead(ids, false),
     );
@@ -666,10 +652,10 @@ class RecentPageState extends State<RecentPage> {
   String get _subtitle {
     if (_progress case (final i, final n)) return 'Checking $i of $n…';
     if (_new == null) return ''; // not read yet
-    if (_targets == 0 && (_new?.isEmpty ?? true)) return emptySubtitle(_books);
+    if (_targets == 0 && _new!.isEmpty) return ''; // the page says it
     final c = _checked;
     if (c == null) return 'Not checked yet';
-    return 'Updated ${_ago(c, long: true)}';
+    return 'Checked ${ago(c)}';
   }
 
   @override
@@ -707,23 +693,24 @@ class RecentPageState extends State<RecentPage> {
               child: Text(_sel == null ? 'Recent' : '${_sel!.length} Selected', style: Txt.largeTitle),
             ),
             const SizedBox(height: 2),
-            Padding(
-              padding: const EdgeInsets.only(left: 4),
-              child: Row(
-                children: [
-                  if (_progress != null) ...[
-                    LoadingCat.small(color: Paper.accent),
-                    const SizedBox(width: 8),
+            if (_new == null || _subtitle.isNotEmpty) // not read yet: keeps its place
+              Padding(
+                padding: const EdgeInsets.only(left: 4),
+                child: Row(
+                  children: [
+                    if (_progress != null) ...[
+                      LoadingCat.small(color: Paper.accent),
+                      const SizedBox(width: 8),
+                    ],
+                    Text(
+                      _subtitle,
+                      key: const Key('recent-subtitle'),
+                      style: Txt.subhead.copyWith(color: Paper.fg2),
+                    ),
                   ],
-                  Text(
-                    _subtitle,
-                    key: const Key('recent-subtitle'),
-                    style: Txt.subhead.copyWith(color: Paper.fg2),
-                  ),
-                ],
+                ),
               ),
-            ),
-            const SizedBox(height: 11),
+            SizedBox(height: _new != null && _subtitle.isEmpty ? 17 : 11), // as Browse, which has no line here
             if (_tab == 1 && _historyQuery != null)
               // Search History (4.21)
               Row(
@@ -910,7 +897,7 @@ class RecentPageState extends State<RecentPage> {
             key: const Key('recent-empty'),
             art: const Golpo('Caught Up'),
             title: 'Nothing New Yet',
-            text: empty ? 'New chapters of library novels show up here.' : 'New chapters show up here.',
+            text: 'New chapters of novels in your library show up here.',
             action: empty ? 'Browse Novels' : null,
             onAction: empty ? widget.onBrowse : null,
             primary: true,
@@ -945,7 +932,7 @@ class RecentPageState extends State<RecentPage> {
     ];
   }
 
-  /// Figma T4.1 detail: Read Chapter N (the first unread new one) · Mark All Read.
+  /// Figma T4.1 detail: Read Next Chapter (the first unread new one) · Mark All as Read.
   Widget _detailActions(NewGroup g) {
     final unread = g.chapters.where((c) => !c.isRead).toList();
     final next = (unread.isEmpty ? g.chapters : unread).reduce((a, b) => a.chapterIndex < b.chapterIndex ? a : b);
@@ -956,7 +943,7 @@ class RecentPageState extends State<RecentPage> {
           Expanded(
             child: PillButton(
               key: const Key('recent-detail-read'),
-              label: 'Read Chapter ${next.chapterIndex + 1}',
+              label: 'Read Next Chapter',
               onTap: () => _read(g.book, next.chapterIndex),
             ),
           ),
@@ -964,7 +951,7 @@ class RecentPageState extends State<RecentPage> {
             const SizedBox(width: 10),
             SoftButton(
               key: const Key('recent-detail-mark-all'),
-              label: 'Mark All Read',
+              label: 'Mark All as Read',
               icon: 'tick-double',
               onTap: () => _mark(g.chapters, true),
             ),
@@ -1006,6 +993,11 @@ class RecentPageState extends State<RecentPage> {
     ),
   );
 
+  Future<void> _resumeHistory() async {
+    await setHistoryPaused(on_: false);
+    _reload();
+  }
+
   List<Widget> _historyList(List<HistoryItem>? history) {
     if (history == null) return const [];
     if (history.isEmpty) {
@@ -1016,7 +1008,11 @@ class RecentPageState extends State<RecentPage> {
             key: const Key('history-empty'),
             art: const Golpo('Reading'),
             title: 'No Reading History',
-            text: 'Chapters you open show up here.',
+            text: _paused
+                ? 'Incognito is on. Chapters you open now won’t show up here.'
+                : 'Chapters you open show up here.',
+            action: _paused ? 'Turn Off Incognito' : null,
+            onAction: _paused ? _resumeHistory : null,
           ),
         ),
       ];
@@ -1026,6 +1022,20 @@ class RecentPageState extends State<RecentPage> {
       for (final h in history)
         if (h.book.title.toLowerCase().contains(q)) h,
     ];
+    if (shown.isEmpty) {
+      return [
+        Padding(
+          // One line, high up: the keyboard and the tab bar over it leave no room for a picture.
+          padding: const EdgeInsets.only(top: 24),
+          child: Text(
+            'No results for “${_historyQuery!}”',
+            key: const Key('history-no-results'),
+            textAlign: TextAlign.center,
+            style: Txt.body.copyWith(color: Paper.fg2),
+          ),
+        ),
+      ];
+    }
     return [
       if (_paused && _historyQuery == null)
         // 4.25
@@ -1042,9 +1052,9 @@ class RecentPageState extends State<RecentPage> {
                 child: Column(
                   crossAxisAlignment: CrossAxisAlignment.start,
                   children: [
-                    Text('History is paused', style: Txt.subhead),
+                    Text('Incognito is on', style: Txt.subhead),
                     Text(
-                      'Chapters you read now won’t be saved',
+                      'Reading isn’t added to History.',
                       style: Txt.caption.copyWith(
                         fontWeight: FontWeight.w400,
                         fontVariations: const [FontVariation.weight(400)],
@@ -1055,11 +1065,8 @@ class RecentPageState extends State<RecentPage> {
               ),
               TintButton(
                 key: const Key('history-resume'),
-                label: 'Resume',
-                onTap: () async {
-                  await setHistoryPaused(on_: false);
-                  _reload();
-                },
+                label: 'Turn Off',
+                onTap: _resumeHistory,
               ),
             ],
           ),
@@ -1120,15 +1127,6 @@ String _day(int secs) {
     < 7 => _weekdays[at.weekday - 1],
     _ => '${at.day} ${_months[at.month - 1]}',
   };
-}
-
-/// "9h ago" (rows); long: "5 min ago", "just now" (subtitle).
-String _ago(int secs, {bool long = false}) {
-  final d = DateTime.now().difference(DateTime.fromMillisecondsSinceEpoch(secs * 1000));
-  if (d.inMinutes < 1) return 'just now';
-  if (d.inHours < 1) return '${d.inMinutes} min ago';
-  if (d.inDays < 1) return long ? '${d.inHours} hr ago' : '${d.inHours}h ago';
-  return '${d.inDays}d ago';
 }
 
 String _clock(int secs) {
@@ -1300,7 +1298,7 @@ class _NewCard extends StatelessWidget {
             else if (queue != null && c.download != null)
               _Status(c, queue!)
             else
-              Text(_ago(c.firstSeenAt), style: Txt.footnote),
+              Text(ago(c.firstSeenAt), style: Txt.footnote),
           ],
         ),
       ),
@@ -1353,10 +1351,10 @@ class _NewCard extends StatelessWidget {
         borderRadius: BorderRadius.circular(20),
         child: Swipe(
           id: 'novel-${b.id}',
-          start: missing ? SwipeAction('Download All', 'download', () => onDownload(group.chapters), dark: true) : null,
+          start: missing ? SwipeAction('Download', 'download', () => onDownload(group.chapters), dark: true) : null,
           end: read
               ? SwipeAction('Unread', 'eye', () => onMark(group.chapters, false))
-              : SwipeAction('Read All', 'tick-double', () => onMark(group.chapters, true)),
+              : SwipeAction('Read', 'tick-double', () => onMark(group.chapters, true)),
           child: Builder(
             builder: (cx) => GestureDetector(
               behavior: HitTestBehavior.opaque,
@@ -1375,10 +1373,10 @@ class _NewCard extends StatelessWidget {
       children: [
         Swipe(
           id: 'novel-${b.id}',
-          start: missing ? SwipeAction('Download All', 'download', () => onDownload(group.chapters), dark: true) : null,
+          start: missing ? SwipeAction('Download', 'download', () => onDownload(group.chapters), dark: true) : null,
           end: read
               ? SwipeAction('Unread', 'eye', () => onMark(group.chapters, false))
-              : SwipeAction('Read All', 'tick-double', () => onMark(group.chapters, true)),
+              : SwipeAction('Read', 'tick-double', () => onMark(group.chapters, true)),
           child: Builder(
             builder: (cx) => GestureDetector(
               behavior: HitTestBehavior.opaque,
@@ -1486,7 +1484,12 @@ class _HistoryRow extends StatelessWidget {
               children: [
                 Text(item.book.title, style: Txt.novelTitleS, maxLines: 1, overflow: TextOverflow.ellipsis),
                 const SizedBox(height: 2),
-                Text('Chapter ${item.chapterIndex + 1}${pct > 0 ? ' · $pct%' : ''}', style: Txt.footnote),
+                Text(
+                  '${chapterLabel(item.chapterIndex, item.chapterTitle)}${pct > 0 ? ' · $pct%' : ''}',
+                  style: Txt.footnote,
+                  maxLines: 1,
+                  overflow: TextOverflow.ellipsis,
+                ),
               ],
             ),
           ),
@@ -1505,7 +1508,7 @@ class _HistoryRow extends StatelessWidget {
   }
 }
 
-/// Some novels didn't update (Figma 4.5): count, the first reason, Review opens Update Problems.
+/// Some novels can't update (Figma 4.5): count and the first reason; opens Update Problems.
 class _ProblemsBanner extends StatelessWidget {
   const _ProblemsBanner({required this.problems, required this.onReview});
 
@@ -1539,8 +1542,8 @@ class _ProblemsBanner extends StatelessWidget {
               child: Column(
                 crossAxisAlignment: CrossAxisAlignment.start,
                 children: [
-                  Text('$n novel${n == 1 ? '' : 's'} didn’t update', style: Txt.subhead),
-                  Text('$why · Review', style: Txt.caption, maxLines: 1, overflow: TextOverflow.ellipsis),
+                  Text('$n novel${n == 1 ? '' : 's'} can’t update', style: Txt.subhead),
+                  Text(why, style: Txt.caption, maxLines: 1, overflow: TextOverflow.ellipsis),
                 ],
               ),
             ),
@@ -1575,9 +1578,9 @@ class _PausedNotice extends StatelessWidget {
           child: Column(
             crossAxisAlignment: CrossAxisAlignment.start,
             children: [
-              Text('Updates paused by Android', style: Txt.headline),
+              Text('Updates are paused', style: Txt.headline),
               const SizedBox(height: 1),
-              Text('Android stopped Booktale in the background to save battery.', style: Txt.footnote),
+              Text('Android stopped Booktale to save battery.', style: Txt.footnote),
             ],
           ),
         ),
@@ -1621,7 +1624,7 @@ class _KeepChecking extends StatelessWidget {
               Text('Keep checking for new chapters?', textAlign: TextAlign.center, style: Txt.section),
               const SizedBox(height: 14),
               Text(
-                'To check while you’re away, let Booktale run without battery limits.',
+                'Let Booktale run without battery limits, so it can check while you’re away.',
                 textAlign: TextAlign.center,
                 style: Txt.body.copyWith(color: Paper.fg2),
               ),
@@ -1632,8 +1635,6 @@ class _KeepChecking extends StatelessWidget {
                 child: Column(
                   children: [
                     info('timer', 'Checks $how, only for novels in your library'),
-                    const SizedBox(height: 12),
-                    info('wifi-off', 'Skips checks on mobile data if you ask it to'),
                     const SizedBox(height: 12),
                     info('settings', 'Change it any time in Settings › Updates'),
                   ],

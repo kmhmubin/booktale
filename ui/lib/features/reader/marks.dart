@@ -810,7 +810,7 @@ class _ModeBarState extends State<ModeBar> {
             style: Txt.body.copyWith(fontSize: 15, color: p.fg),
             cursorColor: p.accent,
             decoration: InputDecoration.collapsed(
-              hintText: 'Add a note…',
+              hintText: 'Add a note',
               hintStyle: Txt.body.copyWith(fontSize: 15, color: p.fg2),
             ),
             onSubmitted: (t) {
@@ -895,7 +895,7 @@ class _ModeBarState extends State<ModeBar> {
       5 => _pill(p, 'mark-translate', 'globe', 'Translate', widget.onTranslate),
       _ => Row(
         children: [
-          for (final (i, label) in [(0, 'Copy'), (1, 'Share…')]) ...[
+          for (final (i, label) in [(0, 'Copy'), (1, 'Share')]) ...[
             if (i > 0) const SizedBox(width: 8),
             Expanded(
               child: GestureDetector(
@@ -1552,7 +1552,7 @@ Future<String?> showNoteSheet(
                         style: Txt.body.copyWith(color: p.fg),
                         cursorColor: p.accent,
                         decoration: InputDecoration.collapsed(
-                          hintText: 'Add a note…',
+                          hintText: 'Add a note',
                           hintStyle: Txt.body.copyWith(color: p.fg2),
                         ),
                       ),

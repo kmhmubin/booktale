@@ -13,10 +13,13 @@ import '../../theme/paper.dart';
 import '../../src/rust/api/ai.dart' show AiCandidate, aiDiscover, aiPicks;
 import '../../src/rust/api/recommend.dart';
 import '../ai/ai.dart' show AiProblem, AiHelpersPage;
-import '../more/settings_extras.dart' show AiProvidersPage, aiActive, aiModel, aiProvider, aiServiceName;
+import '../more/settings_extras.dart' show AiProvidersPage, aiActive, aiProvider, aiServiceName;
+import '../more/settings_help.dart' show hiddenFaq, tasteFaq;
 import '../more/settings_pages.dart' show SwitchRow;
 import '../library/library_page.dart' show BookCover, libraryChanged;
+import '../../theme/faq.dart' show helpButton;
 import 'browse.dart';
+import 'genre_shapes.dart';
 import 'novel_page.dart';
 
 // For You (Figma 5.1–5.21, 5.5b, 5.13, 5.13b). Picks come from the device (genres and reads of library novels, the
@@ -104,7 +107,7 @@ class ForYouData {
   final List<LikeRow> like;
   final String? topGenre, otherGenre;
 
-  /// Browse by Genre chips (5.5b).
+  /// Browse by Genre buttons (5.5b).
   final List<String> genres;
 
   bool get empty => top.isEmpty && like.isEmpty && genrePicks.isEmpty;
@@ -369,6 +372,7 @@ List<String> sourceGenres(List<SourceInfo> sources) {
     for (final g in s.filters) {
       if (!g.id.toLowerCase().contains('genre') && !g.label.toLowerCase().contains('genre')) continue;
       for (final o in g.options) {
+        if (const ['', 'all', 'any'].contains(_norm(o.label))) continue; // no filter, not a genre
         seen.putIfAbsent(_norm(o.label), () => o.label);
       }
     }
@@ -713,12 +717,16 @@ class ForYouViewState extends State<ForYouView> {
       _progress = null;
     });
     try {
-      final d = await buildForYou(
-        widget.sources,
-        progress: (name, done, of) {
-          if (mounted) setState(() => _progress = 'Looking through $name… $done of $of sources');
-        },
-      );
+      // Saved lists build in a blink: the cat stays long enough to be seen.
+      final (d, _) = await (
+        buildForYou(
+          widget.sources,
+          progress: (name, done, of) {
+            if (mounted) setState(() => _progress = 'Looking through $name… $done of $of sources');
+          },
+        ),
+        Future<void>.delayed(const Duration(milliseconds: 1100)),
+      ).wait;
       final seed = await forYouSeed();
       await setAppPref(key: 'foryou.cache', value: jsonEncode(d.toJson()));
       if (!mounted) return;
@@ -742,13 +750,17 @@ class ForYouViewState extends State<ForYouView> {
 
   var _again = false;
 
-  Widget _refreshing() => Row(
-    key: const Key('foryou-refreshing'),
-    children: [
-      LoadingCat.small(color: Paper.accent),
-      const SizedBox(width: 8),
-      Text('Refreshing picks…', style: Txt.footnote),
-    ],
+  /// New picks on the way: the cat runs above the old ones, then the page closes up.
+  Widget _refreshing() => animatedSize(
+    duration: Motion.page,
+    alignment: Alignment.topCenter,
+    child: _building
+        ? const Padding(
+            key: Key('foryou-refreshing'),
+            padding: EdgeInsets.only(top: 4, bottom: 18),
+            child: Center(child: LoadingCat(width: 96)),
+          )
+        : const SizedBox(width: double.infinity),
   );
 
   Future<void> _open(Pick p) async {
@@ -785,7 +797,6 @@ class ForYouViewState extends State<ForYouView> {
     };
     final genres = [...?saved?.genres, ?p.card.genre];
     final mine = genres.where((g) => taste.contains(g) || tastePicks()[g] == 1).toSet().take(2).join(', ');
-    final strong = p.score >= 4;
     final v = await showBtSheet<String>(
       context,
       title: p.card.title,
@@ -803,10 +814,8 @@ class ForYouViewState extends State<ForYouView> {
               children: [
                 Text(p.card.title, style: Txt.novelTitleM, maxLines: 2, overflow: TextOverflow.ellipsis),
                 const SizedBox(height: 4),
-                Text(
-                  strong ? 'Strong match for you' : 'Picked for you',
-                  style: Txt.subhead.copyWith(color: Paper.accent),
-                ),
+                // Why it's here, in full.
+                Text(p.reason, style: Txt.subhead.copyWith(color: Paper.accent), maxLines: 3, overflow: TextOverflow.ellipsis),
               ],
             ),
           ),
@@ -817,19 +826,16 @@ class ForYouViewState extends State<ForYouView> {
         child: Column(
           crossAxisAlignment: CrossAxisAlignment.stretch,
           children: [
-            Padding(
-              padding: const EdgeInsets.fromLTRB(4, 0, 4, 8),
-              child: Text('Why it’s here', style: Txt.footnote),
-            ),
-            Group(
-              children: [
-                if (mine.isNotEmpty || genres.isNotEmpty)
-                  _ValueRow(mine.isNotEmpty ? 'Your genres' : 'Genre', mine.isNotEmpty ? mine : genres.first),
-                if (p.anchor != null) _ValueRow('Like', p.anchor!) else _ValueRow('Found', p.reason),
-                if (saved?.rating case final r?) _ValueRow('Reader rating', r.toStringAsFixed(1)),
-              ],
-            ),
-            const SizedBox(height: 12),
+            if (mine.isNotEmpty || genres.isNotEmpty || saved?.rating != null) ...[
+              Group(
+                children: [
+                  if (mine.isNotEmpty || genres.isNotEmpty)
+                    _ValueRow(mine.isNotEmpty ? 'Your genres' : 'Genre', mine.isNotEmpty ? mine : genres.first),
+                  if (saved?.rating case final r?) _ValueRow('Reader rating', r.toStringAsFixed(1)),
+                ],
+              ),
+              const SizedBox(height: 12),
+            ],
             Group(
               children: [
                 MenuRow(label: 'Open Novel', icon: 'book-open', onTap: () => Navigator.of(context).pop('open')),
@@ -907,10 +913,11 @@ class ForYouViewState extends State<ForYouView> {
   }
 
   /// For You menu (5.6).
-  Future<void> menu(Rect anchor) async {
+  Future<void> menu(Rect anchor, {Rect? from}) async {
     final v = await showPopover<String>(
       context,
       anchor: anchor,
+      from: from,
       width: 248,
       items: (context) => [
         MenuRow(
@@ -945,6 +952,8 @@ class ForYouViewState extends State<ForYouView> {
     if (!mounted) return;
     switch (v) {
       case 'refresh':
+        // Up to the cat, or nothing would seem to happen.
+        Scrollable.maybeOf(context)?.position.animateTo(0, duration: Motion.page, curve: Motion.curve);
         refresh();
       case 'taste':
         await Navigator.of(context).push(MaterialPageRoute<void>(builder: (_) => const YourTastePage()));
@@ -959,59 +968,56 @@ class ForYouViewState extends State<ForYouView> {
     }
   }
 
-  /// AI Picks (5.14): turning on shows the AI row choosing (5.15); until providers exist it ends at "not set up".
+  /// AI Picks (5.14): without a key it asks for one first; turning on shows the AI row choosing (5.15).
   Future<void> aiPicksSheet() async {
     final on = await showBtSheet<bool>(
       context,
       title: 'AI Picks',
-      confirmKey: const Key('ai-picks-done'),
-      onConfirm: (context) async => Navigator.of(context).pop(true),
-      builder: (context, _) => Column(
-        key: const Key('ai-picks-sheet'),
-        crossAxisAlignment: CrossAxisAlignment.stretch,
-        mainAxisSize: MainAxisSize.min,
-        children: [
-          Padding(
-            padding: const EdgeInsets.symmetric(horizontal: 4),
-            child: Text(
-              'Extra picks chosen by AI. Gemini and OpenRouter keys are free.',
-              style: Txt.subhead.copyWith(color: Paper.fg2),
-            ),
-          ),
-          const SizedBox(height: 14),
-          Group(
-            children: [
-              OptionRow(
-                key: const Key('ai-picks-provider'),
-                label: 'Provider',
-                trailing: _chevValue(aiProvider == null ? 'None' : aiServiceName(aiProvider!)),
-                onTap: () => Navigator.of(context).push(MaterialPageRoute<void>(builder: (_) => const AiHelpersPage())),
+      builder: (context, setSheet) {
+        Future<void> go(Widget page) async {
+          await Navigator.of(context).push(MaterialPageRoute<void>(builder: (_) => page));
+          if (context.mounted) setSheet(() {}); // a key was added, or another provider chosen
+        }
+
+        final provider = aiProvider;
+        return Column(
+          key: const Key('ai-picks-sheet'),
+          crossAxisAlignment: CrossAxisAlignment.stretch,
+          mainAxisSize: MainAxisSize.min,
+          children: [
+            Padding(
+              padding: const EdgeInsets.symmetric(horizontal: 4),
+              child: Text(
+                provider == null
+                    ? 'Let an AI suggest novels based on what you read.'
+                    : 'An AI suggests novels based on what you read.',
+                style: Txt.subhead.copyWith(color: Paper.fg2),
               ),
-              if (aiProvider case final p?)
-                OptionRow(
-                  key: const Key('ai-picks-model'),
-                  label: 'Model',
-                  trailing: _chevValue(aiModel(p)),
-                  onTap: () => Navigator.of(context).push(MaterialPageRoute<void>(builder: (_) => const AiHelpersPage())),
-                ),
-            ],
-          ),
-          const SizedBox(height: 14),
-          Padding(
-            padding: const EdgeInsets.symmetric(horizontal: 4),
-            child: Text(
-              'AI Picks sends only the titles and genres in your library.',
-              style: Txt.caption.copyWith(fontWeight: FontWeight.w400, fontVariations: const [FontVariation.weight(400)]),
             ),
-          ),
-          const SizedBox(height: 16),
-          PillButton(
-            key: const Key('ai-picks-turn-on'),
-            label: aiPicksOn ? 'Turn Off AI Picks' : 'Turn On AI Picks',
-            onTap: () => Navigator.of(context).pop(!aiPicksOn),
-          ),
-        ],
-      ),
+            const SizedBox(height: 16),
+            if (provider == null)
+              PillButton(key: const Key('ai-picks-add-key'), label: 'Add a Key', onTap: () => go(const AiProvidersPage()))
+            else ...[
+              Group(
+                children: [
+                  OptionRow(
+                    key: const Key('ai-picks-provider'),
+                    label: 'Provider',
+                    trailing: _chevValue(aiServiceName(provider)),
+                    onTap: () => go(const AiHelpersPage()),
+                  ),
+                ],
+              ),
+              const SizedBox(height: 16),
+              PillButton(
+                key: const Key('ai-picks-turn-on'),
+                label: aiPicksOn ? 'Turn Off AI Picks' : 'Turn On AI Picks',
+                onTap: () => Navigator.of(context).pop(!aiPicksOn),
+              ),
+            ],
+          ],
+        );
+      },
     );
     if (on == null || !mounted) return;
     await setAppPref(key: 'ai.picks', value: on ? 'on' : 'off');
@@ -1122,7 +1128,7 @@ class ForYouViewState extends State<ForYouView> {
         child: StateView(
           key: const Key('foryou-start'),
           art: Golpo('Reading'),
-          title: 'Your Picks Will Show Up Here',
+          title: 'No Picks Yet',
           text: 'Add a few novels to your library to get picks.',
           action: widget.sources.isEmpty ? 'Find Sources' : 'Find Novels',
           onAction: widget.sources.isEmpty ? widget.onFindSources : widget.onFindNovels,
@@ -1150,14 +1156,25 @@ class ForYouViewState extends State<ForYouView> {
               ),
       );
     }
+    final named = widget.sources.length > 1; // with one source, its name under every cover says nothing
     final vis = pickFilter(); // prefs read once per build, not per row
     final top = vis(d.top);
+    // A novel shows once: later rows leave out what's above them, unless that empties them.
+    final shown = {for (final p in top) p.card.url};
+    List<Pick> once(List<Pick> picks) {
+      final all = vis(picks), left = [for (final p in all) if (!shown.contains(p.card.url)) p];
+      if (left.length < 3) return all;
+      shown.addAll(left.take(10).map((p) => p.card.url));
+      return left;
+    }
+
     final like = d.like.isEmpty ? null : d.like[_likeIndex.clamp(0, d.like.length - 1)];
     final hint = appPref(key: 'foryou.hint') != 'done' && top.isNotEmpty;
     return Column(
       crossAxisAlignment: CrossAxisAlignment.stretch,
       children: [
         const SizedBox(height: 16),
+        _refreshing(),
         if (_offline)
           // Offline (5.20).
           _Banner(
@@ -1178,41 +1195,18 @@ class ForYouViewState extends State<ForYouView> {
               if (mounted) setState(() {});
             },
           ),
-        // Saved picks without Top Picks (built before the library had novels) still say a rebuild is running.
-        if (_building && top.isEmpty) Padding(padding: const EdgeInsets.only(left: 4, top: 6), child: _refreshing()),
-        if (top.isNotEmpty) ...[
-          Padding(
-            padding: const EdgeInsets.only(left: 4, top: 6),
-            child: _building
-                ? _refreshing()
-                : Text(
-                    d.read > 0
-                        ? 'From ${d.read} novel${d.read == 1 ? '' : 's'} you’ve read'
-                        : 'From the novels in your library',
-                    style: Txt.footnote,
-                  ),
+        if (top.isNotEmpty)
+          _Row(
+            key: const Key('foryou-top'),
+            title: 'Top Picks',
+            first: true,
+            cell: 'top-pick',
+            onSeeAll: () => _seeAll('Top Picks', null, vis(d.top)),
+            named: named,
+            picks: top,
+            onOpen: _open,
+            onHold: hold,
           ),
-          Padding(
-            padding: const EdgeInsets.only(left: 4, top: 2, bottom: 12),
-            child: Text('Top Picks', style: Txt.section),
-          ),
-          SizedBox(
-            height: 148,
-            child: ListView.separated(
-              key: const Key('foryou-top'),
-              scrollDirection: Axis.horizontal,
-              clipBehavior: Clip.none,
-              itemCount: top.length,
-              separatorBuilder: (_, _) => const SizedBox(width: 12),
-              itemBuilder: (_, i) => _TopCard(
-                key: Key('top-pick-$i'),
-                pick: top[i],
-                onTap: () => _open(top[i]),
-                onHold: () => hold(top[i]),
-              ),
-            ),
-          ),
-        ],
         if (like != null && vis(like.picks, keepLibrary: true).isNotEmpty)
           _Row(
             key: const Key('row-more-like'),
@@ -1220,6 +1214,7 @@ class ForYouViewState extends State<ForYouView> {
             choice: like.title,
             onChoice: d.like.length > 1 ? _pickLike : null,
             onSeeAll: () => _seeAll('More Like', like.title, vis(like.picks, keepLibrary: true)),
+            named: named,
             picks: vis(like.picks),
             onOpen: _open,
             onHold: hold,
@@ -1229,6 +1224,7 @@ class ForYouViewState extends State<ForYouView> {
             key: const Key('row-authors'),
             title: 'By Authors You Like',
             onSeeAll: () => _seeAll('By Authors You Like', null, vis(d.authors)),
+            named: named,
             picks: vis(d.authors),
             onOpen: _open,
             onHold: hold,
@@ -1236,28 +1232,30 @@ class ForYouViewState extends State<ForYouView> {
         if (d.topGenre case final g? when vis(d.genrePicks).isNotEmpty)
           _Row(
             key: const Key('row-top-genre'),
-            title: 'Top $g for You',
+            title: g,
             onSeeAll: () => _genre(g),
-            picks: vis(d.genrePicks),
+            named: named,
+            picks: once(d.genrePicks),
             onOpen: _open,
             onHold: hold,
           ),
         if (d.otherGenre case final g? when vis(d.different).isNotEmpty)
           _Row(
             key: const Key('row-different'),
-            over: '$g you might enjoy',
-            title: 'Something Different',
+            title: 'Try $g',
             onSeeAll: () => _genre(g),
-            picks: vis(d.different),
+            named: named,
+            picks: once(d.different),
             onOpen: _open,
             onHold: hold,
           ),
-        // Picked by AI (5.3, 5.14–5.16).
+        // AI Picks (5.3, 5.14–5.16).
         if (aiPicksOn && !_aiChoosing && vis(d.ai).isNotEmpty)
           _Row(
             key: const Key('row-ai'),
-            title: 'Picked by AI',
-            onSeeAll: () => _seeAll('Picked by AI', null, vis(d.ai)),
+            title: 'AI Picks',
+            onSeeAll: () => _seeAll('AI Picks', null, vis(d.ai)),
+            named: named,
             picks: vis(d.ai),
             onOpen: _open,
             onHold: hold,
@@ -1265,18 +1263,18 @@ class ForYouViewState extends State<ForYouView> {
         else ...[
           Padding(
             padding: const EdgeInsets.only(left: 4, top: 28, bottom: 12),
-            child: Text('Picked by AI', style: Txt.section),
+            child: Text('AI Picks', style: Txt.section),
           ),
           if (!aiPicksOn)
             _Banner(
               key: const Key('ai-picks-card'),
               icon: 'star',
-              title: 'Get picks chosen by AI. Free with a free key.',
-              action: 'Turn On',
+              title: 'Let an AI suggest novels based on what you read.',
+              action: aiProvider == null ? 'Set Up' : 'Turn On',
               onAction: aiPicksSheet,
             )
           else if (_aiChoosing)
-            const _Banner(key: Key('ai-picks-choosing'), dot: true, title: 'The AI is choosing novels for you…')
+            const _Banner(key: Key('ai-picks-choosing'), dot: true, title: 'Choosing novels for you…')
           else if (_aiNoSetup)
             _Banner(
               key: const Key('ai-picks-problem'),
@@ -1290,14 +1288,14 @@ class ForYouViewState extends State<ForYouView> {
             const _Banner(
               key: Key('ai-picks-few'),
               icon: 'star',
-              title: 'AI Picks needs a few more picks first',
+              title: 'Not enough novels to choose from',
               text: 'Open some novels from your sources, then refresh.',
             )
           else
             _Banner(
               key: const Key('ai-picks-error'),
               icon: 'alert',
-              title: 'AI Picks couldn’t load',
+              title: 'Couldn’t load AI Picks',
               text: _aiError ?? 'Try again in a moment.',
               action: 'Try Again',
               onAction: () => _runAiPicks(force: true),
@@ -1308,7 +1306,8 @@ class ForYouViewState extends State<ForYouView> {
             key: const Key('row-just-added'),
             title: 'Just Added',
             onSeeAll: () => _seeAll('Just Added', null, vis(d.justAdded)),
-            picks: vis(d.justAdded),
+            named: named,
+            picks: once(d.justAdded),
             onOpen: _open,
             onHold: hold,
           ),
@@ -1318,13 +1317,7 @@ class ForYouViewState extends State<ForYouView> {
             padding: const EdgeInsets.only(left: 4, top: 28, bottom: 12),
             child: Text('Browse by Genre', style: Txt.section),
           ),
-          Wrap(
-            spacing: 8,
-            runSpacing: 8,
-            children: [
-              for (final g in d.genres) OptionChip(key: Key('genre-$g'), label: g, on: false, onTap: () => _genre(g)),
-            ],
-          ),
+          GenreShapes(genres: d.genres, onTap: _genre),
         ],
       ],
     );
@@ -1396,89 +1389,29 @@ class _Banner extends StatelessWidget {
   );
 }
 
-/// Top Picks card (5.3): cover, title, genre · source, the reason in accent.
-class _TopCard extends StatelessWidget {
-  const _TopCard({super.key, required this.pick, required this.onTap, required this.onHold});
-
-  final Pick pick;
-  final VoidCallback onTap, onHold;
-
-  @override
-  Widget build(BuildContext context) => GestureDetector(
-    behavior: HitTestBehavior.opaque,
-    onTap: onTap,
-    onLongPress: onHold,
-    child: Container(
-      width: 310,
-      padding: const EdgeInsets.all(12),
-      decoration: BoxDecoration(color: Paper.panel, borderRadius: BorderRadius.circular(20)),
-      child: Row(
-        children: [
-          SizedBox(
-            width: 82,
-            height: 124,
-            child: BookCover(title: pick.card.title, url: pick.card.cover),
-          ),
-          const SizedBox(width: 14),
-          Expanded(
-            child: Column(
-              mainAxisAlignment: MainAxisAlignment.center,
-              crossAxisAlignment: CrossAxisAlignment.start,
-              children: [
-                Text(pick.card.title, style: Txt.novelTitleM, maxLines: 2, overflow: TextOverflow.ellipsis),
-                const SizedBox(height: 6),
-                Text(
-                  [?pick.card.genre, pick.source.name].join(' · '),
-                  style: Txt.footnote,
-                  maxLines: 1,
-                  overflow: TextOverflow.ellipsis,
-                ),
-                const SizedBox(height: 6),
-                Row(
-                  crossAxisAlignment: CrossAxisAlignment.start,
-                  children: [
-                    Padding(
-                      padding: const EdgeInsets.only(top: 1),
-                      child: BtIcon('star', size: 14, color: Paper.accent),
-                    ),
-                    const SizedBox(width: 6),
-                    Expanded(
-                      child: Text(
-                        pick.reason,
-                        style: Txt.footnote.copyWith(color: Paper.accent),
-                        maxLines: 2,
-                        overflow: TextOverflow.ellipsis,
-                      ),
-                    ),
-                  ],
-                ),
-              ],
-            ),
-          ),
-        ],
-      ),
-    ),
-  );
-}
-
 /// A titled row of covers with See All (5.3): "More Like / Trash of the Count's Family ▾", "Top Cultivation for You".
 class _Row extends StatelessWidget {
   const _Row({
     super.key,
     required this.title,
-    this.over,
     this.choice,
+    this.first = false,
+    this.cell,
     this.onChoice,
     required this.onSeeAll,
+    required this.named,
     required this.picks,
     required this.onOpen,
     required this.onHold,
   });
 
   final String title;
-  final String? over, choice;
+  final String? choice;
+  final bool first; // starts the page: no gap above
+  final String? cell; // key of each cover
   final ValueChanged<Rect>? onChoice;
   final VoidCallback onSeeAll;
+  final bool named; // covers say their source
   final List<Pick> picks;
   final ValueChanged<Pick> onOpen, onHold;
 
@@ -1486,7 +1419,7 @@ class _Row extends StatelessWidget {
   Widget build(BuildContext context) => Column(
     crossAxisAlignment: CrossAxisAlignment.stretch,
     children: [
-      const SizedBox(height: 28),
+      SizedBox(height: first ? 6 : 28),
       Padding(
         padding: const EdgeInsets.symmetric(horizontal: 4),
         child: Row(
@@ -1496,7 +1429,6 @@ class _Row extends StatelessWidget {
               child: Column(
                 crossAxisAlignment: CrossAxisAlignment.start,
                 children: [
-                  if (over != null) Text(over!, style: Txt.footnote),
                   Text(title, style: Txt.section),
                   if (choice != null)
                     Builder(
@@ -1545,7 +1477,7 @@ class _Row extends StatelessWidget {
       ),
       const SizedBox(height: 12),
       SizedBox(
-        height: 236,
+        height: named ? 236 : 217,
         child: ListView.separated(
           scrollDirection: Axis.horizontal,
           clipBehavior: Clip.none,
@@ -1554,8 +1486,9 @@ class _Row extends StatelessWidget {
           itemBuilder: (_, i) => SizedBox(
             width: 110,
             child: NovelCell(
+              key: cell == null ? null : Key('$cell-$i'),
               novel: picks[i].card,
-              source: picks[i].source.name,
+              source: named ? picks[i].source.name : null,
               onTap: () => onOpen(picks[i]),
               onHold: (_) => onHold(picks[i]),
             ),
@@ -1891,14 +1824,6 @@ class _GenrePageState extends State<GenrePage> {
                   ),
               ],
             ),
-            const SizedBox(height: 18),
-            Padding(
-              padding: const EdgeInsets.symmetric(horizontal: 4),
-              child: Text(
-                '${widget.genre} novels from every source you’ve added. Turn a source off to leave it out.',
-                style: Txt.caption.copyWith(fontWeight: FontWeight.w400, fontVariations: const [FontVariation.weight(400)]),
-              ),
-            ),
           ],
         ),
       ),
@@ -1924,7 +1849,7 @@ class _GenrePageState extends State<GenrePage> {
     return _GridPage(
       controller: _scroll,
       title: widget.genre,
-      subtitle: _withGenre.isEmpty ? 'None of your sources list this genre' : 'From all your sources',
+      subtitle: _withGenre.isEmpty ? 'None of your sources list this genre' : null,
       picks: shown,
       onHold: (p) => showCoverMenu(context, p.source, p.card, Rect.zero, (n, on) {
         final i = _picks.indexOf(p);
@@ -2013,12 +1938,11 @@ class _YourTastePageState extends State<YourTastePage> {
   @override
   Widget build(BuildContext context) => TitlePage(
     key: const Key('your-taste'),
+    action: helpButton(context, 'About Your Taste', faq: tasteFaq),
     children: [
-      pageTitle('Your Taste', 'Tap a genre once to like it, twice to avoid it, again to reset.'),
-      pageLabel('Main Genres'),
-      _chips(mainGenres),
-      pageLabel('Web Novel Genres'),
-      _chips(webGenres),
+      pageTitle('Your Taste', 'Tap to like. Tap again to avoid.'),
+      pageLabel('Genres'),
+      _chips(const [...mainGenres, ...webGenres]),
       pageLabel('Content'),
       Panel(
         indent: 16,
@@ -2114,8 +2038,9 @@ class _HiddenPageState extends State<HiddenPage> {
     );
     return TitlePage(
       key: const Key('hidden-page'),
+      action: helpButton(context, 'About Hidden Novels', faq: hiddenFaq),
       children: [
-        pageTitle('Hidden'),
+        pageTitle('Hidden Novels'),
         if (novels.isEmpty && authors.isEmpty)
           Padding(
             padding: const EdgeInsets.only(top: 80),
@@ -2175,8 +2100,6 @@ class _HiddenPageState extends State<HiddenPage> {
             ],
           ),
         ],
-        if (novels.isNotEmpty || authors.isNotEmpty)
-          pageNote('Novels you mark Not for Me show up here.'),
       ],
     );
   }

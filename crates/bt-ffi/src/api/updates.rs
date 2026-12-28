@@ -514,6 +514,7 @@ pub fn recent_new(since: i64) -> Result<Vec<NewGroup>, String> {
 pub struct HistoryItem {
     pub book: BookItem,
     pub chapter_index: u32,
+    pub chapter_title: String,
     pub fraction: f64,
     pub read_at: i64,
 }
@@ -528,6 +529,7 @@ pub fn recent_history(limit: u32) -> Result<Vec<HistoryItem>, String> {
                 out.push(HistoryItem {
                     book: item(b, &root),
                     chapter_index: h.chapter_index,
+                    chapter_title: h.chapter_title,
                     fraction: h.fraction,
                     read_at: h.read_at,
                 });

@@ -58,7 +58,6 @@ void main() {
     await until(tester, find.byKey(const Key('foryou-top')), seconds: 120);
     expect(find.text('Top Picks'), findsOneWidget);
     expect(find.byKey(const Key('row-more-like')), findsOneWidget, reason: 'Shadow Slave has related novels');
-    expect(find.textContaining('Because you liked Shadow Slave'), findsWidgets);
 
     // 5.2 hint goes away for good.
     await tester.tap(find.text('Got It'));
@@ -129,23 +128,23 @@ void main() {
         ..write(jsonEncode({'choices': [{'message': {'content': jsonEncode({'picks': picks})}}]}));
       await req.response.close();
     });
-    // No provider: says so.
+    // No provider: asks for a key, and the sheet offers Turn On once there is one.
     await scrollTo(tester, find.byKey(const Key('ai-picks-card')));
-    await tester.tap(find.descendant(of: find.byKey(const Key('ai-picks-card')), matching: find.text('Turn On')));
+    await tester.tap(find.descendant(of: find.byKey(const Key('ai-picks-card')), matching: find.text('Set Up')));
     await pump(tester);
     expect(find.byKey(const Key('ai-picks-sheet')), findsOneWidget);
-    await tester.tap(find.byKey(const Key('ai-picks-turn-on')));
-    await until(tester, find.byKey(const Key('ai-picks-problem')));
-    expect(find.text('AI isn’t set up yet'), findsOneWidget);
+    expect(find.byKey(const Key('ai-picks-turn-on')), findsNothing);
     // A provider that's busy: the plain sentence and Try Again.
     await setAppPref(key: 'ai.providers', value: jsonEncode({'ollama': '127.0.0.1:${server.port}'}));
     await setAppPref(key: 'ai.provider', value: 'ollama');
     await setAppPref(key: 'ai.model.ollama', value: 'tiny');
     expect(requests, 0, reason: 'nothing is sent before a provider is set');
-    await tester.tap(find.descendant(of: find.byKey(const Key('ai-picks-problem')), matching: find.text('Add Key')));
+    await tester.tap(find.byKey(const Key('ai-picks-add-key')));
     await pump(tester);
     expect(find.byKey(const Key('ai-providers')), findsOneWidget);
     await tester.binding.handlePopRoute();
+    await pump(tester);
+    await tester.tap(find.byKey(const Key('ai-picks-turn-on')));
     await until(tester, find.byKey(const Key('ai-picks-error')));
     expect(find.text('The AI is busy right now. Try again in a minute.'), findsOneWidget);
     // Answers: the row of picks, chosen only from what For You found.

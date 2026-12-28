@@ -1279,7 +1279,7 @@ abstract class AppLocalizations {
   /// No description provided for @share2.
   ///
   /// In en, this message translates to:
-  /// **'Share…'**
+  /// **'Share'**
   String get share2;
 
   /// No description provided for @allChapters.
@@ -1492,12 +1492,6 @@ abstract class AppLocalizations {
   /// **'Pinned'**
   String get pinned;
 
-  /// No description provided for @sourcesNote.
-  ///
-  /// In en, this message translates to:
-  /// **'You choose which sources to install. Booktale doesn’t host any novels.'**
-  String get sourcesNote;
-
   /// No description provided for @lastUsedToday.
   ///
   /// In en, this message translates to:
@@ -1663,13 +1657,13 @@ abstract class AppLocalizations {
   /// No description provided for @addedToYourLibrary.
   ///
   /// In en, this message translates to:
-  /// **'Added to your library'**
+  /// **'Added to Library'**
   String get addedToYourLibrary;
 
   /// No description provided for @removedFromYourLibrary.
   ///
   /// In en, this message translates to:
-  /// **'Removed from your library'**
+  /// **'Removed from Library'**
   String get removedFromYourLibrary;
 
   /// No description provided for @inYourLibrary.
@@ -1789,7 +1783,7 @@ abstract class AppLocalizations {
   /// No description provided for @searchManually.
   ///
   /// In en, this message translates to:
-  /// **'Search Manually…'**
+  /// **'Search Manually'**
   String get searchManually;
 
   /// No description provided for @use.
@@ -2017,7 +2011,7 @@ abstract class AppLocalizations {
   /// No description provided for @searchWithADifferentTitle.
   ///
   /// In en, this message translates to:
-  /// **'Search with a Different Title…'**
+  /// **'Search with a Different Title'**
   String get searchWithADifferentTitle;
 
   /// No description provided for @searchManually2.
@@ -2071,7 +2065,7 @@ abstract class AppLocalizations {
   /// No description provided for @chooseChapters.
   ///
   /// In en, this message translates to:
-  /// **'Choose chapters…'**
+  /// **'Choose chapters'**
   String get chooseChapters;
 
   /// No description provided for @exportAsEpub.
@@ -2437,7 +2431,7 @@ abstract class AppLocalizations {
   /// No description provided for @moreVoices.
   ///
   /// In en, this message translates to:
-  /// **'More Voices…'**
+  /// **'More Voices'**
   String get moreVoices;
 
   /// No description provided for @in1Hour.
@@ -2596,16 +2590,10 @@ abstract class AppLocalizations {
   /// **'Suggested'**
   String get suggested;
 
-  /// No description provided for @fromSources.
-  ///
-  /// In en, this message translates to:
-  /// **'From Sources'**
-  String get fromSources;
-
   /// No description provided for @novelsAuthors.
   ///
   /// In en, this message translates to:
-  /// **'Novels, authors'**
+  /// **'Title or author'**
   String get novelsAuthors;
 
   /// No description provided for @incognitoIsOnSearchesWontBe.
@@ -2623,13 +2611,13 @@ abstract class AppLocalizations {
   /// No description provided for @searchesYourLibraryAndEveryInstalled.
   ///
   /// In en, this message translates to:
-  /// **'Searches your library and every installed source.'**
+  /// **'Search your library and your sources.'**
   String get searchesYourLibraryAndEveryInstalled;
 
   /// No description provided for @showingResultsFromYourLibraryOnly.
   ///
   /// In en, this message translates to:
-  /// **'Showing results from your library only.'**
+  /// **'Only your library was searched.'**
   String get showingResultsFromYourLibraryOnly;
 
   /// No description provided for @noResults.
@@ -2641,7 +2629,7 @@ abstract class AppLocalizations {
   /// No description provided for @siteCheckNeededToShowResults.
   ///
   /// In en, this message translates to:
-  /// **'Site check needed to show results'**
+  /// **'This site wants to check you’re not a robot.'**
   String get siteCheckNeededToShowResults;
 
   /// No description provided for @wordsReadThisSession.

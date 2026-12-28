@@ -10111,11 +10111,13 @@ impl SseDecode for crate::api::updates::HistoryItem {
     fn sse_decode(deserializer: &mut flutter_rust_bridge::for_generated::SseDeserializer) -> Self {
         let mut var_book = <crate::api::library::BookItem>::sse_decode(deserializer);
         let mut var_chapterIndex = <u32>::sse_decode(deserializer);
+        let mut var_chapterTitle = <String>::sse_decode(deserializer);
         let mut var_fraction = <f64>::sse_decode(deserializer);
         let mut var_readAt = <i64>::sse_decode(deserializer);
         return crate::api::updates::HistoryItem {
             book: var_book,
             chapter_index: var_chapterIndex,
+            chapter_title: var_chapterTitle,
             fraction: var_fraction,
             read_at: var_readAt,
         };
@@ -13928,6 +13930,7 @@ impl flutter_rust_bridge::IntoDart for crate::api::updates::HistoryItem {
         [
             self.book.into_into_dart().into_dart(),
             self.chapter_index.into_into_dart().into_dart(),
+            self.chapter_title.into_into_dart().into_dart(),
             self.fraction.into_into_dart().into_dart(),
             self.read_at.into_into_dart().into_dart(),
         ]
@@ -16263,6 +16266,7 @@ impl SseEncode for crate::api::updates::HistoryItem {
     fn sse_encode(self, serializer: &mut flutter_rust_bridge::for_generated::SseSerializer) {
         <crate::api::library::BookItem>::sse_encode(self.book, serializer);
         <u32>::sse_encode(self.chapter_index, serializer);
+        <String>::sse_encode(self.chapter_title, serializer);
         <f64>::sse_encode(self.fraction, serializer);
         <i64>::sse_encode(self.read_at, serializer);
     }

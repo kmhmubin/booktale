@@ -165,8 +165,8 @@ class _HomeShellState extends State<HomeShell> with WidgetsBindingObserver {
       items: (context) => [
         MenuRow(
           key: const Key('toggle-hidden-shelf'),
-          label: _hiddenShelf.value ? 'Hide Hidden Shelf' : 'Show Hidden Shelf',
-          icon: _hiddenShelf.value ? 'eye' : 'eye-off',
+          label: _hiddenShelf.value ? 'Close Hidden Shelf' : 'Open Hidden Shelf',
+          icon: _hiddenShelf.value ? 'close' : 'eye-off',
           onTap: () => Navigator.of(context).pop(!_hiddenShelf.value),
         ),
       ],

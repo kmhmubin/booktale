@@ -8,8 +8,8 @@ import 'shelves.dart' show showShelfNameDialog;
 const _splits = {
   'headings': 'Chapter headings',
   'blank': 'Blank-line breaks',
-  'lines': 'Every N lines…',
-  'pattern': 'Your own pattern…',
+  'lines': 'Every N lines',
+  'pattern': 'Your own pattern',
   'whole': 'One long chapter',
 };
 

@@ -177,7 +177,167 @@ const trackingFaq = [
   ),
 ];
 
+// ── For You ────────────────────────────────────────────────────────
+
+const picksFaq = [
+  (
+    q: 'How does Booktale pick novels?',
+    a: 'It looks at what you read and finds more like it. The more you read, the better it gets.',
+    link: null,
+    url: null,
+  ),
+  (
+    q: 'How do I get better picks?',
+    a: 'Choose the genres you like in Your Taste. See a novel you don’t want? Touch and hold it, then tap Not for Me.',
+    link: null,
+    url: null,
+  ),
+  (
+    q: 'What is AI Picks?',
+    a: 'An AI that also picks novels for you. It’s off until you turn it on.',
+    link: null,
+    url: null,
+  ),
+  (
+    q: 'What does the AI see?',
+    a: 'The novels in your library, the ones you’ve opened, how far you read, and Your Taste. It never sees your Hidden Shelf.',
+    link: null,
+    url: null,
+  ),
+];
+
+const tasteFaq = [
+  (
+    q: 'How do I choose genres?',
+    a: 'Tap a genre once to like it. Tap it again to avoid it. Tap once more to clear it.',
+    link: null,
+    url: null,
+  ),
+  (
+    q: 'What does this change?',
+    a: 'For You shows more of what you like and leaves out what you avoid. Your library stays the same.',
+    link: null,
+    url: null,
+  ),
+  (
+    q: 'Why are some kinds of novels off?',
+    a: 'Not everyone wants to see them. Turn one on to see it in For You.',
+    link: null,
+    url: null,
+  ),
+];
+
+const hiddenFaq = [
+  (
+    q: 'Why is a novel here?',
+    a: 'You tapped Not for Me, or hid its author. For You won’t show it any more.',
+    link: null,
+    url: null,
+  ),
+  (
+    q: 'How do I bring it back?',
+    a: 'Tap Show Again next to it.',
+    link: null,
+    url: null,
+  ),
+  (
+    q: 'Is this my Hidden Shelf?',
+    a: 'No. This is only for novels you don’t want in For You. Your Hidden Shelf keeps books from your library private.',
+    link: null,
+    url: null,
+  ),
+];
+
 // ── Sources ────────────────────────────────────────────────────────
+
+const addSourceFaq = (
+  q: 'Which one do I pick?',
+  a: 'To read novels online, pick Novel Websites. To add books you keep online, pick your drive. If you run a book server, like Calibre or Kavita, pick its name.',
+  link: null,
+  url: null,
+);
+
+const cataloguesFaq = [
+  (
+    q: 'What is a catalogue?',
+    a: 'A place that keeps a collection of books, often your own computer. Connect to it, see its books, and download the ones you want.',
+    link: null,
+    url: null,
+  ),
+  (
+    q: 'What does Search do?',
+    a: 'It looks for a Calibre server on your Wi‑Fi for a few seconds, then stops to save battery. If it finds one, tap Connect. If not, choose Calibre and type its address.',
+    link: null,
+    url: null,
+  ),
+  (
+    q: 'What is OPDS?',
+    a: 'A web address that shares a list of books. If your app isn’t here but gives you an OPDS address, choose Other Catalogue.',
+    link: null,
+    url: null,
+  ),
+];
+
+/// The ? on the page that connects to one kind of server ([PlaceKind.id]).
+List<Faq> connectFaq(String kind) => [
+  for (final (q, a) in [
+    switch (kind) {
+      'calibre' => ('What is Calibre?', 'A free app that keeps your books on your computer. It can share them with your phone.'),
+      'kavita' => ('What is Kavita?', 'A server for your own books and comics. You run it on your computer or at home.'),
+      'komga' => ('What is Komga?', 'A server for your own comics and books. You run it on your computer or at home.'),
+      'bookorbit' => ('What is BookOrbit?', 'A server for your own books. You run it on your computer or at home.'),
+      _ => ('What is OPDS?', 'A web address that shares a list of books. Many book servers have one.'),
+    },
+    switch (kind) {
+      'kavita' => ('Do I need a password?', 'No. The link signs you in by itself, so don’t share it with anyone.'),
+      'bookorbit' => ('Which password do I use?', 'The one for the OPDS account you added, not your BookOrbit password.'),
+      _ => ('Do I need a password?', 'Only if your server has one. Booktale asks for it after you tap Connect.'),
+    },
+    if (kind != 'other')
+      (
+        'What do the numbers mean?',
+        'In 192.168.1.20:${switch (kind) { 'calibre' => 8080, 'kavita' => 5000, 'komga' => 25600, _ => 3000 }}, the first part is your computer. The part after the : is the app on it. Your numbers will be different.',
+      ),
+    if (kind != 'other' && kind != 'calibre')
+      (
+        'My address says “localhost”',
+        'That only works on the computer itself. Put your computer’s IP address in its place, like 192.168.1.20. On Windows, look in Settings › Network & internet. On a Mac, look in System Settings › Network.',
+      ),
+    (
+      'Why won’t it connect?',
+      'Check that the server is turned on. If it’s on your computer, your phone needs to be on the same Wi‑Fi.',
+    ),
+    ('Can Booktale change my books?', 'No. It only shows them and downloads the ones you pick.'),
+  ])
+    (q: q, a: a, link: null, url: null),
+];
+
+const websitesFaq = [
+  (
+    q: 'What can I do here?',
+    a: 'Choose the websites you want to read from. Tap Install, and the website shows up in Browse › Sources.',
+    link: null,
+    url: null,
+  ),
+  (
+    q: 'Where does this list come from?',
+    a: 'From the repositories you added. A repository is a list that other people make and share. Booktale doesn’t make or check them.',
+    link: null,
+    url: null,
+  ),
+  (
+    q: 'Why does one say “Review”?',
+    a: 'It comes from a repository you haven’t trusted yet. Look at it first, then decide if you want to turn it on.',
+    link: null,
+    url: null,
+  ),
+  (
+    q: 'Can I remove one later?',
+    a: 'Yes. The novels you added stay in your library.',
+    link: null,
+    url: null,
+  ),
+];
 
 const extensionsFaq = [
   (
@@ -200,7 +360,7 @@ const extensionsFaq = [
   ),
   (
     q: 'Where do novel sources come from?',
-    a: 'From repositories, lists of sources run by the community. Booktale comes with none and doesn’t make, check or host them. Add ones you trust in More › Sources › Repositories.',
+    a: 'From repositories, lists of sources run by the community. Booktale comes with none and doesn’t make, check or host them, or any novels. Add ones you trust in More › Sources › Repositories.',
     link: null,
     url: null,
   ),

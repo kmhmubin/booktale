@@ -87,7 +87,7 @@ class _BackupPageState extends State<BackupPage> {
               ),
               OptionRow(
                 key: const Key('backup-restore'),
-                label: 'Restore from Backup…',
+                label: 'Restore from Backup',
                 trailing: BtIcon('chev-right', size: 15, color: Paper.fg2),
                 onTap: () => showRestoreSheet(context),
               ),
@@ -317,7 +317,7 @@ Future<void> showRestoreSheet(BuildContext context) async {
               ),
             MenuRow(
               key: const Key('restore-file'),
-              label: 'From a File…',
+              label: 'From a File',
               color: Paper.accent,
               onTap: () async {
                 final f = (await FilePicker.pickFiles()).firstOrNull;

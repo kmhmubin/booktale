@@ -13,7 +13,7 @@ const sortLabels = {
   'date_added': 'Date Added',
 };
 const showLabels = {
-  'all': 'All Novels',
+  'all': 'All',
   'unread': 'Unread',
   'downloaded': 'Downloaded',
   'started': 'Started',
@@ -138,7 +138,7 @@ class _LibraryMenuState extends State<LibraryMenu> {
               for (final (id, label, icon) in [
                 ('grid', 'Grid', 'grid'),
                 ('list', 'List', 'list'),
-                ('bookshelf', 'Shelf', 'library'),
+                ('bookshelf', 'Bookshelf', 'library'),
               ])
                 Expanded(
                   child: _LayoutButton(

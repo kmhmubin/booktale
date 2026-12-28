@@ -165,7 +165,7 @@ Future<void> showHelp(
           StepList(key: const Key('help-steps'), steps: steps, color: Paper.selected),
         ],
         if (faq.isNotEmpty) ...[
-          _sheetLabel('Questions', first: steps.isEmpty),
+          if (steps.isNotEmpty) _sheetLabel('Questions'),
           FaqList(key: const Key('help-faq'), items: faq, color: Paper.selected),
         ],
       ],

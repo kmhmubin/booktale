@@ -14,15 +14,14 @@ const _about = <String, (String, List<String>)>{
     [
       'Opens EPUB, PDF, MOBI, AZW3, FB2 and DjVu.',
       'Booktale keeps its own copy, so the original file stays where it is.',
-      'For Google Drive, pick it in the file window that opens.',
     ],
   ),
   'Cloud Storage': (
-    'Get books from your own Dropbox or OneDrive.',
+    'Add books you keep in Google Drive, OneDrive or Dropbox.',
     [
-      'You sign in on their page. Booktale never sees your password.',
-      'Booktale only reads. It never changes or deletes your files.',
-      'Only the books you pick are downloaded.',
+      'The drive opens, and you choose the books.',
+      'Booktale gets only the books you choose.',
+      'It never changes or deletes your files.',
     ],
   ),
   'Your Catalogues': (
@@ -46,13 +45,6 @@ const _about = <String, (String, List<String>)>{
       'Tap one to change its settings or remove it.',
       'Updates fix sources when their website changes.',
       'To read from a source, open Browse.',
-    ],
-  ),
-  'Add Novel Sources': (
-    'Everything your repositories offer that you don’t have yet.',
-    [
-      'Install one and it appears in Browse.',
-      'You can remove it at any time. Novels you added stay in your library.',
     ],
   ),
   'Repositories': (

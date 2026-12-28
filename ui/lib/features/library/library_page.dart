@@ -42,20 +42,25 @@ import 'spines.dart' show Spines;
 /// Bumped when another screen adds or removes library books (Browse), so the kept-alive Library tab reloads.
 final libraryChanged = ValueNotifier(0);
 
-/// From Files: pick book files and add them, saying how each went. [onStart]: some were picked.
+/// Add Books: pick book files and add them, saying how each went. [onStart]: some were picked.
 Future<void> pickBookFiles(BuildContext context, {required VoidCallback onStart}) async {
   final files = await FilePicker.pickFiles(); // any file: Android greys out kinds it doesn't know (FB2, DjVu, AZW3)
   if (files.isEmpty) return;
   if (context.mounted) onStart();
+  if (context.mounted) await addPickedFiles(context, [for (final f in files) (name: f.name, path: f.xFile.path)]);
+}
+
+/// Adds [files] to the library, saying how each went.
+Future<void> addPickedFiles(BuildContext context, List<({String name, String path})> files) async {
   for (final f in files) {
     try {
       // By path, never into memory: a book can be hundreds of MB.
       if (f.name.toLowerCase().endsWith('.txt')) {
         // Text File — Find Chapters (Figma 1.52): check the split first.
-        if (!context.mounted || await showFindChapters(context, f.name, f.xFile.path) == null) continue;
+        if (!context.mounted || await showFindChapters(context, f.name, f.path) == null) continue;
       } else {
         await addBookFile(
-          f.xFile.path,
+          f.path,
           f.name,
           password: (wrong) async => context.mounted ? askPdfPassword(context, f.name, wrong) : null,
         );
@@ -68,6 +73,10 @@ Future<void> pickBookFiles(BuildContext context, {required VoidCallback onStart}
   }
   libraryChanged.value++;
 }
+
+/// How far [b] has been read. Web novels go by chapter; a book file's parts count its cover and copyright pages, so
+/// its "part 4" can be Chapter 1: those say a share instead.
+String placeIn(BookItem b) => b.sourceId == null ? readShare(b) : 'Chapter ${b.currentChapterIndex! + 1}';
 
 class LibraryPage extends StatefulWidget {
   const LibraryPage({super.key, required this.hiddenShelf, required this.selecting});
@@ -118,7 +127,7 @@ class _LibraryPageState extends State<LibraryPage> {
       if (_sel!.contains(b.id)) b,
   ];
 
-  String _novels(int n) => n == 1 ? '1 novel' : '$n novels';
+  String _count(int n) => n == 1 ? '1 book' : '$n books';
 
   /// Toolbar actions (Figma 1.27b, 1.28–1.30). Each one ends select mode.
   Future<void> _act(String action) async {
@@ -133,7 +142,7 @@ class _LibraryPageState extends State<LibraryPage> {
         if (books.length > 100) {
           Toast.show(
             context,
-            'Marking ${_novels(books.length)} as ${action == 'read' ? 'read' : 'unread'}…',
+            'Marking ${_count(books.length)} as ${action == 'read' ? 'read' : 'unread'}…',
             icon: action == 'read' ? 'tick-double' : 'book',
           );
         }
@@ -143,7 +152,7 @@ class _LibraryPageState extends State<LibraryPage> {
           context: context,
           animationStyle: einkStyle,
           builder: (context) => BtAlert(
-            title: 'Remove ${books.length == 1 ? '1 Novel' : '${books.length} Novels'}?',
+            title: 'Remove ${books.length == 1 ? '1 Book' : '${books.length} Books'}?',
             message: 'Downloaded chapters are deleted. Notes and progress come back if you add them again.',
             action: 'Remove',
             actionKey: const Key('remove-confirm'),
@@ -158,7 +167,7 @@ class _LibraryPageState extends State<LibraryPage> {
     _selectMode(false);
     await _refresh();
     if (!mounted) return;
-    final n = _novels(books.length);
+    final n = _count(books.length);
     switch (action) {
       case 'read':
         Toast.show(context, 'Marked $n as read', icon: 'tick-double');
@@ -179,7 +188,7 @@ class _LibraryPageState extends State<LibraryPage> {
         if (_selected.length == 1 && _selected.single.sourceId != null)
           MenuRow(
             key: const Key('select-move-source'),
-            label: 'Move to New Source…',
+            label: 'Move to New Source',
             icon: 'sort',
             onTap: () => Navigator.of(context).pop('source'),
           ),
@@ -251,7 +260,7 @@ class _LibraryPageState extends State<LibraryPage> {
     final closed = (appPref(key: _closedKey) ?? '').split(',');
     await setAppPref(key: _closedKey, value: {...closed.where((c) => c.isNotEmpty), _bannerId(_broken)}.join(','));
     await _refresh();
-    if (mounted) Toast.show(context, 'Still in More › Update Problems', icon: 'alert');
+    if (mounted) Toast.show(context, 'You can fix this later in More › Update Problems', icon: 'alert');
   }
 
   bool get _hidden => widget.hiddenShelf.value;
@@ -348,7 +357,7 @@ class _LibraryPageState extends State<LibraryPage> {
     if (!mounted) return;
     Toast.show(
       context,
-      hidden ? 'Moved to Hidden' : 'Moved back to Library',
+      hidden ? 'Moved to Hidden Shelf' : 'Moved to Library',
       icon: hidden ? 'eye-off' : 'eye',
       undo: () async {
         await setHidden(bookIds: Int64List.fromList([book.id]), hidden: !hidden);
@@ -375,16 +384,16 @@ class _LibraryPageState extends State<LibraryPage> {
       items: (context) => [
         MenuRow(
           label: current == null ? 'Start Reading' : 'Continue Reading',
-          detail: 'Chapter ${(current ?? 0) + 1}',
+          detail: current == null ? null : placeIn(book),
           icon: 'book-open',
           onTap: () => Navigator.of(context).pop('read'),
         ),
-        if (!_hidden) MenuRow(label: 'Move to Shelf', icon: 'folder', onTap: () => Navigator.of(context).pop('shelf')),
+        if (!_hidden) MenuRow(label: 'Add to Shelf', icon: 'folder', onTap: () => Navigator.of(context).pop('shelf')),
         // Own books have no Download… or Move to New Source… (Figma 1I notes).
         if (book.sourceId != null)
           MenuRow(
             key: const Key('cover-move-source'),
-            label: 'Move to New Source…',
+            label: 'Move to New Source',
             icon: 'sort',
             onTap: () => Navigator.of(context).pop('source'),
           ),
@@ -408,7 +417,7 @@ class _LibraryPageState extends State<LibraryPage> {
         ),
         if (_hidden || hiddenShelfOn())
           MenuRow(
-            label: _hidden ? 'Remove from Hidden Shelf' : 'Move to Hidden Shelf',
+            label: _hidden ? 'Move to Library' : 'Move to Hidden Shelf',
             icon: _hidden ? 'eye' : 'eye-off',
             onTap: () => Navigator.of(context).pop('hide'),
           ),
@@ -416,7 +425,7 @@ class _LibraryPageState extends State<LibraryPage> {
           MenuRow(
             key: const Key('cover-edit-details'),
             label: l10n.editDetails,
-            icon: 'text-font',
+            icon: 'pen',
             onTap: () => Navigator.of(context).pop('details'),
           ),
         const MenuGap(),
@@ -491,31 +500,27 @@ class _LibraryPageState extends State<LibraryPage> {
       context,
       anchor: GlassPair.rectAround(button),
       from: rectOf(button),
-      width: 268, // as the ••• menu
       items: (context) => [
         MenuRow(
           key: const Key('add-files'),
-          label: 'From Files…',
+          label: 'Add Books',
           icon: 'book',
           onTap: () => Navigator.of(context).pop('files'),
         ),
+        for (final p in Places.list)
+          MenuRow(
+            label: p.name,
+            icon: p.kind.cloud ? 'folder' : 'library',
+            trailing: p.locked || p.offline != null
+                ? BtIcon(p.locked ? 'key' : 'wifi-off', color: Paper.danger)
+                : null,
+            onTap: () => Navigator.of(context).pop(p),
+          ),
         const MenuGap(),
-        if (Places.list.isNotEmpty) ...[
-          for (final p in Places.list)
-            MenuRow(
-              label: p.name,
-              icon: p.kind.cloud ? 'folder' : 'library',
-              trailing: p.locked || p.offline != null
-                  ? BtIcon(p.locked ? 'key' : 'wifi-off', color: Paper.danger)
-                  : null,
-              onTap: () => Navigator.of(context).pop(p),
-            ),
-          const MenuGap(),
-        ],
         MenuRow(
           key: const Key('add-place'),
-          label: 'Cloud or Catalogue…',
-          icon: 'cloud-download',
+          label: 'Add a Source',
+          icon: 'add',
           onTap: () => Navigator.of(context).pop('place'),
         ),
       ],
@@ -540,15 +545,18 @@ class _LibraryPageState extends State<LibraryPage> {
       anchor: rectOf(button),
       width: 268,
       items: (context) => [
-        LibraryMenu(
-          view: view,
-          onChanged: _setView,
-          extra: [
-            if (kDebugMode) ...[
-              const MenuGap(),
-              MenuRow(label: 'Developer Spikes', icon: 'settings', onTap: () => Navigator.of(context).pop('spikes')),
+        SizedBox(
+          width: 268, // its pages (Sort By, Show…) differ in words: one width, so it doesn't jump between them
+          child: LibraryMenu(
+            view: view,
+            onChanged: _setView,
+            extra: [
+              if (kDebugMode) ...[
+                const MenuGap(),
+                MenuRow(label: 'Developer Spikes', icon: 'settings', onTap: () => Navigator.of(context).pop('spikes')),
+              ],
             ],
-          ],
+          ),
         ),
       ],
     );
@@ -688,17 +696,17 @@ class _LibraryPageState extends State<LibraryPage> {
   Widget _empty() {
     final show = _view?.filter ?? 'all';
     final (title, hint) = show != 'all'
-        ? ('No ${showLabels[show]} Novels', 'Change Show in the ••• menu to see more.')
+        ? ('No ${showLabels[show]} Books', null)
         : _hidden
-        ? ('Hidden Shelf Is Empty', 'Touch and hold a cover, then choose Move to Hidden Shelf.')
+        ? ('Hidden Shelf Is Empty', 'Touch and hold a book, then choose Move to Hidden Shelf.')
         : _shelfId != null
         // Figma 1.11
         ? (
-            'No Novels in ${_shelves.where((s) => s.id == _shelfId).firstOrNull?.name ?? 'This Shelf'}',
-            'Touch and hold a novel in your library, then choose Move to Shelf.',
+            'No Books in ${_shelves.where((s) => s.id == _shelfId).firstOrNull?.name ?? 'This Shelf'}',
+            'Touch and hold a book, then choose Add to Shelf.',
           )
         // Figma 1.8 also offers Browse and Restore; those buttons arrive with their phases.
-        : ('Your Library Is Empty', 'Add a book from your device: $bookKinds.');
+        : ('Your Library Is Empty', 'Add your own EPUB, PDF and other files, or find novels in Browse.');
     return Center(
       child: Padding(
         padding: const EdgeInsets.fromLTRB(40, 0, 40, 120),
@@ -708,17 +716,27 @@ class _LibraryPageState extends State<LibraryPage> {
             const Golpo('Welcome'),
             const SizedBox(height: 16),
             Text(title, style: Txt.section, textAlign: TextAlign.center),
-            const SizedBox(height: 10),
-            Text(
-              hint,
-              textAlign: TextAlign.center,
-              style: Txt.subhead.copyWith(color: Paper.fg2),
-            ),
+            if (hint != null) ...[
+              const SizedBox(height: 10),
+              Text(
+                hint,
+                textAlign: TextAlign.center,
+                style: Txt.subhead.copyWith(color: Paper.fg2),
+              ),
+            ],
+            if (show != 'all') ...[
+              const SizedBox(height: 20),
+              PillButton(
+                key: const Key('empty-show-all'),
+                label: 'Show All',
+                onTap: () => _setView(copyView(_view!, filter: 'all')),
+              ),
+            ],
             if (!_hidden && _shelfId == null && show == 'all') ...[
               const SizedBox(height: 20),
               PillButton(
                 key: const Key('add-book-file'),
-                label: 'Add a Book File',
+                label: 'Add Books',
                 onTap: _importing ? null : _addBookFile,
               ),
             ],
@@ -772,12 +790,11 @@ class _LibraryPageState extends State<LibraryPage> {
                                   style: Txt.largeTitle,
                                 ),
                                 // Figma 1.12: the active Show filter under the title, with a way back.
-                                if (filtered && _sel == null)
+                                if (filtered && _sel == null && books?.isEmpty != true) // empty: the page says it
                                   Row(
                                     children: [
                                       Text(
-                                        '${showLabels[view.filter]} · ${books?.length ?? 0} '
-                                        '${books?.length == 1 ? 'novel' : 'novels'}',
+                                        '${showLabels[view.filter]} · ${_count(books?.length ?? 0)}',
                                         style: Txt.footnote,
                                       ),
                                       const SizedBox(width: 8),
@@ -1029,9 +1046,9 @@ class _HiddenPill extends StatelessWidget {
         children: [
           const BtIcon('eye-off', size: 18),
           const SizedBox(width: 10),
-          Text('Hidden shelf · $count ${count == 1 ? 'novel' : 'novels'}', style: Txt.subhead),
+          Text('Hidden Shelf · $count ${count == 1 ? 'book' : 'books'}', style: Txt.subhead),
           const SizedBox(width: 10),
-          PillButton(key: const Key('hide-again'), label: 'Hide', onTap: onHide, height: 36, padding: 16),
+          PillButton(key: const Key('hide-again'), label: 'Close', onTap: onHide, height: 36, padding: 16),
         ],
       ),
     ),
@@ -1127,8 +1144,8 @@ class _BookRow extends StatelessWidget {
     final detail = current == null
         ? '${book.totalChapters} ${book.totalChapters == 1 ? 'chapter' : 'chapters'}${source == null ? '' : ' · $source'}'
         : source == null
-        ? 'Chapter ${current + 1} of ${book.totalChapters}'
-        : 'Chapter ${current + 1} · $source';
+        ? placeIn(book)
+        : '${placeIn(book)} · $source';
     final (width, lines) = switch (size) {
       'small' => (46.0, 1),
       'large' => (80.0, 2),

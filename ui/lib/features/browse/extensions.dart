@@ -6,12 +6,14 @@ import '../../src/rust/api/extensions.dart';
 import '../../src/rust/api/library.dart' show appPref, setAppPref;
 import '../../src/rust/api/sources.dart' show SourceInfo, setSourceWebsite, sourcePin, sourceWebsite, sourcesList;
 import '../../theme/components.dart';
+import '../../theme/faq.dart' show helpButton;
 import '../../theme/loading_cat.dart';
 import '../../theme/paper.dart';
+import '../more/settings_help.dart' show websitesFaq;
 import '../library/shelves.dart' show showShelfNameDialog;
 import 'browse.dart' show SourceLogo, SourcePage;
 import 'links.dart' show openSite;
-import 'place_pages.dart' show PlaceDetailPage, PlaceLogo, addPlace, reconnectPlace, showCloudSheet;
+import 'place_pages.dart' show PlaceDetailPage, PlaceLogo, addPlace, reconnectPlace, addFromDrive, driveLine;
 import 'places.dart' show Place, PlaceKind, Places;
 import 'setup_parts.dart';
 import '../library/library_page.dart' show libraryChanged, pickBookFiles;
@@ -45,7 +47,7 @@ const _autoKey = 'sources.auto', _adultKey = 'sources.adult';
 /// Update Automatically: whenever the repositories are asked for updates.
 bool get autoUpdateSources => appPref(key: _autoKey) == 'on';
 
-/// Show 18+ Sources in Browse, its search, and Add Novel Sources.
+/// Show 18+ Sources in Browse, its search, and Novel Websites.
 bool get showAdultSources => appPref(key: _adultKey) != 'off';
 
 /// The sources to browse and search in.
@@ -147,14 +149,14 @@ class SourcesPage extends StatefulWidget {
 class _SourcesPageState extends State<SourcesPage> {
   ExtensionsView? _view;
   List<RepoRow>? _repos;
-  var _clouds = const <PlaceKind>[];
+  Set<String>? _apps; // drives whose own app is on the phone
   var _importing = false;
 
   @override
   void initState() {
     super.initState();
     Places.look().ignore();
-    Places.kinds().then((k) => mounted ? setState(() => _clouds = [...k.where((k) => k.cloud)]) : null).ignore();
+    Places.driveApps().then((a) => mounted ? setState(() => _apps = a) : null).ignore();
     _reload().then((_) => extensionsRefresh().then((_) => _reload())).ignore();
   }
 
@@ -223,22 +225,20 @@ class _SourcesPageState extends State<SourcesPage> {
               ),
             ],
           ),
-          // A drive needs this build to have its app key.
-          if (_clouds.isNotEmpty || clouds.isNotEmpty)
-            SetupGroup(
+          SetupGroup(
               head: 'Cloud Storage',
               state: on == 0 ? null : '$on signed in',
               children: [
                 for (final p in clouds) _place(p),
-                for (final k in _clouds)
+                for (final k in PlaceKind.all.where((k) => k.cloud))
                   if (!clouds.any((p) => p.kind == k))
                     SetupRow(
                       key: Key('manage-${k.id}'),
                       logo: PlaceLogo(k),
                       label: k.label,
-                      sub: 'Sign in to import books',
+                      sub: driveLine(k, _apps),
                       chevron: true,
-                      onTap: () => showCloudSheet(context, k),
+                      onTap: () => addFromDrive(context, k),
                     ),
               ],
             ),
@@ -280,8 +280,8 @@ class _SourcesPageState extends State<SourcesPage> {
                   SetupRow(
                     key: const Key('ext-more'),
                     icon: 'add',
-                    label: 'Add Novel Sources',
-                    sub: 'More websites from your repositories',
+                    label: 'Add Novel Websites',
+                    sub: 'From your repositories',
                     chevron: true,
                     onTap: () => _open(const NovelSourcesPage(more: true)),
                   ),
@@ -439,7 +439,7 @@ class _NovelSourcesPageState extends State<NovelSourcesPage> {
             key: const Key('sources-adult'),
             leading: tick(showAdultSources),
             label: 'Show 18+ Sources',
-            detail: 'In Browse and Add Novel Sources',
+            detail: 'In Browse and Novel Websites',
             onTap: () => Navigator.of(context).pop('adult'),
           ),
         ),
@@ -555,10 +555,9 @@ class _NovelSourcesPageState extends State<NovelSourcesPage> {
         if (r.name.toLowerCase().contains(q) || more && langName(r.lang).toLowerCase().contains(q)) r,
     ];
     final updates = v?.updates.length ?? 0;
-    final from = {for (final r in all) r.repo};
     return TitlePage(
       action: more
-          ? null
+          ? helpButton(context, 'About Novel Websites', faq: websitesFaq)
           : Builder(
               builder: (b) => GlassButton(
                 key: const Key('sources-menu'),
@@ -568,16 +567,15 @@ class _NovelSourcesPageState extends State<NovelSourcesPage> {
               ),
             ),
       children: [
-        InfoTitle(
-          more ? 'Add Novel Sources' : 'Installed',
-          v == null || all.isEmpty
-              ? null
-              : more
-              ? 'From ${repo?.name ?? (from.length == 1 ? from.first : 'your repositories')}'
-              : updates == 0
-              ? '${all.length} novel source${all.length == 1 ? '' : 's'}, all up to date'
-              : null,
-        ),
+        if (more)
+          pageTitle('Novel Websites', repo == null ? null : 'From ${repo.name}')
+        else
+          InfoTitle(
+            'Installed',
+            v == null || all.isEmpty || updates > 0
+                ? null
+                : '${all.length} novel source${all.length == 1 ? '' : 's'}, all up to date',
+          ),
         if (v == null)
           const Padding(
             padding: EdgeInsets.only(top: 80),
@@ -836,7 +834,7 @@ class _ExtensionDetailPageState extends State<ExtensionDetailPage> {
       context,
       title: 'Remove ${d.name}?',
       message: n == 0
-          ? 'You can install it again from Add Novel Sources.'
+          ? 'You can install it again from Novel Websites.'
           : '$n novel${n == 1 ? ' stays' : 's stay'} in your library but won’t get new chapters.',
       action: 'Remove',
     );
@@ -1141,7 +1139,7 @@ class _ReposPageState extends State<ReposPage> {
           ? 'Not in use until you trust it'
           : '${_sources(r.count)}${r.installed == 0 ? '' : ', ${r.installed} installed'}',
       subColor: r.keyChanged && !r.off ? Paper.danger : null,
-      action: waits ? 'Trust…' : null,
+      action: waits ? 'Trust' : null,
       actionKey: Key('repo-trust-${r.name}'),
       onAction: () => _then(reviewRepository(context, r)),
       chevron: !waits,
@@ -1243,7 +1241,7 @@ class _RepoDetailPageState extends State<RepoDetailPage> {
             children: [
               SetupRow(
                 key: const Key('repo-trust'),
-                label: moved ? 'Trust the New Owner…' : 'Trust ${r.name}…',
+                label: moved ? 'Trust the New Owner' : 'Trust ${r.name}',
                 color: Paper.accent,
                 onTap: _review,
               ),

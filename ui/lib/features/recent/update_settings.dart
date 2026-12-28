@@ -142,7 +142,7 @@ class _UpdateSettingsPageState extends State<UpdateSettingsPage> with WidgetsBin
     final s = _s, dl = _dl;
     if (s == null || dl == null) return const TitlePage(key: Key('update-settings'), children: []);
     final shelf = _shelves.where((x) => x.id == s.shelf).firstOrNull;
-    final last = widget.checkedAt == null ? null : 'Last checked ${_ago(widget.checkedAt!)}';
+    final last = widget.checkedAt == null ? null : 'Last checked ${ago(widget.checkedAt!)}';
     final n = _counts.$2;
     final counted = '${_counts.$1} of $n novel${n == 1 ? '' : 's'} ${_counts.$1 == 1 ? 'is' : 'are'} checked.';
     return TitlePage(
@@ -237,11 +237,12 @@ class _UpdateSettingsPageState extends State<UpdateSettingsPage> with WidgetsBin
   }
 }
 
-String _ago(int secs) {
+/// "just now", "5 min ago", "9h ago", "3d ago".
+String ago(int secs) {
   final d = DateTime.now().difference(DateTime.fromMillisecondsSinceEpoch(secs * 1000));
   if (d.inMinutes < 1) return 'just now';
   if (d.inHours < 1) return '${d.inMinutes} min ago';
-  if (d.inDays < 1) return '${d.inHours} hr ago';
+  if (d.inDays < 1) return '${d.inHours}h ago';
   return '${d.inDays}d ago';
 }
 

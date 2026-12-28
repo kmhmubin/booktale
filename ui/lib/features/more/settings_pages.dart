@@ -563,7 +563,7 @@ class _DownloadSettingsPageState extends State<DownloadSettingsPage> {
       items: (context) => [
         MenuRow(
           key: const Key('folder-choose'),
-          label: _folder == null || _folderLost ? 'Choose Folder…' : 'Choose Another Folder…',
+          label: _folder == null || _folderLost ? 'Choose Folder' : 'Choose Another Folder',
           onTap: () => Navigator.of(context).pop(true),
         ),
         if (_folder != null)

@@ -5,7 +5,6 @@ import 'dart:math' show max, min;
 import 'package:booktale/features/browse/browse.dart' show InLibraryBadge;
 import 'package:booktale/features/reader/appearance.dart' show showAppearanceSheet;
 import 'package:booktale/features/reader/reader_page.dart' show chapterHead;
-import 'package:booktale/features/recent/recent_page.dart' show emptySubtitle;
 import 'package:booktale/features/shell.dart';
 import 'package:booktale/src/rust/api/library.dart';
 import 'package:booktale/src/rust/frb_generated.dart';
@@ -161,12 +160,6 @@ void main() {
     expect(weightOnly, base);
     expect(withAxis, greaterThan(base));
     debugPrint('AUDIT H6 OK');
-  });
-
-  testWidgets('H7 Recent tells an empty library from own books', (tester) async {
-    expect(emptySubtitle(0), 'Your library is empty');
-    expect(emptySubtitle(1), 'Nothing to check');
-    debugPrint('AUDIT H7 OK');
   });
 
   testWidgets('H8 chapter headings say the number once', (tester) async {

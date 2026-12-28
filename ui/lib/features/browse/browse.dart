@@ -21,7 +21,7 @@ import '../../src/rust/api/library.dart' show appPref, removeBooks, restoreBooks
 import '../library/library_page.dart' show BookCover, libraryChanged;
 import '../../src/rust/api/extensions.dart'
     show ExtensionRow, ExtensionsView, sourceIcon;
-import '../more/settings_help.dart' show extensionsFaq;
+import '../more/settings_help.dart' show extensionsFaq, picksFaq;
 import '../../theme/faq.dart' show showHelp;
 import 'place_pages.dart' show PlaceLogo, addPlace, openPlace, placeMenu;
 import 'places.dart' show Place, Places;
@@ -220,13 +220,19 @@ class _BrowsePageState extends State<BrowsePage> {
     );
   }
 
-  /// For You menu (5.6), pinned top right so it stays when the page scrolls (5.5).
-  Widget _menuButton() => Builder(
-    builder: (b) => GlassButton(
+  /// For You's menu (5.6) and ?, pinned top right so they stay when the page scrolls (5.5).
+  Widget _menuButton() => GlassPair(
+    GlassPairButton(
       key: const Key('foryou-menu'),
       icon: 'more',
       label: l10n.forYouOptions,
-      onTap: () => _forYou.currentState?.menu(rectOf(b)),
+      onTap: (b) => _forYou.currentState?.menu(GlassPair.rectAround(b), from: rectOf(b)),
+    ),
+    GlassPairButton(
+      key: const Key('foryou-help'),
+      icon: 'help',
+      label: 'Help',
+      onTap: (_) => showHelp(context, 'How Picks Work', faq: picksFaq),
     ),
   );
 
@@ -283,11 +289,6 @@ class _BrowsePageState extends State<BrowsePage> {
               )
             else if (_sources != null)
               ..._all(sources),
-            const SizedBox(height: 10),
-            Padding(
-              padding: const EdgeInsets.symmetric(horizontal: 4),
-              child: Text(l10n.sourcesNote, style: Txt.caption),
-            ),
           ],
         ],
       ),
@@ -759,10 +760,6 @@ class _SourcePageState extends State<SourcePage> {
                   ),
                 const SizedBox(height: 18),
               ],
-              Padding(
-                padding: const EdgeInsets.symmetric(horizontal: 4),
-                child: Text('Filters come from ${widget.source.name}.', style: Txt.caption),
-              ),
             ],
           ),
         );
@@ -840,7 +837,7 @@ class _SourcePageState extends State<SourcePage> {
       await sourcePin(sourceId: widget.source.id, pinned: !_pinned);
       if (!mounted) return;
       setState(() => _pinned = !_pinned);
-      Toast.show(context, _pinned ? 'Pinned to Sources' : 'Unpinned', icon: 'bookmark');
+      Toast.show(context, _pinned ? 'Pinned' : 'Unpinned', icon: 'bookmark');
     }
     if (v == 'web') openInBrowser(widget.source.baseUrl);
   }

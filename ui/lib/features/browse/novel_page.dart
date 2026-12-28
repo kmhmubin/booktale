@@ -447,7 +447,7 @@ class _NovelPageState extends State<NovelPage> {
       items: (context) => [
         MenuRow(
           key: const Key('novel-menu-download'),
-          label: 'Download…',
+          label: 'Download',
           icon: 'download',
           onTap: () => Navigator.of(context).pop('download'),
         ),
@@ -475,7 +475,7 @@ class _NovelPageState extends State<NovelPage> {
         if (_bookId != null)
           MenuRow(
             key: const Key('novel-menu-settings'),
-            label: 'Novel Settings…',
+            label: 'Novel Settings',
             icon: 'settings',
             onTap: () => Navigator.of(context).pop('settings'),
           ),
@@ -1002,10 +1002,10 @@ class _NovelPageState extends State<NovelPage> {
     final options = [
       ('Next 5 Chapters', ahead.take(5).toList()),
       ('Next 10 Chapters', ahead.take(10).toList()),
-      ('Custom Amount…', null),
+      ('Custom Amount', null),
       ('All Unread', missing(_chapters.where((c) => !c.isRead))),
       ('All Chapters', missing(_chapters)),
-      ('Choose Chapters…', null),
+      ('Choose Chapters', null),
     ];
     if (!mounted) return;
     final title = _info?.title ?? widget.title;
@@ -1211,7 +1211,7 @@ class _NovelPageState extends State<NovelPage> {
         ],
         MenuRow(
           key: const Key('shelf-new'),
-          label: 'New Shelf…',
+          label: 'New Shelf',
           icon: 'add',
           color: Paper.accent,
           onTap: () => Navigator.of(context).pop('new'),
@@ -1256,7 +1256,7 @@ class _NovelPageState extends State<NovelPage> {
         if (_bookId != null)
           MenuRow(
             key: const Key('source-move'),
-            label: 'Move to New Source…',
+            label: 'Move to New Source',
             icon: 'sort',
             onTap: () => Navigator.of(context).pop('move'),
           ),

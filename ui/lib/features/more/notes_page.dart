@@ -76,7 +76,7 @@ class _NotesPageState extends State<NotesPage> {
       items: (context) => [
         MenuRow(
           key: const Key('notes-export'),
-          label: 'Export Notes…',
+          label: 'Export Notes',
           icon: 'share',
           onTap: () => Navigator.of(context).pop('export'),
         ),

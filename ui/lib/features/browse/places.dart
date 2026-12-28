@@ -26,11 +26,15 @@ class PlaceKind {
     this.icon, {
     this.sub,
     this.hint = '',
+    this.example = '',
     this.steps = const [],
     this.cloud = false,
   });
 
   final String id, label, icon, hint;
+
+  /// What the address looks like, whole.
+  final String example;
   final String? sub;
 
   /// Where to find the address.
@@ -43,39 +47,43 @@ class PlaceKind {
       'Calibre',
       'library',
       hint: '192.168.1.20:8080',
+      example: '192.168.1.20:8080',
       steps: [
         'Open Calibre on your computer.',
         'Choose Connect/share, then Start Content server.',
-        'The address appears beside Stop Content server.',
+        'Its address now shows in that menu. Type it below.',
       ],
     ),
     PlaceKind(
       'kavita',
       'Kavita',
       'book-open',
-      hint: 'OPDS link',
+      hint: '192.168.1.20:5000/api/opds/…',
+      example: 'http://192.168.1.20:5000/api/opds/1a2b3c4d',
       steps: [
         'Open Kavita in a browser and sign in.',
         'Go to User Settings, then 3rd Party Clients.',
-        'Copy the OPDS link and paste it here. It signs you in by itself.',
+        'Copy the OPDS link and paste it below.',
       ],
     ),
     PlaceKind(
       'komga',
       'Komga',
       'layers',
-      hint: 'https://',
-      steps: ['Open Komga in your browser.', 'Copy the address from the top of the page, and paste it here.'],
+      hint: '192.168.1.20:25600',
+      example: 'http://192.168.1.20:25600',
+      steps: ['Open Komga in your browser.', 'Copy the address at the top of the page and paste it below.'],
     ),
     PlaceKind(
       'bookorbit',
       'BookOrbit',
       'book',
       hint: '192.168.1.20:3000',
+      example: 'http://192.168.1.20:3000',
       steps: [
-        'Open BookOrbit in a browser. Its address is at the top of the page.',
-        'In its settings, choose OPDS and turn the server on.',
-        'Add an OPDS account there. Sign in here with that one, not your BookOrbit login.',
+        'Open BookOrbit in your browser. Go to its settings, choose OPDS and turn the server on.',
+        'Add an OPDS account there. You’ll sign in with it next.',
+        'Copy the address at the top of the page and paste it below.',
       ],
     ),
     PlaceKind(
@@ -83,9 +91,11 @@ class PlaceKind {
       'Other Catalogue',
       'globe',
       sub: 'OPDS',
-      hint: 'https://',
-      steps: ['Look for “OPDS” in the service’s settings or help.', 'Copy that address and paste it here.'],
+      hint: 'books.example.com/opds',
+      example: 'https://books.example.com/opds',
+      steps: ['Look for “OPDS” in the service’s settings or help.', 'Copy that address and paste it below.'],
     ),
+    PlaceKind('gdrive', 'Google Drive', 'cloud-download', cloud: true),
     PlaceKind('onedrive', 'OneDrive', 'cloud-download', cloud: true),
     PlaceKind('dropbox', 'Dropbox', 'folder', cloud: true),
   ];
@@ -303,6 +313,16 @@ abstract final class Places {
   }
 
   // ---- Cloud drives (docs/sync.md: keys)
+
+  /// The drives whose own app is on this phone, so books can be picked in it.
+  static Future<Set<String>> driveApps() async =>
+      {...?await _drive.invokeListMethod<String>('driveApps').catchError((_) => null)};
+
+  /// Copies of the files the reader picks in [k]'s own app. Throws a [PlatformException] "missing" without that app.
+  static Future<List<({String name, String path})>> pickFrom(PlaceKind k) async => [
+    for (final f in await _drive.invokeListMethod<Map<Object?, Object?>>('drivePick', k.id) ?? const [])
+      (name: f['name']! as String, path: f['path']! as String),
+  ];
 
   static Future<String> _key(PlaceKind k) async =>
       await _drive.invokeMethod<String>('trackerClient', {'service': 'books_${k.id}'}).catchError((_) => '') ?? '';

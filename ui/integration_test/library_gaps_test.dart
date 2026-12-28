@@ -81,7 +81,7 @@ void main() {
     // Every N lines asks for N.
     await tester.tap(find.byKey(const Key('find-chapters-split')));
     await pump(tester);
-    await tester.tap(find.text('Every N lines…'));
+    await tester.tap(find.text('Every N lines'));
     await pump(tester);
     await tester.enterText(find.byKey(const Key('shelf-name')), '3');
     await tester.tap(find.byKey(const Key('shelf-name-save')));
@@ -111,8 +111,8 @@ void main() {
     await pump(tester);
     await tester.tap(find.text('Completed'));
     await pump(tester);
-    expect(find.text('No Novels in Completed'), findsOneWidget);
-    expect(find.text('Touch and hold a novel in your library, then choose Move to Shelf.'), findsOneWidget);
+    expect(find.text('No Books in Completed'), findsOneWidget);
+    expect(find.text('Touch and hold a book, then choose Add to Shelf.'), findsOneWidget);
     await shot();
   });
 

@@ -214,6 +214,7 @@ class _Rust implements RustLibApi {
 }
 
 void main() {
+  var looks = 0; // for Calibre on the Wi-Fi
   final rust = _Rust();
   final binding = TestWidgetsFlutterBinding.ensureInitialized();
   setUpAll(() {
@@ -230,7 +231,11 @@ void main() {
         _ => null,
       },
     );
-    on('booktale/drive', (c) => c.method == 'trackerClient' ? '' : null);
+    looks = 0;
+    on('booktale/drive', (c) {
+      if (c.method == 'findCalibre') looks++;
+      return c.method == 'trackerClient' ? '' : null;
+    });
     on('plugins.flutter.io/path_provider', (_) => temp.path);
   });
 
@@ -256,8 +261,16 @@ void main() {
 
     await t.tap(find.byKey(const Key('source-add')));
     await settle(t);
-    expect(find.text('Dropbox'), findsNothing, reason: 'this build has no Dropbox key');
+    // Drives open their own app; this phone has none.
+    expect(find.text('Needs the Dropbox app'), findsOneWidget);
     expect(find.text('Novel Websites'), findsOneWidget);
+    // The Wi-Fi search waits for its button, then stops by itself.
+    await settle(t, 5000);
+    expect(looks, 0);
+    await t.tap(find.byKey(const Key('place-search')));
+    await settle(t, 5000);
+    expect(looks, 2);
+    expect(find.text('No Calibre found'), findsOneWidget);
     // Kavita's link has its own key: never a password page.
     await t.tap(find.text('Kavita'));
     await settle(t);
@@ -397,7 +410,7 @@ void main() {
     expect(find.text('Novel Sources'), findsOneWidget);
     expect(find.byType(TextField), findsNothing); // searching belongs to the lists behind it
     expect(find.text('1 connected'), findsOneWidget);
-    expect(find.text('Cloud Storage'), findsNothing, reason: 'this build has no app key for one');
+    expect(find.text('Google Drive'), findsOneWidget);
     expect(find.byKey(const Key('ext-first-repo')), findsOneWidget);
     await t.tap(find.byKey(const Key('manage-add')));
     await settle(t);

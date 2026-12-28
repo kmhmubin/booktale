@@ -123,7 +123,7 @@ void main() {
     await tester.tapAt(const Offset(262, 150)); // the last spine
     await settle();
     expect(find.text('Book Number 3'), findsOneWidget);
-    expect(find.text('10% · Chapter 11 of 100 · 90 unread'), findsOneWidget);
+    expect(find.text('10% read'), findsOneWidget);
     expect(opened, isEmpty);
     await tester.tapAt(const Offset(220, 150));
     expect(opened, [3]);

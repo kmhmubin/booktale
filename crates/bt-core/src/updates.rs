@@ -52,6 +52,7 @@ pub struct UpdateProblem {
 pub struct HistoryEntry {
     pub book_id: i64,
     pub chapter_index: u32,
+    pub chapter_title: String,
     /// How far into that chapter, 0–1.
     pub fraction: f64,
     pub read_at: i64,
@@ -232,13 +233,19 @@ impl Store {
     /// Books read, newest first, with where reading stopped. Hidden books never appear (spec §5).
     pub fn history(&self, limit: u32) -> Result<Vec<HistoryEntry>> {
         let mut st = self.conn.prepare(
-            "SELECT b.id, c.chapter_index, p.fraction, b.last_read_at
+            "SELECT b.id, c.chapter_index, p.fraction, b.last_read_at, c.title
              FROM books b JOIN reading_progress p ON p.book_id = b.id JOIN chapters c ON c.id = p.chapter_id
              WHERE b.last_read_at > COALESCE(b.history_cleared_at, 0) AND b.hidden_at IS NULL AND b.deleted_at IS NULL
              ORDER BY b.last_read_at DESC LIMIT ?1",
         )?;
         let rows = st.query_map([limit], |r| {
-            Ok(HistoryEntry { book_id: r.get(0)?, chapter_index: r.get(1)?, fraction: r.get(2)?, read_at: r.get(3)? })
+            Ok(HistoryEntry {
+                book_id: r.get(0)?,
+                chapter_index: r.get(1)?,
+                fraction: r.get(2)?,
+                read_at: r.get(3)?,
+                chapter_title: r.get(4)?,
+            })
         })?;
         Ok(rows.collect::<rusqlite::Result<_>>()?)
     }
@@ -338,7 +345,8 @@ mod tests {
         let id = store.save_remote(&novel(3)).unwrap();
         let ch: i64 = store.conn.query_row("SELECT id FROM chapters WHERE book_id = ?1 LIMIT 1", [id], |r| r.get(0)).unwrap();
         store.save_progress(id, ch, 0, 0, 0.2).unwrap();
-        assert_eq!(store.history(10).unwrap().len(), 1);
+        let listed = store.history(10).unwrap();
+        assert_eq!((listed.len(), listed[0].chapter_title.as_str()), (1, "Chapter 1"));
         let undo = store.clear_history(Some(id)).unwrap();
         assert!(store.history(10).unwrap().is_empty(), "removed");
         assert!(store.progress(id).unwrap().is_some(), "place kept");

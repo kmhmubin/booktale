@@ -189,5 +189,9 @@
         <intent>
             <action android:name="android.speech.RecognitionService"/>
         </intent>
+        <!-- Add a Source: books from these drives, picked in their own apps (DriveFiles.kt). -->
+        <package android:name="com.google.android.apps.docs"/>
+        <package android:name="com.microsoft.skydrive"/>
+        <package android:name="com.dropbox.android"/>
     </queries>
 </manifest>

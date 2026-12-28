@@ -1,4 +1,5 @@
 import 'dart:async';
+import 'dart:io' show File;
 
 import 'package:flutter/services.dart';
 import 'package:material_ui/material_ui.dart';
@@ -7,9 +8,11 @@ import '../../src/rust/api/catalog.dart';
 import '../../src/rust/api/extensions.dart' show extensionsView;
 import '../../src/rust/api/library.dart';
 import '../../theme/components.dart';
+import '../../theme/faq.dart' show helpButton;
 import '../../theme/loading_cat.dart';
 import '../../theme/paper.dart';
-import '../library/library_page.dart' show BookCover, openBook;
+import '../more/settings_help.dart' show addSourceFaq, cataloguesFaq, connectFaq;
+import '../library/library_page.dart' show BookCover, addPickedFiles, openBook, pickBookFiles;
 import '../library/spines.dart';
 import '../reader/pdf_import.dart' show bookKinds;
 import 'browse.dart' show FeedGrid, InLibraryBadge;
@@ -335,7 +338,8 @@ class AddPlacePage extends StatefulWidget {
 
 class _AddPlacePageState extends State<AddPlacePage> {
   ({String name, String address})? _found;
-  List<PlaceKind> _kinds = [...PlaceKind.all.where((k) => !k.cloud)];
+  Set<String>? _apps; // drives whose own app is on the phone
+  String? _adding; // the drive books are coming from
 
   /// Novel sources there are to get.
   int? _more;
@@ -348,49 +352,44 @@ class _AddPlacePageState extends State<AddPlacePage> {
   @override
   void initState() {
     super.initState();
-    Places.kinds().then((k) => mounted ? setState(() => _kinds = k) : null, onError: (_) {});
+    Places.driveApps().then((a) => mounted ? setState(() => _apps = a) : null, onError: (_) {});
     _count();
-    _search();
   }
 
-  /// Keeps looking while the page is open.
+  bool _looking = false, _missed = false;
+
+  /// Only when asked, and never for long: the search keeps the Wi‑Fi radio busy. Each look takes up to 6 seconds, and
+  /// a server can miss the first.
   Future<void> _search() async {
-    while (mounted && _found == null) {
-      final f = await Places.findCalibre();
-      if (!mounted) return;
-      if (f != null) return setState(() => _found = f);
-      await Future<void>.delayed(const Duration(seconds: 2));
-    }
+    setState(() => _looking = true);
+    var f = await Places.findCalibre();
+    if (f == null && mounted) f = await Places.findCalibre();
+    if (!mounted) return;
+    setState(() {
+      _looking = false;
+      _missed = f == null;
+      _found = f;
+    });
   }
 
   void _pick(PlaceKind k, {String? address}) =>
-      k.cloud ? showCloudSheet(context, k) : _push<void>(context, ConnectPage(kind: k, address: address), step: true);
+      _push<void>(context, ConnectPage(kind: k, address: address), step: true);
 
-  Widget _group(List<PlaceKind> kinds) => Padding(
-    padding: const EdgeInsets.only(top: 12),
-    child: Panel(
-      indent: 56,
-      radius: 20,
-      children: [
-        for (final k in kinds)
-          IconRow(
-            key: Key('place-kind-${k.id}'),
-            icon: k.icon,
-            logo: PlaceLogo(k),
-            label: k.label,
-            value: k.sub,
-            onTap: () => _pick(k),
-          ),
-      ],
-    ),
-  );
+  Future<void> _drive(PlaceKind k) async {
+    if (_adding != null) return;
+    setState(() => _adding = k.id);
+    await addFromDrive(context, k);
+    if (mounted) setState(() => _adding = null);
+  }
 
   @override
   Widget build(BuildContext context) {
     final found = _found;
     final mine = found == null ? null : Places.list.where((p) => !p.locked && p.host == found.address).firstOrNull;
-    final clouds = _kinds.where((k) => k.cloud).toList();
     return TitlePage(
+      action: widget.catalogue
+          ? helpButton(context, 'About Catalogues', faq: cataloguesFaq)
+          : helpButton(context, 'About Adding a Source', faq: const [addSourceFaq, ...cataloguesFaq]),
       children: [
         pageTitle(widget.catalogue ? 'Add a Catalogue' : 'Add a Source'),
         // Websites first: most readers come for these, and it is one row.
@@ -410,8 +409,27 @@ class _AddPlacePageState extends State<AddPlacePage> {
             ),
           ],
         ),
-        if (!widget.catalogue) pageLabel('Your Own Books'),
+        if (!widget.catalogue) ...[
+          pageLabel('Cloud Storage'),
+          Panel(
+            indent: 56,
+            radius: 20,
+            children: [
+              for (final k in PlaceKind.all.where((k) => k.cloud))
+                IconRow(
+                  key: Key('place-kind-${k.id}'),
+                  icon: k.icon,
+                  logo: PlaceLogo(k),
+                  label: k.label,
+                  detail: _adding == k.id ? 'Adding…' : driveLine(k, _apps),
+                  onTap: () => _drive(k),
+                ),
+            ],
+          ),
+          pageLabel('Your Catalogues'),
+        ],
         Panel(
+          indent: 56,
           radius: 20,
           children: [
             Semantics(
@@ -421,13 +439,31 @@ class _AddPlacePageState extends State<AddPlacePage> {
                 padding: const EdgeInsets.symmetric(horizontal: 14),
                 child: Row(
                   children: [
-                    found == null
-                        ? const SizedBox.square(dimension: 30, child: FittedBox(child: _Radar()))
-                        : PlaceLogo(PlaceKind.of('calibre')),
+                    found != null
+                        ? PlaceLogo(PlaceKind.of('calibre'))
+                        : SizedBox.square(
+                            dimension: 30,
+                            child: _looking
+                                ? const FittedBox(child: _Radar())
+                                : DecoratedBox(
+                                    decoration: BoxDecoration(
+                                      color: Paper.accentTint,
+                                      borderRadius: BorderRadius.circular(8),
+                                    ),
+                                    child: Center(child: BtIcon('search', size: 18, color: Paper.accent)),
+                                  ),
+                          ),
                     const SizedBox(width: 12),
                     Expanded(
                       child: found == null
-                          ? Text('Looking on this Wi‑Fi…', style: Txt.body.copyWith(color: Paper.fg2))
+                          ? Text(
+                              _looking
+                                  ? 'Looking for Calibre…'
+                                  : _missed
+                                  ? 'No Calibre found'
+                                  : 'Find Calibre on Wi‑Fi',
+                              style: Txt.body.copyWith(color: _looking ? Paper.fg2 : Paper.fg),
+                            )
                           : Column(
                               mainAxisSize: MainAxisSize.min,
                               crossAxisAlignment: CrossAxisAlignment.start,
@@ -437,6 +473,14 @@ class _AddPlacePageState extends State<AddPlacePage> {
                               ],
                             ),
                     ),
+                    if (found == null && !_looking) ...[
+                      const SizedBox(width: 12),
+                      TintButton(
+                        key: const Key('place-search'),
+                        label: _missed ? 'Try Again' : 'Search',
+                        onTap: _search,
+                      ),
+                    ],
                     if (found != null) ...[
                       const SizedBox(width: 12),
                       TintButton(
@@ -451,12 +495,44 @@ class _AddPlacePageState extends State<AddPlacePage> {
                 ),
               ),
             ),
+            for (final k in PlaceKind.all.where((k) => !k.cloud))
+              IconRow(
+                key: Key('place-kind-${k.id}'),
+                icon: k.icon,
+                logo: PlaceLogo(k),
+                label: k.label,
+                value: k.sub,
+                onTap: () => _pick(k),
+              ),
           ],
         ),
-        _group([..._kinds.where((k) => !k.cloud)]),
-        if (!widget.catalogue && clouds.isNotEmpty) _group(clouds),
-        if (!widget.catalogue) pageNote('For Google Drive, tap + in your library, then From Files.'),
       ],
+    );
+  }
+}
+
+/// Under a drive's name. [apps]: the ones with their own app here, once known.
+String driveLine(PlaceKind k, Set<String>? apps) =>
+    apps == null || apps.contains(k.id) ? 'Choose books to add' : 'Needs the ${k.label} app';
+
+/// Books from a drive: looked through in Booktale when this build can sign in to it, else picked in the drive's own app.
+Future<void> addFromDrive(BuildContext context, PlaceKind k) async {
+  if ((await Places.kinds()).contains(k)) return context.mounted ? showCloudSheet(context, k) : null;
+  try {
+    final files = await Places.pickFrom(k);
+    if (files.isEmpty || !context.mounted) return;
+    await addPickedFiles(context, files);
+    for (final f in files) {
+      File(f.path).delete().ignore(); // the library has its own copy now
+    }
+  } on MissingPluginException {
+    if (context.mounted) await pickBookFiles(context, onStart: () {});
+  } on PlatformException catch (e) {
+    if (!context.mounted) return;
+    Toast.show(
+      context,
+      e.code == 'missing' ? 'Install the ${k.label} app on this phone first' : 'Couldn’t get that from ${k.label}',
+      icon: 'alert',
     );
   }
 }
@@ -705,6 +781,7 @@ class _ConnectPageState extends State<ConnectPage> {
         });
       },
       child: TitlePage(
+        action: helpButton(context, 'About ${k.id == 'other' ? 'OPDS' : k.label}', faq: connectFaq(k.id)),
         bottom: PillButton(
           key: const Key('place-connect'),
           label: _ok
@@ -725,8 +802,18 @@ class _ConnectPageState extends State<ConnectPage> {
                 ? 'Sign In to ${k.id == 'other' ? 'Catalogue' : k.label}'
                 : _editing
                 ? 'Edit ${widget.place!.name}'
+                : k.id == 'other'
+                ? 'Connect a Catalogue'
                 : 'Connect ${k.label}',
           ),
+          if (!_asked && !_editing && widget.address == null) ...[
+            pageLabel('How to get the ${k.id == 'kavita' ? 'link' : 'address'}'),
+            Panel(indent: 52, radius: 20, children: [
+                for (final (i, step) in k.steps.indexed)
+                  _Step(i + 1, step, example: i == k.steps.length - 1 ? k.example : null),
+              ]),
+            const SizedBox(height: 22),
+          ],
           if (_asked) ...[
             _Field(
               label: 'User name',
@@ -761,7 +848,7 @@ class _ConnectPageState extends State<ConnectPage> {
             ),
           ] else ...[
             _Field(
-              label: 'Address',
+              label: k.id == 'kavita' ? 'OPDS Link' : 'Address',
               fieldKey: const Key('place-address'),
               controller: _address,
               hint: k.hint,
@@ -791,48 +878,60 @@ class _ConnectPageState extends State<ConnectPage> {
                 child: Text(_error!, style: Txt.footnote.copyWith(color: Paper.danger)),
               ),
             ),
-          if (!_asked && !_editing) ...[
-            Padding(
-              padding: const EdgeInsets.fromLTRB(4, 28, 4, 12),
-              child: Text('Where to find it', style: Txt.section),
-            ),
-            for (final (i, step) in k.steps.indexed)
-              Padding(
-                padding: EdgeInsets.fromLTRB(4, i == 0 ? 0 : 14, 4, 0),
-                child: Row(
-                  crossAxisAlignment: CrossAxisAlignment.start,
-                  children: [
-                    SizedBox(
-                      // As tall as its line, so a one-line step stays on the 14 rhythm.
-                      width: 24,
-                      height: 22,
-                      child: OverflowBox(
-                        maxHeight: 24,
-                        child: Container(
-                          width: 24,
-                          height: 24,
-                          alignment: Alignment.center,
-                          decoration: BoxDecoration(
-                            color: Color.alphaBlend(Paper.accentTint, Paper.panel),
-                            shape: BoxShape.circle,
-                          ),
-                          child: Text(
-                            '${i + 1}',
-                            style: Txt.button.copyWith(fontSize: 13, height: 18 / 13, color: Paper.accent),
-                          ),
-                        ),
-                      ),
-                    ),
-                    const SizedBox(width: 12),
-                    Expanded(child: Text(step, style: Txt.body)),
-                  ],
-                ),
-              ),
-          ],
         ],
       ),
     );
   }
+}
+
+/// One numbered thing to do, as a row in a [Panel].
+class _Step extends StatelessWidget {
+  const _Step(this.number, this.text, {this.example});
+
+  final int number;
+  final String text;
+
+  /// What the step gives, to know it by.
+  final String? example;
+
+  @override
+  Widget build(BuildContext context) => Padding(
+    padding: const EdgeInsets.fromLTRB(14, 13, 16, 13),
+    child: Row(
+      crossAxisAlignment: CrossAxisAlignment.start,
+      children: [
+        Container(
+          width: 24,
+          height: 24,
+          alignment: Alignment.center,
+          decoration: BoxDecoration(color: Paper.accentTint, shape: BoxShape.circle),
+          child: Text(
+            '$number',
+            style: Txt.button.copyWith(fontSize: 13, height: 18 / 13, color: Paper.accent),
+          ),
+        ),
+        const SizedBox(width: 14),
+        Expanded(
+          child: Column(
+            crossAxisAlignment: CrossAxisAlignment.start,
+            children: [
+              Text(text, style: Txt.body),
+              if (example != null) ...[
+                const SizedBox(height: 10),
+                Text('Yours will look like this:', style: Txt.footnote),
+                const SizedBox(height: 6),
+                Container(
+                  padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 8),
+                  decoration: BoxDecoration(color: Paper.selected, borderRadius: BorderRadius.circular(10)),
+                  child: Text(example!, style: Txt.subhead),
+                ),
+              ],
+            ],
+          ),
+        ),
+      ],
+    ),
+  );
 }
 
 /// A sheet with art on a shelf above its text: a cloud drive's sign-in, a book.

@@ -461,6 +461,8 @@ class MainActivity : FlutterFragmentActivity() {
                     "trackerClient" -> result.success(TrackerAuth.clientId(this, call.argument<String>("service")!!))
                     "trackerSecret" -> result.success(TrackerAuth.clientId(this, call.argument<String>("service")!! + "_secret"))
                     "findCalibre" -> FindCalibre.start(this, result)
+                    "driveApps" -> result.success(DriveFiles.installed(this))
+                    "drivePick" -> DriveFiles.pick(this, call.arguments as String, result)
                     "device" -> result.success(SyncWorker.device(this))
                     "schedule" -> {
                         SyncWorker.setSchedule(this, call.argument<Int>("minutes") ?: 0, call.argument<Boolean>("wifi") ?: false)
@@ -620,6 +622,7 @@ class MainActivity : FlutterFragmentActivity() {
     override fun onActivityResult(requestCode: Int, resultCode: Int, data: Intent?) {
         super.onActivityResult(requestCode, resultCode, data)
         if (requestCode == Drive.REQUEST) return Drive.onResult(this, data)
+        if (requestCode == DriveFiles.REQUEST) return DriveFiles.onResult(this, resultCode, data)
         if (requestCode == Folder.REQUEST) {
             // {"where": "Documents/Booktale"}, {"error": "..."}, or null when nothing was picked.
             val r = Folder.picked(resultCode, data)

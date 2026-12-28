@@ -199,12 +199,14 @@ class ChapterPattern {
 class HistoryItem {
   final BookItem book;
   final int chapterIndex;
+  final String chapterTitle;
   final double fraction;
   final PlatformInt64 readAt;
 
   const HistoryItem({
     required this.book,
     required this.chapterIndex,
+    required this.chapterTitle,
     required this.fraction,
     required this.readAt,
   });
@@ -213,6 +215,7 @@ class HistoryItem {
   int get hashCode =>
       book.hashCode ^
       chapterIndex.hashCode ^
+      chapterTitle.hashCode ^
       fraction.hashCode ^
       readAt.hashCode;
 
@@ -223,6 +226,7 @@ class HistoryItem {
           runtimeType == other.runtimeType &&
           book == other.book &&
           chapterIndex == other.chapterIndex &&
+          chapterTitle == other.chapterTitle &&
           fraction == other.fraction &&
           readAt == other.readAt;
 }

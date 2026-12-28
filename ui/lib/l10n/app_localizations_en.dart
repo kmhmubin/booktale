@@ -618,7 +618,7 @@ class AppLocalizationsEn extends AppLocalizations {
   String get note => 'Note';
 
   @override
-  String get share2 => 'Share…';
+  String get share2 => 'Share';
 
   @override
   String get allChapters => 'All Chapters';
@@ -728,10 +728,6 @@ class AppLocalizationsEn extends AppLocalizations {
   String get pinned => 'Pinned';
 
   @override
-  String get sourcesNote =>
-      'You choose which sources to install. Booktale doesn’t host any novels.';
-
-  @override
   String get lastUsedToday => 'Last used today';
 
   @override
@@ -818,10 +814,10 @@ class AppLocalizationsEn extends AppLocalizations {
   String get addToLibrary => 'Add to Library';
 
   @override
-  String get addedToYourLibrary => 'Added to your library';
+  String get addedToYourLibrary => 'Added to Library';
 
   @override
-  String get removedFromYourLibrary => 'Removed from your library';
+  String get removedFromYourLibrary => 'Removed from Library';
 
   @override
   String get inYourLibrary => 'In Your Library';
@@ -885,7 +881,7 @@ class AppLocalizationsEn extends AppLocalizations {
   String get notRight => 'Not Right?';
 
   @override
-  String get searchManually => 'Search Manually…';
+  String get searchManually => 'Search Manually';
 
   @override
   String get use => 'Use';
@@ -1006,7 +1002,7 @@ class AppLocalizationsEn extends AppLocalizations {
   String get searching => 'Searching…';
 
   @override
-  String get searchWithADifferentTitle => 'Search with a Different Title…';
+  String get searchWithADifferentTitle => 'Search with a Different Title';
 
   @override
   String get searchManually2 => 'Search Manually';
@@ -1033,7 +1029,7 @@ class AppLocalizationsEn extends AppLocalizations {
   String get everythingIveRead => 'Everything I’ve read';
 
   @override
-  String get chooseChapters => 'Choose chapters…';
+  String get chooseChapters => 'Choose chapters';
 
   @override
   String get exportAsEpub => 'Export as EPUB';
@@ -1223,7 +1219,7 @@ class AppLocalizationsEn extends AppLocalizations {
   String get usesYourPhonesTextToSpeech => 'Uses your device’s text-to-speech';
 
   @override
-  String get moreVoices => 'More Voices…';
+  String get moreVoices => 'More Voices';
 
   @override
   String get in1Hour => 'In 1 Hour';
@@ -1307,10 +1303,7 @@ class AppLocalizationsEn extends AppLocalizations {
   String get suggested => 'Suggested';
 
   @override
-  String get fromSources => 'From Sources';
-
-  @override
-  String get novelsAuthors => 'Novels, authors';
+  String get novelsAuthors => 'Title or author';
 
   @override
   String get incognitoIsOnSearchesWontBe =>
@@ -1321,18 +1314,18 @@ class AppLocalizationsEn extends AppLocalizations {
 
   @override
   String get searchesYourLibraryAndEveryInstalled =>
-      'Searches your library and every installed source.';
+      'Search your library and your sources.';
 
   @override
   String get showingResultsFromYourLibraryOnly =>
-      'Showing results from your library only.';
+      'Only your library was searched.';
 
   @override
   String get noResults => 'No Results';
 
   @override
   String get siteCheckNeededToShowResults =>
-      'Site check needed to show results';
+      'This site wants to check you’re not a robot.';
 
   @override
   String get wordsReadThisSession => 'Words read this session';

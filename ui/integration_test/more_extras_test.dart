@@ -122,7 +122,7 @@ void main() {
     // 7.27 more menu → 7.28 export sheet
     await tester.tap(find.byKey(const Key('notes-more')));
     await pump(tester);
-    expect(find.text('Export Notes…'), findsOneWidget);
+    expect(find.text('Export Notes'), findsOneWidget);
     await tester.tap(find.byKey(const Key('notes-export')));
     await pump(tester);
     expect(find.text('Works with Obsidian and Notion'), findsOneWidget);

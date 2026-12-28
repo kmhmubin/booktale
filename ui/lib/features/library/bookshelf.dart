@@ -38,12 +38,19 @@ double shareRead(BookItem b) {
   return (at / b.totalChapters).clamp(0.01, 0.99);
 }
 
-/// "18% · Chapter 214 of 1,204 · 3 unread" under a shelf.
+/// "18% read", "All read".
+String readShare(BookItem b) {
+  final share = shareRead(b);
+  return share == 1 ? 'All read' : '${(share * 100).round().clamp(1, 99)}% read';
+}
+
+/// "18% · Chapter 214 of 1,204 · 3 unread" under a shelf; "18% read" for a book file, whose parts aren't its chapters.
 String shelfCaption(BuildContext context, BookItem b, {bool unread = true}) {
   final n = MaterialLocalizations.of(context).formatDecimal;
   final chapters = '${n(b.totalChapters)} ${b.totalChapters == 1 ? 'chapter' : 'chapters'}';
   final at = b.currentChapterIndex;
   if (at == null) return 'Not started · $chapters';
+  if (b.sourceId == null) return readShare(b);
   final share = shareRead(b);
   if (share == 1) return 'All read · $chapters';
   // A long way to go already shows in the chapter numbers; a few new chapters are news.

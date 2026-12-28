@@ -41,7 +41,7 @@ class _HiddenShelfPageState extends State<HiddenShelfPage> {
       final hidden = await libraryBooks(hidden: true, shelfId: null);
       if (hidden.isNotEmpty) {
         if (!mounted) return;
-        final n = hidden.length == 1 ? '1 novel goes' : '${hidden.length} novels go';
+        final n = hidden.length == 1 ? '1 book goes' : '${hidden.length} books go';
         final ok = await showDialog<bool>(
           context: context,
           animationStyle: einkStyle,
@@ -94,7 +94,7 @@ class _HiddenShelfPageState extends State<HiddenShelfPage> {
         ],
       ),
       pageNote(
-        'Hidden novels don’t show anywhere else. To see them, touch and hold the Library tab.',
+        'To open it, touch and hold the Library tab.',
       ),
     ],
   );

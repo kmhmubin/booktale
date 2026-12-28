@@ -7,14 +7,14 @@ import '../../theme/paper.dart';
 import 'hidden_shelf.dart';
 import 'library_page.dart' show BookCover;
 
-String _novels(int n) => n == 1 ? '1 novel' : '$n novels';
+String _count(int n) => n == 1 ? '1 book' : '$n books';
 
 /// Shelf name alert (Figma 1.31 / 1.33). [save] runs the Rust call; its error (duplicate,
 /// empty) shows under the field. Returns the saved name, or null on Cancel.
 Future<String?> showShelfNameDialog(
   BuildContext context, {
   required String title,
-  required String message,
+  String? message,
   required String action,
   String initial = '',
   String hint = 'Shelf name',
@@ -59,7 +59,6 @@ Future<String?> showShelfNameDialog(
 Future<String?> showNewShelfDialog(BuildContext context, {void Function(int id)? created}) => showShelfNameDialog(
   context,
   title: 'New Shelf',
-  message: 'Enter a name for this shelf.',
   action: 'Create',
   save: (name) async {
     final id = await createShelf(name: name);
@@ -67,7 +66,7 @@ Future<String?> showNewShelfDialog(BuildContext context, {void Function(int id)?
   },
 );
 
-/// Move to Shelf (Figma 1.24): tick the shelves this novel belongs on; Hidden is one more tick.
+/// Add to Shelf (Figma 1.24): tick the shelves this novel belongs on; Hidden is one more tick.
 /// Returns true if saved.
 /// Several books (select mode, Figma 1.26): ticks start on the shelves they all share, and Done puts
 /// every book on exactly the ticked shelves.
@@ -86,7 +85,7 @@ Future<bool> showMoveToShelfSheet(BuildContext context, List<BookItem> books) as
   Widget tick(bool on) => on ? BtIcon('tick', size: 18, color: Paper.accent) : const SizedBox(width: 18);
   final saved = await showBtSheet<bool>(
     context,
-    title: 'Move to Shelf',
+    title: 'Add to Shelf',
     confirmKey: const Key('move-to-shelf-done'),
     onConfirm: (context) async {
       for (final b in books) {
@@ -110,7 +109,7 @@ Future<bool> showMoveToShelfSheet(BuildContext context, List<BookItem> books) as
               const SizedBox(width: 14),
               Expanded(
                 child: Text(
-                  books.length == 1 ? book.title : '${books.length} novels',
+                  books.length == 1 ? book.title : _count(books.length),
                   style: Txt.novelTitleS,
                   maxLines: 2,
                   overflow: TextOverflow.ellipsis,
@@ -135,7 +134,7 @@ Future<bool> showMoveToShelfSheet(BuildContext context, List<BookItem> books) as
           Group(
             children: [
               MenuRow(
-                label: 'Hidden',
+                label: 'Hidden Shelf',
                 leading: BtIcon('eye-off', size: 18, color: Paper.accent),
                 trailing: tick(hide),
                 onTap: () => setState(() => hide = !hide),
@@ -147,7 +146,7 @@ Future<bool> showMoveToShelfSheet(BuildContext context, List<BookItem> books) as
         Group(
           children: [
             MenuRow(
-              label: 'New Shelf…',
+              label: 'New Shelf',
               color: Paper.accent,
               leading: BtIcon('add', size: 18, color: Paper.accent),
               onTap: () async {
@@ -158,8 +157,6 @@ Future<bool> showMoveToShelfSheet(BuildContext context, List<BookItem> books) as
             ),
           ],
         ),
-        const SizedBox(height: 14),
-        Text('A novel can be on more than one shelf.', style: Txt.caption),
       ],
     ),
   );
@@ -195,7 +192,7 @@ Future<bool> showEditShelvesSheet(BuildContext context) async {
           barrierColor: Paper.dim,
           builder: (context) => BtAlert(
             title: 'Delete “${s.name}”?',
-            message: 'The novels on this shelf stay in your library.',
+            message: 'Its books stay in your library.',
             action: 'Delete',
             destructive: true,
             onAction: () => Navigator.of(context).pop(true),
@@ -209,7 +206,7 @@ Future<bool> showEditShelvesSheet(BuildContext context) async {
 
       Widget row(ShelfItem s, int i) => MenuRow(
         label: s.name,
-        detail: _novels(s.bookCount),
+        detail: _count(s.bookCount),
         leading: Semantics(
           button: true,
           label: 'Delete ${s.name}',
@@ -229,7 +226,6 @@ Future<bool> showEditShelvesSheet(BuildContext context) async {
           await showShelfNameDialog(
             context,
             title: 'Rename Shelf',
-            message: 'Enter a new name for this shelf.',
             action: 'Save',
             initial: s.name,
             save: (name) => renameShelf(id: s.id, name: name),
@@ -245,7 +241,7 @@ Future<bool> showEditShelvesSheet(BuildContext context) async {
             decoration: BoxDecoration(color: Paper.selected, borderRadius: BorderRadius.circular(18)),
             child: Column(
               children: [
-                MenuRow(label: 'All', detail: '${_novels(all)} · Always first', leading: const SizedBox(width: 20)),
+                MenuRow(label: 'All', detail: _count(all), leading: const SizedBox(width: 20)),
                 ReorderableListView.builder(
                   shrinkWrap: true,
                   physics: const NeverScrollableScrollPhysics(),
@@ -275,7 +271,8 @@ Future<bool> showEditShelvesSheet(BuildContext context) async {
               children: [
                 MenuRow(
                   key: const Key('edit-shelves-hidden'),
-                  label: 'Hidden · ${_novels(hiddenTotal)}',
+                  label: 'Hidden Shelf',
+                  detail: _count(hiddenTotal),
                   leading: BtIcon('eye-off', size: 18, color: Paper.accent),
                   trailing: BtIcon('chev-right', size: 15, color: Paper.fg2),
                   onTap: () => Navigator.of(context).pop(true),
@@ -288,7 +285,7 @@ Future<bool> showEditShelvesSheet(BuildContext context) async {
             children: [
               MenuRow(
                 key: const Key('new-shelf'),
-                label: 'New Shelf…',
+                label: 'New Shelf',
                 color: Paper.accent,
                 leading: BtIcon('add', size: 18, color: Paper.accent),
                 onTap: () async {
@@ -300,7 +297,7 @@ Future<bool> showEditShelvesSheet(BuildContext context) async {
           ),
           if (shelves.isNotEmpty) ...[
             const SizedBox(height: 14),
-            Text('Tap to rename. Drag to reorder.', style: Txt.caption),
+            Text('Tap a shelf to rename it.', style: Txt.caption),
           ],
         ],
       );
