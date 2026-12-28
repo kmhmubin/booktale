@@ -30,9 +30,15 @@ Future<void> extensionInstall({required String id}) =>
 /// Update every extension with a newer version (Figma 5.34 → 5.35). Listings are fetched first: a saved one may be
 /// older than the code it points to, which then wouldn't match its hash. One that fails doesn't stop the others, and
 /// is tried from each repository that lists it. An update that reaches a new domain turns the extension off until
-/// reviewed.
-Future<UpdateResult> extensionsUpdateAll() =>
-    RustLib.instance.api.crateApiExtensionsExtensionsUpdateAll();
+/// reviewed. `only`: just that extension. `unasked`: nobody is there to review, so an update that would turn an
+/// extension off is left waiting.
+Future<UpdateResult> extensionsUpdateAll({
+  String? only,
+  required bool unasked,
+}) => RustLib.instance.api.crateApiExtensionsExtensionsUpdateAll(
+  only: only,
+  unasked: unasked,
+);
 
 /// Trust and Turn On (Figma 5.36).
 Future<void> extensionTrust({required String id}) =>
@@ -177,6 +183,9 @@ class ExtensionRow {
   /// Repository name.
   final String repo;
 
+  /// Novels from it in the library; 0 when it isn't installed.
+  final int inLibrary;
+
   const ExtensionRow({
     required this.id,
     required this.name,
@@ -187,6 +196,7 @@ class ExtensionRow {
     required this.needsReview,
     required this.nsfw,
     required this.repo,
+    required this.inLibrary,
   });
 
   @override
@@ -199,7 +209,8 @@ class ExtensionRow {
       changes.hashCode ^
       needsReview.hashCode ^
       nsfw.hashCode ^
-      repo.hashCode;
+      repo.hashCode ^
+      inLibrary.hashCode;
 
   @override
   bool operator ==(Object other) =>
@@ -214,7 +225,8 @@ class ExtensionRow {
           changes == other.changes &&
           needsReview == other.needsReview &&
           nsfw == other.nsfw &&
-          repo == other.repo;
+          repo == other.repo &&
+          inLibrary == other.inLibrary;
 }
 
 class ExtensionsView {
@@ -246,6 +258,9 @@ class RepoRow {
   final String url;
   final String name;
   final int count;
+
+  /// How many of them are installed.
+  final int installed;
   final bool trusted;
 
   /// Its list is signed: only its owner can send updates.
@@ -259,6 +274,7 @@ class RepoRow {
     required this.url,
     required this.name,
     required this.count,
+    required this.installed,
     required this.trusted,
     required this.signed,
     required this.keyChanged,
@@ -270,6 +286,7 @@ class RepoRow {
       url.hashCode ^
       name.hashCode ^
       count.hashCode ^
+      installed.hashCode ^
       trusted.hashCode ^
       signed.hashCode ^
       keyChanged.hashCode ^
@@ -283,6 +300,7 @@ class RepoRow {
           url == other.url &&
           name == other.name &&
           count == other.count &&
+          installed == other.installed &&
           trusted == other.trusted &&
           signed == other.signed &&
           keyChanged == other.keyChanged &&

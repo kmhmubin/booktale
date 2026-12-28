@@ -83,7 +83,7 @@ account sheet shows again) or, for Dropbox, drops the token and asks Dropbox to 
 
 ## Books from Dropbox and OneDrive (optional)
 
-Browse › Sources › Cloud & Catalogues can list and download the reader's own EPUB, PDF and TXT files. This is separate
+More › Sources › Cloud Storage can list and download the reader's own EPUB, PDF and TXT files. This is separate
 from sync and needs its own app ids; a build without them hides those two rows.
 
 - Dropbox: a second app at dropbox.com/developers/apps, Scoped access, **Full Dropbox**, scopes `files.metadata.read`

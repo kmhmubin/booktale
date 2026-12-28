@@ -48,6 +48,7 @@ class _BrowsePageState extends State<BrowsePage> {
   @override
   void dispose() {
     sourceUpdates.removeListener(_reload);
+    sourcesChanged.removeListener(_reload);
     _edge.dispose();
     super.dispose();
   }
@@ -63,10 +64,11 @@ class _BrowsePageState extends State<BrowsePage> {
     _reload();
     Places.look().ignore();
     sourceUpdates.addListener(_reload);
+    sourcesChanged.addListener(_reload);
     checkSources().then((_) => _reload());
   }
 
-  void _reload() => Future.wait([sourcesList(), loadSources()]).then((r) {
+  void _reload() => Future.wait([shownSources(), loadSources()]).then((r) {
     if (mounted) {
       setState(() {
         _sources = r[0] as List<SourceInfo>;

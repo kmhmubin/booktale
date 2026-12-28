@@ -129,12 +129,12 @@ void main() {
     await tester.pumpWidget(const MaterialApp(home: SourcesPage()));
     await wait(tester, find.text('Installed'));
     await shot('ds-extensions');
-    await tap(tester, key('help'));
-    expect(find.text('What is a novel source?'), findsOneWidget);
+    await tap(tester, key('info-Novel Sources'));
+    expect(find.text('Each website needs its own source.'), findsOneWidget);
     await shot('ds-help');
     await tester.binding.handlePopRoute();
     await tester.pumpAndSettle();
     await tap(tester, key('ext-repos'));
-    expect(find.textContaining('A repository is a list'), findsOneWidget);
+    expect(find.text('The lists your novel sources are installed from.'), findsOneWidget);
   });
 }

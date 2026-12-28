@@ -41,6 +41,33 @@ import 'spines.dart' show Spines;
 /// Bumped when another screen adds or removes library books (Browse), so the kept-alive Library tab reloads.
 final libraryChanged = ValueNotifier(0);
 
+/// From Files: pick book files and add them, saying how each went. [onStart]: some were picked.
+Future<void> pickBookFiles(BuildContext context, {required VoidCallback onStart}) async {
+  final files = await FilePicker.pickFiles(); // any file: Android greys out kinds it doesn't know (FB2, DjVu, AZW3)
+  if (files.isEmpty) return;
+  if (context.mounted) onStart();
+  for (final f in files) {
+    try {
+      // By path, never into memory: a book can be hundreds of MB.
+      if (f.name.toLowerCase().endsWith('.txt')) {
+        // Text File — Find Chapters (Figma 1.52): check the split first.
+        if (!context.mounted || await showFindChapters(context, f.name, f.xFile.path) == null) continue;
+      } else {
+        await addBookFile(
+          f.xFile.path,
+          f.name,
+          password: (wrong) async => context.mounted ? askPdfPassword(context, f.name, wrong) : null,
+        );
+      }
+      if (context.mounted) Toast.show(context, 'Added ${f.name}', icon: 'tick', done: true);
+    } catch (e) {
+      if (e is PdfProblem && e.canceled) continue;
+      if (context.mounted) Toast.show(context, 'Couldn’t add ${f.name}: $e');
+    }
+  }
+  libraryChanged.value++;
+}
+
 class LibraryPage extends StatefulWidget {
   const LibraryPage({super.key, required this.hiddenShelf, required this.selecting});
 
@@ -303,30 +330,8 @@ class _LibraryPageState extends State<LibraryPage> {
   }
 
   Future<void> _addBookFile() async {
-    final files = await FilePicker.pickFiles(); // any file: Android greys out kinds it doesn't know (FB2, DjVu, AZW3)
-    if (files.isEmpty) return;
-    setState(() => _importing = true);
-    for (final f in files) {
-      try {
-        // By path, never into memory: a book can be hundreds of MB.
-        if (f.name.toLowerCase().endsWith('.txt')) {
-          // Text File — Find Chapters (Figma 1.52): check the split first.
-          if (!mounted || await showFindChapters(context, f.name, f.xFile.path) == null) continue;
-        } else {
-          await addBookFile(
-            f.xFile.path,
-            f.name,
-            password: (wrong) async => mounted ? askPdfPassword(context, f.name, wrong) : null,
-          );
-        }
-        if (mounted) Toast.show(context, 'Added ${f.name}', icon: 'tick', done: true);
-      } catch (e) {
-        if (e is PdfProblem && e.canceled) continue;
-        if (mounted) Toast.show(context, 'Couldn’t add ${f.name}: $e');
-      }
-    }
+    await pickBookFiles(context, onStart: () => setState(() => _importing = true));
     if (mounted) setState(() => _importing = false);
-    await _refresh();
   }
 
   /// Own books open in the reader; online novels open their novel page (Figma 2.1).

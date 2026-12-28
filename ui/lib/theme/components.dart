@@ -1886,13 +1886,16 @@ NotificationListenerCallback<ScrollNotification> watchScroll(ValueNotifier<bool>
 /// Big screen title with the back button above it (Figma 5.27, 5.30, 5.55). Scrolled, the [pageTitle] among
 /// [children] moves into a [ScrollEdge] (7.6).
 class TitlePage extends StatefulWidget {
-  const TitlePage({super.key, required this.children, this.action, this.bottom});
+  const TitlePage({super.key, required this.children, this.action, this.bottom, this.top = 60});
 
   final List<Widget> children;
   final Widget? action;
 
   /// Primary action pinned in thumb reach; content scrolls under it behind a fade.
   final Widget? bottom;
+
+  /// Where [children] start, below the status bar.
+  final double top;
 
   @override
   State<TitlePage> createState() => _TitlePageState();
@@ -1912,18 +1915,19 @@ class _TitlePageState extends State<TitlePage> {
     final pad = MediaQuery.paddingOf(context);
     final (children, action, bottom) = (widget.children, widget.action, widget.bottom);
     final detailRoot = SplitDetail.rootOf(context);
+    final title = children.whereType<PageTitle>().firstOrNull;
     return Scaffold(
       backgroundColor: Paper.bg,
       body: Stack(
         children: [
           NotificationListener<ScrollNotification>(
-            onNotification: watchScroll(_edge, after: 38),
+            onNotification: watchScroll(_edge, after: title?.gone ?? 38),
             child: ListView(
-              padding: EdgeInsets.fromLTRB(16, pad.top + 60, 16, pad.bottom + (bottom == null ? 32 : 96)),
+              padding: EdgeInsets.fromLTRB(16, pad.top + widget.top, 16, pad.bottom + (bottom == null ? 32 : 96)),
               children: children,
             ),
           ),
-          ScrollEdge(shown: _edge, title: children.whereType<PageTitle>().firstOrNull?.text),
+          ScrollEdge(shown: _edge, title: title?.text),
           if (!detailRoot)
             Positioned(
               top: pad.top + 6,
@@ -1959,6 +1963,9 @@ Widget pageTitle(String text, [String? sub]) => PageTitle(text, sub);
 /// A [TitlePage]'s large title; the page shows [text] inline once it scrolls away.
 class PageTitle extends StatelessWidget {
   const PageTitle(this.text, this.sub, {super.key});
+
+  /// How far the page scrolls before the title has left the screen.
+  double get gone => 38;
 
   final String text;
   final String? sub;

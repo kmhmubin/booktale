@@ -2,7 +2,6 @@ import 'dart:convert';
 import 'dart:io';
 
 import 'package:booktale/features/more/more_page.dart' show appVersion;
-import 'package:booktale/features/browse/extensions.dart';
 import 'package:booktale/features/listen/cloud_voices.dart' show migrateVoiceKeys;
 import 'package:booktale/features/more/backup_page.dart';
 import 'package:booktale/features/more/settings_extras.dart';
@@ -150,8 +149,6 @@ void main() {
     for (final (page, firstQ) in <(Widget, String)>[
       (const BackupPage(), 'What’s in a backup?'),
       (const TrackingPage(), 'What does tracking do?'),
-      (const SourcesPage(), 'What is a novel source?'),
-      (const ReposPage(), 'What is a repository?'),
       (const AddProviderPage(), 'What does an AI provider do in Booktale?'),
     ]) {
       nav.push(MaterialPageRoute<void>(builder: (_) => page));

@@ -187,8 +187,8 @@ const extensionsFaq = [
     url: null,
   ),
   (
-    q: 'What can I connect under Cloud & Catalogues?',
-    a: 'Places where you already keep books: a Calibre, Kavita, Komga or BookOrbit server, or any service with an OPDS address. Booktale shows what’s there and downloads the books you pick.',
+    q: 'What is a catalogue?',
+    a: 'A place where you already keep books: a Calibre, Kavita, Komga or BookOrbit server, or any service with an OPDS address. Booktale shows what’s there and downloads the books you pick.',
     link: null,
     url: null,
   ),
@@ -200,7 +200,7 @@ const extensionsFaq = [
   ),
   (
     q: 'Where do novel sources come from?',
-    a: 'From repositories, lists of sources run by the community. Booktale comes with none and doesn’t make, check or host them. Add ones you trust under Repositories.',
+    a: 'From repositories, lists of sources run by the community. Booktale comes with none and doesn’t make, check or host them. Add ones you trust in More › Sources › Repositories.',
     link: null,
     url: null,
   ),
@@ -212,52 +212,19 @@ const extensionsFaq = [
   ),
   (
     q: 'How do I update my sources?',
-    a: 'A dot beside Sources in Browse means an update is ready. Tap Update All at the top of the list.',
+    a: 'A dot beside Sources in Browse means an update is ready. Tap Update All at the top of the list. To have it done for you, turn on Update Automatically under ⋯ in More › Sources › Installed.',
     link: null,
     url: null,
   ),
   (
     q: 'A source stopped working',
-    a: 'Update it first. If the site asks for a check or a sign-in, open the website from Source Settings and finish it there. Clearing its cookies fixes most other problems; if the site moved, change its website address.',
+    a: 'Update it first. If the site asks for a check or a sign-in, touch and hold it in Browse, choose Source Details, then Open Website, and finish it there. Clearing its cookies on the same page fixes most other problems; if the site moved, change its address.',
     link: null,
     url: null,
   ),
   (
     q: 'Does removing a source delete my novels?',
     a: 'No. Novels you added stay in your library with their progress, and downloaded chapters stay readable. New chapters won’t load until the source is back.',
-    link: null,
-    url: null,
-  ),
-];
-
-const reposFaq = [
-  (
-    q: 'What is a repository?',
-    a: 'A list of novel sources someone publishes, with a link. Adding it lets you install any source on that list and get its updates.',
-    link: null,
-    url: null,
-  ),
-  (
-    q: 'How do I add one?',
-    a: 'Copy the repository link from its website or community page, tap Add Repository and paste it. Booktale shows what’s in it before you trust it.',
-    link: null,
-    url: null,
-  ),
-  (
-    q: 'What does trusting a repository mean?',
-    a: 'Its sources can be turned on without a review each time. Sources run code from the internet, so trust only repositories you know.',
-    link: null,
-    url: null,
-  ),
-  (
-    q: 'What does signed mean?',
-    a: 'The owner signs the list with a key only they have. Booktale remembers that key when you add the repository, and stops updates if the list is ever signed by someone else. It shows who the updates come from, not that the sources are safe.',
-    link: null,
-    url: null,
-  ),
-  (
-    q: 'What happens if I remove one?',
-    a: 'Sources you installed from it stay and keep working, but won’t get updates from it.',
     link: null,
     url: null,
   ),

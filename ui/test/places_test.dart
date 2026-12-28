@@ -112,22 +112,27 @@ class _Rust implements RustLibApi {
 
   @override
   Future<ExtensionsView> crateApiExtensionsExtensionsView() async => ExtensionsView(
-    updates: [if (stale) for (final n in ['Alder', 'Bramble']) _site(n)],
-    installed: const [],
-    available: [_site('Sorrel')],
+    updates: [if (stale) for (final n in ['Alder', 'Bramble']) _site(n, news: 'Faster search')],
+    installed: [if (!stale) for (final n in had) _site(n, library: n == 'Zinnia' ? 12 : 0)],
+    available: [_site('Sorrel'), _site('Nightshade', nsfw: true)],
   );
   var stale = false;
-  static ExtensionRow _site(String n) => ExtensionRow(
+  var had = const <String>[];
+  static ExtensionRow _site(String n, {String? news, int library = 0, bool nsfw = false}) => ExtensionRow(
     id: n.toLowerCase(),
     name: n,
     lang: 'en',
     version: '1',
+    updateTo: news == null ? null : '2',
+    changes: news,
     needsReview: false,
-    nsfw: false,
+    nsfw: nsfw,
     repo: 'r',
+    inLibrary: library,
   );
   @override
-  Future<UpdateResult> crateApiExtensionsExtensionsUpdateAll() async {
+  Future<UpdateResult> crateApiExtensionsExtensionsUpdateAll({String? only, required bool unasked}) async {
+    asked.add('update ${only ?? 'all'}${unasked ? ' unasked' : ''}');
     if (gone) return const UpdateResult(updated: 0, failed: 2, unreachable: 1, keyChanged: 0);
     stale = false;
     return const UpdateResult(updated: 2, failed: 0, unreachable: 0, keyChanged: 0);
@@ -167,11 +172,37 @@ class _Rust implements RustLibApi {
   @override
   Future<List<ExtensionRow>> crateApiExtensionsRepoExtensions({required String url}) async => [_site('Sorrel')];
   @override
+  Future<void> crateApiExtensionsRepoRemove({required String url}) async => repos = const [];
+  @override
+  Future<void> crateApiSourcesSourcePin({required String sourceId, required bool pinned}) async =>
+      asked.add('pin $sourceId $pinned');
+  @override
+  Future<void> crateApiExtensionsExtensionUninstall({required String id}) async => had = [...had.where((n) => n.toLowerCase() != id)];
+  @override
+  String? crateApiSourcesSourceWebsite({required String id}) => null;
+  @override
+  Future<ExtensionDetail> crateApiExtensionsExtensionDetail({required String id}) async => ExtensionDetail(
+    id: id,
+    name: 'Zinnia',
+    lang: 'en',
+    version: '1.0.0',
+    baseUrl: 'https://www.zinnia.test',
+    domains: const [],
+    repo: 'Moved',
+    repoUrl: 'example.org/Moved',
+    repoTrusted: true,
+    installed: true,
+    needsReview: false,
+    nsfw: false,
+    inLibrary: 12,
+  );
+  @override
   Future<List<String>> crateApiExtensionsInstalledIds() async => const [];
   static RepoRow _repo(String name, {bool signed = true, bool keyChanged = false, bool off = false}) => RepoRow(
     url: 'example.org/$name',
     name: name,
     count: 1,
+    installed: 0,
     trusted: true,
     signed: signed,
     keyChanged: keyChanged,
@@ -365,13 +396,23 @@ void main() {
     expect(find.text('Sources'), findsOneWidget);
     expect(find.text('Novel Sources'), findsOneWidget);
     expect(find.byType(TextField), findsNothing); // searching belongs to the lists behind it
+    expect(find.text('1 connected'), findsOneWidget);
+    expect(find.text('Cloud Storage'), findsNothing, reason: 'this build has no app key for one');
+    expect(find.byKey(const Key('ext-first-repo')), findsOneWidget);
+    await t.tap(find.byKey(const Key('manage-add')));
+    await settle(t);
+    expect(find.text('Add a Catalogue'), findsOneWidget);
+    expect(find.text('Novel Websites'), findsNothing);
+    await t.tap(find.bySemanticsLabel('Back').last);
+    await settle(t);
     await t.tap(find.text('Calibre'));
     await settle(t);
-    expect(find.text('Address'), findsOneWidget);
+    expect(find.text('Calibre · 1,284 books'), findsOneWidget);
+    expect(find.text('pc:8080'), findsOneWidget);
     await t.tap(find.byKey(const Key('place-remove')));
     await settle(t);
     expect(find.text('Remove Calibre?'), findsOneWidget);
-    await t.tap(find.byKey(const Key('place-remove-yes')));
+    await t.tap(find.byKey(const Key('confirm-yes')));
     await settle(t);
     expect(Places.list, isEmpty);
     expect(find.text('Sources'), findsOneWidget); // back on the list
@@ -388,24 +429,108 @@ void main() {
     rust.repos = [_Rust._repo('Moved', keyChanged: true), _Rust._repo('Plain', signed: false)];
     await t.pumpWidget(MaterialApp(theme: Paper.theme(), home: const ReposPage()));
     await t.pumpAndSettle();
-    expect(find.text('1 source · Key changed'), findsOneWidget);
-    expect(find.text('1 source · Not signed'), findsOneWidget);
+    expect(find.text('Paused: its owner may have changed'), findsOneWidget);
+    expect(find.text('1 novel source'), findsOneWidget);
     await t.tap(find.byKey(const Key('repo-Moved')));
     await t.pumpAndSettle();
-    expect(find.text('Signing Key Changed'), findsOneWidget);
-    await t.tap(find.byKey(const Key('sheet-primary')));
+    expect(find.text('Key changed'), findsOneWidget);
+    expect(find.byKey(const Key('repo-on')), findsNothing);
+    await t.tap(find.byKey(const Key('repo-trust')));
     await t.pumpAndSettle();
-    expect(find.text('1 source · Signed'), findsOneWidget);
+    expect(find.text('Trust the New Owner?'), findsOneWidget);
+    await t.tap(find.byKey(const Key('confirm-yes')));
+    await t.pumpAndSettle();
+    expect(find.text('Yes'), findsOneWidget);
+    expect(t.getSize(find.text('Address')).width, greaterThan(40), reason: 'a long link leaves room for its label');
 
-    await t.tap(find.byKey(const Key('repo-Moved')));
+    await t.tap(find.byKey(const Key('repo-sources')));
     await t.pumpAndSettle();
-    expect(t.getSize(find.text('Link')).width, greaterThan(20), reason: 'a long link leaves room for its label');
+    expect(find.text('From Moved'), findsOneWidget);
     expect(find.text('Install'), findsOneWidget);
-    await t.tap(find.byKey(const Key('repo-on')));
-    await t.pumpAndSettle();
-    expect(find.text('Install'), findsNothing);
     await t.tap(find.bySemanticsLabel('Back').last);
     await t.pumpAndSettle();
-    expect(find.text('1 source · Off'), findsOneWidget);
+    await t.tap(find.byKey(const Key('repo-on')));
+    await t.pumpAndSettle();
+    expect(find.byKey(const Key('repo-sources')), findsNothing);
+    await t.tap(find.bySemanticsLabel('Back').last);
+    await t.pumpAndSettle();
+    expect(find.text('Turned off'), findsOneWidget);
+    await t.tap(find.byKey(const Key('repo-Moved')));
+    await t.pumpAndSettle();
+    await t.tap(find.byKey(const Key('repo-remove')));
+    await t.pumpAndSettle();
+    await t.tap(find.byKey(const Key('confirm-yes')));
+    await t.pumpAndSettle();
+    expect(find.byKey(const Key('repo-Moved')), findsNothing);
+    await t.pump(const Duration(seconds: 8)); // the toast goes
+    await t.pumpAndSettle();
+  });
+
+  // Installed: updates, what each row says, the two settings, one source's page; and the ⓘ cards.
+  testWidgets('novel sources: installed, settings, info', (t) async {
+    t.view.physicalSize = const Size(720, 1600);
+    t.view.devicePixelRatio = 2;
+    addTearDown(t.view.reset);
+    rust
+      ..repos = [_Rust._repo('Moved')]
+      ..had = const ['Alder', 'Bramble', 'Zinnia']
+      ..stale = true;
+    await t.pumpWidget(MaterialApp(theme: Paper.theme(), home: const SourcesPage()));
+    await t.pumpAndSettle();
+    expect(find.text('2 updates available'), findsOneWidget);
+    await t.tap(find.byKey(const Key('info-Novel Sources')));
+    await t.pumpAndSettle();
+    expect(find.text('Each website needs its own source.'), findsOneWidget);
+    await t.tap(find.bySemanticsLabel('Close'));
+    await t.pumpAndSettle();
+
+    await t.tap(find.byKey(const Key('ext-installed')));
+    await t.pumpAndSettle();
+    expect(find.text('2 Updates Available'), findsOneWidget);
+    expect(find.text('Update: Faster search'), findsNWidgets(2));
+    await t.tap(find.byKey(const Key('ext-update-all')));
+    await t.pumpAndSettle();
+    expect(find.text('Updated'), findsNWidgets(2));
+    expect(find.text('12 novels in your library'), findsOneWidget);
+    expect(find.text('3 novel sources, all up to date'), findsOneWidget);
+
+    // Off until asked for; then it takes only what is safe unasked.
+    expect(autoUpdateSources, isFalse);
+    await t.tap(find.byKey(const Key('sources-menu')));
+    await t.pumpAndSettle();
+    await t.tap(find.byKey(const Key('sources-auto')));
+    await t.pumpAndSettle();
+    expect(autoUpdateSources, isTrue);
+    expect(rust.asked.last, 'update all unasked');
+    expect(showAdultSources, isTrue);
+    await t.tap(find.byKey(const Key('sources-menu')));
+    await t.pumpAndSettle();
+    await t.tap(find.byKey(const Key('sources-adult')));
+    await t.pumpAndSettle();
+    expect(showAdultSources, isFalse);
+
+    await t.tap(find.byKey(const Key('ext-zinnia')));
+    await t.pumpAndSettle();
+    expect(find.text('Website · English · Version 1.0.0'), findsOneWidget);
+    expect(find.text('zinnia.test'), findsOneWidget);
+    await t.tap(find.byKey(const Key('ext-pin')));
+    await t.pumpAndSettle();
+    expect(rust.asked.last, 'pin zinnia true');
+    await t.ensureVisible(find.byKey(const Key('ext-uninstall')));
+    await t.tap(find.byKey(const Key('ext-uninstall')));
+    await t.pumpAndSettle();
+    expect(find.textContaining('12 novels stay in your library'), findsOneWidget);
+    await t.tap(find.byKey(const Key('confirm-yes')));
+    await t.pumpAndSettle();
+    expect(find.byKey(const Key('ext-zinnia')), findsNothing);
+    await t.tap(find.bySemanticsLabel('Back').last);
+    await t.pumpAndSettle();
+
+    await t.tap(find.byKey(const Key('ext-more')));
+    await t.pumpAndSettle();
+    expect(find.text('Sorrel'), findsOneWidget);
+    expect(find.text('Nightshade'), findsNothing, reason: '18+ ones are off');
+    await t.pump(const Duration(seconds: 8));
+    await t.pumpAndSettle();
   });
 }

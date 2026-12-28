@@ -383,7 +383,10 @@ abstract class RustLibApi extends BaseApi {
 
   Future<int> crateApiExtensionsExtensionsRefresh();
 
-  Future<UpdateResult> crateApiExtensionsExtensionsUpdateAll();
+  Future<UpdateResult> crateApiExtensionsExtensionsUpdateAll({
+    String? only,
+    required bool unasked,
+  });
 
   Future<ExtensionsView> crateApiExtensionsExtensionsView();
 
@@ -3374,11 +3377,16 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
       const TaskConstMeta(debugName: "extensions_refresh", argNames: []);
 
   @override
-  Future<UpdateResult> crateApiExtensionsExtensionsUpdateAll() {
+  Future<UpdateResult> crateApiExtensionsExtensionsUpdateAll({
+    String? only,
+    required bool unasked,
+  }) {
     return handler.executeNormal(
       NormalTask(
         callFfi: (port_) {
           final serializer = SseSerializer(generalizedFrbRustBinding);
+          sse_encode_opt_String(only, serializer);
+          sse_encode_bool(unasked, serializer);
           pdeCallFfi(
             generalizedFrbRustBinding,
             serializer,
@@ -3391,14 +3399,17 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
           decodeErrorData: sse_decode_String,
         ),
         constMeta: kCrateApiExtensionsExtensionsUpdateAllConstMeta,
-        argValues: [],
+        argValues: [only, unasked],
         apiImpl: this,
       ),
     );
   }
 
   TaskConstMeta get kCrateApiExtensionsExtensionsUpdateAllConstMeta =>
-      const TaskConstMeta(debugName: "extensions_update_all", argNames: []);
+      const TaskConstMeta(
+        debugName: "extensions_update_all",
+        argNames: ["only", "unasked"],
+      );
 
   @override
   Future<ExtensionsView> crateApiExtensionsExtensionsView() {
@@ -10260,8 +10271,8 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
   ExtensionRow dco_decode_extension_row(dynamic raw) {
     // Codec=Dco (DartCObject based), see doc to use other codecs
     final arr = raw as List<dynamic>;
-    if (arr.length != 9)
-      throw Exception('unexpected arr length: expect 9 but see ${arr.length}');
+    if (arr.length != 10)
+      throw Exception('unexpected arr length: expect 10 but see ${arr.length}');
     return ExtensionRow(
       id: dco_decode_String(arr[0]),
       name: dco_decode_String(arr[1]),
@@ -10272,6 +10283,7 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
       needsReview: dco_decode_bool(arr[6]),
       nsfw: dco_decode_bool(arr[7]),
       repo: dco_decode_String(arr[8]),
+      inLibrary: dco_decode_u_32(arr[9]),
     );
   }
 
@@ -11727,16 +11739,17 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
   RepoRow dco_decode_repo_row(dynamic raw) {
     // Codec=Dco (DartCObject based), see doc to use other codecs
     final arr = raw as List<dynamic>;
-    if (arr.length != 7)
-      throw Exception('unexpected arr length: expect 7 but see ${arr.length}');
+    if (arr.length != 8)
+      throw Exception('unexpected arr length: expect 8 but see ${arr.length}');
     return RepoRow(
       url: dco_decode_String(arr[0]),
       name: dco_decode_String(arr[1]),
       count: dco_decode_u_32(arr[2]),
-      trusted: dco_decode_bool(arr[3]),
-      signed: dco_decode_bool(arr[4]),
-      keyChanged: dco_decode_bool(arr[5]),
-      off: dco_decode_bool(arr[6]),
+      installed: dco_decode_u_32(arr[3]),
+      trusted: dco_decode_bool(arr[4]),
+      signed: dco_decode_bool(arr[5]),
+      keyChanged: dco_decode_bool(arr[6]),
+      off: dco_decode_bool(arr[7]),
     );
   }
 
@@ -12944,6 +12957,7 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
     var var_needsReview = sse_decode_bool(deserializer);
     var var_nsfw = sse_decode_bool(deserializer);
     var var_repo = sse_decode_String(deserializer);
+    var var_inLibrary = sse_decode_u_32(deserializer);
     return ExtensionRow(
       id: var_id,
       name: var_name,
@@ -12954,6 +12968,7 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
       needsReview: var_needsReview,
       nsfw: var_nsfw,
       repo: var_repo,
+      inLibrary: var_inLibrary,
     );
   }
 
@@ -14972,6 +14987,7 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
     var var_url = sse_decode_String(deserializer);
     var var_name = sse_decode_String(deserializer);
     var var_count = sse_decode_u_32(deserializer);
+    var var_installed = sse_decode_u_32(deserializer);
     var var_trusted = sse_decode_bool(deserializer);
     var var_signed = sse_decode_bool(deserializer);
     var var_keyChanged = sse_decode_bool(deserializer);
@@ -14980,6 +14996,7 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
       url: var_url,
       name: var_name,
       count: var_count,
+      installed: var_installed,
       trusted: var_trusted,
       signed: var_signed,
       keyChanged: var_keyChanged,
@@ -16135,6 +16152,7 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
     sse_encode_bool(self.needsReview, serializer);
     sse_encode_bool(self.nsfw, serializer);
     sse_encode_String(self.repo, serializer);
+    sse_encode_u_32(self.inLibrary, serializer);
   }
 
   @protected
@@ -17836,6 +17854,7 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
     sse_encode_String(self.url, serializer);
     sse_encode_String(self.name, serializer);
     sse_encode_u_32(self.count, serializer);
+    sse_encode_u_32(self.installed, serializer);
     sse_encode_bool(self.trusted, serializer);
     sse_encode_bool(self.signed, serializer);
     sse_encode_bool(self.keyChanged, serializer);

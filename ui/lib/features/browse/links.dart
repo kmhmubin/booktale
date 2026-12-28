@@ -12,16 +12,22 @@ bool signedIn(SourceInfo s) => appPref(key: 'signin.${s.id}') == 'yes';
 
 /// Sign In on the source's site (5.63): its own page in a sheet; the account's cookies are kept for later requests.
 Future<bool> signIn(BuildContext context, SourceInfo s) async {
-  final url = s.signInUrl ?? s.baseUrl;
+  if (!await openSite(s.signInUrl ?? s.baseUrl, s.name, home: s.baseUrl)) return false;
+  await setAppPref(key: 'signin.${s.id}', value: 'yes');
+  if (context.mounted) Toast.show(context, 'Signed in to ${s.name}', icon: 'tick', done: true);
+  return true;
+}
+
+/// The page at [url] in a sheet, to sign in or pass a check there; the cookies are kept for later requests to [home].
+/// False when it was closed without Done.
+Future<bool> openSite(String url, String name, {required String home}) async {
   final r = await const MethodChannel('booktale/challenge')
-      .invokeMapMethod<String, Object?>('signIn', {'url': url, 'name': s.name})
+      .invokeMapMethod<String, Object?>('signIn', {'url': url, 'name': name})
       .catchError((_) => null);
   final cookie = r?['cookie'] as String?;
   if (cookie == null) return false;
   // Kept for the source's own site: a sign-in page on another host (passport.site.com) signs in the whole site.
-  await saveClearance(url: s.baseUrl, cookie: cookie, userAgent: r!['userAgent'] as String);
-  await setAppPref(key: 'signin.${s.id}', value: 'yes');
-  if (context.mounted) Toast.show(context, 'Signed in to ${s.name}', icon: 'tick', done: true);
+  await saveClearance(url: home, cookie: cookie, userAgent: r!['userAgent'] as String);
   return true;
 }
 

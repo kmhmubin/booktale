@@ -1123,17 +1123,19 @@ void main() {
       expect(find.byKey(Key('ext-$id')), findsOneWidget);
     }
 
-    // Extension Detail (5.29) → Uninstall (5.33): gone from Sources, listed under Get More.
+    // Extension Detail (5.29) → Uninstall (5.33): gone from Sources, listed under Add Novel Sources.
     await tester.tap(find.byKey(Key('ext-${siteB.id}')));
     for (var i = 0; i < 20 && find.byKey(const Key('ext-uninstall')).evaluate().isEmpty; i++) {
       await tester.pump(const Duration(milliseconds: 100)); // its details load
     }
     await tester.pumpAndSettle();
-    expect(find.text('Source Settings'), findsOneWidget);
+    expect(find.text('Clear Cookies'), findsOneWidget);
+    await tester.ensureVisible(find.byKey(const Key('ext-uninstall')));
+    await tester.pumpAndSettle();
     await tester.tap(find.byKey(const Key('ext-uninstall')));
     await tester.pumpAndSettle();
-    expect(find.text('Uninstall ${siteB.name}?'), findsOneWidget);
-    await tester.tap(find.byKey(const Key('sheet-primary')));
+    expect(find.text('Remove ${siteB.name}?'), findsOneWidget);
+    await tester.tap(find.byKey(const Key('confirm-yes')));
     await tester.pumpAndSettle();
     expect((await sourcesList()).map((s) => s.id), isNot(contains(siteB.id)));
     await tester.binding.handlePopRoute();
@@ -1156,7 +1158,7 @@ void main() {
     await tester.pumpAndSettle();
     await tester.tap(find.byKey(const Key('ext-repos')));
     await tester.pumpAndSettle();
-    expect(find.textContaining('Not verified'), findsNothing);
+    expect(find.textContaining('until you trust it'), findsNothing);
     await tester.tap(find.byKey(const Key('repo-add')));
     await tester.pumpAndSettle();
     await tester.enterText(find.byKey(const Key('repo-add-field')), 'not a link');

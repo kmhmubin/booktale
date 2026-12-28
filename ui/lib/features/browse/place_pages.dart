@@ -16,6 +16,7 @@ import 'browse.dart' show FeedGrid, InLibraryBadge;
 import 'extensions.dart' show NovelSourcesPage;
 import 'novel_page.dart' show Synopsis;
 import 'places.dart';
+import 'setup_parts.dart';
 
 /// Cloud & Catalogues (Claude Design "Booktale sources", v5): connecting a place, managing it, and looking
 /// through its books. Its row in Browse › Sources is in browse.dart.
@@ -39,11 +40,14 @@ void _enter(NavigatorState nav, Widget page) => nav
     .ignore();
 
 Future<void> openPlace(BuildContext context, Place p) =>
-    p.locked ? _reconnect(context, p) : _push(context, p.kind.cloud ? FolderPage(place: p) : CataloguePage(place: p));
+    p.locked ? reconnectPlace(context, p) : _push(context, p.kind.cloud ? FolderPage(place: p) : CataloguePage(place: p));
 
-Future<void> addPlace(BuildContext context) => _push(context, const AddPlacePage(), step: true);
+/// [catalogue]: only servers to choose from.
+Future<void> addPlace(BuildContext context, {bool catalogue = false}) =>
+    _push(context, AddPlacePage(catalogue: catalogue), step: true);
 
-Future<void> _reconnect(BuildContext context, Place p) =>
+/// Edit where a place is, or sign in to it again.
+Future<void> reconnectPlace(BuildContext context, Place p) =>
     p.kind.cloud ? showCloudSheet(context, p.kind, place: p) : _push(context, ConnectPage(kind: p.kind, place: p));
 
 /// Pin, Refresh, Edit and Remove for a place: held on its row ([dim]), and its page's ⋯.
@@ -82,7 +86,7 @@ Future<void> placeMenu(
       const MenuGap(),
       MenuRow(
         key: const Key('place-remove'),
-        label: 'Remove',
+        label: p.kind.cloud ? 'Sign Out' : 'Remove',
         icon: 'delete',
         color: Paper.danger,
         onTap: () => Navigator.of(context).pop('remove'),
@@ -96,7 +100,7 @@ Future<void> placeMenu(
     case 'refresh':
       onRefresh != null ? onRefresh() : await _refresh(context, p);
     case 'edit':
-      await _reconnect(context, p);
+      await reconnectPlace(context, p);
     case 'remove':
       await _remove(context, p);
   }
@@ -111,21 +115,16 @@ Future<void> _refresh(BuildContext context, Place p) async {
   }
 }
 
-Future<void> _remove(BuildContext context, Place p) => showDialog<void>(
-  context: context,
-  barrierColor: Paper.dim,
-  builder: (dialog) => BtAlert(
-    title: 'Remove ${p.name}?',
-    message: 'Your downloaded books stay in your library.',
-    action: 'Remove',
-    actionKey: const Key('place-remove-yes'),
-    destructive: true,
-    onAction: () async {
-      Navigator.of(dialog).pop();
-      await Places.remove(p);
-    },
-  ),
-);
+Future<void> _remove(BuildContext context, Place p) async {
+  final out = p.kind.cloud;
+  final yes = await confirm(
+    context,
+    title: out ? 'Sign Out of ${p.name}?' : 'Remove ${p.name}?',
+    message: 'Books you downloaded stay in your library.',
+    action: out ? 'Sign Out' : 'Remove',
+  );
+  if (yes) await Places.remove(p);
+}
 
 String problemText(PlaceProblem e) => switch (e) {
   PlaceProblem.signIn => 'That user name or password didn’t work.',
@@ -134,9 +133,9 @@ String problemText(PlaceProblem e) => switch (e) {
   PlaceProblem.server => 'The server had a problem. Try again in a moment.',
 };
 
-// ---- More › Sources, and a service's logo
+// ---- One place in More › Sources, and a service's logo
 
-/// "Cloud & Catalogues", "Novel Sources": a section's name and its one action.
+/// A section's name and its one action.
 class SourcesHead extends StatelessWidget {
   const SourcesHead(this.title, {super.key, this.action, this.actionKey, this.onTap});
 
@@ -221,49 +220,7 @@ Widget _titleLogo(PlaceKind kind) => Align(
   ),
 );
 
-/// Cloud & Catalogues in More › Sources: every place, and adding one.
-class PlacesPanel extends StatefulWidget {
-  const PlacesPanel({super.key});
-
-  @override
-  State<PlacesPanel> createState() => _PlacesPanelState();
-}
-
-class _PlacesPanelState extends State<PlacesPanel> {
-  @override
-  void initState() {
-    super.initState();
-    Places.look().ignore();
-  }
-
-  @override
-  Widget build(BuildContext context) => ListenableBuilder(
-    listenable: Places.changed,
-    builder: (context, _) => Panel(
-      indent: 56,
-      radius: 20,
-      children: [
-        for (final p in Places.list)
-          IconRow(
-            key: Key('manage-${p.id}'),
-            icon: p.kind.icon,
-            logo: PlaceLogo(p.kind),
-            label: p.name,
-            value: p.trouble ?? p.books,
-            onTap: () => _push(context, PlaceDetailPage(place: p)),
-          ),
-        IconRow(
-          key: const Key('manage-add'),
-          icon: 'add',
-          label: 'Add Cloud or Catalogue',
-          onTap: () => addPlace(context),
-        ),
-      ],
-    ),
-  );
-}
-
-/// One place in More › Sources, laid out like a novel source's page: what it is, then what can be done.
+/// One place in More › Sources: its connection, and removing it.
 class PlaceDetailPage extends StatelessWidget {
   const PlaceDetailPage({super.key, required this.place});
 
@@ -273,70 +230,82 @@ class PlaceDetailPage extends StatelessWidget {
   Widget build(BuildContext context) => ListenableBuilder(
     listenable: Places.changed,
     builder: (context, _) {
-      final p = place, server = !place.kind.cloud;
-      // Not an OptionRow: its label takes half the row, and an address needs more.
-      Widget fact(String label, String value) => Container(
-        height: 52,
-        padding: const EdgeInsets.symmetric(horizontal: 16),
-        child: Row(
-          children: [
-            Text(label, style: Txt.body),
-            const SizedBox(width: 16),
-            Expanded(
-              child: Text(
-                value,
-                textAlign: TextAlign.end,
-                maxLines: 1,
-                overflow: TextOverflow.ellipsis,
-                style: Txt.body.copyWith(color: Paper.fg2),
-              ),
-            ),
-          ],
-        ),
-      );
+      final p = place, cloud = place.kind.cloud, kept = Places.kept(p);
       return TitlePage(
+        top: 48,
         children: [
-          _titleLogo(p.kind),
-          pageTitle(p.name, p.trouble ?? (p.name == p.kind.label ? null : p.kind.label)),
-          Group(
+          LogoTitle(
+            p.name,
+            cloud
+                ? 'Cloud storage'
+                : [p.kind.label, if (!p.locked) ?(p.offline == null ? p.books : 'Offline')].join(' · '),
+            logo: PlaceLogo(p.kind, size: 64),
+          ),
+          if (p.locked)
+            SetupGroup(
+              children: [
+                SetupRow(
+                  key: const Key('place-locked'),
+                  label: 'Sign-In Stopped Working',
+                  color: Paper.danger,
+                  sub: 'New books won’t show up',
+                  action: 'Sign In',
+                  onAction: () => reconnectPlace(context, p),
+                ),
+              ],
+            ),
+          SetupGroup(
             children: [
-              if (p.host case final h? when server) fact('Address', h),
-              if (p.user.isNotEmpty) fact('User Name', p.user),
-              if (p.books != null) fact('Books', grouped(p.count!)),
-              fact('In Your Library', grouped(Places.kept(p))),
+              SetupRow(
+                key: const Key('place-pin'),
+                label: 'Pin to Top',
+                info: true,
+                on: p.pinned,
+                onTap: () => Places.pin(p, on: !p.pinned),
+              ),
             ],
           ),
-          const SizedBox(height: 12),
-          Group(
-            children: [
-              if (!p.locked)
-                OptionRow(
-                  key: const Key('place-open'),
-                  label: 'Browse ${p.name}',
-                  trailing: BtIcon('chev-right', size: 15, color: Paper.fg2),
-                  onTap: () => openPlace(context, p),
-                ),
-              if (server || p.locked)
-                OptionRow(
+          // What it was connected with can't be read while it is locked.
+          if (!cloud && !p.locked)
+            SetupGroup(
+              label: 'Connection',
+              children: [
+                SetupRow(
                   key: const Key('place-edit'),
-                  label: p.locked ? 'Sign In Again' : 'Edit Connection',
-                  trailing: BtIcon('chev-right', size: 15, color: Paper.fg2),
-                  onTap: () => _reconnect(context, p),
+                  label: 'Address',
+                  info: true,
+                  value: p.host ?? '',
+                  chevron: true,
+                  onTap: () => reconnectPlace(context, p),
                 ),
-              if (server && !p.locked)
-                OptionRow(
+                SetupRow(
+                  label: 'User Name',
+                  info: true,
+                  value: p.user.isNotEmpty
+                      ? p.user
+                      : p.kind.id == 'kavita'
+                      ? 'From the link'
+                      : 'None',
+                  chevron: true,
+                  onTap: () => reconnectPlace(context, p),
+                ),
+                SetupRow(
                   key: const Key('place-refresh'),
-                  label: 'Refresh',
+                  label: 'Refresh Now',
+                  info: true,
+                  color: Paper.accent,
                   onTap: () => _refresh(context, p),
                 ),
-            ],
+              ],
+            ),
+          SetupGroup(
+            children: [SetupRow(label: 'In Your Library', value: '${grouped(kept)} book${kept == 1 ? '' : 's'}')],
           ),
-          const SizedBox(height: 12),
-          Group(
+          SetupGroup(
             children: [
-              OptionRow(
+              SetupRow(
                 key: const Key('place-remove'),
-                label: 'Remove ${p.name}',
+                label: cloud ? 'Sign Out' : 'Remove ${p.name}',
                 color: Paper.danger,
                 onTap: () async {
                   final nav = Navigator.of(context);
@@ -355,7 +324,10 @@ class PlaceDetailPage extends StatelessWidget {
 // ---- Connecting
 
 class AddPlacePage extends StatefulWidget {
-  const AddPlacePage({super.key});
+  const AddPlacePage({super.key, this.catalogue = false});
+
+  /// From More › Your Catalogues: only the servers.
+  final bool catalogue;
 
   @override
   State<AddPlacePage> createState() => _AddPlacePageState();
@@ -420,9 +392,9 @@ class _AddPlacePageState extends State<AddPlacePage> {
     final clouds = _kinds.where((k) => k.cloud).toList();
     return TitlePage(
       children: [
-        pageTitle('Add a Source'),
+        pageTitle(widget.catalogue ? 'Add a Catalogue' : 'Add a Source'),
         // Websites first: most readers come for these, and it is one row.
-        Panel(
+        if (!widget.catalogue) Panel(
           radius: 20,
           children: [
             IconRow(
@@ -438,7 +410,7 @@ class _AddPlacePageState extends State<AddPlacePage> {
             ),
           ],
         ),
-        pageLabel('Your Own Books'),
+        if (!widget.catalogue) pageLabel('Your Own Books'),
         Panel(
           radius: 20,
           children: [
@@ -482,8 +454,8 @@ class _AddPlacePageState extends State<AddPlacePage> {
           ],
         ),
         _group([..._kinds.where((k) => !k.cloud)]),
-        if (clouds.isNotEmpty) _group(clouds),
-        pageNote('For Google Drive, tap + in your library, then From Files.'),
+        if (!widget.catalogue && clouds.isNotEmpty) _group(clouds),
+        if (!widget.catalogue) pageNote('For Google Drive, tap + in your library, then From Files.'),
       ],
     );
   }

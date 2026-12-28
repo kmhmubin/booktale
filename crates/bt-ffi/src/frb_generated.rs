@@ -2553,10 +2553,13 @@ fn wire__crate__api__extensions__extensions_update_all_impl(
             };
             let mut deserializer =
                 flutter_rust_bridge::for_generated::SseDeserializer::new(message);
+            let api_only = <Option<String>>::sse_decode(&mut deserializer);
+            let api_unasked = <bool>::sse_decode(&mut deserializer);
             deserializer.end();
             move |context| {
                 transform_result_sse::<_, String>((move || {
-                    let output_ok = crate::api::extensions::extensions_update_all()?;
+                    let output_ok =
+                        crate::api::extensions::extensions_update_all(api_only, api_unasked)?;
                     std::result::Result::Ok(output_ok)
                 })())
             }
@@ -10001,6 +10004,7 @@ impl SseDecode for crate::api::extensions::ExtensionRow {
         let mut var_needsReview = <bool>::sse_decode(deserializer);
         let mut var_nsfw = <bool>::sse_decode(deserializer);
         let mut var_repo = <String>::sse_decode(deserializer);
+        let mut var_inLibrary = <u32>::sse_decode(deserializer);
         return crate::api::extensions::ExtensionRow {
             id: var_id,
             name: var_name,
@@ -10011,6 +10015,7 @@ impl SseDecode for crate::api::extensions::ExtensionRow {
             needs_review: var_needsReview,
             nsfw: var_nsfw,
             repo: var_repo,
+            in_library: var_inLibrary,
         };
     }
 }
@@ -12169,6 +12174,7 @@ impl SseDecode for crate::api::extensions::RepoRow {
         let mut var_url = <String>::sse_decode(deserializer);
         let mut var_name = <String>::sse_decode(deserializer);
         let mut var_count = <u32>::sse_decode(deserializer);
+        let mut var_installed = <u32>::sse_decode(deserializer);
         let mut var_trusted = <bool>::sse_decode(deserializer);
         let mut var_signed = <bool>::sse_decode(deserializer);
         let mut var_keyChanged = <bool>::sse_decode(deserializer);
@@ -12177,6 +12183,7 @@ impl SseDecode for crate::api::extensions::RepoRow {
             url: var_url,
             name: var_name,
             count: var_count,
+            installed: var_installed,
             trusted: var_trusted,
             signed: var_signed,
             key_changed: var_keyChanged,
@@ -13792,6 +13799,7 @@ impl flutter_rust_bridge::IntoDart for crate::api::extensions::ExtensionRow {
             self.needs_review.into_into_dart().into_dart(),
             self.nsfw.into_into_dart().into_dart(),
             self.repo.into_into_dart().into_dart(),
+            self.in_library.into_into_dart().into_dart(),
         ]
         .into_dart()
     }
@@ -15153,6 +15161,7 @@ impl flutter_rust_bridge::IntoDart for crate::api::extensions::RepoRow {
             self.url.into_into_dart().into_dart(),
             self.name.into_into_dart().into_dart(),
             self.count.into_into_dart().into_dart(),
+            self.installed.into_into_dart().into_dart(),
             self.trusted.into_into_dart().into_dart(),
             self.signed.into_into_dart().into_dart(),
             self.key_changed.into_into_dart().into_dart(),
@@ -16186,6 +16195,7 @@ impl SseEncode for crate::api::extensions::ExtensionRow {
         <bool>::sse_encode(self.needs_review, serializer);
         <bool>::sse_encode(self.nsfw, serializer);
         <String>::sse_encode(self.repo, serializer);
+        <u32>::sse_encode(self.in_library, serializer);
     }
 }
 
@@ -17772,6 +17782,7 @@ impl SseEncode for crate::api::extensions::RepoRow {
         <String>::sse_encode(self.url, serializer);
         <String>::sse_encode(self.name, serializer);
         <u32>::sse_encode(self.count, serializer);
+        <u32>::sse_encode(self.installed, serializer);
         <bool>::sse_encode(self.trusted, serializer);
         <bool>::sse_encode(self.signed, serializer);
         <bool>::sse_encode(self.key_changed, serializer);

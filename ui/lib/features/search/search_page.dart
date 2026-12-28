@@ -11,6 +11,7 @@ import '../../theme/components.dart';
 import '../../theme/loading_cat.dart';
 import '../../theme/paper.dart';
 import '../browse/browse.dart';
+import '../browse/extensions.dart' show shownSources;
 import '../browse/novel_page.dart';
 import '../library/library_page.dart' show BookCover, openBook;
 
@@ -72,7 +73,7 @@ class _SearchPageState extends State<SearchPage> {
     _suggestTimer = Timer(const Duration(milliseconds: 600), () async {
       final titles = <String>{};
       final sources = [
-        for (final s in await sourcesList().catchError((_) => <SourceInfo>[]))
+        for (final s in await shownSources().catchError((_) => <SourceInfo>[]))
           if (_scope?.contains(s.id) ?? true) s,
       ];
       // Each source's titles show as they arrive; a slow site doesn't hold up the rest.
@@ -106,7 +107,7 @@ class _SearchPageState extends State<SearchPage> {
     await searchRemember(query: q);
     final books = _all.isNotEmpty ? _all : await libraryBooks(hidden: false); // loaded on open
     final sources = [
-      for (final s in await sourcesList())
+      for (final s in await shownSources())
         if (_scope?.contains(s.id) ?? true) s,
     ];
     if (!mounted || gen != _gen) return;
@@ -153,7 +154,7 @@ class _SearchPageState extends State<SearchPage> {
 
   /// Search In (6.11, 6.12): All Sources or a few.
   Future<void> _pickScope(Rect anchor) async {
-    final all = await sourcesList();
+    final all = await shownSources();
     if (!mounted) return;
     final v = await showPopover<String>(
       context,
