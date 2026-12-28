@@ -45,17 +45,6 @@ pub fn folder_move(_to_picked: bool) -> Result<(), String> {
     Err("The Booktale folder is Android only.".into())
 }
 
-pub struct LocalResult {
-    pub added: u32,
-    /// Files in Local that aren't readable books.
-    pub failed: Vec<String>,
-}
-
-/// Bring in EPUB and TXT files dropped in Booktale/Local.
-pub fn import_local() -> Result<LocalResult, String> {
-    with(|s| s.import_local()).map(|r| LocalResult { added: r.added.len() as u32, failed: r.failed })
-}
-
 /// One line in today's log (Booktale/Logs), stamped in the phone's time. Never fails: logging mustn't break anything.
 #[flutter_rust_bridge::frb(sync)]
 pub fn app_log(line: String, offset_minutes: i32) {

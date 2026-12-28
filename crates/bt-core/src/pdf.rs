@@ -296,21 +296,10 @@ impl Store {
         Ok(())
     }
 
-    /// PDFs in Booktale/Local that weren't brought in before: (name, size). [Store::mark_local_seen] keeps one from coming in twice.
-    pub fn local_pdfs(&self) -> Result<Vec<(String, u64)>> {
-        let seen = self.local_seen_keys()?;
-        Ok(self
-            .list_rel("Local")
-            .into_iter()
-            .filter(|e| !e.dir && e.name.to_lowercase().ends_with(".pdf") && !seen.contains(&format!("{}:{}", e.name, e.size)))
-            .map(|e| (e.name, e.size))
-            .collect())
-    }
-
     /// Open for [copy_out]; the copy itself runs without holding the library.
     pub fn open_local(&self, name: &str) -> Result<(std::fs::File, PathBuf)> {
         let rel = format!("Local/{name}");
-        let tmp = self.root.join("tmp").join(format!("local-{}.pdf", now()));
+        let tmp = self.root.join("tmp").join(format!("local-{}", now()));
         Ok((self.at(&rel).open(&rel, Mode::Read)?, tmp))
     }
 }
@@ -457,12 +446,12 @@ mod tests {
         let s = Store::open(dir.path()).unwrap();
         std::fs::create_dir_all(dir.path().join("Local")).unwrap();
         std::fs::write(dir.path().join("Local/A Book.PDF"), b"%PDF-1.4").unwrap();
-        let found = s.local_pdfs().unwrap();
+        let found = s.local_books().unwrap();
         assert_eq!(found, [("A Book.PDF".to_string(), 8)]);
         let (from, to) = s.open_local("A Book.PDF").unwrap();
         copy_out(from, &to).unwrap();
         assert_eq!(std::fs::read(&to).unwrap(), b"%PDF-1.4");
         s.mark_local_seen("A Book.PDF", 8).unwrap();
-        assert!(s.local_pdfs().unwrap().is_empty());
+        assert!(s.local_books().unwrap().is_empty());
     }
 }

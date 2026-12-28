@@ -13,5 +13,8 @@ pub fn js_hello() -> Result<String, String> {
 
 #[flutter_rust_bridge::frb(init)]
 pub fn init_app() {
-    flutter_rust_bridge::setup_default_user_utils();
+    // Not setup_default_user_utils: it logs everything, and the HTML parser has a line for every character run it reads.
+    // On a phone that made reading a chapter many times slower, and put its words in the system log.
+    flutter_rust_bridge::setup_log_to_console(log::LevelFilter::Warn);
+    flutter_rust_bridge::setup_backtrace();
 }

@@ -244,7 +244,7 @@ class PlaceFacet {
 }
 
 class PlaceFile {
-  /// "EPUB", "PDF" or "TXT".
+  /// "EPUB", "AZW3", "FB2", "MOBI", "PDF", "DJVU" or "TXT".
   final String format;
   final String url;
   final BigInt? size;

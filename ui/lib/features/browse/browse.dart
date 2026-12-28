@@ -325,19 +325,32 @@ class SourceLogo extends StatelessWidget {
   // ponytail: kept for the app's life; a few KB per source.
   static final _cache = <String, Future<Uint8List?>>{};
 
+  /// When a logo that didn't load may be tried again.
+  static final _retry = <String, DateTime>{};
+  static int _asked = 0;
+
   /// Three logos at a time: a long list would take every worker, and opening a source or chapter would wait for it.
   static final _lanes = List<Future<void>>.filled(3, Future.value());
 
   static Future<Uint8List?> _load(String id) {
-    final lane = _cache.length % _lanes.length;
-    final logo = _lanes[lane].then((_) => sourceIcon(id: id)).catchError((_) => null);
+    final lane = _asked++ % _lanes.length;
+    _retry.remove(id);
+    final logo = _lanes[lane].then((_) => sourceIcon(id: id)).catchError((_) => null).then((png) {
+      if (png == null) _retry[id] = DateTime.now().add(const Duration(seconds: 30));
+      return png;
+    });
     _lanes[lane] = logo;
     return logo;
   }
 
+  static Future<Uint8List?> _logo(String id) {
+    if (_retry[id]?.isBefore(DateTime.now()) ?? false) _cache.remove(id);
+    return _cache[id] ??= _load(id);
+  }
+
   @override
   Widget build(BuildContext context) => FutureBuilder(
-    future: _cache[id] ??= _load(id),
+    future: _logo(id),
     builder: (context, snap) => switch (snap.data) {
       final png? => ClipRRect(
         borderRadius: BorderRadius.circular(size / 4),

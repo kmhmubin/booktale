@@ -1,8 +1,11 @@
 import 'dart:io' show File;
+
 import '../../l10n/l10n.dart';
+
 import 'dart:math' show max;
 
 import 'package:flutter/services.dart';
+import 'package:flutter_svg/flutter_svg.dart';
 import 'package:material_ui/material_ui.dart';
 
 import '../../theme/components.dart';
@@ -42,12 +45,14 @@ class ChapterImage extends StatelessWidget {
           ),
           child: ClipRRect(
             borderRadius: BorderRadius.circular(12),
-            child: Image.file(
-              File(path),
-              cacheWidth: px,
-              fit: BoxFit.fitWidth,
-              errorBuilder: (_, _, _) => const SizedBox(height: 0),
-            ),
+            child: path.endsWith('.svg')
+                ? SvgPicture.file(File(path), fit: BoxFit.fitWidth, errorBuilder: (_, _, _) => const SizedBox())
+                : Image.file(
+                    File(path),
+                    cacheWidth: px,
+                    fit: BoxFit.fitWidth,
+                    errorBuilder: (_, _, _) => const SizedBox(height: 0),
+                  ),
           ),
         ),
         const SizedBox(height: 8),
@@ -199,7 +204,9 @@ class _ImageViewerState extends State<ImageViewer> with SingleTickerProviderStat
                       maxScale: 4,
                       panEnabled: _scale > 1.05,
                       child: Center(
-                        child: Image.file(File(widget.path), fit: BoxFit.contain, width: double.infinity),
+                        child: widget.path.endsWith('.svg')
+                            ? SvgPicture.file(File(widget.path), width: double.infinity)
+                            : Image.file(File(widget.path), fit: BoxFit.contain, width: double.infinity),
                       ),
                     ),
                   ),

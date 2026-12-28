@@ -4,7 +4,7 @@ Open-source novel reader for Android phones and tablets. Rust core + Flutter UI.
 
 **Alpha.** Expect bugs; back up your library (Back Up Now, in Backup & Sync) before updating.
 
-- Reads EPUB and TXT files from your device, with paper themes, pages or scroll, notes and statistics.
+- Reads EPUB, PDF, MOBI, AZW3, FB2, DjVu and TXT files from your device, with paper themes, pages or scroll, notes and statistics.
 - Reads chapters aloud, highlighting the paragraph as it goes.
 - Booktale comes with no sources and no content. Repositories you add are your own choice.
 

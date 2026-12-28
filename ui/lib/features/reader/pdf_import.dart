@@ -8,12 +8,15 @@ import 'package:material_ui/material_ui.dart';
 import 'package:path_provider/path_provider.dart';
 import 'package:pdfrx/pdfrx.dart';
 
+import '../../src/rust/api/library.dart' show importBookFile;
 import '../../src/rust/api/pdf.dart';
 import '../../theme/components.dart';
 import '../library/library_page.dart' show libraryChanged;
 import '../more/booktale_folder.dart' show logLine;
+import 'djvu.dart';
 
-/// Getting PDFs into the library. PDFium runs here (on its own isolate); files, chapters and text are kept by Rust
+/// Getting book files into the library; most of this is about PDF and DjVu, the formats made of printed pages.
+/// PDFium runs here (on its own isolate); files, chapters and text are kept by Rust
 /// (crates/bt-core/src/pdf.rs). Adding a PDF only reads its contents list and draws its cover, whatever its size;
 /// [PdfText] reads the words afterwards, in the background.
 
@@ -30,24 +33,75 @@ class PdfProblem implements Exception {
   String toString() => message;
 }
 
-bool isPdf(String name) => name.toLowerCase().endsWith('.pdf');
+/// Every kind of book file Booktale opens, for messages.
+const bookKinds = 'EPUB, PDF, MOBI, AZW3, FB2, DjVu or TXT';
 
-/// PDFs may start with a little junk before their header; the format allows 1,024 bytes.
-Future<bool> _looksLikePdf(File f) async {
+final _bookFile = RegExp(r'\.(epub|pdf|mobi|azw3?|prc|fb2(\.zip)?|djvu?|txt)$', caseSensitive: false);
+
+/// Add the book file at [path], whatever its kind; it must be our own copy, for it is moved into the library.
+/// [password] as in [addPdf]. Returns the book id.
+Future<int> addBookFile(String path, String name, {Future<String?> Function(bool wrong)? password}) async {
+  if (!_bookFile.hasMatch(name)) {
+    await _drop(path);
+    throw const PdfProblem('Booktale opens $bookKinds files.');
+  }
+  final kind = await _kind(File(path));
+  if (kind != _Kind.other) return addPdf(path, name, password: password);
+  try {
+    return await importBookFile(fileName: name, path: path);
+  } finally {
+    await _drop(path);
+  }
+}
+
+/// Our copy, unless the library took it.
+Future<void> _drop(String path) => File(path).delete().then((_) {}, onError: (_) {});
+
+enum _Kind { pdf, djvu, other }
+
+/// Told by the bytes: names lie. PDFs may start with a little junk before their header; the format allows 1,024 bytes.
+Future<_Kind> _kind(File f) async {
   final r = await f.open();
   try {
-    return String.fromCharCodes(await r.read(1100)).contains('%PDF-');
+    final head = String.fromCharCodes(await r.read(1100));
+    if (head.startsWith('AT&TFORM')) return _Kind.djvu;
+    return head.contains('%PDF-') && !head.startsWith('PK') ? _Kind.pdf : _Kind.other;
   } finally {
     await r.close();
   }
 }
 
-/// Add the PDF at [path], which must be our own copy: it is moved into the library. [password] is asked for a locked
+/// Open the printed pages at [path], PDF or DjVu.
+Future<PdfDocument> openPages(String path, {PdfPasswordProvider? password}) async =>
+    await _kind(File(path)) == _Kind.djvu
+    ? DjvuDocument.open(path)
+    : PdfDocument.openFile(path, useProgressiveLoading: true, passwordProvider: password);
+
+/// [openPages] for the viewer. [opening] sets one opening apart from the next.
+class PagesRef extends PdfDocumentRef {
+  PagesRef(this.path, int opening) : super(key: PdfDocumentRefKey(path, [opening]));
+
+  final String path;
+
+  @override
+  Future<PdfDocument> loadDocument(PdfDocumentLoaderProgressCallback progressCallback) async {
+    pdfrxFlutterInitialize();
+    return openPages(path);
+  }
+
+  @override
+  PdfPasswordProvider? get passwordProvider => null;
+  @override
+  bool get firstAttemptByEmptyPassword => true;
+}
+
+/// Add the PDF or DjVu at [path], which must be our own copy: it is moved into the library. [password] is asked for a locked
 /// one ([wrong] after a miss); null gives up. Returns the book id.
 Future<int> addPdf(String path, String name, {Future<String?> Function(bool wrong)? password}) async {
   final file = File(path);
   if (await file.length() == 0) throw const PdfProblem('The file is empty.');
-  if (!await _looksLikePdf(file)) throw const PdfProblem('This isn’t a PDF.');
+  final kind = await _kind(file);
+  if (kind == _Kind.other) throw const PdfProblem('This isn’t a PDF.');
   pdfrxFlutterInitialize();
   // Hashing a big file takes as long as opening it: do both at once.
   final checking = pdfCheck(path: path);
@@ -57,10 +111,9 @@ Future<int> addPdf(String path, String name, {Future<String?> Function(bool wron
   try {
     var asked = false, gaveUp = false;
     try {
-      doc = await PdfDocument.openFile(
+      doc = await openPages(
         path,
-        useProgressiveLoading: true,
-        passwordProvider: password == null
+        password: password == null
             ? null
             : () async {
                 final known = (await checking).bookId;
@@ -77,10 +130,13 @@ Future<int> addPdf(String path, String name, {Future<String?> Function(bool wron
       throw PdfProblem('This PDF is locked with a password.', canceled: gaveUp);
     } on PdfException {
       throw const PdfProblem('This PDF is damaged and can’t be opened.');
+    } on String {
+      // Rust's words, for a DjVu.
+      throw const PdfProblem('This DjVu is damaged, or keeps its pages in separate files, and can’t be opened.');
     }
     final check = await checking;
     if (check.bookId case final known?) return known;
-    if (doc.pages.isEmpty) throw const PdfProblem('This PDF has no pages.');
+    if (doc.pages.isEmpty) throw const PdfProblem('This file has no pages.');
     final entries = <PdfEntry>[];
     void walk(List<PdfOutlineNode> nodes, int depth) {
       for (final n in nodes) {
@@ -177,13 +233,13 @@ Future<String?> askPdfPassword(BuildContext context, String name, bool wrong) {
   );
 }
 
-/// PDFs dropped in Booktale/Local. Returns how many came in.
-Future<int> bringLocalPdfs() async {
+/// Book files dropped in Booktale/Local. Returns how many came in.
+Future<int> bringLocalFiles() async {
   // Asked at start and each time the app comes back: a big file may still be on its way in.
   if (_bringing) return 0;
   _bringing = true;
   try {
-    return await _bringLocalPdfs();
+    return await _bringLocalFiles();
   } finally {
     _bringing = false;
   }
@@ -191,17 +247,19 @@ Future<int> bringLocalPdfs() async {
 
 bool _bringing = false;
 
-Future<int> _bringLocalPdfs() async {
+Future<int> _bringLocalFiles() async {
   var added = 0;
-  for (final f in await pdfLocal()) {
+  for (final f in await localBooks()) {
     try {
-      await addPdf(await pdfLocalCopy(name: f.name), f.name);
+      await addBookFile(await localBookCopy(name: f.name), f.name);
       added++;
     } on PdfProblem catch (e) {
       logLine('Local: ${f.name}: $e');
+    } on String catch (e) {
+      logLine('Local: ${f.name}: $e'); // Rust's words
     }
     // Only now: a copy cut short (the app was closed, no space left) is tried again next time.
-    await pdfLocalSeen(name: f.name, size: f.size);
+    await localBookSeen(name: f.name, size: f.size);
   }
   return added;
 }
@@ -271,7 +329,7 @@ abstract final class PdfText {
   static Future<bool> _read(PdfJob job) async {
     pdfrxFlutterInitialize();
     progress.value = (job.bookId, 0);
-    var doc = await PdfDocument.openFile(job.path, useProgressiveLoading: true);
+    var doc = await openPages(job.path);
     try {
       final n = doc.pages.length;
       // An open document keeps the pictures of every page it has been through: a big scan would fill the memory.
@@ -291,7 +349,7 @@ abstract final class PdfText {
       for (var i = 0; i < n; i++) {
         if (i > 0 && i % reopenEvery == 0) {
           await doc.dispose();
-          doc = await PdfDocument.openFile(job.path, useProgressiveLoading: true);
+          doc = await openPages(job.path);
         }
         if (_first != null && _first != job.bookId) {
           if ((await pdfWaiting()).any((j) => j.bookId == _first)) return false;

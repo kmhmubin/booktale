@@ -13,7 +13,7 @@ const BLOCKS: &[&str] = &[
     "main", "body",
 ];
 /// Elements whose text is never shown.
-const SKIP: &[&str] = &["script", "style", "head", "title", "rp", "rt", "noscript", "svg", "math", "template"];
+const SKIP: &[&str] = &["script", "style", "head", "title", "rp", "rt", "noscript", "template"];
 
 static BODY: LazyLock<Selector> = LazyLock::new(|| Selector::parse("body").unwrap());
 
@@ -43,6 +43,24 @@ impl Walk {
             if !src.is_empty() && !src.starts_with("data:") {
                 self.flush(self.in_heading > 0);
                 self.out.push((false, format!("{IMAGE}{src}")));
+            }
+            return;
+        }
+        if name == "svg" {
+            // A picture on a page of its own is often wrapped in a drawing, so it fits the screen.
+            for n in el.descendants().filter_map(ElementRef::wrap).filter(|n| n.value().name() == "image") {
+                let src = n.value().attrs().find(|(k, _)| k.rsplit(':').next() == Some("href")).map_or("", |(_, v)| v.trim());
+                if !src.is_empty() && !src.starts_with("data:") {
+                    self.flush(self.in_heading > 0);
+                    self.out.push((false, format!("{IMAGE}{src}")));
+                }
+            }
+            return;
+        }
+        if name == "math" {
+            match el.value().attr("alttext").map(str::trim).filter(|a| !a.is_empty()) {
+                Some(words) => self.buf.push_str(words),
+                None => el.text().for_each(|t| self.buf.push_str(t.trim())),
             }
             return;
         }

@@ -17,6 +17,7 @@ pub mod folder;
 pub mod formats;
 pub mod g2p;
 pub mod horde;
+pub mod import;
 pub mod library;
 pub mod local_meta;
 pub mod lore;

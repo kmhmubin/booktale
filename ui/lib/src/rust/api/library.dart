@@ -7,7 +7,7 @@ import '../frb_generated.dart';
 
 import 'package:flutter_rust_bridge/flutter_rust_bridge_for_generated.dart';
 
-// These functions are ignored because they are not marked as `pub`: `add_book`, `ensure_open`, `forget_prefs`, `item`, `keep_images`, `open_store`, `store`, `txt_split`, `with`
+// These functions are ignored because they are not marked as `pub`: `add_file`, `ensure_open`, `forget_prefs`, `item`, `keep_images`, `open_store`, `store`, `txt_split`, `with`
 
 /// Open the library in the app data directory. Returns the path of a damaged database
 /// that was moved aside, so the UI can tell the user.
@@ -23,7 +23,8 @@ Future<PlatformInt64> importBook({
   bytes: bytes,
 );
 
-/// [import_book] from a file on disk, so a large one isn't carried through Dart.
+/// Add the EPUB, FB2, Kindle or TXT file at `path`, which is taken (moved), so it must be ours: a picker's copy, never
+/// the person's original. Read a piece at a time, and without the library, so the app can use it meanwhile.
 Future<PlatformInt64> importBookFile({
   required String fileName,
   required String path,
@@ -34,26 +35,26 @@ Future<PlatformInt64> importBookFile({
 
 Future<TxtPreview> txtPreview({
   required String fileName,
-  required List<int> bytes,
+  required String path,
   required String split,
   String? encoding,
 }) => RustLib.instance.api.crateApiLibraryTxtPreview(
   fileName: fileName,
-  bytes: bytes,
+  path: path,
   split: split,
   encoding: encoding,
 );
 
-/// Add a TXT file as Find Chapters shows it. Returns the book id.
+/// Add a TXT file as Find Chapters shows it; the file at `path` is taken. Returns the book id.
 Future<PlatformInt64> importTxt({
   required String fileName,
-  required List<int> bytes,
+  required String path,
   required String title,
   required String split,
   String? encoding,
 }) => RustLib.instance.api.crateApiLibraryImportTxt(
   fileName: fileName,
-  bytes: bytes,
+  path: path,
   title: title,
   split: split,
   encoding: encoding,

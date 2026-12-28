@@ -38,7 +38,7 @@ impl From<CloudError> for PlaceProblem {
 }
 
 pub struct PlaceFile {
-    /// "EPUB", "PDF" or "TXT".
+    /// "EPUB", "AZW3", "FB2", "MOBI", "PDF", "DJVU" or "TXT".
     pub format: String,
     pub url: String,
     pub size: Option<u64>,

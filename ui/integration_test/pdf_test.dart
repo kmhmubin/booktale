@@ -95,6 +95,8 @@ void main() {
     expect(await add('locked'), contains('locked'), reason: 'no password given');
     expect(await add('locked', passwords: ['nope', 'open123']), isA<int>());
     expect((await textOf('locked')).state, 1);
+    expect(await add('pdf20locked', passwords: ['open123']), isA<int>(), reason: 'PDF 2.0, AES-256');
+    expect((await textOf('pdf20locked')).state, 1);
     expect(await add('locked', passwords: []), ids['locked'], reason: 'known: not asked again');
     expect(await add('outline'), ids['outline'], reason: 'added twice is one book');
   }, timeout: const Timeout(Duration(minutes: 4)));
@@ -372,7 +374,7 @@ void main() {
     final local = await Directory('${tmp.path}/data/Local').create(recursive: true);
     await File('${from.path}/v14.pdf').copy('${local.path}/dropped.pdf');
     // With a folder picked on this phone, put a PDF in its Local first.
-    say('LOCAL folder=${folderOn()} ${await bringLocalPdfs()} then ${await bringLocalPdfs()}');
+    say('LOCAL folder=${folderOn()} ${await bringLocalFiles()} then ${await bringLocalFiles()}');
     say('CONTROLS DONE');
   }, semanticsEnabled: false, timeout: const Timeout(Duration(minutes: 3)));
 }

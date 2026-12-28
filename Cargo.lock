@@ -227,6 +227,7 @@ dependencies = [
  "reqwest",
  "roxmltree",
  "rusqlite",
+ "rustix",
  "scraper",
  "serde",
  "serde_json",
@@ -254,9 +255,11 @@ version = "0.1.0"
 dependencies = [
  "bt-core",
  "bt-sources",
+ "djvu-rs",
  "flutter_rust_bridge",
  "jni",
  "libc",
+ "log",
  "serde",
  "serde_json",
  "zip",
@@ -618,6 +621,89 @@ dependencies = [
  "proc-macro2",
  "quote",
  "syn 3.0.10",
+]
+
+[[package]]
+name = "djvu-bitmap"
+version = "1.0.0-rc.3"
+source = "registry+https://github.com/rust-lang/crates.io-index"
+checksum = "43ea149f8b73da215d53657bcfe10a9df00c194f61b0bb5ab888e57c3719b20f"
+
+[[package]]
+name = "djvu-bzz"
+version = "1.0.0-rc.3"
+source = "registry+https://github.com/rust-lang/crates.io-index"
+checksum = "28ebb9742630d251fb25d3be4e22c0ca86abf9e3adb81296e8d7b5b194f71f00"
+dependencies = [
+ "djvu-zp",
+ "thiserror",
+]
+
+[[package]]
+name = "djvu-iff"
+version = "1.0.0-rc.3"
+source = "registry+https://github.com/rust-lang/crates.io-index"
+checksum = "b7a7c5ac7808a0047cbf8c6a313de05ca9bbd1bd0cb5815e5b500b5bd1bc5224"
+dependencies = [
+ "thiserror",
+]
+
+[[package]]
+name = "djvu-iw44"
+version = "1.0.0-rc.3"
+source = "registry+https://github.com/rust-lang/crates.io-index"
+checksum = "cd0f12d11394e8cbe078a59ac96a29b0ed343aca1fbd316a3324913e43ca893e"
+dependencies = [
+ "djvu-pixmap",
+ "djvu-zp",
+ "thiserror",
+ "wide",
+]
+
+[[package]]
+name = "djvu-jb2"
+version = "1.0.0-rc.3"
+source = "registry+https://github.com/rust-lang/crates.io-index"
+checksum = "d282b43ce1d971e891f3e4a08abde08e5f39c1140b6f0dae288d903f6dc04288"
+dependencies = [
+ "djvu-bitmap",
+ "djvu-zp",
+ "thiserror",
+]
+
+[[package]]
+name = "djvu-pixmap"
+version = "1.0.0-rc.3"
+source = "registry+https://github.com/rust-lang/crates.io-index"
+checksum = "908b80fb6970645ddb3aa45100af00ee65462e8637d54a13a9dab6cb597b0c44"
+
+[[package]]
+name = "djvu-rs"
+version = "1.0.0-rc.3"
+source = "registry+https://github.com/rust-lang/crates.io-index"
+checksum = "beb3891301cbde65121d5e5042ba31f0f2a2655719e83d839a74a488bafe7eda"
+dependencies = [
+ "djvu-bitmap",
+ "djvu-bzz",
+ "djvu-iff",
+ "djvu-iw44",
+ "djvu-jb2",
+ "djvu-pixmap",
+ "djvu-zp",
+ "memmap2",
+ "png",
+ "thiserror",
+ "wide",
+ "zune-jpeg",
+]
+
+[[package]]
+name = "djvu-zp"
+version = "1.0.0-rc.3"
+source = "registry+https://github.com/rust-lang/crates.io-index"
+checksum = "6a68c285d73415a84b5d0f33ca5180930c765caafb681b7c7770d58cbdf511da"
+dependencies = [
+ "thiserror",
 ]
 
 [[package]]
@@ -1496,6 +1582,15 @@ name = "memchr"
 version = "2.8.3"
 source = "registry+https://github.com/rust-lang/crates.io-index"
 checksum = "cf8baf1c55e62ffcace7a9f06f4bd9cd3f0c4beb022d3b367256b91b87513d98"
+
+[[package]]
+name = "memmap2"
+version = "0.9.12"
+source = "registry+https://github.com/rust-lang/crates.io-index"
+checksum = "6b0ca1155a9ecc25aa12e8313a119f32edf0255fea2f44839c4ac0a12b2ac157"
+dependencies = [
+ "libc",
+]
 
 [[package]]
 name = "mime"
@@ -2863,6 +2958,15 @@ name = "weezl"
 version = "0.1.12"
 source = "registry+https://github.com/rust-lang/crates.io-index"
 checksum = "a28ac98ddc8b9274cb41bb4d9d4d5c425b6020c50c46f25559911905610b4a88"
+
+[[package]]
+name = "wide"
+version = "1.8.0"
+source = "registry+https://github.com/rust-lang/crates.io-index"
+checksum = "bbd369bff78f02972ae98b7c4f78e737b626266f55d779fb1e40e91babb72a09"
+dependencies = [
+ "bytemuck",
+]
 
 [[package]]
 name = "winapi-util"

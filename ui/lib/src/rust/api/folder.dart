@@ -15,10 +15,6 @@ bool folderOn() => RustLib.instance.api.crateApiFolderFolderOn();
 Future<void> folderMove({required bool toPicked}) =>
     RustLib.instance.api.crateApiFolderFolderMove(toPicked: toPicked);
 
-/// Bring in EPUB and TXT files dropped in Booktale/Local.
-Future<LocalResult> importLocal() =>
-    RustLib.instance.api.crateApiFolderImportLocal();
-
 /// One line in today's log (Booktale/Logs), stamped in the phone's time. Never fails: logging mustn't break anything.
 void appLog({required String line, required int offsetMinutes}) => RustLib
     .instance
@@ -28,23 +24,3 @@ void appLog({required String line, required int offsetMinutes}) => RustLib
 /// Today's and yesterday's log, newest last, for Report a Problem.
 Future<String> recentLog({required int maxLines}) =>
     RustLib.instance.api.crateApiFolderRecentLog(maxLines: maxLines);
-
-class LocalResult {
-  final int added;
-
-  /// Files in Local that aren't readable books.
-  final List<String> failed;
-
-  const LocalResult({required this.added, required this.failed});
-
-  @override
-  int get hashCode => added.hashCode ^ failed.hashCode;
-
-  @override
-  bool operator ==(Object other) =>
-      identical(this, other) ||
-      other is LocalResult &&
-          runtimeType == other.runtimeType &&
-          added == other.added &&
-          failed == other.failed;
-}

@@ -391,6 +391,8 @@ pub(crate) enum FileSource<'a> {
     Bytes(&'a [u8]),
     /// A file that is ours to take: moved into the book's folder, never read into memory (PDFs can be huge).
     Take(&'a Path),
+    /// A file to take, already read ([crate::import]).
+    Staged(&'a Path, &'a crate::import::Staged),
 }
 
 pub struct Store {
@@ -585,12 +587,6 @@ impl Store {
         self.import_with(file_name, sha, &FileSource::Bytes(bytes), book)
     }
 
-    /// A TXT file cut the way Find Chapters (Figma 1.52) shows it, under the title given there.
-    pub fn import_txt(&mut self, file_name: &str, bytes: &[u8], title: &str, chapters: Vec<formats::ParsedChapter>) -> Result<i64> {
-        let book = formats::ParsedBook { title: Some(title.to_owned()), author: None, language: None, cover: None, images: Vec::new(), chapters };
-        self.import_with(file_name, &file_sha(bytes), &FileSource::Bytes(bytes), with_pictures(book))
-    }
-
     pub(crate) fn import_with(&mut self, file_name: &str, sha: &str, source: &FileSource, book: formats::ParsedBook) -> Result<i64> {
         let key = format!("local:{}", &sha[..16]);
         let existing: Option<(i64, bool)> =
@@ -637,10 +633,15 @@ impl Store {
         for (name, img) in &images {
             self.write_atomic(&format!("content/{book_id}/{name}"), img)?;
         }
+        if let FileSource::Staged(_, staged) = source {
+            for name in &staged.pictures {
+                self.take_file(&staged.picture(name), &format!("content/{book_id}/{name}"))?;
+            }
+        }
         let file_rel = format!("books/{book_id}/{file_name}");
         match source {
             FileSource::Bytes(b) => self.write_atomic(&file_rel, b)?,
-            FileSource::Take(from) => self.take_file(from, &file_rel)?,
+            FileSource::Take(from) | FileSource::Staged(from, _) => self.take_file(from, &file_rel)?,
         }
         tx.execute("UPDATE books SET file_rel_path = ?1 WHERE id = ?2", params![file_rel, book_id])?;
         for (i, ch) in chapters.into_iter().enumerate() {
@@ -652,8 +653,15 @@ impl Store {
                 |r| r.get(0),
             )?;
             // A PDF's text comes later (Store::set_pdf_text): a long contents list must not write a file each.
-            if matches!(source, FileSource::Bytes(_)) {
-                self.write_chapter(&tx, book_id, chapter_id, ch.blocks, t)?;
+            match source {
+                FileSource::Bytes(_) => self.write_chapter(&tx, book_id, chapter_id, ch.blocks, t)?,
+                FileSource::Staged(_, staged) => {
+                    let rel = format!("content/{book_id}/{chapter_id}.zst");
+                    self.take_file(&staged.chapter(i), &rel)?;
+                    let (sha, size) = &staged.chapters[i];
+                    set_content(&tx, chapter_id, &rel, sha, *size as i64, t)?;
+                }
+                FileSource::Take(_) => {}
             }
         }
         tx.commit()?;
@@ -666,11 +674,7 @@ impl Store {
         let json = serde_json::to_vec(&ChapterDoc { v: 1, blocks })?;
         let zst = zstd::encode_all(&json[..], 3)?;
         self.write_atomic(&rel, &zst)?;
-        conn.execute(
-            "UPDATE chapters SET content_rel_path = ?1, content_sha256 = ?2, byte_size = ?3, fetched_at = ?4 WHERE id = ?5",
-            params![rel, hex(&Sha256::digest(&zst)), zst.len() as i64, t, chapter_id],
-        )?;
-        Ok(())
+        set_content(conn, chapter_id, &rel, &hex(&Sha256::digest(&zst)), zst.len() as i64, t)
     }
 
     /// Move `from` to `rel`; across filesystems it is copied, then removed.
@@ -795,13 +799,20 @@ impl Store {
     }
 }
 
+fn set_content(conn: &Connection, chapter_id: i64, rel: &str, sha: &str, size: i64, t: i64) -> Result<()> {
+    conn.execute(
+        "UPDATE chapters SET content_rel_path = ?1, content_sha256 = ?2, byte_size = ?3, fetched_at = ?4 WHERE id = ?5",
+        params![rel, sha, size, t, chapter_id],
+    )?;
+    Ok(())
+}
+
 /// What a book file is known by.
 pub fn file_sha(bytes: &[u8]) -> String {
     hex(&Sha256::digest(bytes))
 }
 
-/// Read an EPUB or TXT file: its text, and its pictures at the size they are kept. The slow part of an import, and it
-/// needs no library, so the app does it while the library stays usable.
+/// Read an EPUB or TXT file in memory (tests and small files; [crate::import::read_file] takes every kind from disk).
 pub fn read_book(bytes: &[u8]) -> Result<formats::ParsedBook> {
     if bytes.starts_with(b"%PDF-") {
         return Err(Error::Format("PDFs are added through import_pdf".into()));
@@ -824,7 +835,7 @@ fn with_pictures(mut book: formats::ParsedBook) -> formats::ParsedBook {
 /// `img/<hash>.<ext>` in `images`. A link that can't be fetched, or a local path (pickers hand over the file alone),
 /// drops its block. EPUB pictures are already in `images` and stay as they are.
 // ponytail: fetched one by one during import; a progress row if TXT files with many pictures turn up.
-fn fetch_txt_images(chapters: Vec<formats::ParsedChapter>, images: &mut Vec<(String, Vec<u8>)>) -> Vec<formats::ParsedChapter> {
+pub(crate) fn fetch_txt_images(chapters: Vec<formats::ParsedChapter>, images: &mut Vec<(String, Vec<u8>)>) -> Vec<formats::ParsedChapter> {
     let known: std::collections::HashSet<String> = images.iter().map(|(n, _)| n.clone()).collect();
     chapters
         .into_iter()

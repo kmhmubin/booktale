@@ -426,16 +426,11 @@ abstract final class Places {
       watch.cancel();
       _percent[k] = 100; // here, and going into the library
       _tell();
-      final int id;
-      if (format == 'PDF') {
-        id = await addPdf(
-          to.path,
-          name,
-          password: (wrong) async => context.mounted ? await askPdfPassword(context, name, wrong) : null,
-        );
-      } else {
-        id = (await importBookFile(fileName: name, path: to.path)).toInt();
-      }
+      final id = await addBookFile(
+        to.path,
+        name,
+        password: (wrong) async => context.mounted ? await askPdfPassword(context, name, wrong) : null,
+      );
       p.got[key] = id;
       _library.add(id);
       await _save();

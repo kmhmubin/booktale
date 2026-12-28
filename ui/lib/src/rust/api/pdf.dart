@@ -81,22 +81,23 @@ Future<bool> pdfTextDone({required PlatformInt64 bookId}) =>
 Future<void> pdfTextFailed({required PlatformInt64 bookId}) =>
     RustLib.instance.api.crateApiPdfPdfTextFailed(bookId: bookId);
 
-/// PDFs in Booktale/Local that weren't brought in before.
-Future<List<LocalPdf>> pdfLocal() => RustLib.instance.api.crateApiPdfPdfLocal();
+/// Book files in Booktale/Local that weren't brought in before.
+Future<List<LocalBook>> localBooks() =>
+    RustLib.instance.api.crateApiPdfLocalBooks();
 
 /// Copy one where it can be opened by path; returns the copy.
-Future<String> pdfLocalCopy({required String name}) =>
-    RustLib.instance.api.crateApiPdfPdfLocalCopy(name: name);
+Future<String> localBookCopy({required String name}) =>
+    RustLib.instance.api.crateApiPdfLocalBookCopy(name: name);
 
 /// Don't bring this one in again.
-Future<void> pdfLocalSeen({required String name, required BigInt size}) =>
-    RustLib.instance.api.crateApiPdfPdfLocalSeen(name: name, size: size);
+Future<void> localBookSeen({required String name, required BigInt size}) =>
+    RustLib.instance.api.crateApiPdfLocalBookSeen(name: name, size: size);
 
-class LocalPdf {
+class LocalBook {
   final String name;
   final BigInt size;
 
-  const LocalPdf({required this.name, required this.size});
+  const LocalBook({required this.name, required this.size});
 
   @override
   int get hashCode => name.hashCode ^ size.hashCode;
@@ -104,7 +105,7 @@ class LocalPdf {
   @override
   bool operator ==(Object other) =>
       identical(this, other) ||
-      other is LocalPdf &&
+      other is LocalBook &&
           runtimeType == other.runtimeType &&
           name == other.name &&
           size == other.size;

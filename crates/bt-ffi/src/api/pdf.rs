@@ -148,24 +148,24 @@ pub fn pdf_text_failed(book_id: i64) -> Result<(), String> {
     with(|s| s.set_pdf_text(book_id, None))
 }
 
-pub struct LocalPdf {
+pub struct LocalBook {
     pub name: String,
     pub size: u64,
 }
 
-/// PDFs in Booktale/Local that weren't brought in before.
-pub fn pdf_local() -> Result<Vec<LocalPdf>, String> {
-    with(|s| s.local_pdfs()).map(|v| v.into_iter().map(|(name, size)| LocalPdf { name, size }).collect())
+/// Book files in Booktale/Local that weren't brought in before.
+pub fn local_books() -> Result<Vec<LocalBook>, String> {
+    with(|s| s.local_books()).map(|v| v.into_iter().map(|(name, size)| LocalBook { name, size }).collect())
 }
 
 /// Copy one where it can be opened by path; returns the copy.
-pub fn pdf_local_copy(name: String) -> Result<String, String> {
+pub fn local_book_copy(name: String) -> Result<String, String> {
     let (from, to) = with(|s| s.open_local(&name))?;
     copy_out(from, &to).map_err(|e| e.to_string())?;
     Ok(to.display().to_string())
 }
 
 /// Don't bring this one in again.
-pub fn pdf_local_seen(name: String, size: u64) -> Result<(), String> {
+pub fn local_book_seen(name: String, size: u64) -> Result<(), String> {
     with(|s| s.mark_local_seen(&name, size))
 }

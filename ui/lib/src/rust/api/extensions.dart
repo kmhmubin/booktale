@@ -7,10 +7,10 @@ import '../frb_generated.dart';
 
 import 'package:flutter_rust_bridge/flutter_rust_bridge_for_generated.dart';
 
-// These functions are ignored because they are not marked as `pub`: `fetch`, `installed_on`, `latest`, `load_index`, `name_of`, `plugin_code`, `repo_name`, `repo_row`, `resolve`, `save`, `short`, `state`
+// These functions are ignored because they are not marked as `pub`: `fetch_logo`, `fetch`, `installed_on`, `latest`, `load_index`, `logo_path`, `logo_urls`, `name_of`, `plugin_code`, `repo_name`, `repo_row`, `resolve`, `save`, `short`, `state`
 
-/// A source's logo (PNG bytes) from its repository. None when the repository lists none; the app shows the name's
-/// first letter then.
+/// A source's logo (PNG bytes), kept on the device once it has loaded. None when it can't be had right now; the app
+/// shows the name's first letter then.
 Future<Uint8List?> sourceIcon({required String id}) =>
     RustLib.instance.api.crateApiExtensionsSourceIcon(id: id);
 

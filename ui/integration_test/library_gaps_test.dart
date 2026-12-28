@@ -1,6 +1,5 @@
 import 'dart:convert';
 import 'dart:io';
-import 'dart:typed_data';
 
 import 'package:booktale/features/browse/move_many.dart';
 import 'package:booktale/features/browse/move_options.dart';
@@ -54,11 +53,14 @@ void main() {
   const twoChapters = 'Chapter 1: The Lantern Road\n\nShe walked.\n\nChapter 2: A Debt of Salt\n\nHe paid.\n';
 
   testWidgets('Find Chapters: split choices, title, Add (Figma 1.52)', (tester) async {
+    tester.testTextInput.register(); // the phone's own keyboard can put the old text back
+    addTearDown(tester.testTextInput.unregister);
+    final file = File('${Directory.systemTemp.path}/moonlit-sword.txt')..writeAsStringSync(twoChapters);
     int? added;
     await tester.pumpWidget(
       host(
         (c) async =>
-            added = await showFindChapters(c, 'moonlit-sword.txt', Uint8List.fromList(utf8.encode(twoChapters))),
+            added = await showFindChapters(c, 'moonlit-sword.txt', file.path),
       ),
     );
     await pump(tester);

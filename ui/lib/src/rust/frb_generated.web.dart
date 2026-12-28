@@ -9,6 +9,7 @@
 import 'api/ai.dart';
 import 'api/backup.dart';
 import 'api/catalog.dart';
+import 'api/djvu.dart';
 import 'api/downloads.dart';
 import 'api/extensions.dart';
 import 'api/folder.dart';
@@ -229,6 +230,15 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
   DeviceBook dco_decode_device_book(dynamic raw);
 
   @protected
+  DjvuFile dco_decode_djvu_file(dynamic raw);
+
+  @protected
+  DjvuLink dco_decode_djvu_link(dynamic raw);
+
+  @protected
+  DjvuText dco_decode_djvu_text(dynamic raw);
+
+  @protected
   DownloadPrefs dco_decode_download_prefs(dynamic raw);
 
   @protected
@@ -331,6 +341,9 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
   List<DeviceBook> dco_decode_list_device_book(dynamic raw);
 
   @protected
+  List<DjvuLink> dco_decode_list_djvu_link(dynamic raw);
+
+  @protected
   List<DownloadedChapter> dco_decode_list_downloaded_chapter(dynamic raw);
 
   @protected
@@ -358,7 +371,7 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
   List<LibraryTag> dco_decode_list_library_tag(dynamic raw);
 
   @protected
-  List<LocalPdf> dco_decode_list_local_pdf(dynamic raw);
+  List<LocalBook> dco_decode_list_local_book(dynamic raw);
 
   @protected
   List<LoreEntry> dco_decode_list_lore_entry(dynamic raw);
@@ -486,16 +499,13 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
   LnreaderBackup dco_decode_lnreader_backup(dynamic raw);
 
   @protected
+  LocalBook dco_decode_local_book(dynamic raw);
+
+  @protected
   LocalBookDetails dco_decode_local_book_details(dynamic raw);
 
   @protected
-  LocalPdf dco_decode_local_pdf(dynamic raw);
-
-  @protected
   LocalProgress dco_decode_local_progress(dynamic raw);
-
-  @protected
-  LocalResult dco_decode_local_result(dynamic raw);
 
   @protected
   LoreEntry dco_decode_lore_entry(dynamic raw);
@@ -1010,6 +1020,15 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
   DeviceBook sse_decode_device_book(SseDeserializer deserializer);
 
   @protected
+  DjvuFile sse_decode_djvu_file(SseDeserializer deserializer);
+
+  @protected
+  DjvuLink sse_decode_djvu_link(SseDeserializer deserializer);
+
+  @protected
+  DjvuText sse_decode_djvu_text(SseDeserializer deserializer);
+
+  @protected
   DownloadPrefs sse_decode_download_prefs(SseDeserializer deserializer);
 
   @protected
@@ -1116,6 +1135,9 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
   List<DeviceBook> sse_decode_list_device_book(SseDeserializer deserializer);
 
   @protected
+  List<DjvuLink> sse_decode_list_djvu_link(SseDeserializer deserializer);
+
+  @protected
   List<DownloadedChapter> sse_decode_list_downloaded_chapter(
     SseDeserializer deserializer,
   );
@@ -1149,7 +1171,7 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
   List<LibraryTag> sse_decode_list_library_tag(SseDeserializer deserializer);
 
   @protected
-  List<LocalPdf> sse_decode_list_local_pdf(SseDeserializer deserializer);
+  List<LocalBook> sse_decode_list_local_book(SseDeserializer deserializer);
 
   @protected
   List<LoreEntry> sse_decode_list_lore_entry(SseDeserializer deserializer);
@@ -1291,16 +1313,13 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
   LnreaderBackup sse_decode_lnreader_backup(SseDeserializer deserializer);
 
   @protected
+  LocalBook sse_decode_local_book(SseDeserializer deserializer);
+
+  @protected
   LocalBookDetails sse_decode_local_book_details(SseDeserializer deserializer);
 
   @protected
-  LocalPdf sse_decode_local_pdf(SseDeserializer deserializer);
-
-  @protected
   LocalProgress sse_decode_local_progress(SseDeserializer deserializer);
-
-  @protected
-  LocalResult sse_decode_local_result(SseDeserializer deserializer);
 
   @protected
   LoreEntry sse_decode_lore_entry(SseDeserializer deserializer);
@@ -1922,6 +1941,15 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
   void sse_encode_device_book(DeviceBook self, SseSerializer serializer);
 
   @protected
+  void sse_encode_djvu_file(DjvuFile self, SseSerializer serializer);
+
+  @protected
+  void sse_encode_djvu_link(DjvuLink self, SseSerializer serializer);
+
+  @protected
+  void sse_encode_djvu_text(DjvuText self, SseSerializer serializer);
+
+  @protected
   void sse_encode_download_prefs(DownloadPrefs self, SseSerializer serializer);
 
   @protected
@@ -2069,6 +2097,9 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
   );
 
   @protected
+  void sse_encode_list_djvu_link(List<DjvuLink> self, SseSerializer serializer);
+
+  @protected
   void sse_encode_list_downloaded_chapter(
     List<DownloadedChapter> self,
     SseSerializer serializer,
@@ -2123,7 +2154,10 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
   );
 
   @protected
-  void sse_encode_list_local_pdf(List<LocalPdf> self, SseSerializer serializer);
+  void sse_encode_list_local_book(
+    List<LocalBook> self,
+    SseSerializer serializer,
+  );
 
   @protected
   void sse_encode_list_lore_entry(
@@ -2336,19 +2370,16 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
   );
 
   @protected
+  void sse_encode_local_book(LocalBook self, SseSerializer serializer);
+
+  @protected
   void sse_encode_local_book_details(
     LocalBookDetails self,
     SseSerializer serializer,
   );
 
   @protected
-  void sse_encode_local_pdf(LocalPdf self, SseSerializer serializer);
-
-  @protected
   void sse_encode_local_progress(LocalProgress self, SseSerializer serializer);
-
-  @protected
-  void sse_encode_local_result(LocalResult self, SseSerializer serializer);
 
   @protected
   void sse_encode_lore_entry(LoreEntry self, SseSerializer serializer);

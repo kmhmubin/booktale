@@ -11,6 +11,7 @@ import '../../theme/loading_cat.dart';
 import '../../theme/paper.dart';
 import '../library/library_page.dart' show BookCover, openBook;
 import '../library/spines.dart';
+import '../reader/pdf_import.dart' show bookKinds;
 import 'browse.dart' show FeedGrid, InLibraryBadge;
 import 'extensions.dart' show NovelSourcesPage;
 import 'novel_page.dart' show Synopsis;
@@ -1609,7 +1610,7 @@ class _CataloguePageState extends State<CataloguePage> {
         ],
         if (h.rows.isNotEmpty) ...[_section('Browse'), _entries(context, _p, h.rows)],
         if (h.fresh.isEmpty && _all!.entries.isEmpty && h.rows.isEmpty)
-          _note('No EPUB, PDF or TXT books here yet.', top: 20),
+          _note('No $bookKinds books here yet.', top: 20),
       ],
     ];
   }
@@ -1899,7 +1900,7 @@ class _EntriesPageState extends State<EntriesPage> {
       sub: books && n != null ? '${grouped(n)} book${n == 1 ? '' : 's'}' : null,
       slivers: [
         _box(const SizedBox(height: 14)),
-        if (f.started && f.entries.isEmpty) _note('No EPUB, PDF or TXT books here.'),
+        if (f.started && f.entries.isEmpty) _note('No $bookKinds books here.'),
         _entries(context, widget.place, f.entries, near: f.near),
         _tail(f),
       ],
@@ -2187,7 +2188,7 @@ class _FolderPageState extends State<FolderPage> {
           ],
           _box(
             Text(
-              'Only EPUB, PDF and TXT files are shown.',
+              'Only files Booktale can open are shown.',
               style: Txt.caption.copyWith(
                 fontWeight: FontWeight.w400,
                 fontVariations: const [FontVariation.weight(400)],

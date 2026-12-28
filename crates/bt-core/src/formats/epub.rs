@@ -2,13 +2,15 @@
 
 use std::collections::HashMap;
 use std::fmt;
-use std::io::{Cursor, Read};
+use std::io::{Cursor, Read, Seek};
+use std::sync::LazyLock;
 
+use regex::Regex;
 use roxmltree::{Document, Node, ParsingOptions};
 use scraper::{Html, Selector};
 use zip::ZipArchive;
 
-use super::{IMAGE, ParsedChapter, chapter, html_paragraphs};
+use super::{IMAGE, Keep, ParsedChapter, chapter, html_paragraphs};
 use crate::text::decode;
 
 /// Largest single entry we will inflate (zip-bomb guard). Real chapters are KBs, covers a few MB.
@@ -22,6 +24,7 @@ pub struct ParsedBook {
     /// Cover image bytes and file extension (`jpg`, `png`, ...).
     pub cover: Option<(Vec<u8>, String)>,
     /// Illustrations: name inside the book's content folder (`img/3.jpg`) and bytes. Image blocks point at the name.
+    /// Empty when they went to a [Keep] instead.
     pub images: Vec<(String, Vec<u8>)>,
     pub chapters: Vec<ParsedChapter>,
 }
@@ -48,13 +51,32 @@ impl fmt::Display for EpubError {
 
 impl std::error::Error for EpubError {}
 
-type Zip<'a> = ZipArchive<Cursor<&'a [u8]>>;
-
-fn read(zip: &mut Zip, path: &str) -> Option<Vec<u8>> {
-    let entry = zip.by_name(path).ok()?;
+fn read<R: Read + Seek>(zip: &mut ZipArchive<R>, path: &str) -> Option<Vec<u8>> {
+    let at = zip.index_for_name(path).or_else(|| {
+        // Zipped on a computer that doesn't mind: other capitals, or `\\` between folders.
+        let same = |n: &str| n.len() == path.len() && n.replace('\\', "/").eq_ignore_ascii_case(path);
+        (0..zip.len()).find(|&i| zip.name_for_index(i).and_then(Result::ok).is_some_and(|n| same(&n)))
+    })?;
+    let entry = zip.by_index(at).ok()?;
     let mut out = Vec::new();
     entry.take(MAX_ENTRY).read_to_end(&mut out).ok()?;
     Some(out)
+}
+
+/// Names only HTML knows (`&nbsp;`) and a bare `&` stop an XML parser: written out, the rest of the file reads fine.
+fn repaired(xml: String) -> String {
+    static LOOSE: LazyLock<Regex> = LazyLock::new(|| Regex::new(r"&(#?\w{1,10};)?").unwrap());
+    if self::xml(&xml).is_ok() {
+        return xml;
+    }
+    LOOSE
+        .replace_all(&xml, |c: &regex::Captures| match c.get(1).map(|m| m.as_str()) {
+            Some(e) if e.starts_with('#') || matches!(e, "amp;" | "lt;" | "gt;" | "quot;" | "apos;") => c[0].to_owned(),
+            Some("nbsp;") => " ".into(),
+            Some(e) => format!("&amp;{e}"),
+            None => "&amp;".into(),
+        })
+        .into_owned()
 }
 
 fn xml(text: &str) -> Result<Document<'_>, EpubError> {
@@ -121,29 +143,60 @@ fn child_text(parent: Node, name: &str) -> Option<String> {
         .filter(|s| !s.is_empty())
 }
 
+/// Every author, without the translators and illustrators listed beside them (EPUB 2 `opf:role`, EPUB 3 `refines`).
+fn authors(metadata: Node) -> Option<String> {
+    let role = |n: &Node| {
+        let refined = || {
+            let id = format!("#{}", n.attribute("id")?);
+            let meta = metadata.descendants().find(|m| m.attribute("refines") == Some(&id) && m.attribute("property") == Some("role"))?;
+            meta.text().map(|t| t.trim().to_owned())
+        };
+        n.attributes().find(|a| a.name() == "role").map(|a| a.value().to_owned()).or_else(refined)
+    };
+    let all: Vec<Node> = metadata.descendants().filter(|n| n.tag_name().name() == "creator").collect();
+    let names = |only: bool| {
+        let mut out: Vec<String> = Vec::new();
+        for n in all.iter().filter(|n| !only || role(n).is_none_or(|r| r == "aut")) {
+            let name = clean(&n.descendants().filter(|d| d.is_text()).filter_map(|d| d.text()).collect::<String>());
+            if !name.is_empty() && !out.contains(&name) {
+                out.push(name);
+            }
+        }
+        Some(out.join(", ")).filter(|n| !n.is_empty())
+    };
+    names(true).or_else(|| names(false))
+}
+
 struct Item {
     href: String,
     media_type: String,
     properties: String,
 }
 
+/// [read_epub] from memory, with the pictures.
 pub fn parse_epub(bytes: &[u8]) -> Result<ParsedBook, EpubError> {
-    let mut zip = ZipArchive::new(Cursor::new(bytes)).map_err(|_| EpubError::NotEpub)?;
-    let container = read(&mut zip, "META-INF/container.xml").ok_or(EpubError::NotEpub)?;
-    let container = decode(&container);
-    let opf_path = xml(&container)?
-        .descendants()
-        .find(|n| n.has_tag_name("rootfile") || n.tag_name().name() == "rootfile")
-        .and_then(|n| n.attribute("full-path"))
-        .map(percent_decode)
-        .ok_or_else(|| EpubError::Broken("container.xml has no rootfile".into()))?;
-    let opf_text = decode(&read(&mut zip, &opf_path).ok_or_else(|| EpubError::Broken(format!("missing {opf_path}")))?);
+    let mut images = Vec::new();
+    let book = read_epub(Cursor::new(bytes), &mut |name, bytes| images.push((name, bytes)))?;
+    Ok(ParsedBook { images, ..book })
+}
+
+pub fn read_epub<R: Read + Seek>(file: R, keep: &mut Keep) -> Result<ParsedBook, EpubError> {
+    let mut zip = ZipArchive::new(file).map_err(|_| EpubError::NotEpub)?;
+    let container = read(&mut zip, "META-INF/container.xml").map(|c| repaired(decode(&c)));
+    let named = container.as_deref().and_then(|c| {
+        let doc = xml(c).ok()?;
+        doc.descendants().find(|n| n.tag_name().name() == "rootfile").and_then(|n| n.attribute("full-path")).map(percent_decode)
+    });
+    // Without a container that says where, the package file is still in there.
+    let any = || (0..zip.len()).filter_map(|i| zip.name_for_index(i)?.ok()).map(|n| n.into_owned()).find(|n| n.to_lowercase().ends_with(".opf"));
+    let opf_path = named.filter(|p| zip.index_for_name(p).is_some()).or_else(any).ok_or(EpubError::NotEpub)?;
+    let opf_text = repaired(decode(&read(&mut zip, &opf_path).ok_or_else(|| EpubError::Broken(format!("missing {opf_path}")))?));
     let opf = xml(&opf_text)?;
     let base = dir_of(&opf_path);
 
     let metadata = opf.descendants().find(|n| n.tag_name().name() == "metadata");
     let title = metadata.and_then(|m| child_text(m, "title"));
-    let author = metadata.and_then(|m| child_text(m, "creator"));
+    let author = metadata.and_then(authors);
     let language = metadata.and_then(|m| child_text(m, "language"));
 
     let mut items: HashMap<&str, Item> = HashMap::new();
@@ -184,8 +237,8 @@ pub fn parse_epub(bytes: &[u8]) -> Result<ParsedBook, EpubError> {
         }
     }
 
-    let cover_href = cover(&opf, &items).map(|it| it.href.clone());
-    let cover = cover(&opf, &items).and_then(|it| {
+    let mut cover_href = cover(&opf, &items).map(|it| it.href.clone());
+    let mut cover = cover(&opf, &items).and_then(|it| {
         let bytes = read(&mut zip, &it.href)?;
         let ext = match it.media_type.as_str() {
             "image/png" => "png",
@@ -212,15 +265,37 @@ pub fn parse_epub(bytes: &[u8]) -> Result<ParsedBook, EpubError> {
     // (title, paragraphs). A file with no TOC entry continues the previous chapter
     // (Calibre-style splits) when the book has a TOC at all.
     let mut groups: Vec<(String, Vec<(bool, String)>)> = Vec::new();
-    let mut images: Vec<(String, Vec<u8>)> = Vec::new();
     let mut named: HashMap<String, String> = HashMap::new(); // zip path -> name
-    for it in spine {
-        let Some(raw) = read(&mut zip, &it.href) else { continue };
-        let dir = it.href.rfind('/').map_or("", |i| &it.href[..=i]);
-        let html = decode(&raw);
-        for (part, piece) in pieces(&html, frags.get(it.href.as_str())) {
+    // Comics and picture books: pages without a word. They are dropped before the first chapter of any other book.
+    let mut wordless: Vec<(bool, String)> = Vec::new();
+    for batch in spine.chunks(super::BATCH) {
+        let raw: Vec<(&Item, Vec<u8>)> = batch.iter().filter_map(|it| Some((*it, read(&mut zip, &it.href)?))).collect();
+        let read_pages = super::side_by_side(&raw, |(it, raw)| {
+            // A page can be a picture itself, with no HTML around it.
+            let html = if it.media_type.starts_with("image/") && svg_image(&decode(raw)).is_none() {
+                format!("<img src=\"/{}\"/>", it.href.replace('%', "%25").replace('#', "%23").replace('?', "%3F").replace('"', "%22"))
+            } else {
+                decode(raw)
+            };
+            pieces(&html, frags.get(it.href.as_str())).into_iter().map(|(part, piece)| (part, html_paragraphs(piece))).collect::<Vec<_>>()
+        });
+        let parts = raw.iter().zip(read_pages).flat_map(|((it, _), parts)| parts.into_iter().map(move |(part, paras)| (*it, part, paras)));
+        for (it, part, read_paras) in parts {
+            let dir = it.href.rfind('/').map_or("", |i| &it.href[..=i]);
             let mut paras = Vec::new();
-            for (heading, p) in html_paragraphs(piece) {
+            // No cover named: a first page that is only a picture is one.
+            if cover.is_none()
+                && groups.is_empty()
+                && wordless.is_empty()
+                && let [(_, only)] = read_paras.as_slice()
+                && let Some(path) = only.strip_prefix(IMAGE).map(|s| resolve(dir, s))
+                && let Some(bytes) = read(&mut zip, &path)
+                && let Some(ext) = super::picture_ext(&bytes)
+            {
+                cover = Some((bytes, ext.to_owned()));
+                cover_href = Some(path);
+            }
+            for (heading, p) in read_paras {
                 let Some(src) = p.strip_prefix(IMAGE) else {
                     paras.push((heading, p));
                     continue;
@@ -235,8 +310,8 @@ pub fn parse_epub(bytes: &[u8]) -> Result<ParsedBook, EpubError> {
                         let Some(bytes) = read(&mut zip, &path) else { continue };
                         let ext = path.rsplit_once('.').map_or("jpg", |(_, e)| e).to_ascii_lowercase();
                         let ext = if ext.len() <= 4 && ext.chars().all(|c| c.is_ascii_alphanumeric()) { ext } else { "jpg".into() };
-                        let n = format!("img/{}.{ext}", images.len());
-                        images.push((n.clone(), bytes));
+                        let n = format!("img/{}.{ext}", named.len());
+                        keep(n.clone(), bytes);
                         named.insert(path, n.clone());
                         n
                     }
@@ -244,8 +319,12 @@ pub fn parse_epub(bytes: &[u8]) -> Result<ParsedBook, EpubError> {
                 paras.push((false, format!("{IMAGE}{name}")));
             }
             let has_text = paras.iter().any(|(_, p)| !p.starts_with(IMAGE));
-            if paras.is_empty() || (!has_text && groups.is_empty()) {
-                continue; // empty page, or pictures before the first chapter (title page, cover)
+            if !has_text && groups.is_empty() {
+                wordless.extend(paras); // empty page, or pictures before the first chapter (title page, cover)
+                continue;
+            }
+            if paras.is_empty() {
+                continue;
             }
             match (part.as_ref().or(toc.get(it.href.as_str())), groups.last_mut()) {
                 (None, Some((_, prev))) if !toc.is_empty() => prev.extend(paras),
@@ -259,8 +338,11 @@ pub fn parse_epub(bytes: &[u8]) -> Result<ParsedBook, EpubError> {
             }
         }
     }
+    if groups.is_empty() && !wordless.is_empty() {
+        groups.push(("Pages".into(), wordless));
+    }
     let chapters = groups.into_iter().map(|(title, paras)| chapter(title, paras)).collect();
-    Ok(ParsedBook { title, author, language, cover, images, chapters })
+    Ok(ParsedBook { title, author, language, cover, images: Vec::new(), chapters })
 }
 
 fn cover<'a>(opf: &Document, items: &'a HashMap<&str, Item>) -> Option<&'a Item> {
@@ -282,7 +364,7 @@ fn cover<'a>(opf: &Document, items: &'a HashMap<&str, Item>) -> Option<&'a Item>
 /// The TOC: file → its first entry's title, and file → every `#fragment` entry in it (fragment, title), in order.
 type Toc = (HashMap<String, String>, HashMap<String, Vec<(String, String)>>);
 
-fn toc(zip: &mut Zip, items: &HashMap<&str, Item>, ncx_id: Option<&str>) -> Toc {
+fn toc<R: Read + Seek>(zip: &mut ZipArchive<R>, items: &HashMap<&str, Item>, ncx_id: Option<&str>) -> Toc {
     let mut map = HashMap::new();
     let mut frags: HashMap<String, Vec<(String, String)>> = HashMap::new();
     let mut add = |map: &mut HashMap<String, String>, base: &str, href: &str, title: String| {
@@ -322,7 +404,7 @@ fn toc(zip: &mut Zip, items: &HashMap<&str, Item>, ncx_id: Option<&str>) -> Toc 
     if let Some(ncx) = ncx
         && let Some(raw) = read(zip, &ncx.href)
     {
-        let text = decode(&raw);
+        let text = repaired(decode(&raw));
         if let Ok(doc) = xml(&text) {
             for point in doc.descendants().filter(|n| n.tag_name().name() == "navPoint") {
                 let label = point
@@ -526,6 +608,65 @@ pub(crate) mod tests {
         assert_eq!(book.title.as_deref(), Some("Old Book"));
         assert_eq!(book.cover, Some((b"png".to_vec(), "png".into())));
         assert_eq!(book.chapters.iter().map(|c| c.title.as_str()).collect::<Vec<_>>(), ["Prologue", "Chapter 1"]);
+    }
+
+    fn book(manifest: &str, spine: &str, meta: &str, files: &[(&str, &[u8])]) -> ParsedBook {
+        let opf = format!(
+            r#"<?xml version="1.0"?><package xmlns="http://www.idpf.org/2007/opf" xmlns:opf="http://www.idpf.org/2007/opf" version="3.0"><metadata xmlns:dc="http://purl.org/dc/elements/1.1/">{meta}</metadata><manifest>{manifest}</manifest><spine>{spine}</spine></package>"#
+        );
+        let mut all: Vec<(&str, &[u8])> = vec![("OEBPS/content.opf", opf.as_bytes())];
+        all.extend(files);
+        parse_epub(&epub(&all)).unwrap()
+    }
+
+    const PNG: &[u8] = b"\x89PNG\r\n\x1a\nrest";
+
+    /// No container, a bare `&` and `&nbsp;` in the metadata, two authors and a translator, a file with other capitals.
+    #[test]
+    fn untidy_packages_still_open() {
+        let b = book(
+            r#"<item id="a" href="Text/A.xhtml" media-type="application/xhtml+xml"/>"#,
+            r#"<itemref idref="a"/>"#,
+            r##"<dc:title>Salt &nbsp;& Smoke</dc:title><dc:creator id="t">Tia Trans</dc:creator><meta refines="#t" property="role" scheme="marc:relators">trl</meta>
+               <dc:creator opf:role="aut">Ann</dc:creator><dc:creator>Bob</dc:creator><dc:creator opf:role="ill">Cy</dc:creator>"##,
+            &[("OEBPS/text/a.xhtml", &page("<p>Hi.</p>"))],
+        );
+        assert_eq!((b.title.as_deref(), b.author.as_deref()), (Some("Salt & Smoke"), Some("Ann, Bob")));
+        assert_eq!(b.chapters.len(), 1);
+    }
+
+    #[test]
+    fn svg_pages_math_and_an_undeclared_cover() {
+        let svg = |f: &str| page(&format!(r#"<div><svg xmlns="http://www.w3.org/2000/svg" xmlns:xlink="http://www.w3.org/1999/xlink" viewBox="0 0 9 9"><image width="9" xlink:href="{f}"/></svg></div>"#));
+        let x = "application/xhtml+xml";
+        let b = book(
+            &format!(r#"<item id="a" href="a.xhtml" media-type="{x}"/><item id="b" href="b.xhtml" media-type="{x}"/><item id="c" href="c.xhtml" media-type="{x}"/>"#),
+            r#"<itemref idref="a"/><itemref idref="b"/><itemref idref="c"/>"#,
+            "",
+            &[
+                ("OEBPS/a.xhtml", &svg("1.png")),
+                ("OEBPS/b.xhtml", &page(r#"<p>Sum <math xmlns="http://www.w3.org/1998/Math/MathML" alttext="x+y"><mi>x</mi></math> or <math><mi>z</mi></math>.</p>"#)),
+                ("OEBPS/c.xhtml", &svg("2.png")),
+                ("OEBPS/1.png", PNG),
+                ("OEBPS/2.png", PNG),
+            ],
+        );
+        assert_eq!(b.cover, Some((PNG.to_vec(), "png".into())));
+        assert_eq!(b.images.len(), 1, "the cover isn't a page too");
+        let blocks: Vec<_> = b.chapters.iter().flat_map(|c| &c.blocks).collect();
+        assert!(matches!(blocks[0], ReaderBlock::Paragraph { text, .. } if text == "Sum x+y or z."), "{blocks:?}");
+        assert!(matches!(blocks[1], ReaderBlock::Image { .. }));
+    }
+
+    #[test]
+    fn books_of_pictures_keep_their_pages() {
+        let b = book(
+            r#"<item id="c" href="1.png" media-type="image/png" properties="cover-image"/><item id="a" href="a.xhtml" media-type="application/xhtml+xml"/><item id="b" href="2 b.png" media-type="image/png"/>"#,
+            r#"<itemref idref="a"/><itemref idref="b"/>"#,
+            "<dc:title>Comic</dc:title>",
+            &[("OEBPS/a.xhtml", &page(r#"<img src="3.png"/>"#)), ("OEBPS/1.png", PNG), ("OEBPS/2 b.png", PNG), ("OEBPS/3.png", PNG)],
+        );
+        assert_eq!((b.chapters.len(), b.chapters[0].blocks.len(), b.images.len()), (1, 2, 2));
     }
 
     #[test]

@@ -51,6 +51,17 @@ pub fn shrink_all(images: &mut [(String, Vec<u8>)]) {
     });
 }
 
+/// A source's logo as PNG, at most 192 px a side. `None` when it isn't a picture (a site's error page).
+pub fn logo(bytes: &[u8]) -> Option<Vec<u8>> {
+    let mut img = image::load_from_memory(bytes).ok()?;
+    if img.width().max(img.height()) > 192 {
+        img = img.resize(192, 192, FilterType::Triangle);
+    }
+    let mut out = Vec::new();
+    img.into_rgba8().write_to(&mut Cursor::new(&mut out), ImageFormat::Png).ok()?;
+    Some(out)
+}
+
 /// A cover cropped to 2:3 and shrunk to `w` x `h` RGBA pixels, for reading its colours. `None` when it isn't a picture
 /// this library decodes (SVG).
 pub fn cover_pixels(bytes: &[u8], w: u32, h: u32) -> Option<Vec<u8>> {
@@ -87,6 +98,16 @@ mod tests {
             let img = image::load_from_memory(bytes).unwrap();
             assert_eq!((name.as_str(), img.width()), (i.to_string().as_str(), if i % 2 == 0 { 1600 } else { 300 }));
         }
+    }
+
+    #[test]
+    fn logos_come_out_as_small_png() {
+        let side = |b: &[u8]| image::load_from_memory_with_format(&logo(b).unwrap(), ImageFormat::Png).unwrap().width();
+        assert_eq!((side(&png(600, 600)), side(&png(96, 96))), (192, 96));
+        let mut ico = Cursor::new(Vec::new());
+        image::RgbaImage::new(48, 48).write_to(&mut ico, ImageFormat::Ico).unwrap();
+        assert_eq!(side(ico.get_ref()), 48);
+        assert!(logo(b"<!doctype html>").is_none());
     }
 
     #[test]

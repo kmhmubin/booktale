@@ -303,27 +303,21 @@ class _LibraryPageState extends State<LibraryPage> {
   }
 
   Future<void> _addBookFile() async {
-    final files = await FilePicker.pickFiles(type: FileType.custom, allowedExtensions: ['epub', 'txt', 'pdf']);
+    final files = await FilePicker.pickFiles(); // any file: Android greys out kinds it doesn't know (FB2, DjVu, AZW3)
     if (files.isEmpty) return;
     setState(() => _importing = true);
     for (final f in files) {
       try {
-        if (isPdf(f.name)) {
-          // By path, never into memory: a PDF can be hundreds of MB.
-          await addPdf(
+        // By path, never into memory: a book can be hundreds of MB.
+        if (f.name.toLowerCase().endsWith('.txt')) {
+          // Text File — Find Chapters (Figma 1.52): check the split first.
+          if (!mounted || await showFindChapters(context, f.name, f.xFile.path) == null) continue;
+        } else {
+          await addBookFile(
             f.xFile.path,
             f.name,
             password: (wrong) async => mounted ? askPdfPassword(context, f.name, wrong) : null,
           );
-          if (mounted) Toast.show(context, 'Added ${f.name}', icon: 'tick', done: true);
-          continue;
-        }
-        final bytes = await f.xFile.readAsBytes();
-        if (f.name.toLowerCase().endsWith('.txt')) {
-          // Text File — Find Chapters (Figma 1.52): check the split first.
-          if (!mounted || await showFindChapters(context, f.name, bytes) == null) continue;
-        } else {
-          await importBook(fileName: f.name, bytes: bytes);
         }
         if (mounted) Toast.show(context, 'Added ${f.name}', icon: 'tick', done: true);
       } catch (e) {
@@ -723,7 +717,7 @@ class _LibraryPageState extends State<LibraryPage> {
             'Touch and hold a novel in your library, then choose Move to Shelf.',
           )
         // Figma 1.8 also offers Browse and Restore; those buttons arrive with their phases.
-        : ('Your Library Is Empty', 'Add an EPUB, PDF or TXT file from your device.');
+        : ('Your Library Is Empty', 'Add a book from your device: $bookKinds.');
     return Center(
       child: Padding(
         padding: const EdgeInsets.fromLTRB(40, 0, 40, 120),

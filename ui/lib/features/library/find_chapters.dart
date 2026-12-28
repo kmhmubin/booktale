@@ -1,5 +1,3 @@
-import 'dart:typed_data';
-
 import 'package:material_ui/material_ui.dart';
 
 import '../../src/rust/api/library.dart';
@@ -19,8 +17,8 @@ const _splits = {
 const _encodings = ['UTF-8', 'UTF-16LE', 'GBK', 'Big5', 'EUC-KR', 'Shift_JIS', 'windows-1251', 'windows-1252'];
 
 /// Text File — Find Chapters (Figma 1.52): how a TXT file splits, before it's added. Returns the new book id,
-/// or null on Cancel.
-Future<int?> showFindChapters(BuildContext context, String fileName, Uint8List bytes) async {
+/// or null on Cancel. The file at [path] is our own copy; adding takes it.
+Future<int?> showFindChapters(BuildContext context, String fileName, String path) async {
   var split = 'headings';
   var lines = 200; // for 'lines'
   var pattern = ''; // for 'pattern': a line starting this way begins a chapter
@@ -30,12 +28,12 @@ Future<int?> showFindChapters(BuildContext context, String fileName, Uint8List b
     _ => split,
   }; // bt-ffi's split names
   String? encoding; // null = the found one
-  var p = await txtPreview(fileName: fileName, bytes: bytes, split: arg());
+  var p = await txtPreview(fileName: fileName, path: path, split: arg());
   var title = p.title;
   if (!context.mounted) return null;
 
   Future<void> reload(StateSetter setState) async {
-    final next = await txtPreview(fileName: fileName, bytes: bytes, split: arg(), encoding: encoding);
+    final next = await txtPreview(fileName: fileName, path: path, split: arg(), encoding: encoding);
     setState(() => p = next);
   }
 
@@ -56,7 +54,7 @@ Future<int?> showFindChapters(BuildContext context, String fileName, Uint8List b
     confirmKey: const Key('find-chapters-add'),
     onConfirm: (sheet) async {
       try {
-        final id = await importTxt(fileName: fileName, bytes: bytes, title: title, split: arg(), encoding: encoding);
+        final id = await importTxt(fileName: fileName, path: path, title: title, split: arg(), encoding: encoding);
         if (sheet.mounted) Navigator.of(sheet).pop(id.toInt());
       } catch (e) {
         if (sheet.mounted) Toast.show(sheet, 'Couldn’t add $fileName: $e');

@@ -6,7 +6,7 @@ import 'package:material_ui/material_ui.dart';
 import '../../src/rust/api/folder.dart';
 import '../../theme/components.dart';
 import '../library/library_page.dart' show libraryChanged;
-import '../reader/pdf_import.dart' show PdfText, bringLocalPdfs;
+import '../reader/pdf_import.dart' show PdfText, bringLocalFiles;
 
 /// The Booktale folder (Downloads, Backups, Local, Logs) the person picks with the system folder picker. Kotlin side:
 /// android/.../Folder.kt; moving: crates/bt-core/src/folder.rs.
@@ -47,16 +47,11 @@ Future<bool> _move(BuildContext context, bool toPicked, String? where) async {
   }
 }
 
-/// EPUB, TXT and PDF files dropped in Booktale/Local come into the library.
+/// Book files dropped in Booktale/Local come into the library.
 Future<void> bringLocalBooks() async {
   try {
-    final r = await importLocal();
-    if (r.added > 0) libraryChanged.value++;
-    if (await bringLocalPdfs() > 0) libraryChanged.value++;
+    if (await bringLocalFiles() > 0) libraryChanged.value++;
     PdfText.start(); // and any whose words weren't read before the app closed
-    for (final f in r.failed) {
-      logLine("Local: $f isn't a readable EPUB or TXT");
-    }
   } catch (e) {
     logLine('Local: $e');
   }

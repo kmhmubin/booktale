@@ -16,20 +16,37 @@ pub(crate) fn state() -> Result<State, String> {
     Ok(s)
 }
 
-/// A source's logo (PNG bytes) from its repository. None when the repository lists none; the app shows the name's
-/// first letter then.
+/// A source's logo (PNG bytes), kept on the device once it has loaded. None when it can't be had right now; the app
+/// shows the name's first letter then.
 pub fn source_icon(id: String) -> Option<Vec<u8>> {
-    let s = state().ok()?;
-    // Installed entries saved before logos existed have none: fall back to any listing.
+    std::fs::read(logo_path(&id).ok()?).ok().or_else(|| fetch_logo(&state().ok()?, &id))
+}
+
+/// Named by the id's hash: ids come from repositories, so they can't be trusted as file names.
+fn logo_path(id: &str) -> Result<std::path::PathBuf, String> {
+    with(|s| Ok(s.path(&format!("logos/{}.png", sha256_hex(id.as_bytes())))))
+}
+
+fn fetch_logo(s: &State, id: &str) -> Option<Vec<u8>> {
+    let png = logo_urls(s, id).iter().find_map(|u| bt_core::picture::logo(&fetch(u).ok()?))?;
+    let path = logo_path(id).ok()?;
+    let _ = std::fs::create_dir_all(path.parent()?).and_then(|_| std::fs::write(&path, &png));
+    Some(png)
+}
+
+/// Where `id`'s logo may be: the repository it was installed from (which may be gone), any other that lists it, then,
+/// for an installed source, the website's own icon.
+fn logo_urls(s: &State, id: &str) -> Vec<String> {
+    let own = s.installed.get(id);
     let listings = s.repos.iter().flat_map(|r| r.index.iter().flat_map(|i| i.plugins.iter()).map(move |e| (r.url.as_str(), e)));
-    let (repo, icon) = s
-        .installed
-        .get(&id)
-        .map(|i| (i.repo.as_str(), &i.entry))
-        .into_iter()
-        .chain(listings.filter(|(_, e)| e.id == id))
-        .find_map(|(r, e)| Some((r, e.icon.as_deref()?)))?;
-    fetch(&resolve(repo, icon).ok()?).ok()
+    let mut urls: Vec<String> = Vec::new();
+    for (repo, e) in own.map(|i| (i.repo.as_str(), &i.entry)).into_iter().chain(listings.filter(|(_, e)| e.id == id)) {
+        urls.extend(e.icon.as_deref().and_then(|icon| resolve(repo, icon).ok()).filter(|u| !urls.contains(u)));
+    }
+    if let Some(i) = own {
+        urls.extend(["/apple-touch-icon.png", "/favicon.ico"].iter().filter_map(|p| resolve(&i.entry.base_url, p).ok()));
+    }
+    urls
 }
 
 fn save(s: &State) -> Result<(), String> {
@@ -186,6 +203,7 @@ pub fn extension_install(id: String) -> Result<(), String> {
 pub fn extensions_update_all() -> Result<u32, String> {
     let mut s = state()?;
     let mut n = 0;
+    let mut updated = Vec::new();
     let ids: Vec<String> = s.installed.keys().cloned().collect();
     for id in ids {
         let Some((repo, e)) = latest(&s, &id).map(|(u, e)| (u.to_owned(), e.clone())) else { continue };
@@ -197,10 +215,13 @@ pub fn extensions_update_all() -> Result<u32, String> {
         let repo_trusted = s.repos.iter().any(|r| r.url == repo && r.trusted);
         let trusted = old.trusted && repo_trusted && !widens(&old.entry, &e);
         let code = plugin_code(&repo, &e)?;
+        updated.push(id.clone());
         s.installed.insert(id, Installed { entry: e, repo, code, trusted });
         n += 1;
     }
     save(&s)?;
+    // Their logos may have changed too; the old ones show until then.
+    std::thread::spawn(move || updated.iter().for_each(|id| drop(fetch_logo(&s, id))));
     Ok(n)
 }
 
@@ -409,6 +430,26 @@ mod tests {
         assert_eq!(latest(&s, &id).map(|(u, _)| u), Some("trusted"));
         let s = State { installed: Default::default(), repos: vec![repo("other", false, "9.0.0")] };
         assert!(latest(&s, &id).is_none(), "not installed: an untrusted listing is no update source");
+    }
+
+    /// A source whose repository is gone still finds its logo.
+    #[test]
+    fn logos_are_looked_for_everywhere() {
+        let with_icon = |icon: Option<&str>| Entry { icon: icon.map(str::to_owned), ..sample() };
+        let repo = |url: &str| Repo {
+            url: url.into(),
+            trusted: true,
+            official: false,
+            index: Some(Index { name: String::new(), plugins: vec![with_icon(Some("icons/x.png"))] }),
+        };
+        let own = Installed { entry: with_icon(None), repo: "http://gone.test/index.json".into(), code: String::new(), trusted: true };
+        let s = State { installed: [("x".to_owned(), own)].into(), repos: vec![repo("https://a.test/r/index.json")] };
+        assert_eq!(
+            logo_urls(&s, "x"),
+            ["https://a.test/r/icons/x.png", "https://x.test/apple-touch-icon.png", "https://x.test/favicon.ico"]
+        );
+        let s = State { installed: Default::default(), ..s };
+        assert_eq!(logo_urls(&s, "x"), ["https://a.test/r/icons/x.png"], "a site is asked only once its source is installed");
     }
 
     /// A new library has no sources and no repository; one from an early version loses the repository it came

@@ -1,6 +1,7 @@
 pub mod ai;
 pub mod backup;
 pub mod catalog;
+pub mod djvu;
 pub mod downloads;
 pub mod extensions;
 pub mod folder;

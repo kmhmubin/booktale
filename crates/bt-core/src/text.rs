@@ -53,7 +53,8 @@ pub fn decode_as(bytes: &[u8], label: Option<&str>) -> (String, &'static encodin
         .or(bom_enc)
         .unwrap_or_else(|| detect_encoding(bytes));
     let text = enc.decode_without_bom_handling(bytes).0.into_owned();
-    (text.replace("\r\n", "\n").replace('\r', "\n"), enc)
+    // Copied only when it must be: a file can be tens of MB.
+    (if text.contains('\r') { text.replace("\r\n", "\n").replace('\r', "\n") } else { text }, enc)
 }
 
 /// Lines at most this long, three or more in a block, are kept as separate paragraphs

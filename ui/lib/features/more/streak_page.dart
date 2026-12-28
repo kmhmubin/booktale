@@ -1,5 +1,4 @@
 import 'package:flutter/services.dart';
-import 'package:flutter_svg/flutter_svg.dart';
 import 'package:material_ui/material_ui.dart';
 
 import '../../src/rust/api/stats.dart';
@@ -93,8 +92,8 @@ class _StreakPageState extends State<StreakPage> {
               width: 96,
               height: 96,
               decoration: BoxDecoration(color: Paper.accentTint, shape: BoxShape.circle),
-              padding: const EdgeInsets.all(14),
-              child: GolpoArt('cat'),
+              alignment: Alignment.center,
+              child: const Golpo('Welcome', size: 86, circle: false),
             ),
           ],
         ),
@@ -433,9 +432,9 @@ class _StreakGoalPageState extends State<StreakGoalPage> {
               child: Container(
                 width: 110,
                 height: 110,
-                padding: const EdgeInsets.all(16),
+                alignment: Alignment.center,
                 decoration: BoxDecoration(color: Paper.accentTint, shape: BoxShape.circle),
-                child: GolpoArt('cat'),
+                child: const Golpo('Welcome', size: 100, circle: false),
               ),
             ),
             const SizedBox(height: 28),
@@ -520,13 +519,7 @@ class DayCompletePage extends StatelessWidget {
           padding: EdgeInsets.fromLTRB(16, pad.top + 60, 16, pad.bottom + 20),
           child: Column(
             children: [
-              SizedBox(
-                height: 140,
-                child: SvgPicture.asset(
-                  'assets/golpo/cat.svg',
-                  colorFilter: ColorFilter.mode(Paper.onInverse, BlendMode.srcIn),
-                ),
-              ),
+              const Golpo('Celebrate', size: 180, circle: false),
               const Spacer(),
               Text('$streak', style: Txt.largeTitle.copyWith(fontSize: 120, height: 1, color: Paper.onInverse)),
               const SizedBox(height: 16),

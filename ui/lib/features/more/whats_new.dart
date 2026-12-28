@@ -26,7 +26,7 @@ const releases = <({String version, String? date, Notes notes})>[
     notes: [
       ('New', [
         'First alpha: expect rough edges, and tell us about them in Report a Problem.',
-        'Read EPUB, PDF and TXT files from your device, in pages or scroll, on paper themes.',
+        'Read EPUB, PDF, Kindle (MOBI, AZW3), FB2, DjVu and TXT files from your device, in pages or scroll, on paper themes.',
         'Have any chapter read aloud with Listen; the paragraph being read is highlighted.',
         'Statistics, streaks and daily goals, with widgets for your home screen.',
         'Connect your own Calibre, Kavita, Komga or BookOrbit library and read from it.',

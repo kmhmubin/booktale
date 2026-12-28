@@ -1,10 +1,15 @@
-//! Book files -> chapters of `ReaderBlock`s: TXT, EPUB and PDF (its text, read by PDFium in the app).
+//! Book files -> chapters of `ReaderBlock`s: TXT, EPUB, FB2, Kindle (MOBI, AZW3), and PDF and DjVu (their text, read
+//! page by page in the app).
 
 mod epub;
+mod fb2;
 mod html;
+mod mobi;
 mod pdf;
 
-pub use epub::{EpubError, ParsedBook, parse_epub};
+pub use epub::{EpubError, ParsedBook, parse_epub, read_epub};
+pub use fb2::{is_fb2, read_fb2, zipped_fb2};
+pub use mobi::{is_mobi, read_mobi};
 pub use html::html_paragraphs;
 pub use pdf::{PdfLine, PdfMark, PdfPage, PdfPart, PdfText, page_starts, parse_pdf, pdf_lines, pdf_parts};
 
@@ -26,6 +31,115 @@ pub const IMAGE: char = '\u{FFFC}';
 pub const MAX_BLOCK_CHARS: usize = 800;
 /// Files without chapter headings are cut into parts of about this many characters.
 const PART_CHARS: usize = 20_000;
+
+/// Takes each picture as it is read (its name in the book's content folder, its bytes), so a book's pictures are
+/// never all in memory at once.
+pub type Keep<'a> = dyn FnMut(String, Vec<u8>) + 'a;
+
+/// Why an FB2 or Kindle file can't be read.
+#[derive(Debug, Clone, PartialEq)]
+pub enum BadBook {
+    NotBook,
+    /// Kindle DRM.
+    Locked,
+    /// Amazon's newest format, only for its own apps.
+    Kfx,
+    Damaged(&'static str),
+}
+
+impl std::fmt::Display for BadBook {
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        match self {
+            BadBook::NotBook => f.write_str("this isn't a book file Booktale can read"),
+            BadBook::Locked => f.write_str("this Kindle book is DRM-protected and can't be opened"),
+            BadBook::Kfx => f.write_str("this is a Kindle KFX file, which only Amazon's apps can open"),
+            BadBook::Damaged(why) => write!(f, "damaged book file: {why}"),
+        }
+    }
+}
+
+/// Chapters read side by side at a time; between batches their pictures are handed on.
+const BATCH: usize = 64;
+
+/// `f` of each item, in order, over all cores: reading HTML is most of the work of adding a long book.
+fn side_by_side<T: Sync, R: Send>(items: &[T], f: impl Fn(&T) -> R + Sync) -> Vec<R> {
+    let next = std::sync::atomic::AtomicUsize::new(0);
+    let work = || {
+        let mut done = Vec::new();
+        while let Some((i, item)) = Some(next.fetch_add(1, std::sync::atomic::Ordering::Relaxed)).and_then(|i| Some((i, items.get(i)?))) {
+            done.push((i, f(item)));
+        }
+        done
+    };
+    let threads = std::thread::available_parallelism().map_or(4, |n| n.get()).min(8).min(items.len());
+    let mut all: Vec<(usize, R)> = std::thread::scope(|s| {
+        let others: Vec<_> = (1..threads).map(|_| s.spawn(work)).collect();
+        let mut all = work();
+        others.into_iter().for_each(|t| all.extend(t.join().unwrap_or_else(|e| std::panic::resume_unwind(e))));
+        all
+    });
+    all.sort_by_key(|(i, _)| *i);
+    all.into_iter().map(|(_, r)| r).collect()
+}
+
+/// A picture's extension by its bytes; `None` when it isn't one.
+fn picture_ext(bytes: &[u8]) -> Option<&'static str> {
+    image::guess_format(bytes).ok()?.extensions_str().first().copied()
+}
+
+/// Whitespace collapsed, invisible marks gone.
+fn tidy(s: &str) -> String {
+    s.replace(['\u{FEFF}', '\u{200B}', '\u{2060}', '\u{AD}'], "").split_whitespace().collect::<Vec<_>>().join(" ")
+}
+
+/// Chapters from titled and untitled groups of paragraphs. Without any title, a book in several pieces gets "Section
+/// 1"…, and one in a single piece is cut at its headings, else by length.
+fn split_untitled(mut groups: Vec<(Option<String>, Vec<(bool, String)>)>) -> Vec<ParsedChapter> {
+    // Pictures before the first words are the cover and title page; a book of pictures alone keeps them all.
+    let words = |(_, ps): &(Option<String>, Vec<(bool, String)>)| ps.iter().any(|(_, p)| !p.starts_with(IMAGE));
+    let first = groups.iter().position(words).unwrap_or(0);
+    groups.drain(..first);
+    let titled = groups.iter().any(|(t, _)| t.is_some());
+    let groups = match <[_; 1]>::try_from(groups) {
+        Ok([(None, paras)]) => return cut(paras),
+        Ok(one) => one.into(),
+        Err(many) => many,
+    };
+    groups
+        .into_iter()
+        .enumerate()
+        .map(|(i, (title, paras))| {
+            let head = || paras.iter().find(|(h, _)| *h).map(|(_, t)| t.clone());
+            let title = title.or_else(head).unwrap_or_else(|| if titled && i == 0 { "Start".into() } else { format!("Section {}", i + 1) });
+            chapter(title, paras)
+        })
+        .collect()
+}
+
+fn cut(paras: Vec<(bool, String)>) -> Vec<ParsedChapter> {
+    let starts = |(h, p): &(bool, String)| *h || is_heading_by(p, &HEADING);
+    let heads = paras.iter().filter(|p| starts(p)).count();
+    let mut groups: Vec<(Option<String>, Vec<(bool, String)>)> = Vec::new();
+    let mut size = 0;
+    for p in paras {
+        let new = if heads > 1 { starts(&p) && groups.last().is_none_or(|(_, ps)| ps.iter().any(|q| !starts(q))) } else { size >= PART_CHARS };
+        if new || groups.is_empty() {
+            groups.push(((heads > 1 && starts(&p)).then(|| p.1.clone()), Vec::new()));
+            size = 0;
+        }
+        size += p.1.chars().count();
+        groups.last_mut().unwrap().1.push(p);
+    }
+    let n = groups.len();
+    groups
+        .into_iter()
+        .enumerate()
+        .map(|(i, (title, ps))| {
+            let title = title.unwrap_or_else(|| if heads > 1 { "Start".into() } else if n == 1 { "Whole Book".into() } else { format!("Part {}", i + 1) });
+            chapter(title, ps)
+        })
+        .collect()
+}
 
 #[derive(Debug, Clone, PartialEq)]
 pub struct ParsedChapter {

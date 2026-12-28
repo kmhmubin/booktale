@@ -115,14 +115,6 @@ struct LocalPrefs {
     seen: Vec<String>,
 }
 
-/// What [Store::import_local] did.
-#[derive(Debug, Default, PartialEq)]
-pub struct LocalImport {
-    pub added: Vec<i64>,
-    /// Files that aren't readable books (named, so the app can say which).
-    pub failed: Vec<String>,
-}
-
 const LOG_DAYS: i64 = 7;
 
 impl Store {
@@ -295,27 +287,6 @@ impl Store {
         let mut prefs: LocalPrefs = self.group("local")?;
         prefs.seen.push(format!("{name}:{size}"));
         self.set_group("local", &prefs)
-    }
-
-    /// EPUB and TXT files dropped in `Local` that aren't in the library yet come in. Each file is brought in once;
-    /// one removed from the library later stays removed.
-    pub fn import_local(&mut self) -> Result<LocalImport> {
-        let mut prefs: LocalPrefs = self.group("local")?;
-        let mut out = LocalImport::default();
-        for e in self.list_rel("Local") {
-            let lower = e.name.to_lowercase();
-            let key = format!("{}:{}", e.name, e.size);
-            if e.dir || !(lower.ends_with(".epub") || lower.ends_with(".txt")) || prefs.seen.contains(&key) {
-                continue;
-            }
-            prefs.seen.push(key);
-            match self.read_rel(&format!("Local/{}", e.name)).and_then(|b| self.import_bytes(&e.name, &b)) {
-                Ok(id) => out.added.push(id),
-                Err(_) => out.failed.push(e.name),
-            }
-        }
-        self.set_group("local", &prefs)?;
-        Ok(out)
     }
 
     /// One line in today's log (`Logs/booktale-2026-12-21.log`), in the phone's time (`offset` seconds from UTC).
@@ -495,11 +466,12 @@ mod tests {
         std::fs::create_dir_all(picked.join("Local")).unwrap();
         std::fs::write(picked.join("Local/My Book.txt"), "Chapter 1\n\nHello there.\n").unwrap();
         std::fs::write(picked.join("Local/notes.pdf"), "x").unwrap();
-        std::fs::write(picked.join("Local/empty.epub"), "").unwrap();
-        let r = s.import_local().unwrap();
-        assert_eq!(r.added.len(), 1);
-        assert_eq!(r.failed, ["empty.epub"]);
-        assert_eq!(s.import_local().unwrap(), LocalImport::default(), "not again");
+        std::fs::write(picked.join("Local/photo.jpg"), "x").unwrap();
+        let mut names = s.local_books().unwrap();
+        names.sort();
+        assert_eq!(names, [("My Book.txt".to_owned(), 24), ("notes.pdf".to_owned(), 1)]);
+        s.mark_local_seen("notes.pdf", 1).unwrap();
+        assert_eq!(s.local_books().unwrap().len(), 1, "not again");
     }
 
     #[test]

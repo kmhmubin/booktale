@@ -329,7 +329,7 @@ class _PdfReaderPageState extends State<PdfReaderPage> {
     if (!_wantText) return;
     setState(() => _wantText = false);
     if (view.state == 1) return _readAsText();
-    Toast.show(context, 'This PDF has no text to read. Its pages are pictures.', icon: 'alert');
+    Toast.show(context, 'This book has no text to read. Its pages are pictures.', icon: 'alert');
   }
 
   // --- search ---
@@ -606,7 +606,7 @@ class _PdfReaderPageState extends State<PdfReaderPage> {
     loadingBannerBuilder: (_, _, _) =>
         _opening > 0 ? const SizedBox.shrink() : const Center(child: LoadingCat(width: 132)),
     errorBannerBuilder: (_, _, _, _) =>
-        _problem('Couldn’t Open This PDF', 'The file is damaged. Remove it and add it again.'),
+        _problem('Couldn’t Open This Book', 'The file is damaged. Remove it and add it again.'),
     viewerOverlayBuilder: (context, size, handleLinkTap) => [
       if (!_paged && _pages > 3)
         PdfViewerScrollThumb(
@@ -635,12 +635,12 @@ class _PdfReaderPageState extends State<PdfReaderPage> {
   @override
   Widget build(BuildContext context) {
     final view = _view;
-    if (_error != null) return _problem('Couldn’t Open This PDF', '$_error');
+    if (_error != null) return _problem('Couldn’t Open This Book', '$_error');
     if (view == null) return Scaffold(backgroundColor: Paper.bg, body: const SizedBox.expand());
     final path = view.path;
     if (path == null) {
       return _problem(
-        'This PDF Isn’t on This Device',
+        'This Book Isn’t on This Device',
         'Add the file again from Library to keep reading where you were.',
       );
     }
@@ -671,7 +671,7 @@ class _PdfReaderPageState extends State<PdfReaderPage> {
                 Positioned.fill(
                   key: const Key('pdf-viewer'),
                   child: PdfViewer(
-                    PdfDocumentRefFile(path, key: PdfDocumentRefKey(path, [_opening])),
+                    PagesRef(path, _opening),
                     key: ValueKey(_opening),
                     controller: _pdf,
                     initialPageNumber: _page + 1,
@@ -816,7 +816,7 @@ class _PdfReaderPageState extends State<PdfReaderPage> {
                   cursorColor: p.accent,
                   style: Txt.body.copyWith(color: p.fg),
                   decoration: InputDecoration.collapsed(
-                    hintText: 'Search this PDF',
+                    hintText: 'Search this book',
                     hintStyle: Txt.body.copyWith(color: p.fg2),
                   ),
                 ),

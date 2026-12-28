@@ -32,7 +32,7 @@ type Result<T> = std::result::Result<T, CatalogError>;
 /// A file Booktale can open.
 #[derive(Debug, Clone, PartialEq)]
 pub struct BookFile {
-    /// "EPUB", "PDF" or "TXT".
+    /// A name from [crate::import::format_of].
     pub format: String,
     pub url: String,
     pub size: Option<u64>,
@@ -272,9 +272,11 @@ fn format_of(kind: &str, url: &Url) -> Option<&'static str> {
         "application/epub+zip" => Some("EPUB"),
         "application/pdf" => Some("PDF"),
         "text/plain" => Some("TXT"),
-        "" | "application/octet-stream" => {
-            [("EPUB", ".epub"), ("PDF", ".pdf"), ("TXT", ".txt")].into_iter().find(|(_, e)| path.ends_with(e)).map(|f| f.0)
-        }
+        "application/x-mobipocket-ebook" => Some("MOBI"),
+        "application/x-mobi8-ebook" | "application/vnd.amazon.mobi8-ebook" | "application/vnd.amazon.ebook" => Some("AZW3"),
+        "image/vnd.djvu" | "image/x-djvu" | "image/x.djvu" | "image/djvu" => Some("DJVU"),
+        k if k.contains("fb2") || k.contains("fictionbook") => Some("FB2"),
+        "" | "application/octet-stream" | "application/zip" => crate::import::format_of(&path).map(|f| f.1),
         _ => None,
     }
 }
@@ -293,7 +295,7 @@ fn untangle(title: &str, list: &str) -> Option<String> {
     Some(if rest.is_empty() { t } else { rest }.to_owned())
 }
 
-/// None for a book with no file Booktale opens (comics, Kindle files).
+/// None for a book with no file Booktale opens (comics, audiobooks).
 fn entry(n: Node, base: &Url) -> Option<Entry> {
     let mut e = Entry { id: child(n, "id").unwrap_or_default(), title: child(n, "title")?, ..Entry::default() };
     let authors: Vec<String> = named(n, "author").filter_map(|a| child(a, "name")).collect();
@@ -327,7 +329,7 @@ fn entry(n: Node, base: &Url) -> Option<Entry> {
     // The larger picture: a thumbnail is often smaller than a cover on a phone.
     // Kavita gives a library a picture's address even when it has none.
     e.cover = large.or(e.cover).filter(|c| !c.contains("/library-cover"));
-    e.files.sort_by_key(|f| ["EPUB", "PDF", "TXT"].iter().position(|x| *x == f.format));
+    e.files.sort_by_key(|f| crate::import::format_rank(&f.format));
     if e.files.is_empty() && (offered || e.href.is_none()) {
         return None;
     }
@@ -814,7 +816,7 @@ mod tests {
         assert_eq!(h.rows.len(), 1, "the publishers stay a row");
         let b = &h.fresh[0];
         assert_eq!((b.author.as_deref(), b.about.as_str()), (Some("Jane Austen"), "A story.\nOf sense."));
-        assert_eq!(b.files.iter().map(|f| f.format.as_str()).collect::<Vec<_>>(), ["EPUB", "PDF"], "no Kindle file");
+        assert_eq!(b.files.iter().map(|f| f.format.as_str()).collect::<Vec<_>>(), ["EPUB", "MOBI", "PDF"]);
         assert_eq!(b.cover.as_deref(), Some(format!("{root}/get/cover/1").as_str()));
 
         let people = groups(&h.facets[0].href).unwrap();

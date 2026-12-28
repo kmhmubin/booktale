@@ -57,22 +57,34 @@ fn open_store(data_dir: String) -> Result<Store, String> {
 
 /// Import an EPUB or TXT file's bytes; `file_name` is the fallback title. Returns the book id.
 pub fn import_book(file_name: String, bytes: Vec<u8>) -> Result<i64, String> {
-    add_book(&file_name, &bytes)
-}
-
-/// [import_book] from a file on disk, so a large one isn't carried through Dart.
-pub fn import_book_file(file_name: String, path: String) -> Result<i64, String> {
-    add_book(&file_name, &std::fs::read(path).map_err(|e| e.to_string())?)
-}
-
-/// The file is read without the library, so the app can use it meanwhile.
-fn add_book(file_name: &str, bytes: &[u8]) -> Result<i64, String> {
-    let sha = bt_core::storage::file_sha(bytes);
+    let sha = bt_core::storage::file_sha(&bytes);
     if let Some(id) = with(|s| s.has_file(&sha))? {
         return Ok(id);
     }
-    let book = bt_core::storage::read_book(bytes).map_err(|e| e.to_string())?;
-    with(|s| s.import_read(file_name, &sha, bytes, book))
+    let book = bt_core::storage::read_book(&bytes).map_err(|e| e.to_string())?;
+    with(|s| s.import_read(&file_name, &sha, &bytes, book))
+}
+
+/// Add the EPUB, FB2, Kindle or TXT file at `path`, which is taken (moved), so it must be ours: a picker's copy, never
+/// the person's original. Read a piece at a time, and without the library, so the app can use it meanwhile.
+pub fn import_book_file(file_name: String, path: String) -> Result<i64, String> {
+    let path = std::path::Path::new(&path);
+    add_file(&file_name, path, |tmp| bt_core::import::read_file(path, &file_name, tmp))
+}
+
+fn add_file(
+    file_name: &str,
+    path: &std::path::Path,
+    read: impl FnOnce(&std::path::Path) -> bt_core::storage::Result<bt_core::import::Staged>,
+) -> Result<i64, String> {
+    let sha = bt_core::pdf::pdf_sha(path).map_err(|e| e.to_string())?;
+    if let Some(id) = with(|s| s.has_file(&sha))? {
+        let _ = std::fs::remove_file(path);
+        return Ok(id);
+    }
+    let tmp = with(|s| Ok(s.staging_dir()))?;
+    let staged = read(&tmp).map_err(|e| e.to_string())?;
+    with(|s| s.import_staged(file_name, &sha, path, staged))
 }
 
 /// Text File — Find Chapters (Figma 1.52): how a TXT file splits with the chosen options.
@@ -104,23 +116,27 @@ fn txt_split(split: &str) -> bt_core::formats::TxtSplit {
     }
 }
 
-pub fn txt_preview(file_name: String, bytes: Vec<u8>, split: String, encoding: Option<String>) -> TxtPreview {
+pub fn txt_preview(file_name: String, path: String, split: String, encoding: Option<String>) -> Result<TxtPreview, String> {
+    let bytes = std::fs::read(path).map_err(|e| e.to_string())?;
     let p = bt_core::formats::parse_txt_with(&bytes, txt_split(&split), encoding.as_deref());
     let stem = std::path::Path::new(&file_name).file_stem().map_or_else(|| "Untitled".into(), |s| s.to_string_lossy().replace(['_', '-'], " "));
-    TxtPreview {
+    Ok(TxtPreview {
         count: p.chapters.len() as u32,
         first: p.chapters.iter().take(3).map(|c| c.title.clone()).collect(),
         heading: p.heading,
         encoding: p.encoding.to_owned(),
         found_encoding: bt_core::text::detect_encoding(&bytes).name().to_owned(),
         title: stem.trim().to_owned(),
-    }
+    })
 }
 
-/// Add a TXT file as Find Chapters shows it. Returns the book id.
-pub fn import_txt(file_name: String, bytes: Vec<u8>, title: String, split: String, encoding: Option<String>) -> Result<i64, String> {
-    let p = bt_core::formats::parse_txt_with(&bytes, txt_split(&split), encoding.as_deref());
-    with(|s| s.import_txt(&file_name, &bytes, &title, p.chapters))
+/// Add a TXT file as Find Chapters shows it; the file at `path` is taken. Returns the book id.
+pub fn import_txt(file_name: String, path: String, title: String, split: String, encoding: Option<String>) -> Result<i64, String> {
+    let path = std::path::Path::new(&path);
+    add_file(&file_name, path, |tmp| {
+        let chapters = bt_core::formats::parse_txt_with(&std::fs::read(path)?, txt_split(&split), encoding.as_deref()).chapters;
+        bt_core::import::stage(tmp, |_| Ok(bt_core::import::txt_book(Some(title), chapters)))
+    })
 }
 
 pub struct BookItem {

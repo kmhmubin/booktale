@@ -16,6 +16,7 @@ import '../../theme/paper.dart';
 import '../browse/for_you.dart' show contentOn, mainGenres, setContent, setTaste, tastePicks, webGenres;
 import '../more/backup_page.dart' show backupWhen;
 import '../more/import_backup.dart';
+import '../more/settings_extras.dart' show SvgPictureAppIcon;
 import '../more/sync.dart';
 import '../../src/rust/api/sync.dart';
 
@@ -306,7 +307,7 @@ class _Welcome extends StatelessWidget {
         padding: const EdgeInsets.only(top: 24),
         child: ClipRRect(
           borderRadius: BorderRadius.circular(14),
-          child: const GolpoArt('app-icon', width: 64, height: 64),
+          child: const SvgPictureAppIcon(size: 64),
         ),
       ),
       title: 'Welcome to Booktale',
@@ -318,7 +319,7 @@ class _Welcome extends StatelessWidget {
               point(
                 'book-open',
                 'Every story in one place',
-                'Novels from community sources and your own EPUB and PDF files, in one calm library.',
+                'Novels from community sources and your own book files, in one calm library.',
               ),
               point('wifi-off', 'Read anywhere', 'Download chapters and keep reading on a plane or the train.'),
               point('user', 'Yours alone', 'No account and no ads. Your library stays on your device.'),
@@ -377,7 +378,7 @@ class _Folder extends StatelessWidget {
             children: [
               row('download', 'Downloads', 'Chapters you save to read offline'),
               row('cloud-download', 'Backups', 'Your library, saved once a day'),
-              row('folder', 'Local', 'Drop EPUB, PDF or TXT files here to add them'),
+              row('folder', 'Local', 'Drop EPUB, PDF, Kindle and other books here'),
               row('list', 'Logs', 'What went wrong, to attach to a report'),
             ],
           ),

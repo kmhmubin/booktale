@@ -2,6 +2,7 @@ import 'dart:math';
 
 import 'package:material_ui/material_ui.dart';
 
+import 'golpo.dart' show Kitten;
 import 'paper.dart';
 
 /// The loading animation: a black cat galloping after a ball of yarn. [width] sets the size; from [_yarnFrom] up
@@ -24,7 +25,10 @@ const _yarnFrom = 72.0;
 
 class _LoadingCatState extends State<LoadingCat> with SingleTickerProviderStateMixin {
   // One loop is [LoadingCatPainter.strides] strides, so a blink can come round less often than a stride.
-  late final _c = AnimationController(vsync: this, duration: const Duration(milliseconds: 560 * LoadingCatPainter.strides));
+  late final _c = AnimationController(
+    vsync: this,
+    duration: const Duration(milliseconds: 560 * LoadingCatPainter.strides),
+  );
 
   @override
   void didChangeDependencies() {
@@ -68,11 +72,9 @@ class LoadingCatPainter extends CustomPainter {
 
   static const strides = 6;
   static const stillAt = 0.25 / strides; // fully stretched
-  static Size box(bool yarn) => yarn ? const Size(132, 66) : const Size(98, 66);
+  static Size box(bool yarn) => yarn ? const Size(134, 76) : const Size(98, 76);
 
-  static const _ground = 60.0;
-  static const _fur = Color(0xFF1B1714), _farFur = Color(0xFF38312B);
-  static const _edge = Color(0xFFFFFFFF), _amber = Color(0xFFF2B32C);
+  static const _ground = 70.0;
   static const _wool = Color(0xFFDDA92F), _woolLine = Color(0xFF9A6E12);
 
   @override
@@ -85,127 +87,100 @@ class LoadingCatPainter extends CustomPainter {
     final flat = color != null;
 
     // Spine: longer when stretched, arched when gathered; nose up on the push, down on the landing.
-    final y = 38 - 5 * air;
-    final hip = Offset(31 - 2.5 * stretch, y + 1.6 * push);
-    final chest = Offset(56 + 2.5 * stretch, y - 1 - 2.2 * push);
-    final arch = Offset((hip.dx + chest.dx) / 2, (hip.dy + chest.dy) / 2 - 3 + 5 * stretch);
+    final y = 51 - 4.5 * air;
+    final hip = Offset(33 - 2.5 * stretch, y + 1.4 * push);
+    final chest = Offset(52 + 2.5 * stretch, y - 1 - 2 * push);
+    final arch = Offset((hip.dx + chest.dx) / 2, (hip.dy + chest.dy) / 2 - 2.5 + 4 * stretch);
     final body = Path()
       ..moveTo(hip.dx, hip.dy)
       ..quadraticBezierTo(arch.dx, arch.dy, chest.dx, chest.dy);
 
     // The head trails the body a little and moves less, as a cat's does.
     final late = a - 0.5;
-    final headAt = Offset(69 + 2 * sin(late), 25.5 - 3 * sin(late) * sin(late) - 1.4 * cos(late));
-    final tilt = -0.07 * cos(late);
-    final ears = 0.16 * sin(2 * a - 0.9); // flop against the bounce
+    final headAt = Offset(69 + 2 * sin(late), 33.5 - 3 * sin(late) * sin(late) - 1.4 * cos(late));
+    final tilt = 0.05 - 0.07 * cos(late);
+    final ears = 0.14 + 0.13 * sin(2 * a - 0.9); // blown back, flopping against the bounce
 
     if (!flat) {
       final shade = Paint()..color = Color.fromRGBO(0, 0, 0, 0.16 - 0.06 * air);
-      canvas.drawOval(Rect.fromCenter(center: const Offset(46, _ground + 2.6), width: 56 - 8 * air, height: 4), shade);
+      canvas.drawOval(
+        Rect.fromCenter(center: const Offset(48, _ground + 2.8), width: 58 - 8 * air, height: 4.4),
+        shade,
+      );
       if (yarn) _paintYarn(canvas, a, shade);
     }
 
     final tail = _tail(hip, a);
     final far = [_leg(hip, a + 0.55, hind: true, far: true), _leg(chest, a + 0.55, hind: false, far: true)];
     final near = [_leg(hip, a, hind: true), _leg(chest, a, hind: false)];
-    final head = _head(headAt, tilt, ears);
+    final head = Kitten.head(headAt, tilt, ears);
+    final neck = headAt + const Offset(-6, 13.2);
 
-    // Everything twice: first a little fatter in white, which makes the sticker edge, then the fur.
-    for (final grow in [if (!flat) 3.6, 0.0]) {
+    for (final grow in [if (!flat) Kitten.grow, 0.0]) {
       final edge = grow > 0;
-      final fur = color ?? (edge ? _edge : _fur);
-      Paint line(double w, [Color? c]) => Paint()
-        ..color = c ?? fur
-        ..style = PaintingStyle.stroke
-        ..strokeCap = StrokeCap.round
-        ..strokeJoin = StrokeJoin.round
-        ..strokeWidth = w + grow;
+      final fur = color ?? (edge ? Kitten.edge : Kitten.fur);
+      Paint line(double w, [Color? c]) => Kitten.line(c ?? fur, w + grow);
       for (final leg in far) {
-        canvas.drawPath(leg, line(6.4, edge || flat ? null : _farFur));
+        canvas.drawPath(leg, line(8, edge || flat ? null : Kitten.farFur));
       }
-      canvas.drawPath(tail, line(4.6));
+      canvas.drawPath(tail, line(6.4));
       for (final leg in near) {
-        canvas.drawPath(leg, line(7));
+        canvas.drawPath(leg, line(8.8));
       }
-      canvas.drawPath(body, line(20));
+      canvas.drawPath(body, line(21));
+      if (!edge && !flat) {
+        canvas.drawPath(
+          Path()
+            ..moveTo(neck.dx - 9.5, neck.dy - 3.5)
+            ..quadraticBezierTo(neck.dx - 1, neck.dy + 4.6, neck.dx + 9, neck.dy + 2.4),
+          Kitten.line(Kitten.collar, 3.4),
+        );
+      }
       canvas.drawPath(head, Paint()..color = fur);
-      canvas.drawPath(head, line(3));
+      canvas.drawPath(head, line(1.6));
     }
+    if (flat) return;
 
-    if (!flat) _paintFace(canvas, headAt, tilt);
+    // Light along the back.
+    canvas.drawPath(body.shift(const Offset(-1, -7.4)), Kitten.line(Kitten.sheen, 1.7));
+    Kitten.bellAt(canvas, neck + const Offset(3.5, 3), 0.5 * sin(a - 1));
+    final blink = (t.value - 0.7).abs() < 0.018;
+    Kitten.face(canvas, headAt, tilt, ears, look: 3.4, open: blink ? 0 : 1);
   }
 
-  /// Hip or shoulder to paw. The paw stays down while its pair works and swings forward lifted.
+  /// Hip or shoulder to paw: short and round, as a kitten's. The paw stays down while its pair works and swings
+  /// forward lifted.
   static Path _leg(Offset top, double a, {required bool hind, bool far = false}) {
     final s = sin(a), c = cos(a);
     final lift = max(0.0, hind ? -c : c), swing = lift * lift;
     final root = top + Offset(hind ? -1 : 2, 4);
-    final reach = hind ? -14 * s + 1 : 14 * s + 1;
-    final paw = Offset(root.dx + reach + (far ? 2 : 0), _ground - 3.5 - 8 * swing - 5 * s * s);
+    final reach = hind ? -12 * s + 1 : 12 * s + 1;
+    final paw = Offset(root.dx + reach + (far ? 2 : 0), _ground - 4.4 - 6 * swing - 4.5 * s * s);
     // Hind knees bend forward, elbows back; a folded leg bends more.
-    final bend = (hind ? 1 : -1) * (3 + 5 * swing);
+    final bend = (hind ? 1 : -1) * (2 + 4 * swing);
     final knee = Offset.lerp(root, paw, 0.5)! + Offset(bend, 0);
     return Path()
       ..moveTo(root.dx, root.dy)
       ..quadraticBezierTo(knee.dx, knee.dy, paw.dx, paw.dy)
-      ..relativeLineTo(1.8, 0.2); // toes
+      ..relativeLineTo(2, 0.2); // toes
   }
 
-  /// A wave running down the tail, wider toward the tip.
+  /// Held up behind, a wave running to the tip.
   static Path _tail(Offset hip, double a) {
     final path = Path()..moveTo(hip.dx - 5, hip.dy - 3);
-    for (var i = 1; i <= 12; i++) {
-      final u = i / 12;
-      final wave = 5 * u * sin(a - 2.6 * u - 0.6);
-      path.lineTo(hip.dx - 5 - 21 * u + 3 * u * u, hip.dy - 3 - 15 * u * u - 2 * u + wave);
+    for (var i = 1; i <= 14; i++) {
+      final u = i / 14;
+      final wave = 4.5 * u * sin(a - 2.4 * u - 0.6);
+      path.lineTo(hip.dx - 5 - 17 * u + 6 * u * u * u + 0.4 * wave, hip.dy - 3 - 25 * u * u - 1 * u + wave);
     }
     return path;
-  }
-
-  static Path _head(Offset at, double tilt, double ears) {
-    Path ear(double x, double lean) {
-      final m = Matrix4.translationValues(x, -6, 0)..rotateZ(lean);
-      return (Path()
-            ..moveTo(-5.6, 2)
-            ..lineTo(-0.6, -11.5)
-            ..lineTo(5.6, 1)
-            ..close())
-          .transform(m.storage);
-    }
-
-    var p = Path()..addRRect(RRect.fromRectAndRadius(Rect.fromCenter(center: Offset.zero, width: 27, height: 20), const Radius.elliptical(12.5, 10)));
-    p = Path.combine(PathOperation.union, p, ear(-7.2, -0.2 - ears));
-    p = Path.combine(PathOperation.union, p, ear(6.4, 0.08 - ears));
-    return p.transform((Matrix4.translationValues(at.dx, at.dy, 0)..rotateZ(tilt)).storage);
-  }
-
-  /// Amber ring eyes, turned toward the yarn; they shut for a moment once a loop.
-  void _paintFace(Canvas canvas, Offset at, double tilt) {
-    final blink = (t.value - 0.7).abs() < 0.018;
-    canvas
-      ..save()
-      ..translate(at.dx, at.dy)
-      ..rotate(tilt);
-    final ring = Paint()
-      ..color = _amber
-      ..style = PaintingStyle.stroke
-      ..strokeCap = StrokeCap.round
-      ..strokeWidth = 1.9;
-    for (final x in const [-1.6, 8.8]) {
-      if (blink) {
-        canvas.drawArc(Rect.fromCenter(center: Offset(x, 0), width: 6, height: 4), 0.2, pi - 0.4, false, ring);
-      } else {
-        canvas.drawOval(Rect.fromCenter(center: Offset(x, 0.6), width: x > 0 ? 5.6 : 6.4, height: 6.6), ring);
-      }
-    }
-    canvas.restore();
   }
 
   /// The ball rolls just out of reach, its loose end trailing along the ground under the cat.
   void _paintYarn(Canvas canvas, double a, Paint shade) {
     const r = 11.0;
     final hop = 2.6 * sin(a / 2).abs();
-    final at = Offset(116 + 2 * sin(a / 3), _ground + 2 - r - hop);
+    final at = Offset(117 + 2 * sin(a / 3), _ground + 2 - r - hop);
     canvas.drawOval(Rect.fromCenter(center: Offset(at.dx, _ground + 2.6), width: 19 - hop, height: 3.4), shade);
 
     final end = Path()..moveTo(at.dx - 3, at.dy + r - 1);
@@ -224,7 +199,7 @@ class LoadingCatPainter extends CustomPainter {
     );
 
     canvas
-      ..drawCircle(at, r + 1.8, Paint()..color = _edge)
+      ..drawCircle(at, r + Kitten.grow / 2, Paint()..color = Kitten.edge)
       ..drawCircle(at, r, Paint()..color = _wool)
       ..save()
       ..translate(at.dx, at.dy)
@@ -319,7 +294,9 @@ class _CatRefreshState extends State<CatRefresh> {
                   top: widget.top - 48 * (1 - v),
                   left: 0,
                   right: 0,
-                  child: IgnorePointer(child: Opacity(opacity: v, child: cat)),
+                  child: IgnorePointer(
+                    child: Opacity(opacity: v, child: cat),
+                  ),
                 ),
           child: Center(
             child: Container(

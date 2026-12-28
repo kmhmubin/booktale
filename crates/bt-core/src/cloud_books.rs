@@ -19,7 +19,7 @@ pub struct CloudItem {
     pub id: String,
     pub name: String,
     pub folder: bool,
-    /// Files: "EPUB", "PDF" or "TXT".
+    /// Files: a name from [crate::import::format_of].
     pub format: String,
     pub size: u64,
     /// Folders: how much is inside, when the service says.
@@ -27,12 +27,11 @@ pub struct CloudItem {
 }
 
 fn item(id: String, name: String, folder: bool, size: u64, count: Option<u32>) -> Option<CloudItem> {
-    let (stem, end) = name.rsplit_once('.').unwrap_or((&name, ""));
-    let format = end.to_uppercase();
     if folder {
         return Some(CloudItem { id, name, folder, format: String::new(), size, count });
     }
-    ["EPUB", "PDF", "TXT"].contains(&format.as_str()).then(|| CloudItem { id, name: stem.to_owned(), folder, format, size, count })
+    let (stem, format) = crate::import::format_of(&name)?;
+    Some(CloudItem { id, name: stem.to_owned(), folder, format: format.to_owned(), size, count })
 }
 
 fn ms(req: reqwest::blocking::RequestBuilder) -> Result<reqwest::blocking::Response, CloudError> {

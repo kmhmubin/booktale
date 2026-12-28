@@ -1,6 +1,6 @@
 """Synthetic PDFs for ui/integration_test/pdf_test.dart: many kinds, and sizes up to 417 MB and 5,000 pages.
 
-    python3 tools/make_test_pdfs.py <out dir> <part>     part: kinds big60 big300 p2000 p5000 poster
+    python3 tools/make_test_pdfs.py <out dir> <part>     part: kinds pdf20 big60 big300 p2000 p5000 poster
 
 Parts don't depend on each other, so run them side by side. Needs pycairo, Pango (gi), Pillow and Ghostscript.
 """
@@ -81,9 +81,42 @@ def kinds():
     gs('-sOwnerPassword=own','-dEncryptionR=3','-dKeyLength=128','-dPermissions=-64','-o',D+'owner_only.pdf',D+'outline.pdf')
     gs('-dCompatibilityLevel=1.7','-dWriteXRefStm=true','-dWriteObjStms=true','-o',D+'objstm17.pdf',D+'headings.pdf')
     b=open(D+'outline.pdf','rb').read(); open(D+'truncated.pdf','wb').write(b[:len(b)*6//10]); open(D+'badxref.pdf','wb').write(b.replace(b'startxref',b'startxxxx'))
-    open(D+'empty.pdf','wb'); open(D+'fake.pdf','wb').write(b'This is a text file, not a PDF.\n'*20); open(D+'junkhead.pdf','wb').write(b'\r\n\r\njunk\n'+b)
+    pdf20(); open(D+'empty.pdf','wb'); open(D+'fake.pdf','wb').write(b'This is a text file, not a PDF.\n'*20); open(D+'junkhead.pdf','wb').write(b'\r\n\r\njunk\n'+b)
+def pdf20():
+    """PDF 2.0 as new programs write it: objects in compressed streams, an xref stream, AES-256 (R6) with a password."""
+    import hashlib, zlib
+    def aes(bits,key,iv,data,pad=False): return subprocess.run(['openssl','enc',f'-aes-{bits}-cbc','-K',key.hex(),'-iv',iv.hex(),*([] if pad else ['-nopad'])],input=data,capture_output=True,check=True).stdout
+    def h(pw,salt,u=b''): # ISO 32000-2, algorithm 2.B
+        k=hashlib.sha256(pw+salt+u).digest(); i=0
+        while True:
+            e=aes(128,k[:16],k[16:32],(pw+k+u)*64); k=[hashlib.sha256,hashlib.sha384,hashlib.sha512][sum(e[:16])%3](e).digest(); i+=1
+            if i>=64 and e[-1]<=i-32: return k[:32]
+    key=os.urandom(32); s=[os.urandom(8) for _ in range(4)]; z=bytes(16)
+    U=h(b'open123',s[0])+s[0]+s[1]; UE=aes(256,h(b'open123',s[1]),z,key)
+    O=h(b'own',s[2],U)+s[2]+s[3]; OE=aes(256,h(b'own',s[3],U),z,key)
+    perms=aes(256,key,z,b'\xfc\xff\xff\xff\xff\xff\xff\xffTadb'+os.urandom(4)) # one block, so CBC with a zero IV is ECB
+    n=12; inner={1:b'<</Type/Catalog/Pages 2 0 R/Outlines 4 0 R/Version/2.0>>',2:b'<</Type/Pages/Count %d/Kids[%s]>>'%(n,b' '.join(b'%d 0 R'%(10+2*i) for i in range(n))),
+        3:b'<</Type/Font/Subtype/Type1/BaseFont/Helvetica/Encoding/WinAnsiEncoding>>',4:b'<</Type/Outlines/First 5 0 R/Last 6 0 R/Count 2>>',
+        5:b'<</Title(The First Part)/Parent 4 0 R/Next 6 0 R/Dest[10 0 R/Fit]>>',6:b'<</Title(The Second Part)/Parent 4 0 R/Prev 5 0 R/Dest[22 0 R/Fit]>>'}
+    outer={}
+    for i in range(n):
+        inner[10+2*i]=b'<</Type/Page/Parent 2 0 R/MediaBox[0 0 420 595]/Contents %d 0 R/Resources<</Font<</F 3 0 R>>>>>>'%(11+2*i)
+        outer[11+2*i]=b'BT /F 12 Tf 48 540 Td 18 TL '+b''.join(b'(Page %d, line %d: the river kept its own quiet counsel.) Tj T* '%(i+1,l+1) for l in range(24))+b'ET'
+    f=open(D+'pdf20locked.pdf','wb'); f.write(b'%PDF-2.0\n%\xe2\xe3\xcf\xd3\n'); at={}
+    def stream(no,extra,data,lock=True):
+        data=zlib.compress(data)
+        if lock: iv=os.urandom(16); data=iv+aes(256,key,iv,data,True)
+        at[no]=f.tell(); f.write(b'%d 0 obj\n<</Length %d/Filter/FlateDecode%s>>stream\n'%(no,len(data),extra)+data+b'\nendstream\nendobj\n')
+    for no,d in outer.items(): stream(no,b'',d)
+    head,body,order=b'',b'',list(inner)
+    for no in order: head+=b'%d %d '%(no,len(body)); body+=inner[no]+b' '
+    stream(50,b'/Type/ObjStm/N %d/First %d'%(len(order),len(head)),head+body)
+    x=lambda b:b'<'+b.hex().encode()+b'>'
+    at[51]=f.tell(); f.write(b'51 0 obj\n<</Filter/Standard/V 5/R 6/Length 256/P -4/CF<</StdCF<</CFM/AESV3/AuthEvent/DocOpen/Length 32>>>>/StmF/StdCF/StrF/StdCF/U %s/UE %s/O %s/OE %s/Perms %s>>\nendobj\n'%tuple(map(x,(U,UE,O,OE,perms))))
+    at[52]=f.tell(); rows=b''.join(b'\2'+(50).to_bytes(4,'big')+bytes([order.index(i)]) if i in inner else b'\1'+at[i].to_bytes(4,'big')+b'\0' if i in at else bytes(6) for i in range(53))
+    stream(52,b'/Type/XRef/W[1 4 1]/Size 53/Root 1 0 R/Encrypt 51 0 R/ID[<%s><%s>]'%((b'ab'*16,)*2),rows,False); f.write(b'startxref\n%d\n%%%%EOF\n'%at[52]); f.close()
 P=sys.argv[2]
-{'kinds':kinds,'big60':lambda:scans('big60.pdf',90,1654,2339),'big300':lambda:scans('big300.pdf',400,1654,2339,88),'p2000':lambda:novel('p2000.pdf',80,25),'p5000':lambda:novel('p5000.pdf',250,20,outline=False),
+{'kinds':kinds,'pdf20':pdf20,'big60':lambda:scans('big60.pdf',90,1654,2339),'big300':lambda:scans('big300.pdf',400,1654,2339,88),'p2000':lambda:novel('p2000.pdf',80,25),'p5000':lambda:novel('p5000.pdf',250,20,outline=False),
  'poster':lambda:scans('hires.pdf',6,5000,7000,92,3)}[P]()
 if P=='big60': # 80 different pictures: Ghostscript stores equal ones once
     scans('unique.pdf',80,1654,2339,85,80); gs('-sOwnerPassword=own','-sUserPassword=open123','-dEncryptionR=3','-dKeyLength=128','-dPassThroughJPEGImages=true','-dAutoRotatePages=/None','-o',D+'biglocked.pdf',D+'unique.pdf'); os.remove(D+'unique.pdf')
