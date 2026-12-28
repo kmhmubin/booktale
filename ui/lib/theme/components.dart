@@ -53,9 +53,26 @@ class Pressable extends StatefulWidget {
 
 class _PressableState extends State<Pressable> {
   var _down = false;
+  final _since = Stopwatch();
+  Timer? _letGo;
 
   void _hold(bool down) {
-    if (_down != down) setState(() => _down = down);
+    _letGo?.cancel();
+    if (_down == down) return;
+    // In a list Flutter reports a quick tap's down and up together: held a moment, or nothing would show.
+    final left = Motion.tap - _since.elapsed;
+    if (!down && left > Duration.zero) {
+      _letGo = Timer(left, () => setState(() => _down = false));
+      return;
+    }
+    if (down) _since..reset()..start();
+    setState(() => _down = down);
+  }
+
+  @override
+  void dispose() {
+    _letGo?.cancel();
+    super.dispose();
   }
 
   @override
@@ -83,7 +100,7 @@ class _PressableState extends State<Pressable> {
               scale: _down && !still ? (widget.glass ? 0.94 : 0.97) : 1,
               duration: d,
               curve: Motion.curve,
-              child: AnimatedOpacity(opacity: _down && !widget.glass ? 0.7 : 1, duration: d, child: widget.child),
+              child: AnimatedOpacity(opacity: _down && !widget.glass ? 0.7 : 1, duration: d, curve: Motion.curve, child: widget.child),
             )
           : AnimatedContainer(duration: d, color: _down ? fill : fill.withValues(alpha: 0), child: widget.child),
     );
@@ -233,16 +250,17 @@ class Glass extends StatelessWidget {
         ),
       );
     }
+    final off = LiquidScope.isOff(context), fill = solid(color ?? p.glass);
     return DecoratedBox(
       decoration: BoxDecoration(borderRadius: r, boxShadow: Paper.glassShadow),
       child: ClipRRect(
         borderRadius: r,
         child: BackdropFilter(
-          enabled: frosted,
+          enabled: frosted && !off,
           filter: ImageFilter.blur(sigmaX: 12, sigmaY: 12),
           child: DecoratedBox(
             decoration: BoxDecoration(
-              color: solid(color ?? p.glass),
+              color: off ? fill.withValues(alpha: 1) : fill, // under a fade its own shadow would show through
               borderRadius: r,
               border: Border.all(color: p.glassBorder, width: 0.5),
             ),
@@ -627,7 +645,19 @@ class Segments extends StatelessWidget {
       height: 38,
       padding: const EdgeInsets.all(3),
       decoration: BoxDecoration(color: p.fill, borderRadius: BorderRadius.circular(19)),
-      child: Row(
+      child: Stack(
+        fit: StackFit.expand,
+        children: [
+          SlidingDrop(
+            index: index,
+            count: labels.length,
+            decoration: BoxDecoration(
+              color: p.segmentOn,
+              borderRadius: BorderRadius.circular(16),
+              boxShadow: const [BoxShadow(color: Color(0x1F000000), offset: Offset(0, 2), blurRadius: 6)],
+            ),
+          ),
+          Row(
         children: [
           for (var i = 0; i < labels.length; i++)
             Expanded(
@@ -638,16 +668,7 @@ class Segments extends StatelessWidget {
                   key: Key('segment-${labels[i].toLowerCase()}'),
                   behavior: HitTestBehavior.opaque,
                   onTap: () => onChanged(i),
-                  child: AnimatedContainer(
-                    duration: Motion.quick,
-                    alignment: Alignment.center,
-                    decoration: i == index
-                        ? BoxDecoration(
-                            color: p.segmentOn,
-                            borderRadius: BorderRadius.circular(16),
-                            boxShadow: const [BoxShadow(color: Color(0x1F000000), offset: Offset(0, 2), blurRadius: 6)],
-                          )
-                        : null,
+                  child: Center(
                     child: Row(
                       mainAxisSize: MainAxisSize.min,
                       children: [
@@ -675,9 +696,31 @@ class Segments extends StatelessWidget {
               ),
             ),
         ],
+          ),
+        ],
       ),
     );
   }
+}
+
+/// The raised piece under the chosen one of [count] equal parts (segments, tabs): it slides to the next.
+class SlidingDrop extends StatelessWidget {
+  const SlidingDrop({super.key, required this.index, required this.count, required this.decoration});
+
+  final int index, count;
+  final Decoration decoration;
+
+  @override
+  Widget build(BuildContext context) => AnimatedAlign(
+    duration: MediaQuery.disableAnimationsOf(context) ? Duration.zero : Motion.drop,
+    curve: Motion.glide,
+    alignment: AlignmentDirectional(count < 2 ? 0 : index / (count - 1) * 2 - 1, 0),
+    child: FractionallySizedBox(
+      widthFactor: 1 / count,
+      heightFactor: 1,
+      child: DecoratedBox(decoration: decoration),
+    ),
+  );
 }
 
 const _months = ['Jan', 'Feb', 'Mar', 'Apr', 'May', 'Jun', 'Jul', 'Aug', 'Sep', 'Oct', 'Nov', 'Dec'];
@@ -875,6 +918,7 @@ class _BtSwitchState extends State<BtSwitch> {
       toggled: on,
       child: AnimatedContainer(
         duration: Motion.quick,
+        curve: Motion.curve,
         width: 51,
         height: 31,
         padding: const EdgeInsets.all(2),
@@ -1078,8 +1122,10 @@ double sheetGap(BuildContext context) =>
 /// iOS: inside the home-indicator inset, like the system tab bar (22 above the edge on Face ID phones).
 /// Android 3-button navigation (inset 48): 8 clear of the buttons. Gesture navigation (inset 24): 10
 /// clear of the handle, as iOS leaves over the home indicator. No inset at all: 20.
-double barBottom(BuildContext context) {
-  final inset = MediaQuery.paddingOf(context).bottom;
+double barBottom(BuildContext context) => barAbove(MediaQuery.paddingOf(context).bottom);
+
+/// [barBottom] over a system bar [inset] high.
+double barAbove(double inset) {
   if (defaultTargetPlatform == TargetPlatform.iOS) return max(inset - 12, 20);
   return inset >= 40 ? inset + 8 : max(inset + 4, 20);
 }
@@ -1101,7 +1147,8 @@ class NavFadeObserver extends NavigatorObserver {
 
   @override
   void didPop(Route<dynamic> route, Route<dynamic>? previousRoute) {
-    if (_counts(route)) overlays.value--;
+    // Once the dim has gone too: under it the fade is a light strip.
+    if (_counts(route)) (route as ModalRoute).completed.whenComplete(() => overlays.value--);
   }
 
   @override
@@ -1316,7 +1363,7 @@ Future<T?> showBtSheet<T>(
       barrierDismissible: true,
       barrierLabel: 'Close',
       barrierColor: palette.dim,
-      transitionDuration: Paper.eink ? Duration.zero : Motion.page,
+      transitionDuration: Motion.slide,
       pageBuilder: (context, _, _) => PaletteScope(
         palette: palette,
         child: SafeArea(
@@ -1330,14 +1377,14 @@ Future<T?> showBtSheet<T>(
         ),
       ),
       transitionBuilder: (_, a, _, child) => SlideTransition(
-        position: Tween(begin: const Offset(-1, 0), end: Offset.zero).animate(CurvedAnimation(parent: a, curve: Motion.curve, reverseCurve: Motion.exitCurve)),
+        position: Tween(begin: const Offset(-1, 0), end: Offset.zero).animate(CurvedAnimation(parent: a, curve: Motion.glide, reverseCurve: Motion.glideBack)),
         child: child,
       ),
     );
   }
   return showModalBottomSheet<T>(
     context: context,
-    sheetAnimationStyle: einkStyle,
+    sheetAnimationStyle: sheetStyle,
     isScrollControlled: true,
     useSafeArea: true,
     backgroundColor: const Color(0x00000000),
@@ -1349,7 +1396,7 @@ Future<T?> showBtSheet<T>(
         padding: EdgeInsets.fromLTRB(8, 0, 8, sheetGap(context)),
         child: ConstrainedBox(
           constraints: BoxConstraints(maxHeight: MediaQuery.sizeOf(context).height * maxHeight),
-          child: body(context),
+          child: RepaintBoundary(child: body(context)), // slides as it is
         ),
       ),
     ),
@@ -1530,11 +1577,12 @@ abstract final class Toast {
     // The app's own navigator context sits above its overlay.
     final overlay = Overlay.maybeOf(context, rootOverlay: true) ?? Navigator.of(context, rootNavigator: true).overlay!;
     final view = _view = GlobalKey<_ToastViewState>();
+    double? at; // stays where it came up, though the reader's system bars come and go
     _entry = OverlayEntry(
       builder: (context) => Positioned(
         left: 16,
         right: 16,
-        bottom: bottom == null ? aboveBar(context) : MediaQuery.paddingOf(context).bottom + bottom,
+        bottom: at ??= bottom == null ? aboveBar(context) : MediaQuery.paddingOf(context).bottom + bottom,
         child: _ToastView(
           key: view,
           child: Center(
@@ -1620,8 +1668,8 @@ abstract final class Toast {
   }
 }
 
-/// Toast motion (Emil: toasts enter and leave the same way, so a swipe down to dismiss feels natural): rises 8 and
-/// fades in over 250 ms, sinks out over 180 ms; dragged down past 24 (or flicked) it goes. Reduce Motion keeps
+/// Toast motion (Emil: toasts enter and leave the same way, so a swipe down to dismiss feels natural): rises 16 and
+/// fades in, sinks out the same way; dragged down past 24 (or flicked) it goes. Reduce Motion keeps
 /// only the fade; E-ink neither.
 class _ToastView extends StatefulWidget {
   const _ToastView({super.key, required this.child});
@@ -1634,12 +1682,15 @@ class _ToastView extends StatefulWidget {
 
 class _ToastViewState extends State<_ToastView> with SingleTickerProviderStateMixin {
   late final _a = AnimationController(vsync: this, duration: Motion.quick, reverseDuration: Motion.quick)..forward();
+  late final _shown = CurvedAnimation(parent: _a, curve: Motion.curve, reverseCurve: Motion.exitCurve);
   var _drag = 0.0;
+  var _held = false;
 
   Future<void> leave() => _a.reverse().orCancel.catchError((_) {});
 
   @override
   void dispose() {
+    _shown.dispose();
     _a.dispose();
     super.dispose();
   }
@@ -1649,26 +1700,31 @@ class _ToastViewState extends State<_ToastView> with SingleTickerProviderStateMi
     final still = MediaQuery.disableAnimationsOf(context);
     return GestureDetector(
       onVerticalDragUpdate: (d) => setState(() {
+        _held = true;
         // Down follows the finger; up resists (no hard wall).
         _drag = (_drag + (d.delta.dy > 0 || _drag > 0 ? d.delta.dy : d.delta.dy / 4)).clamp(-8.0, 200.0);
       }),
       onVerticalDragEnd: (d) {
-        if (_drag > 24 || d.velocity.pixelsPerSecond.dy > 300) {
-          Toast.hide();
-        } else {
-          setState(() => _drag = 0);
-        }
+        final go = _drag > 24 || d.velocity.pixelsPerSecond.dy > 300;
+        setState(() {
+          _held = false;
+          _drag = go ? _drag + 48 : 0; // on the way it was thrown, or back
+        });
+        if (go) Toast.hide();
       },
-      child: AnimatedBuilder(
-        animation: _a,
-        builder: (context, child) {
-          final t = Motion.curve.transform(_a.value);
-          return Transform.translate(
-            offset: Offset(0, (still ? 0 : (1 - t) * 8) + _drag),
-            child: Opacity(opacity: t, child: child),
-          );
-        },
-        child: widget.child,
+      child: TweenAnimationBuilder<double>(
+        tween: Tween(end: _drag),
+        duration: _held || still ? Duration.zero : Motion.quick,
+        curve: Motion.curve,
+        builder: (context, drag, child) => Transform.translate(offset: Offset(0, drag), child: child),
+        child: AnimatedBuilder(
+          animation: _shown,
+          builder: (context, child) => Transform.translate(
+            offset: Offset(0, still ? 0 : (1 - _shown.value) * 16),
+            child: Opacity(opacity: _shown.value, child: child),
+          ),
+          child: widget.child,
+        ),
       ),
     );
   }
@@ -1759,15 +1815,17 @@ class SelectBar extends StatelessWidget {
         },
       ),
     );
-    return Glass(
-      radius: 32,
-      color: Paper.raised,
-      child: SizedBox(
-        height: 64,
-        child: Padding(
-          padding: const EdgeInsets.symmetric(horizontal: 6),
-          child: Row(
-            children: [for (final (id, label, icon, enabled, tint) in items) item(id, label, icon, enabled, tint)],
+    return RiseIn(
+      child: Glass(
+        radius: 32,
+        color: Paper.raised,
+        child: SizedBox(
+          height: 64,
+          child: Padding(
+            padding: const EdgeInsets.symmetric(horizontal: 6),
+            child: Row(
+              children: [for (final (id, label, icon, enabled, tint) in items) item(id, label, icon, enabled, tint)],
+            ),
           ),
         ),
       ),

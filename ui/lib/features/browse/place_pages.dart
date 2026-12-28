@@ -845,7 +845,7 @@ Future<void> _showArtSheet(
   Toast.hide();
   return showModalBottomSheet<void>(
     context: context,
-    sheetAnimationStyle: Paper.eink ? AnimationStyle.noAnimation : null,
+    sheetAnimationStyle: sheetStyle,
     isScrollControlled: true,
     useSafeArea: true,
     backgroundColor: const Color(0x00000000),

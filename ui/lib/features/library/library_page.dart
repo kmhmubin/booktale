@@ -1194,6 +1194,11 @@ class _BookRow extends StatelessWidget {
 // ponytail: unbounded, a few KB per cover browsed this run; an LRU if memory ever shows it.
 final _cleared = <String, Future<Uint8List?>>{};
 
+/// A cover that takes a moment to load fades in, one that is ready is simply there.
+Widget _coverIn(BuildContext _, Widget child, int? frame, bool ready) => ready
+    ? child
+    : AnimatedOpacity(opacity: frame == null ? 0 : 1, duration: Motion.quick, curve: Motion.curve, child: child);
+
 Widget _clearedCover(String url, String title, int cacheWidth) => FutureBuilder(
   future: _cleared[url] ??= fetchImage(url: url).then<Uint8List?>((b) => b, onError: (_) {
     _cleared.remove(url);
@@ -1201,7 +1206,7 @@ Widget _clearedCover(String url, String title, int cacheWidth) => FutureBuilder(
   }),
   builder: (_, s) => s.data == null
       ? TextCover(title: title)
-      : Image.memory(s.data!, fit: BoxFit.cover, cacheWidth: cacheWidth, errorBuilder: (_, _, _) => TextCover(title: title)),
+      : Image.memory(s.data!, fit: BoxFit.cover, cacheWidth: cacheWidth, frameBuilder: _coverIn, errorBuilder: (_, _, _) => TextCover(title: title)),
 );
 
 class BookCover extends StatelessWidget {
@@ -1230,6 +1235,7 @@ class BookCover extends StatelessWidget {
                 Image.network(
                   url!,
                   fit: BoxFit.cover,
+                  frameBuilder: _coverIn,
                   cacheWidth: (box.maxWidth * MediaQuery.devicePixelRatioOf(context)).round(),
                   errorBuilder: (_, _, _) =>
                       _clearedCover(url!, title, (box.maxWidth * MediaQuery.devicePixelRatioOf(context)).round()),
@@ -1242,6 +1248,7 @@ class BookCover extends StatelessWidget {
                 Image.file(
                   File(path),
                   fit: BoxFit.cover,
+                  frameBuilder: _coverIn,
                   cacheWidth: (box.maxWidth * MediaQuery.devicePixelRatioOf(context)).round(),
                   errorBuilder: (_, _, _) => TextCover(title: title),
                 ),

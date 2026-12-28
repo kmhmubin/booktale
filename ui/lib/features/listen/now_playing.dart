@@ -2,6 +2,7 @@ import 'dart:math';
 
 import '../../l10n/l10n.dart';
 
+import 'package:flutter/physics.dart' show SpringDescription, SpringSimulation;
 import 'package:material_ui/material_ui.dart';
 
 import '../../src/rust/api/library.dart';
@@ -31,10 +32,10 @@ class _UpRoute extends PageRoute<void> {
   bool get maintainState => true;
 
   @override
-  Duration get transitionDuration => Motion.page;
+  Duration get transitionDuration => Motion.slide;
 
   @override
-  Duration get reverseTransitionDuration => Motion.page;
+  Duration get reverseTransitionDuration => Motion.slideBack;
 
   @override
   bool canTransitionFrom(TransitionRoute<dynamic> previousRoute) => false;
@@ -63,11 +64,25 @@ class _UpRoute extends PageRoute<void> {
     () => SlideTransition(
       position: (_dragging
               ? animation
-              : CurvedAnimation(parent: animation, curve: Motion.curve, reverseCurve: Motion.exitCurve))
+              : CurvedAnimation(parent: animation, curve: Motion.glide, reverseCurve: Motion.glideBack))
           .drive(Tween(begin: const Offset(0, 1), end: Offset.zero)),
       child: child,
     ),
   );
+
+  /// Let go, it carries on at the finger's speed and settles without a bounce.
+  Simulation _settle(double end) => SpringSimulation(
+    SpringDescription.withDurationAndBounce(duration: Motion.page),
+    controller!.value,
+    end,
+    -_speed,
+    snapToEnd: true,
+  );
+  var _speed = 0.0;
+
+  @override
+  Simulation? createSimulation({required bool forward}) =>
+      _dragging && !forward && !Paper.eink ? _settle(0) : super.createSimulation(forward: forward);
 
   void _start() {
     if (_dragging || !isCurrent) return;
@@ -81,11 +96,12 @@ class _UpRoute extends PageRoute<void> {
   void _end(double velocity) {
     if (!_dragging) return;
     final c = controller!;
+    _speed = velocity;
     final close = velocity > 1 || (velocity > -1 && c.value < 0.7);
     if (close) {
       navigator?.pop();
     } else {
-      c.forward();
+      Paper.eink ? c.value = 1 : c.animateWith(_settle(1));
     }
     void done() {
       navigator?.didStopUserGesture();

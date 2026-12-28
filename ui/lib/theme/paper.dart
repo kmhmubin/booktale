@@ -1,3 +1,5 @@
+import 'dart:math' show min;
+
 import 'package:cupertino_ui/cupertino_ui.dart' show CupertinoPageTransitionsBuilder;
 import 'package:flutter/foundation.dart' show TargetPlatform, ValueListenable, defaultTargetPlatform;
 import 'package:flutter/rendering.dart' show RenderProxyBox;
@@ -323,7 +325,7 @@ Duration motion(int ms) => Paper.eink ? Duration.zero : Duration(milliseconds: m
 
 /// The app's whole motion style (docs/superpowers/specs/2026-12-24-motion-system-design.md): three transitions —
 /// [fadeIn], [fadeScale] and the directional slide (pages from the right, sheets from below) — one curve, two
-/// lengths. Anything new picks from these; nothing bounces, nothing flies.
+/// lengths, and a longer pair for what crosses the whole screen. Anything new picks from these; nothing bounces, nothing flies.
 abstract final class Motion {
   /// Press down on a control (only Pressable).
   static Duration get tap => motion(120);
@@ -331,11 +333,70 @@ abstract final class Motion {
   /// In-place changes, menus, toasts, small fades.
   static Duration get quick => motion(180);
 
-  /// Pages, sheets, full-screen views, scroll jumps.
+  /// The raised piece under a tab or segment, sliding to the next.
+  static Duration get drop => motion(260);
+
+  /// Full-screen views that fade, scroll jumps.
   static Duration get page => motion(300);
+
+  /// What crosses the screen: pages from the right, sheets and Now Playing from below. Their curves cover most of the
+  /// way at once, so in 300 a slide was over in four frames and read as a jump. Closing is quicker.
+  static Duration get slide => motion(500);
+  static Duration get slideBack => motion(380);
 
   static const curve = Curves.easeOutCubic;
   static const exitCurve = Curves.easeInCubic;
+
+  /// Sheets: off at once, a long soft landing (the iOS sheet's). [glideBack] is the same going down.
+  static const glide = Cubic(0.32, 0.72, 0, 1);
+  static final glideBack = glide.flipped;
+}
+
+/// Pages, sheets and menus come and go in even steps. A new page takes a slow phone 60 to 200 ms to build and draw, and
+/// the animation's clock ran on meanwhile, so the page was first seen most of the way in. Now a late frame makes the
+/// motion wait instead of jump.
+class SettleObserver extends NavigatorObserver {
+  @override
+  void didPush(Route<dynamic> route, Route<dynamic>? previousRoute) {
+    if (route is! TransitionRoute || previousRoute == null) return;
+    final c = route.controller; // ignore: invalid_use_of_protected_member
+    if (c != null && c.isAnimating && c.value == 0) c.animateWith(EvenSteps(0, 1, c.duration!));
+  }
+
+  @override
+  void didPop(Route<dynamic> route, Route<dynamic>? previousRoute) {
+    if (route is! TransitionRoute) return;
+    final c = route.controller; // ignore: invalid_use_of_protected_member
+    // Only from rest: one let go by a finger carries on at its speed.
+    if (c != null && c.isAnimating && c.value == 1) c.animateBackWith(EvenSteps(1, 0, c.reverseDuration ?? c.duration!));
+  }
+}
+
+/// From one value to another in [length], a late frame making it wait instead of jump. For `animateWith`.
+class EvenSteps extends Simulation {
+  EvenSteps(this.from, this.to, Duration length, {this.curve = Curves.linear}) : _length = length.inMicroseconds / 1e6;
+
+  final double from, to, _length;
+  final Curve curve;
+  double _last = 0, _run = 0;
+
+  /// Seconds run, a late frame counting as one and a half.
+  double _at(double time) {
+    if (time > _last) {
+      _run += min(time - _last, 0.025);
+      _last = time;
+    }
+    return _run;
+  }
+
+  @override
+  double x(double time) => from + (to - from) * curve.transform((_at(time) / _length).clamp(0.0, 1.0));
+
+  @override
+  double dx(double time) => (to - from) / _length;
+
+  @override
+  bool isDone(double time) => _at(time) >= _length;
 }
 
 /// Transition 1, fade: for what appears over the screen with no place it came from (Search, viewers, Day
@@ -364,7 +425,10 @@ Widget fadeScale(Animation<double> a, Widget child, {Alignment alignment = Align
 /// animation, so dragging a sheet down grows the page back with the finger. Started by `NavFadeObserver`, drawn
 /// by [_Calm]; Reduce Motion and E-ink leave the page still.
 abstract final class Recede {
-  static final _now = ValueNotifier<(Route<dynamic>, Animation<double>)?>(null);
+  static final _now = ValueNotifier<({Route<dynamic> page, Route<dynamic> overlay, Animation<double> by})?>(null);
+
+  /// How far the page is back, 0 when none is: ticks with it, for what has to be drawn in step ([LiquidScope.moves]).
+  static final moves = ProxyAnimation(kAlwaysDismissedAnimation);
 
   /// Route name for a full-screen view that recedes the page under it like a sheet does (Now Playing).
   static const name = 'recede';
@@ -372,13 +436,18 @@ abstract final class Recede {
   /// Route name for a sheet that previews its changes on the page (reader Appearance, Search): the page holds still.
   static const live = 'live';
 
+  /// The page while it is drawn from a picture: its glass is placed in that, not on the screen.
+  static RenderObject? frozen;
+
   /// [overlay] was pushed over [page].
   static void follow(Route<dynamic> overlay, Route<dynamic>? page) {
-    final a = overlay is ModalRoute ? overlay.animation : null;
+    final a = overlay is ModalRoute ? overlay.controller : null; // ignore: invalid_use_of_protected_member
     final wants = overlay is ModalBottomSheetRoute ? overlay.settings.name != live : overlay.settings.name == name;
     // ponytail: one receded page at a time; a sheet over a sheet leaves the first page as it is.
     if (!wants || a == null || page is! PageRoute || _now.value != null) return;
-    _now.value = (page, a);
+    final by = _WithSheet(a);
+    _now.value = (page: page, overlay: overlay, by: by);
+    moves.parent = by;
     void done(AnimationStatus s) {
       if (!s.isDismissed) return;
       a.removeStatusListener(done);
@@ -392,7 +461,7 @@ abstract final class Recede {
   static ValueListenable<Object?> get changes => _now;
 
   /// Whether [page] is shrunk back under a sheet now.
-  static bool under(Route<dynamic>? page) => page != null && _now.value?.$1 == page;
+  static bool under(Route<dynamic>? page) => page != null && _now.value?.page == page;
 
   /// [style] with light icons: a receded page has a black edge behind the system bars.
   static SystemUiOverlayStyle bars(SystemUiOverlayStyle style) =>
@@ -400,31 +469,84 @@ abstract final class Recede {
 
   /// [overlay] is gone (closed, or removed without closing).
   static void drop(Route<dynamic> overlay) {
-    if (overlay is ModalRoute && _now.value?.$2 == overlay.animation) _now.value = null;
+    if (_now.value?.overlay != overlay) return;
+    _now.value = null;
+    moves.parent = kAlwaysDismissedAnimation;
+  }
+}
+
+/// The page's part of a sheet's motion: the sheet's own curves, but straight along with a finger dragging it, and from
+/// there to rest.
+class _WithSheet extends Animation<double> with AnimationWithParentMixin<double> {
+  _WithSheet(this.parent);
+
+  @override
+  final AnimationController parent;
+  late final _curved = CurvedAnimation(parent: parent, curve: Motion.glide, reverseCurve: Motion.glideBack);
+  var _dragged = false;
+
+  @override
+  double get value {
+    final v = parent.value;
+    if (v <= 0 || v >= 1) {
+      _dragged = false;
+    } else if (!parent.isAnimating) {
+      _dragged = true;
+    }
+    return _dragged ? v : _curved.value;
   }
 }
 
 /// The page side of [Recede]. Same widgets whether receding or not, so the page never loses its state.
-class _Receding extends StatelessWidget {
+class _Receding extends StatefulWidget {
   const _Receding({required this.route, required this.child});
 
   final Route<dynamic> route;
   final Widget child;
 
   @override
+  State<_Receding> createState() => _RecedingState();
+}
+
+class _RecedingState extends State<_Receding> {
+  // On its way the page is a picture of itself: drawn anew at every size, glass and all, it cost every other frame.
+  final _still = SnapshotController();
+  final _page = GlobalKey();
+
+  void _freeze(bool on) {
+    if (on == _still.allowSnapshotting) return;
+    Recede.frozen = on ? _page.currentContext?.findRenderObject() : null;
+    _still.allowSnapshotting = on;
+  }
+
+  @override
+  void dispose() {
+    _freeze(false);
+    _still.dispose();
+    super.dispose();
+  }
+
+  @override
   Widget build(BuildContext context) => ValueListenableBuilder(
     valueListenable: Recede._now,
-    child: child,
+    child: SnapshotWidget(
+      key: _page,
+      controller: _still,
+      mode: SnapshotMode.permissive,
+      autoresize: true,
+      child: widget.child,
+    ),
     builder: (context, now, child) {
-      final a = now != null && now.$1 == route && !MediaQuery.disableAnimationsOf(context) ? now.$2 : null;
+      final a = now != null && now.page == widget.route && !MediaQuery.disableAnimationsOf(context) ? now.by : null;
       return AnimatedBuilder(
         animation: a ?? kAlwaysDismissedAnimation,
         child: child,
         builder: (context, child) {
-          final t = Motion.curve.transform((a?.value ?? 0).clamp(0.0, 1.0));
+          final t = a?.value ?? 0;
+          _freeze(t > 0 && t < 1);
           // A page that sets its own bar style (the reader) switches it itself, see [Recede.bars].
           return AnnotatedRegion<SystemUiOverlayStyle>(
-            value: t > 0 ? Recede.bars(barStyle) : barStyle,
+            value: t > 0.5 ? Recede.bars(barStyle) : barStyle,
             child: ColoredBox(
               color: t > 0 ? const Color(0xFF000000) : const Color(0x00000000),
               child: Transform.scale(
@@ -445,6 +567,16 @@ class _Receding extends StatelessWidget {
 
 /// Flutter's own dialogs, sheets and snack bars: no animation on E-ink, otherwise their default.
 AnimationStyle? get einkStyle => Paper.eink ? AnimationStyle.noAnimation : null;
+
+/// Every bottom sheet's motion. Flutter's own closes slowly at first and then drops.
+AnimationStyle get sheetStyle => Paper.eink
+    ? AnimationStyle.noAnimation
+    : AnimationStyle(
+        duration: Motion.slide,
+        reverseDuration: Motion.slideBack,
+        curve: Motion.glide,
+        reverseCurve: Motion.glideBack,
+      );
 
 /// The app's scrolling on E-ink: no overscroll stretch, and lists stop where the finger lifts. Null otherwise.
 ScrollBehavior? get einkScroll =>
@@ -473,10 +605,10 @@ class _Calm extends PageTransitionsBuilder {
   const _Calm();
 
   @override
-  Duration get transitionDuration => Motion.page;
+  Duration get transitionDuration => Motion.slide;
 
   @override
-  Duration get reverseTransitionDuration => Motion.page;
+  Duration get reverseTransitionDuration => Motion.slideBack;
 
   @override
   Widget buildTransitions<T>(

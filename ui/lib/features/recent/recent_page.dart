@@ -156,7 +156,7 @@ class RecentPageState extends State<RecentPage> {
     };
     final allow = await showModalBottomSheet<bool>(
       context: context,
-      sheetAnimationStyle: einkStyle,
+      sheetAnimationStyle: sheetStyle,
       isScrollControlled: true,
       useSafeArea: true,
       backgroundColor: const Color(0x00000000),
@@ -665,6 +665,7 @@ class RecentPageState extends State<RecentPage> {
 
   String get _subtitle {
     if (_progress case (final i, final n)) return 'Checking $i of $n…';
+    if (_new == null) return ''; // not read yet
     if (_targets == 0 && (_new?.isEmpty ?? true)) return emptySubtitle(_books);
     final c = _checked;
     if (c == null) return 'Not checked yet';

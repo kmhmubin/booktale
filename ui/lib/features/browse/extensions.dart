@@ -672,7 +672,7 @@ Future<String?> _cardSheet(
   context: context,
   // Without it the sheet stops at 9/16 of the screen and a three-fact card overflows; the card sizes itself.
   isScrollControlled: true,
-  sheetAnimationStyle: einkStyle,
+  sheetAnimationStyle: sheetStyle,
   backgroundColor: Colors.transparent,
   barrierColor: Paper.dim,
   builder: (context) => SafeArea(

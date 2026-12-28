@@ -82,7 +82,7 @@ class BooktaleApp extends StatelessWidget {
       title: l10n.booktale,
       theme: Paper.theme(),
       scrollBehavior: einkScroll,
-      navigatorObservers: [NavFadeObserver()],
+      navigatorObservers: [SettleObserver(), NavFadeObserver()],
       builder: (context, child) => MediaQuery(
         data: appLook.media(MediaQuery.of(context)),
         child: AnnotatedRegion<SystemUiOverlayStyle>(

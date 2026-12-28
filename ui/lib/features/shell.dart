@@ -210,6 +210,9 @@ class _HomeShellState extends State<HomeShell> with WidgetsBindingObserver {
     );
   }
 
+  /// Something has been selected: from now on the tab bar comes back rather than simply being there.
+  var _selected = false;
+
   static const _miniSpace = 56.0 + 10;
 
   Widget _body(BuildContext context, double bottom, BookItem? mini) {
@@ -252,7 +255,7 @@ class _HomeShellState extends State<HomeShell> with WidgetsBindingObserver {
               right: 0,
               bottom: barBottom(context) + barHeight + 10,
               child: Center(
-                child: NowPlayingBar(
+                child: RiseIn(child: NowPlayingBar(
                   key: const Key('mini-player'),
                   book: mini,
                   chapter: listening.state?.chapterIndex ?? 0,
@@ -261,7 +264,7 @@ class _HomeShellState extends State<HomeShell> with WidgetsBindingObserver {
                   onPlayPause: listening.playPause,
                   onOpen: () => NowPlayingPage.open(context),
                   onHold: _miniHold,
-                ),
+                )),
               ),
             ),
           Positioned(
@@ -274,7 +277,10 @@ class _HomeShellState extends State<HomeShell> with WidgetsBindingObserver {
                 constraints: const BoxConstraints(maxWidth: 480),
                 child: ValueListenableBuilder(
                   valueListenable: _selecting,
-                  builder: (context, selecting, bar) => selecting ? const SizedBox.shrink() : bar!,
+                  builder: (context, selecting, bar) {
+                    if (selecting) _selected = true;
+                    return selecting ? const SizedBox.shrink() : RiseIn(on: _selected, child: bar!);
+                  },
                   child: ValueListenableBuilder(valueListenable: _mini, builder: (context, mini, _) => _bar(mini)),
                 ),
               ),
@@ -293,7 +299,25 @@ class _HomeShellState extends State<HomeShell> with WidgetsBindingObserver {
         final full = c.maxWidth - 10 - barHeight;
         final tabs = Padding(
           padding: const EdgeInsets.symmetric(horizontal: 4),
-          child: Row(
+          child: Stack(
+            alignment: Alignment.center,
+            children: [
+              SizedBox(
+                height: 56,
+                child: Builder(
+                  builder: (context) => SlidingDrop(
+                    index: _tab,
+                    count: _tabs.length,
+                    decoration: BoxDecoration(
+                      color: LiquidScope.isInside(context) // brighter, so the accent reads over any cover
+                          ? Color.fromRGBO(255, 255, 255, Paper.t.dark ? 0.16 : 0.6)
+                          : Paper.selected,
+                      borderRadius: BorderRadius.circular(28),
+                    ),
+                  ),
+                ),
+              ),
+              Row(
             children: [
               for (var i = 0; i < _tabs.length; i++)
                 Expanded(
@@ -312,6 +336,8 @@ class _HomeShellState extends State<HomeShell> with WidgetsBindingObserver {
                     ),
                   ),
                 ),
+            ],
+              ),
             ],
           ),
         );
@@ -380,8 +406,8 @@ class _HomeShellState extends State<HomeShell> with WidgetsBindingObserver {
 
   void _openSearch() => isTablet(context) ? setState(() => _searching = true) : Navigator.of(context).push(
     PageRouteBuilder<void>(
-      transitionDuration: Motion.page,
-      reverseTransitionDuration: Motion.page,
+      transitionDuration: Motion.quick, // opened all day long
+      reverseTransitionDuration: Motion.quick,
       pageBuilder: (_, _, _) => const LiquidPage(child: SearchPage()),
       transitionsBuilder: (_, a, _, child) => fadeIn(a, child),
     ),
@@ -401,6 +427,7 @@ class _HomeShellState extends State<HomeShell> with WidgetsBindingObserver {
   /// Tablet: More's pages (Settings, Downloads, Notes…) open beside the sidebar in their own stack (Figma T7).
   final _moreNav = GlobalKey<NavigatorState>();
   final _tabNote = ValueNotifier(0);
+  final _settle = SettleObserver();
 
   /// Tablet (Figma T9.1 / T9.2): a glass sidebar on the left (232, wide screens) or an icon rail (80, portrait or
   /// with the sidebar hidden) in place of the tab bar; pages fill the rest. Search is the top row, Ctrl+F / ⌘F too.
@@ -455,6 +482,7 @@ class _HomeShellState extends State<HomeShell> with WidgetsBindingObserver {
                           onPopWithResult: (_) => _moreNav.currentState?.maybePop(),
                           child: Navigator(
                             key: _moreNav,
+                            observers: [_settle],
                             onGenerateRoute: (_) => PageRouteBuilder<void>(
                               pageBuilder: (_, _, _) => ValueListenableBuilder(
                                 valueListenable: _tabNote,
@@ -562,16 +590,8 @@ class _TabCell extends StatelessWidget {
       child: Pressable(
         onTap: onTap,
         onLongPress: onLongPress,
-        child: Container(
+        child: SizedBox(
           height: 56,
-          decoration: BoxDecoration(
-            color: !selected
-                ? null
-                : LiquidScope.isInside(context) // brighter, so the accent reads over any cover
-                ? Color.fromRGBO(255, 255, 255, Paper.t.dark ? 0.16 : 0.6)
-                : Paper.selected,
-            borderRadius: BorderRadius.circular(28),
-          ),
           child: Stack(
             clipBehavior: Clip.none,
             alignment: Alignment.center,

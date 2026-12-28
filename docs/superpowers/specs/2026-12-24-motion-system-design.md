@@ -41,13 +41,28 @@ navigation bar icons turn light over the dark edge.
 |---|---|---|
 | `Motion.tap` | 120 ms | press-down on a control (`Pressable` only) |
 | `Motion.quick` | 180 ms | in-place changes, menus, toasts, switches, segments, small fades, page-turn snap-back |
-| `Motion.page` | 300 ms | pages, sheets, full-screen views, viewers, scroll jumps, page turn (slide/fade) |
+| `Motion.drop` | 260 ms | the raised piece under a tab or segment sliding to the next (`SlidingDrop`) |
+| `Motion.page` | 300 ms | full-screen fades, viewers, scroll jumps, page turn (slide/fade), toolbars rising (`RiseIn`) |
+| `Motion.slide` / `slideBack` | 500 / 380 ms | what crosses the screen: pages, sheets, Now Playing (28 Dec 2026: 300 was over in four frames and read as a jump) |
 | `Motion.curve` | `easeOutCubic` | every entrance and every move |
-| `Motion.exitCurve` | `easeInCubic` | leaving (reverse of fades and slides) |
+| `Motion.exitCurve` | `easeInCubic` | leaving (reverse of fades) |
+| `Motion.glide` / `glideBack` | cubic(0.32, 0.72, 0, 1) | sheets, Now Playing, the page behind them (`sheetStyle`), `SlidingDrop` |
 
 Exceptions, on purpose: page **curl** 560 ms (paper physics, `pages.dart`); Golpo's own timing (`golpo.dart`);
 page-turn shaping curves that follow the finger (`pages.dart`). E-ink: every token is 0. Reduce Motion
 (phone or app): pages, menus and sheets cross-fade; loops hold still.
+
+## Smooth on slow phones (28 Dec 2026)
+
+- **A late frame waits, it never jumps**: `SettleObserver` drives every pushed or popped route with `EvenSteps`; page
+  turns use it too. Building a page takes 60 to 200 ms on the test phone, and the slide used to be half over by then.
+- **The page behind a sheet moves as a picture** (`_Receding`): redrawn at every size, glass and all, it held sheets to
+  about 40 frames a second. The sheet itself sits in a `RepaintBoundary`.
+- **What a finger moves follows it 1:1**, then eases (or springs, Now Playing) from where it was let go.
+- **Glass never fades.** Under an opacity it has no page behind it and turns grey: bars that fade are solid
+  (`LiquidScope(on: false)`), glass bars rise in (`RiseIn`).
+- **Nothing moves because the system bars did**: reader controls and toasts keep their place.
+- A quick tap shows its press for at least `Motion.tap`; covers that load late fade in.
 
 ## Removed
 

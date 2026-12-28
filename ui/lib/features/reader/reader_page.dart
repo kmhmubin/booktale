@@ -24,6 +24,7 @@ import '../listen/listen.dart';
 import '../listen/now_playing.dart';
 import '../library/library_page.dart' show BookCover;
 import '../../theme/components.dart';
+import '../../theme/liquid.dart' show LiquidScope;
 import '../../theme/loading_cat.dart';
 import '../../theme/paper.dart';
 import 'appearance.dart';
@@ -2500,7 +2501,7 @@ class _ReaderPageState extends State<ReaderPage> with SingleTickerProviderStateM
 }
 
 /// Top controls or bottom pill; fades away while reading.
-class _Chrome extends StatelessWidget {
+class _Chrome extends StatefulWidget {
   const _Chrome({required this.visible, required this.top, this.lift = 0, required this.child});
 
   final bool visible;
@@ -2509,19 +2510,34 @@ class _Chrome extends StatelessWidget {
   final Widget child;
 
   @override
+  State<_Chrome> createState() => _ChromeState();
+}
+
+class _ChromeState extends State<_Chrome> {
+  // The system bars come and go with the controls, a few frames late: at their largest insets, the controls appear
+  // where they stay.
+  var _pad = EdgeInsets.zero;
+  Size? _screen;
+
+  @override
   Widget build(BuildContext context) {
-    final pad = MediaQuery.paddingOf(context);
+    final _Chrome(:visible, :top, :lift, :child) = widget;
+    final pad = MediaQuery.paddingOf(context), screen = MediaQuery.sizeOf(context);
+    if (screen != _screen) _pad = EdgeInsets.zero; // turned
+    _screen = screen;
+    _pad = EdgeInsets.only(top: max(_pad.top, pad.top), bottom: max(_pad.bottom, pad.bottom));
     return Positioned(
-      top: top ? pad.top : null,
+      top: top ? _pad.top : null,
       left: 0,
       right: 0,
-      bottom: top ? null : barBottom(context) + lift,
+      bottom: top ? null : barAbove(_pad.bottom) + lift,
       child: IgnorePointer(
         ignoring: !visible,
         child: AnimatedOpacity(
           opacity: visible ? 1 : 0,
           duration: Motion.quick,
-          child: top ? child : Center(child: child),
+          curve: Motion.curve,
+          child: LiquidScope(on: false, child: top ? child : Center(child: child)), // it fades: solid
         ),
       ),
     );

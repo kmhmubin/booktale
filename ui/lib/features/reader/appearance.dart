@@ -191,7 +191,7 @@ Future<void> showAppearanceSheet(BuildContext context, ValueNotifier<ReaderSetti
   Toast.hide();
   return showModalBottomSheet<void>(
     context: context,
-    sheetAnimationStyle: einkStyle,
+    sheetAnimationStyle: sheetStyle,
     routeSettings: const RouteSettings(name: Recede.live), // the text behind previews each change: it holds still
     isScrollControlled: true,
     useSafeArea: true,
@@ -1280,33 +1280,40 @@ class _Segmented extends StatelessWidget {
       height: 32,
       padding: const EdgeInsets.all(2),
       decoration: BoxDecoration(color: p.segment, borderRadius: BorderRadius.circular(9)),
-      child: Row(
+      child: Stack(
+        fit: StackFit.expand,
         children: [
-          for (var i = 0; i < labels.length; i++)
-            Expanded(
-              child: Semantics(
-                button: true,
-                selected: i == index,
-                child: GestureDetector(
-                  behavior: HitTestBehavior.opaque,
-                  onTap: () => onChanged(i),
-                  child: AnimatedContainer(
-                    duration: Motion.quick,
-                    decoration: i == index
-                        ? BoxDecoration(
-                            color: p.segmentOn,
-                            borderRadius: BorderRadius.circular(7),
-                            boxShadow: const [
-                              BoxShadow(color: Color(0x1F000000), offset: Offset(0, 1), blurRadius: 1.5),
-                            ],
-                          )
-                        : null,
-                    alignment: Alignment.center,
-                    child: Text(labels[i], maxLines: 1, style: Txt.footnote.copyWith(color: i == index ? p.fg : p.fg2)),
+          SlidingDrop(
+            index: index,
+            count: labels.length,
+            decoration: BoxDecoration(
+              color: p.segmentOn,
+              borderRadius: BorderRadius.circular(7),
+              boxShadow: const [BoxShadow(color: Color(0x1F000000), offset: Offset(0, 1), blurRadius: 1.5)],
+            ),
+          ),
+          Row(
+            children: [
+              for (var i = 0; i < labels.length; i++)
+                Expanded(
+                  child: Semantics(
+                    button: true,
+                    selected: i == index,
+                    child: GestureDetector(
+                      behavior: HitTestBehavior.opaque,
+                      onTap: () => onChanged(i),
+                      child: Center(
+                        child: Text(
+                          labels[i],
+                          maxLines: 1,
+                          style: Txt.footnote.copyWith(color: i == index ? p.fg : p.fg2),
+                        ),
+                      ),
+                    ),
                   ),
                 ),
-              ),
-            ),
+            ],
+          ),
         ],
       ),
     );

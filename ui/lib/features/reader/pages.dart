@@ -453,12 +453,30 @@ class _PagesState extends State<_Pages> with SingleTickerProviderStateMixin {
 
   /// Animated turn (tap, volume key, end of a swipe).
   Future<void> turn(int dir, {double? y}) async {
-    if (_a.isAnimating || _seeking) return;
+    if (_seeking) return;
+    if (_a.isAnimating) {
+      if (_a.status != AnimationStatus.forward) return;
+      _a.stop(); // a quick tapper: this turn is done, on to the next
+      _finish();
+      if (_seeking) return;
+    }
     if (_step(_at, dir) == null) return widget.onEdge(dir);
-    _dir = dir;
+    setState(() => _dir = dir); // brings in the page it turns to
     _restLift(y);
-    await _a.forward(from: _a.value);
+    await _go();
     _finish();
+  }
+
+  /// Turns the page the rest of the way. The curl shapes its own progress; the others follow a finger as it is and
+  /// ease from where it let go.
+  TickerFuture _go() {
+    if (Paper.eink) return _a.forward();
+    final from = _a.value;
+    return _a.animateWith(
+      _style == 'curl'
+          ? EvenSteps(from, 1, _a.duration! * (1 - from))
+          : EvenSteps(from, 1, from > 0.5 ? Motion.quick : Motion.page, curve: Motion.curve),
+    );
   }
 
   void _finish() {
@@ -497,15 +515,15 @@ class _PagesState extends State<_Pages> with SingleTickerProviderStateMixin {
     final can = _dir != 0 && _step(_at, _dir) != null;
     final go = can && (_a.value > 0.3 || (v.abs() > 400 && v.sign == -_dir));
     if (!can && _dir != 0 && _a.value > 0.05) {
-      await _a.animateBack(0, duration: Motion.quick);
+      await _a.animateBack(0, duration: Motion.quick, curve: Motion.curve);
       widget.onEdge(_dir);
       return;
     }
     if (go) {
-      await _a.forward();
+      await _go();
       _finish();
     } else {
-      await _a.animateBack(0, duration: Motion.quick);
+      await _a.animateBack(0, duration: Motion.quick, curve: Motion.curve);
       setState(() => _dir = 0);
     }
   }
@@ -539,7 +557,7 @@ class _PagesState extends State<_Pages> with SingleTickerProviderStateMixin {
   }
 
   Widget _turning(Size size, _Page page, _Page? other) {
-    final t = Curves.easeOut.transform(_a.value);
+    final t = _a.value;
     final face = _face;
     if (other == null || t == 0) return face(page);
     if (_style == 'none') return face(other); // E-ink (Figma 7.47): no animation

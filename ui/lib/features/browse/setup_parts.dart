@@ -127,7 +127,7 @@ Future<void> _showAbout(BuildContext context, String topic) {
   return showModalBottomSheet<void>(
     context: context,
     isScrollControlled: true,
-    sheetAnimationStyle: einkStyle,
+    sheetAnimationStyle: sheetStyle,
     backgroundColor: Colors.transparent,
     barrierColor: Paper.dim,
     builder: (context) => SafeArea(

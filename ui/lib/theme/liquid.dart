@@ -5,6 +5,7 @@ import 'package:flutter/rendering.dart' show BackdropFilterLayer, PipelineOwner,
 import 'package:flutter/scheduler.dart' show SchedulerBinding;
 import 'package:material_ui/material_ui.dart';
 
+import 'components.dart' show barBottom;
 import 'paper.dart';
 
 /// Where `Glass` is liquid: clear, bending the page at its edge. On in every page ([LiquidPage]) and menu; what lies on
@@ -37,6 +38,9 @@ class LiquidScope extends InheritedWidget {
   /// This screen can show it: not on E-ink, in high contrast, or where the shader can't run.
   static bool works(BuildContext context) =>
       _program != null && !Paper.eink && !MediaQuery.highContrastOf(context);
+
+  /// Glass here has nothing to show through it, or fades as a whole: it is drawn solid.
+  static bool isOff(BuildContext context) => _of(context)?.on == false;
 
   static bool isOn(BuildContext context) => (_of(context)?.on ?? false) && works(context);
 
@@ -76,7 +80,7 @@ class _LiquidPageState extends State<LiquidPage> {
   final _bars = BackdropKey();
   late Listenable _moves = _both();
 
-  Listenable _both() => Listenable.merge([widget.coming, widget.leaving]);
+  Listenable _both() => Listenable.merge([widget.coming, widget.leaving, Recede.moves]);
 
   @override
   void didUpdateWidget(LiquidPage old) {
@@ -86,6 +90,60 @@ class _LiquidPageState extends State<LiquidPage> {
 
   @override
   Widget build(BuildContext context) => LiquidScope(on: true, bars: _bars, moves: _moves, child: widget.child);
+}
+
+/// Rises from below the screen when it first shows (a toolbar taking the tab bar's place). It moves rather than fades:
+/// glass can't be seen through an opacity.
+class RiseIn extends StatefulWidget {
+  const RiseIn({super.key, this.on = true, required this.child});
+
+  /// False shows it in place at once.
+  final bool on;
+  final Widget child;
+
+  @override
+  State<RiseIn> createState() => _RiseInState();
+}
+
+class _RiseInState extends State<RiseIn> with SingleTickerProviderStateMixin {
+  late final _a = AnimationController(vsync: this, duration: Motion.page, value: widget.on ? 0 : 1)..forward();
+  late final _up = CurvedAnimation(parent: _a, curve: Motion.curve);
+  Listenable? _page, _moves;
+
+  @override
+  void didChangeDependencies() {
+    super.didChangeDependencies();
+    if (MediaQuery.disableAnimationsOf(context)) _a.value = 1;
+    final page = LiquidScope.movesOf(context);
+    if (_moves == null || page != _page) _moves = Listenable.merge([_page = page, _a]);
+  }
+
+  @override
+  void dispose() {
+    _up.dispose();
+    _a.dispose();
+    super.dispose();
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final scope = LiquidScope._of(context);
+    return AnimatedBuilder(
+      animation: _up,
+      builder: (context, child) =>
+          Transform.translate(offset: Offset(0, (1 - _up.value) * (barBottom(context) + 72)), child: child),
+      child: scope == null || scope.inside
+          ? widget.child
+          : LiquidScope(
+              on: scope.on,
+              bars: scope.bars,
+              moves: _moves,
+              fade: scope.fade,
+              back: scope.back,
+              child: widget.child,
+            ),
+    );
+  }
 }
 
 /// The [RepaintBoundary] round the whole app: what a menu lies on.
@@ -196,7 +254,14 @@ class RenderLiquid extends RenderProxyBox {
     markNeedsPaint();
   }
 
-  Rect get _onScreen => MatrixUtils.transformRect(getTransformTo(null), Offset.zero & size);
+  Rect get _onScreen {
+    final page = Recede.frozen;
+    var in_ = page == null ? null : parent;
+    while (in_ != null && in_ != page) {
+      in_ = in_.parent;
+    }
+    return MatrixUtils.transformRect(getTransformTo(in_), Offset.zero & size);
+  }
 
   /// The shader needs the glass's place on screen, which also changes when only a page around it moves (a menu
   /// growing, the page shrinking under a sheet). Looks after each frame; asks for one only when it moved.

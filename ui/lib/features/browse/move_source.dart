@@ -422,7 +422,7 @@ Future<String?> showAlreadyInLibrary(
   required String here,
 }) => showModalBottomSheet<String>(
   context: context,
-  sheetAnimationStyle: einkStyle,
+  sheetAnimationStyle: sheetStyle,
   backgroundColor: Paper.panel,
   barrierColor: Paper.dim,
   shape: const RoundedRectangleBorder(borderRadius: BorderRadius.vertical(top: Radius.circular(28))),
