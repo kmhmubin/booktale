@@ -951,7 +951,7 @@ class _BrokenBanner extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final n = problems.length;
-    return Glass(
+    return Glass.notice(
       radius: 20,
       color: Paper.raised,
       child: Padding(
@@ -1019,7 +1019,7 @@ class _HiddenPill extends StatelessWidget {
   final VoidCallback onHide;
 
   @override
-  Widget build(BuildContext context) => Glass(
+  Widget build(BuildContext context) => Glass.notice(
     radius: 24,
     color: Paper.raised,
     child: Padding(

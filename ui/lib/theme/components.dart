@@ -1,13 +1,15 @@
 import 'dart:async';
 import 'dart:math' show max, min;
+import 'dart:ui' as ui show Image;
 import 'dart:ui' show ImageFilter;
 
-import 'package:flutter/foundation.dart' show TargetPlatform, ValueListenable, defaultTargetPlatform;
+import 'package:flutter/foundation.dart' show TargetPlatform, ValueListenable, defaultTargetPlatform, listEquals;
 import 'package:flutter/services.dart' show HapticFeedback, MethodChannel;
 
 import 'package:flutter_svg/flutter_svg.dart';
 import 'package:material_ui/material_ui.dart';
 
+import 'liquid.dart';
 import 'look.dart' show appLook;
 import 'paper.dart';
 
@@ -34,13 +36,16 @@ class BtIcon extends StatelessWidget {
 /// or a row fills with [highlight]. A long press taps the phone ([holdTap]). Letting go fades back; under Reduce Motion and E-ink it snaps back. Every shared button and row
 /// taps through this, so screens get it for free.
 class Pressable extends StatefulWidget {
-  const Pressable({super.key, required this.child, this.onTap, this.onLongPress, this.highlight});
+  const Pressable({super.key, required this.child, this.onTap, this.onLongPress, this.highlight, this.glass = false});
 
   final Widget child;
   final VoidCallback? onTap, onLongPress;
 
   /// A row's fill while held, in place of dimming.
   final Color? highlight;
+
+  /// The child is liquid glass, which can't dim: it only shrinks, a little more.
+  final bool glass;
 
   @override
   State<Pressable> createState() => _PressableState();
@@ -75,10 +80,10 @@ class _PressableState extends State<Pressable> {
       onTapCancel: live ? () => _hold(false) : null,
       child: fill == null
           ? AnimatedScale(
-              scale: _down && !still ? 0.97 : 1,
+              scale: _down && !still ? (widget.glass ? 0.94 : 0.97) : 1,
               duration: d,
               curve: Motion.curve,
-              child: AnimatedOpacity(opacity: _down ? 0.7 : 1, duration: d, child: widget.child),
+              child: AnimatedOpacity(opacity: _down && !widget.glass ? 0.7 : 1, duration: d, child: widget.child),
             )
           : AnimatedContainer(duration: d, color: _down ? fill : fill.withValues(alpha: 0), child: widget.child),
     );
@@ -129,18 +134,105 @@ Widget animatedSize({required Duration duration, required Widget child, Alignmen
     ? child
     : AnimatedSize(duration: duration, curve: Motion.curve, alignment: alignment, child: child);
 
-/// Frosted glass surface (Figma Shadow/Glass: blur 12 + soft drop shadow).
+/// Shadows round a shape but not under it, where clear glass would show them.
+class _OuterShadow extends CustomPainter {
+  _OuterShadow(this.radius, this.shadows, this.fade) : super(repaint: fade);
+
+  final BorderRadius radius;
+  final List<BoxShadow> shadows;
+  final Animation<double>? fade;
+
+  @override
+  void paint(Canvas canvas, Size size) {
+    final box = radius.toRRect(Offset.zero & size);
+    canvas.save();
+    canvas.clipPath(
+      Path()
+        ..fillType = PathFillType.evenOdd
+        ..addRect((Offset.zero & size).inflate(80))
+        ..addRRect(box),
+    );
+    for (final s in shadows) {
+      final color = s.color.withValues(alpha: s.color.a * (fade?.value ?? 1));
+      canvas.drawRRect(box.shift(s.offset), s.toPaint()..color = color);
+    }
+    canvas.restore();
+  }
+
+  @override
+  bool shouldRepaint(_OuterShadow old) =>
+      old.radius != radius || old.fade != fade || !listEquals(old.shadows, shadows);
+}
+
+/// Frosted glass surface (Figma Shadow/Glass: blur 12 + soft drop shadow). Under a [LiquidScope] it is liquid, covering
+/// [cover] of the page behind with its colour: little for buttons, more where text has to be read.
 class Glass extends StatelessWidget {
-  const Glass({super.key, required this.child, required this.radius, this.color});
+  const Glass({super.key, required this.child, required this.radius, this.color, this.cover = 0.36})
+    : notice = false;
+
+  /// Always solid: a message is there to be read, and one more clear layer over a scrolling page drops frames.
+  const Glass.notice({super.key, required this.child, required this.radius, this.color}) : cover = 1, notice = true;
 
   final Widget child;
-  final double radius;
+  final bool notice;
+  final double radius, cover;
   final Color? color;
 
   @override
   Widget build(BuildContext context) {
     final p = Palette.of(context);
     final r = BorderRadius.circular(radius);
+    if (LiquidScope.isInside(context)) {
+      return DecoratedBox(decoration: BoxDecoration(color: p.fill, borderRadius: r), child: child);
+    }
+    if (!notice && LiquidScope.isOn(context)) {
+      final dark = p.fg.computeLuminance() > 0.5, deep = cover > 0.5;
+      final own = p.raised.withValues(alpha: 1) != Paper.raised; // the reader has its own colours
+      final fade = LiquidScope.fadeOf(context);
+      final inner = LiquidScope.inside(
+        // The lens draws its own line of light; a menu has no lens.
+        child: !deep
+            ? child
+            : DecoratedBox(
+                position: DecorationPosition.foreground,
+                decoration: BoxDecoration(
+                  borderRadius: r,
+                  border: Border.all(color: Color.fromRGBO(255, 255, 255, dark ? 0.13 : 0.8)),
+                ),
+                child: child,
+              ),
+      );
+      final shade = dark ? const Color(0xFF000000) : const Color(0xFF4F3D1F);
+      return CustomPaint(
+        // A tight one where it touches the page, a wide one for its height. The wide one costs frames while
+        // scrolling, so bars keep it small.
+        painter: _OuterShadow(r, [
+          BoxShadow(color: shade.withValues(alpha: dark ? 0.3 : 0.07), offset: const Offset(0, 1), blurRadius: 3),
+          BoxShadow(
+            color: shade.withValues(alpha: (dark ? 0.4 : 0.1) + (deep ? 0.08 : 0)),
+            offset: Offset(0, deep ? 14 : 5),
+            blurRadius: deep ? 40 : 14,
+          ),
+        ], fade),
+        child: ClipRRect(
+          borderRadius: r,
+          child: LiquidGlass(
+            radius: radius,
+            tint: Color.lerp(own ? p.raised : Paper.bg, color ?? p.raised, dark ? 1 : 0.7)!,
+            hue: deep ? 0.55 : 0.7,
+            light: deep ? 0.28 : dark ? 0.42 : 0.75, // white labels have to read over a white cover
+            blur: 13,
+            back: LiquidScope.backOf(context),
+            dark: dark,
+            deep: deep,
+            bars: LiquidScope.barsOf(context),
+            moves: LiquidScope.movesOf(context),
+            fade: fade,
+            child: fade == null ? inner : FadeTransition(opacity: fade, child: inner),
+          ),
+        ),
+      );
+    }
     return DecoratedBox(
       decoration: BoxDecoration(borderRadius: r, boxShadow: Paper.glassShadow),
       child: ClipRRect(
@@ -184,6 +276,7 @@ class GlassButton extends StatelessWidget {
     label: label,
     child: Pressable(
       onTap: onTap,
+      glass: LiquidScope.isOn(context),
       child: Glass(
         radius: size / 2,
         child: SizedBox.square(
@@ -220,7 +313,11 @@ class GlassPair extends StatelessWidget {
       mainAxisSize: MainAxisSize.min,
       children: [
         first,
-        SizedBox(width: 1, height: 20, child: ColoredBox(color: Palette.of(context).sep)),
+        // Clear glass holds both without a line between.
+        if (LiquidScope.isOn(context))
+          const SizedBox(width: 1)
+        else
+          SizedBox(width: 1, height: 20, child: ColoredBox(color: Palette.of(context).sep)),
         second,
       ],
     ),
@@ -812,6 +909,13 @@ class MenuGap extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final sep = Palette.of(context).sep;
+    if (LiquidScope.isInside(context)) {
+      return Container(
+        height: 1,
+        margin: const EdgeInsets.symmetric(horizontal: 18, vertical: 5),
+        color: Palette.of(context).fg.withValues(alpha: 0.08),
+      );
+    }
     // Dark themes' separator is see-through white; their gap is a darker band instead (iOS menus).
     return Container(height: 6, color: sep.a < 1 ? const Color(0x40000000) : sep.withValues(alpha: 0.6));
   }
@@ -837,16 +941,28 @@ Future<T?> showPopover<T>(
   Toast.hide(); // a toast would float over the menu
   if (preview != null || lifted != null) holdTap(); // a held menu
   final palette = Palette.of(context);
-  return Navigator.of(context).push<T>(
-    PageRouteBuilder<T>(
+  final liquid = LiquidScope.works(context);
+  final back = liquid ? softPage(context) : null;
+  // Grows out of the corner by its button: the anchor's right edge, under it or above it. A cover menu (with a
+  // preview) is centred on screen, so it grows from the centre.
+  Alignment origin(BuildContext context) {
+    final size = MediaQuery.sizeOf(context);
+    final up = above || anchor.center.dy > size.height / 2;
+    Alignment at(double x, double y) =>
+        Alignment(x.clamp(0.0, size.width) / size.width * 2 - 1, y.clamp(0.0, size.height) / size.height * 2 - 1);
+    if (preview != null) return isTablet(context) ? at(anchor.center.dx, anchor.center.dy) : Alignment.center;
+    return at(from?.center.dx ?? anchor.right, up ? anchor.top : anchor.bottom);
+  }
+
+  final route = PageRouteBuilder<T>(
       opaque: false,
       barrierDismissible: true,
       barrierColor: dim ? palette.dim : const Color(0x00000000),
       transitionDuration: Motion.quick,
       reverseTransitionDuration: Motion.quick,
-      pageBuilder: (context, _, _) => PaletteScope(
+      pageBuilder: (context, a, _) => PaletteScope(
         palette: palette,
-        child: Material(
+        child: _menuMotion(context, liquid ? a : null, back, origin(context), Material(
           type: MaterialType.transparency,
           child: LayoutBuilder(
             builder: (context, box) {
@@ -869,6 +985,7 @@ Future<T?> showPopover<T>(
               final card = Glass(
                 radius: 24,
                 color: palette.raised,
+                cover: 0.66,
                 child: ConstrainedBox(
                   constraints: BoxConstraints(minWidth: width, maxWidth: width, maxHeight: room),
                   child: SingleChildScrollView(
@@ -884,11 +1001,13 @@ Future<T?> showPopover<T>(
                 pad.top + 8,
                 box.maxHeight * 0.45 - previewSize.height,
               );
+              final fade = LiquidScope.fadeOf(context);
+              Widget faded(Widget w) => fade == null ? w : FadeTransition(opacity: fade, child: w);
               return Stack(
                 children: [
-                  if (lifted != null) Positioned.fromRect(rect: anchor, child: lifted),
+                  if (lifted != null) Positioned.fromRect(rect: anchor, child: faded(lifted)),
                   if (pv != null) ...[
-                    Positioned.fromRect(rect: pv, child: preview!),
+                    Positioned.fromRect(rect: pv, child: faded(preview!)),
                     Positioned(
                       left: menuLeft,
                       top: max(pad.top + 8, min(pv.top, box.maxHeight - 8 - 480)), // ponytail: ~480 menu height, measure if menus grow
@@ -901,7 +1020,7 @@ Future<T?> showPopover<T>(
                       top: previewTop,
                       width: previewSize.width,
                       height: previewSize.height,
-                      child: preview,
+                      child: faded(preview),
                     ),
                   Positioned(
                     left: menuLeft,
@@ -914,27 +1033,26 @@ Future<T?> showPopover<T>(
               );
             },
           ),
-        ),
+        )),
       ),
-      transitionsBuilder: (context, a, _, child) => calm(context, a, child, () {
-        // Grows out of the corner by its button: the anchor's right edge, under it or above it. A cover menu (with
-        // a preview) is centred on screen, so it grows from the centre.
-        final size = MediaQuery.sizeOf(context);
-        final up = above || anchor.center.dy > size.height / 2;
-        final origin = preview != null && isTablet(context)
-            ? Alignment(
-                (anchor.center.dx.clamp(0.0, size.width) / size.width) * 2 - 1,
-                (anchor.center.dy.clamp(0.0, size.height) / size.height) * 2 - 1,
-              )
-            : preview != null
-            ? Alignment.center
-            : Alignment(
-                ((from?.center.dx ?? anchor.right).clamp(0.0, size.width) / size.width) * 2 - 1,
-                ((up ? anchor.top : anchor.bottom).clamp(0.0, size.height) / size.height) * 2 - 1,
-              );
-        return fadeScale(a, child, alignment: origin);
-      }),
-    ),
+      transitionsBuilder: (context, a, _, child) => liquid
+          ? child // moves inside, see [_menuMotion]
+          : calm(context, a, child, () => fadeScale(a, child, alignment: origin(context))),
+  );
+  if (back != null) route.completed.whenComplete(back.dispose); // once it has faded out
+  return Navigator.of(context).push<T>(route);
+}
+
+/// Liquid glass's own [fadeScale]: the same motion, but the glass fades itself, and it is scaled in here, beside the
+/// glass, because from outside the page's layer it would draw a frame behind. [a] is null for plain glass.
+Widget _menuMotion(BuildContext context, Animation<double>? a, ui.Image? back, Alignment origin, Widget child) {
+  if (a == null) return LiquidScope(on: false, child: child);
+  final still = MediaQuery.disableAnimationsOf(context);
+  final c = CurvedAnimation(parent: a, curve: Motion.curve, reverseCurve: Motion.exitCurve);
+  return ScaleTransition(
+    alignment: origin,
+    scale: Tween(begin: still ? 1.0 : 0.95, end: 1.0).animate(c),
+    child: LiquidScope(on: true, fade: c, back: back, child: child),
   );
 }
 
@@ -1843,6 +1961,7 @@ class _ScrollEdgeState extends State<ScrollEdge> {
     final ScrollEdge(:top, :title, :start, :bottom, :shown) = widget;
     final pad = MediaQuery.paddingOf(context);
     final h = pad.top + top + 54 + (bottom == null ? 0 : 46);
+    final liquid = LiquidScope.isOn(context);
     return Positioned(
       top: 0,
       left: 0,
@@ -1870,7 +1989,18 @@ class _ScrollEdgeState extends State<ScrollEdge> {
                     child: BackdropFilter(
                       enabled: frosted,
                       filter: ImageFilter.blur(sigmaX: 20, sigmaY: 20),
-                      child: ColoredBox(color: solid(Paper.bg.withValues(alpha: 0.72))),
+                      child: liquid
+                          ? DecoratedBox(
+                              decoration: BoxDecoration(
+                                gradient: LinearGradient(
+                                  begin: Alignment.topCenter,
+                                  end: Alignment.bottomCenter,
+                                  colors: [Paper.bg, Paper.bg.withValues(alpha: 0.84)],
+                                  stops: const [0.3, 1],
+                                ),
+                              ),
+                            )
+                          : ColoredBox(color: solid(Paper.bg.withValues(alpha: 0.72))),
                     ),
                   ),
                 ),
@@ -1885,7 +2015,7 @@ class _ScrollEdgeState extends State<ScrollEdge> {
                       gradient: LinearGradient(
                         begin: Alignment.topCenter,
                         end: Alignment.bottomCenter,
-                        colors: [solid(Paper.bg.withValues(alpha: 0.72)), Paper.bg.withValues(alpha: 0)],
+                        colors: [liquid ? Paper.bg.withValues(alpha: 0.84) : solid(Paper.bg.withValues(alpha: 0.72)), Paper.bg.withValues(alpha: 0)],
                       ),
                     ),
                   ),

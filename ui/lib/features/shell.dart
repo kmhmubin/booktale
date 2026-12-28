@@ -13,6 +13,7 @@ import 'package:material_ui/material_ui.dart';
 
 import '../src/rust/api/library.dart' show BookItem, appPref, bookItem, setAppPref;
 import '../theme/components.dart';
+import '../theme/liquid.dart';
 import '../theme/paper.dart';
 import 'browse/browse.dart';
 import 'browse/extensions.dart' show checkSources, sourceUpdates, warnChangedKeys;
@@ -231,12 +232,15 @@ class _HomeShellState extends State<HomeShell> with WidgetsBindingObserver {
             ),
             ),
           ),
-          // Content fades out under the tab bar. Select mode draws its own under its toolbar.
+          // Content fades out under the tab bar; a glass one shows it, so then it fades below. Select mode draws its
+          // own under its toolbar.
           Positioned(
             left: 0,
             right: 0,
             bottom: 0,
-            height: 150 + bottom + (mini == null ? 0 : _miniSpace),
+            height: LiquidScope.works(context)
+                ? barBottom(context) + 8
+                : 150 + bottom + (mini == null ? 0 : _miniSpace),
             child: ValueListenableBuilder(
               valueListenable: _selecting,
               builder: (context, selecting, _) => selecting ? const SizedBox.shrink() : const BottomFade(),
@@ -340,8 +344,10 @@ class _HomeShellState extends State<HomeShell> with WidgetsBindingObserver {
                                 child: Center(child: BtIcon(_tabs[_tab].$2, size: 22, color: Paper.accent)),
                               ),
                             )
-                          // Laid out at full width while the pill shrinks, so the cells never squeeze.
+                          // Laid out at full width while the pill shrinks, so the cells never squeeze, and held by
+                          // the open tab, so the pill closes on it.
                           : OverflowBox(
+                              alignment: Alignment(_tab / (_tabs.length - 1) * 2 - 1, 0),
                               minWidth: full,
                               maxWidth: full,
                               minHeight: barHeight,
@@ -376,7 +382,7 @@ class _HomeShellState extends State<HomeShell> with WidgetsBindingObserver {
     PageRouteBuilder<void>(
       transitionDuration: Motion.page,
       reverseTransitionDuration: Motion.page,
-      pageBuilder: (_, _, _) => const SearchPage(),
+      pageBuilder: (_, _, _) => const LiquidPage(child: SearchPage()),
       transitionsBuilder: (_, a, _, child) => fadeIn(a, child),
     ),
   );
@@ -480,7 +486,7 @@ class _HomeShellState extends State<HomeShell> with WidgetsBindingObserver {
                   ),
                 ),
               ),
-              Positioned(left: pad.left + 8, top: pad.top + 4, bottom: pad.bottom + 8, child: nav),
+              Positioned(left: pad.left + 8, top: pad.top + 4, bottom: pad.bottom + 8, child: LiquidScope(on: false, child: nav)), // nothing passes under it
               if (mini != null)
                 Positioned(
                   left: side,
@@ -558,7 +564,14 @@ class _TabCell extends StatelessWidget {
         onLongPress: onLongPress,
         child: Container(
           height: 56,
-          decoration: BoxDecoration(color: selected ? Paper.selected : null, borderRadius: BorderRadius.circular(28)),
+          decoration: BoxDecoration(
+            color: !selected
+                ? null
+                : LiquidScope.isInside(context) // brighter, so the accent reads over any cover
+                ? Color.fromRGBO(255, 255, 255, Paper.t.dark ? 0.16 : 0.6)
+                : Paper.selected,
+            borderRadius: BorderRadius.circular(28),
+          ),
           child: Stack(
             clipBehavior: Clip.none,
             alignment: Alignment.center,

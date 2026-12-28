@@ -11,6 +11,7 @@ import 'features/more/booktale_folder.dart' show bringLocalBooks, startLogging;
 import 'features/more/settings_extras.dart' show AppLockGate, ErrorScreen, bundledLicenses, syncAppIcon;
 import 'features/onboarding/onboarding.dart';
 import 'features/shell.dart';
+import 'theme/liquid.dart';
 import 'features/more/more_page.dart' show appVersion;
 import 'src/rust/api/library.dart';
 import 'src/rust/frb_generated.dart';
@@ -43,6 +44,7 @@ Future<void> _start() async {
   _onboard.value = await needsOnboarding();
   if (_onboard.value) await setAppPref(key: 'whats-new-seen', value: appVersion); // fresh install: nothing new to show
   appLook.load();
+  await loadLiquid();
   syncAppIcon();
   // Figma 7.73 in place of a screen that failed to build; small pieces get a quiet line instead.
   ErrorWidget.builder = (d) => LayoutBuilder(
@@ -85,7 +87,9 @@ class BooktaleApp extends StatelessWidget {
         data: appLook.media(MediaQuery.of(context)),
         child: AnnotatedRegion<SystemUiOverlayStyle>(
           value: barStyle,
-          child: NavFade(child: AppLockGate(child: child!)),
+          child: NavFade(
+            child: RepaintBoundary(key: liquidPage, child: AppLockGate(child: child!)),
+          ),
         ),
       ),
       home: Builder(

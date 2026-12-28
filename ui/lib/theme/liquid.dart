@@ -1,0 +1,285 @@
+import 'dart:ui' as ui show Image;
+import 'dart:ui' show FragmentProgram, FragmentShader, ImageFilter, PictureRecorder, TileMode;
+
+import 'package:flutter/rendering.dart' show BackdropFilterLayer, PipelineOwner, RenderProxyBox, RenderRepaintBoundary;
+import 'package:flutter/scheduler.dart' show SchedulerBinding;
+import 'package:material_ui/material_ui.dart';
+
+import 'paper.dart';
+
+/// Where `Glass` is liquid: clear, bending the page at its edge. On in every page ([LiquidPage]) and menu; what lies on
+/// a page to be read (sheets, dialogs, the reader and its bars) is a route of its own and stays solid.
+class LiquidScope extends InheritedWidget {
+  const LiquidScope({super.key, required this.on, this.bars, this.moves, this.fade, this.back, required super.child})
+    : inside = false;
+
+  /// What lies on liquid glass: glass on glass turns muddy, so `Glass` there is a plain fill.
+  const LiquidScope.inside({super.key, required super.child})
+    : on = true, inside = true, bars = null, moves = null, fade = null, back = null;
+
+  final bool on, inside;
+
+  /// Bars under one key share one copy of the page: they must not overlap, and nothing between them may be painted
+  /// that the later ones should show.
+  final BackdropKey? bars;
+
+  /// Ticks while the page slides: glass has to be told its new place in the same frame, or its rim trails behind.
+  final Listenable? moves;
+
+  /// Glass appearing or leaving. It fades itself: under an opacity it has no page behind it, and flashes white.
+  final Animation<double>? fade;
+
+  /// The page behind a menu, from [softPage].
+  final ui.Image? back;
+
+  static LiquidScope? _of(BuildContext context) => context.dependOnInheritedWidgetOfExactType<LiquidScope>();
+
+  /// This screen can show it: not on E-ink, in high contrast, or where the shader can't run.
+  static bool works(BuildContext context) =>
+      _program != null && !Paper.eink && !MediaQuery.highContrastOf(context);
+
+  static bool isOn(BuildContext context) => (_of(context)?.on ?? false) && works(context);
+
+  static Animation<double>? fadeOf(BuildContext context) => _of(context)?.fade;
+
+  static ui.Image? backOf(BuildContext context) => _of(context)?.back;
+
+  static Listenable? movesOf(BuildContext context) => _of(context)?.moves;
+
+  static BackdropKey? barsOf(BuildContext context) => _of(context)?.bars;
+
+  static bool isInside(BuildContext context) => isOn(context) && _of(context)!.inside;
+
+  @override
+  bool updateShouldNotify(LiquidScope old) =>
+      old.on != on ||
+      old.inside != inside ||
+      old.bars != bars ||
+      old.moves != moves ||
+      old.fade != fade ||
+      old.back != back;
+}
+
+/// A page whose floating controls are glass.
+class LiquidPage extends StatefulWidget {
+  const LiquidPage({super.key, this.coming, this.leaving, required this.child});
+
+  /// The route's own animations.
+  final Animation<double>? coming, leaving;
+  final Widget child;
+
+  @override
+  State<LiquidPage> createState() => _LiquidPageState();
+}
+
+class _LiquidPageState extends State<LiquidPage> {
+  final _bars = BackdropKey();
+  late Listenable _moves = _both();
+
+  Listenable _both() => Listenable.merge([widget.coming, widget.leaving]);
+
+  @override
+  void didUpdateWidget(LiquidPage old) {
+    super.didUpdateWidget(old);
+    if (old.coming != widget.coming || old.leaving != widget.leaving) _moves = _both();
+  }
+
+  @override
+  Widget build(BuildContext context) => LiquidScope(on: true, bars: _bars, moves: _moves, child: widget.child);
+}
+
+/// The [RepaintBoundary] round the whole app: what a menu lies on.
+final liquidPage = GlobalKey();
+
+const _softScale = 0.25; // pixels per point
+
+/// The screen, small and blurred, for a menu to lie on. It hardly moves while a menu is open, so once is enough: blurring
+/// it live halves the frame rate while the menu opens. The caller disposes it.
+ui.Image? softPage(BuildContext context) {
+  final page = liquidPage.currentContext?.findRenderObject();
+  if (page is! RenderRepaintBoundary) return null;
+  final sharp = page.toImageSync(pixelRatio: MediaQuery.devicePixelRatioOf(context)); // its own glass counts in pixels
+  final size = page.size * _softScale;
+  final recorder = PictureRecorder();
+  Canvas(recorder)
+    ..drawColor(Paper.bg, BlendMode.src)
+    ..saveLayer(
+      null, // blurred as a layer: on the image itself the blur would count in the big picture's pixels
+      Paint()
+        ..imageFilter = ImageFilter.blur(sigmaX: 32 * _softScale, sigmaY: 32 * _softScale, tileMode: TileMode.clamp),
+    )
+    ..drawImageRect(
+      sharp,
+      Offset.zero & Size(sharp.width.toDouble(), sharp.height.toDouble()),
+      Offset.zero & size,
+      Paint()..filterQuality = FilterQuality.medium,
+    )
+    ..restore();
+  final picture = recorder.endRecording();
+  final soft = picture.toImageSync(size.width.ceil(), size.height.ceil());
+  picture.dispose();
+  sharp.dispose();
+  return soft;
+}
+
+FragmentProgram? _program;
+
+/// Loads the shader; where the renderer can't run it, glass stays as it was.
+Future<void> loadLiquid() async {
+  if (!ImageFilter.isShaderFilterSupported) return;
+  try {
+    _program = await FragmentProgram.fromAsset('shaders/liquid_glass.frag');
+  } catch (e) {
+    debugPrint('Liquid glass: $e');
+  }
+}
+
+/// [child] on liquid glass coloured [tint], through which [hue] and [light] of the page behind come; [blur] softens it.
+class LiquidGlass extends SingleChildRenderObjectWidget {
+  const LiquidGlass({
+    super.key,
+    required this.radius,
+    required this.tint,
+    required this.blur,
+    required this.hue,
+    required this.light,
+    required this.dark,
+    required this.deep,
+    this.bars,
+    this.moves,
+    this.fade,
+    this.back,
+    required super.child,
+  });
+
+  final Listenable? moves;
+  final Animation<double>? fade;
+  final ui.Image? back;
+  final double radius, blur, hue, light;
+  final Color tint;
+
+  /// [deep]: glass that text is read on, over [back], the blurred page.
+  final bool dark, deep;
+  final BackdropKey? bars;
+
+  @override
+  RenderLiquid createRenderObject(BuildContext context) =>
+      RenderLiquid(_program!.fragmentShader())..update(this, MediaQuery.devicePixelRatioOf(context));
+
+  @override
+  void updateRenderObject(BuildContext context, RenderLiquid renderObject) =>
+      renderObject.update(this, MediaQuery.devicePixelRatioOf(context));
+}
+
+class RenderLiquid extends RenderProxyBox {
+  RenderLiquid(this._shader);
+
+  final FragmentShader _shader;
+  late LiquidGlass _w;
+  late double _dpr;
+  Rect? _seen;
+
+  Animation<double>? _fade;
+  Listenable? _moves;
+
+  void update(LiquidGlass w, double dpr) {
+    _w = w;
+    if (_fade != w.fade) {
+      _fade?.removeListener(markNeedsPaint);
+      _fade = w.fade?..addListener(markNeedsPaint);
+    }
+    if (_moves != w.moves) {
+      _moves?.removeListener(markNeedsPaint);
+      _moves = w.moves?..addListener(markNeedsPaint);
+    }
+    _dpr = dpr;
+    markNeedsPaint();
+  }
+
+  Rect get _onScreen => MatrixUtils.transformRect(getTransformTo(null), Offset.zero & size);
+
+  /// The shader needs the glass's place on screen, which also changes when only a page around it moves (a menu
+  /// growing, the page shrinking under a sheet). Looks after each frame; asks for one only when it moved.
+  void _watch(Duration _) {
+    if (!attached) return;
+    if (hasSize) {
+      final now = _onScreen;
+      if (now != _seen) {
+        _seen = now;
+        markNeedsPaint();
+      }
+    }
+    SchedulerBinding.instance.addPostFrameCallback(_watch);
+  }
+
+  @override
+  void attach(PipelineOwner owner) {
+    super.attach(owner);
+    SchedulerBinding.instance.addPostFrameCallback(_watch);
+  }
+
+  @override
+  bool get alwaysNeedsCompositing => true;
+
+  @override
+  void paint(PaintingContext context, Offset offset) {
+    if (size.isEmpty) return;
+    if (_w.deep) return _paintSoft(context, offset);
+    final glass = (layer as BackdropFilterLayer?) ?? BackdropFilterLayer();
+    glass.filter = _lens();
+    glass.backdropKey = _w.bars;
+    layer = glass;
+    context.pushLayer(glass, super.paint, offset);
+  }
+
+  /// A menu: the [softPage] in the glass's colours. No bend shows through that much blur.
+  void _paintSoft(PaintingContext context, Offset offset) {
+    final r = _seen = _onScreen, page = _w.back, box = offset & size, alpha = _fade?.value ?? 1;
+    final t = _w.tint, h = _w.hue, q = _w.light - h;
+    final tl = 0.299 * t.r + 0.587 * t.g + 0.114 * t.b;
+    List<double> row(double c, int i) => [
+      0.299 * q + (i == 0 ? h : 0), 0.587 * q + (i == 1 ? h : 0), 0.114 * q + (i == 2 ? h : 0), 0, //
+      255 * (c - h * (c - tl) - _w.light * tl),
+    ];
+    if (page == null) {
+      context.canvas.drawRect(box, Paint()..color = t.withValues(alpha: alpha));
+    } else {
+      context.canvas.drawImageRect(
+        page,
+        Rect.fromLTRB(r.left * _softScale, r.top * _softScale, r.right * _softScale, r.bottom * _softScale),
+        box,
+        Paint()
+          ..filterQuality = FilterQuality.medium
+          ..colorFilter = ColorFilter.matrix([
+            ...row(t.r, 0), ...row(t.g, 1), ...row(t.b, 2), //
+            0, 0, 0, alpha, 0,
+          ]),
+      );
+    }
+    super.paint(context, offset);
+  }
+
+  ImageFilter _lens() {
+    final r = _seen = _onScreen;
+    final k = _dpr * r.width / size.width; // pixels per point, with any scaling
+    final t = _w.tint;
+    // The first two floats are the engine's.
+    final values = [
+      r.left * _dpr, r.top * _dpr, r.width * _dpr, r.height * _dpr, //
+      _w.radius * k, 14 * k, k, _w.blur * k, _w.dark ? 1.0 : 0.0, //
+      t.r, t.g, t.b, _w.hue, _w.light,
+    ];
+    for (final (i, v) in values.indexed) {
+      _shader.setFloat(i + 2, v);
+    }
+    return ImageFilter.shader(_shader);
+  }
+
+  @override
+  void dispose() {
+    _fade?.removeListener(markNeedsPaint);
+    _moves?.removeListener(markNeedsPaint);
+    _shader.dispose();
+    super.dispose();
+  }
+}

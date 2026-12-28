@@ -218,7 +218,7 @@ def restore(_: argparse.Namespace) -> None:
 
 def layer() -> str:
     out = adb("shell", "dumpsys", "SurfaceFlinger", "--list", out=True).decode()
-    return next(l.strip() for l in out.splitlines() if f"SurfaceView[{PKG}/{PKG}.MainActivity](BLAST)" in l)
+    return next(l.strip() for l in out.splitlines() if f"SurfaceView[{PKG}/{PKG}." in l and "(BLAST)" in l)
 
 
 def fling(a: argparse.Namespace) -> None:
@@ -226,7 +226,7 @@ def fling(a: argparse.Namespace) -> None:
     d: list[float] = []
     for _ in range(a.n):  # SurfaceFlinger keeps 128 frames: read after every swipe
         adb("shell", "dumpsys", "SurfaceFlinger", "--latency-clear", f"'{lay}'")
-        x0, y0, x1, y1 = {"up": (360, 1250, 360, 350), "down": (360, 350, 360, 1250),
+        x0, y0, x1, y1 = {"up": (360, 1100, 360, 420), "down": (360, 420, 360, 1100),  # clear of header and banner
                           "left": (650, 800, 80, 800), "right": (80, 800, 650, 800)}[a.dir]
         adb("shell", "input", "swipe", str(x0), str(y0), str(x1), str(y1), str(a.ms))
         time.sleep(0.8)

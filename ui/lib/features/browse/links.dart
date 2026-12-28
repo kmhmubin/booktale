@@ -52,7 +52,7 @@ class SignInBanner extends StatelessWidget {
   final VoidCallback onSignIn;
 
   @override
-  Widget build(BuildContext context) => Glass(
+  Widget build(BuildContext context) => Glass.notice(
     radius: 24,
     child: Padding(
       padding: const EdgeInsets.fromLTRB(16, 14, 12, 14),

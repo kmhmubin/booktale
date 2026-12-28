@@ -4,6 +4,7 @@ import 'package:flutter/rendering.dart' show RenderProxyBox;
 import 'package:flutter/services.dart' show SystemUiOverlayStyle;
 import 'package:material_ui/material_ui.dart';
 
+import 'liquid.dart' show LiquidPage;
 import 'look.dart' show barStyle;
 
 /// Backdrop blur (frosted glass) only on iOS. On Android, blurred bars over scrolling content dropped a quarter of
@@ -485,7 +486,7 @@ class _Calm extends PageTransitionsBuilder {
     Animation<double> secondaryAnimation,
     Widget child,
   ) => MediaQuery.disableAnimationsOf(context)
-      ? FadeTransition(opacity: animation, child: child)
+      ? FadeTransition(opacity: animation, child: LiquidPage(child: child))
       : _Receding(
           route: route,
           child: const CupertinoPageTransitionsBuilder().buildTransitions(
@@ -493,7 +494,9 @@ class _Calm extends PageTransitionsBuilder {
             context,
             animation,
             secondaryAnimation,
-            _PixelSnap(child: child),
+            _PixelSnap(
+              child: LiquidPage(coming: animation, leaving: secondaryAnimation, child: child),
+            ),
           ),
         );
 }
