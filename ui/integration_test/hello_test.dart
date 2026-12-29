@@ -130,7 +130,8 @@ void main() {
     await tester.drag(find.byType(Dismissible), const Offset(-500, 0));
     await tester.pumpAndSettle();
     await eventually(() async => (await bookBookmarks(bookId: bookId)).length, 0);
-    await tester.tapAt(const Offset(20, 80));
+    // Outside Contents on every screen: wide ones open it as a panel on the left.
+    await tester.tapAt(Offset(tester.view.physicalSize.width / tester.view.devicePixelRatio - 20, 80));
     await tester.pumpAndSettle();
 
     // Highlights (Figma 3.76/3.77/3.73): swipe across words, pick a colour, tap the mark, Remove.
@@ -183,7 +184,7 @@ void main() {
     await tester.pumpAndSettle();
     expect(chapterShown(tester), 'Chapter 3');
 
-    // Close -> the cover menu offers Continue Reading at Chapter 3; it resumes in Chapter II.
+    // Close -> the cover menu offers Continue Reading and says how far you are; it resumes in Chapter II.
     await tester.tapAt(tester.getCenter(find.byType(Scrollable).first)); // dragging hid the bars; tap shows them
     await tester.pumpAndSettle();
     await tester.tap(find.byKey(const Key('reader-close')));
@@ -193,7 +194,11 @@ void main() {
     await tester.pump();
     await g.up();
     await tester.pumpAndSettle();
-    expect(find.text('Chapter 3'), findsOneWidget);
+    // Your own books say a share: a file's parts count its cover pages, so "part 3" can be Chapter 1.
+    expect(
+      find.descendant(of: find.byType(MenuRow), matching: find.textContaining(RegExp(r'^[1-9]\d?% read$'))),
+      findsOneWidget,
+    );
     await tester.tap(find.text('Continue Reading'));
     await tester.pumpAndSettle();
     expect(chapterShown(tester), 'Chapter 3');
