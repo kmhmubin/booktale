@@ -28,7 +28,14 @@ import 'package:material_ui/material_ui.dart';
 import 'sites.dart';
 
 void main() {
-  IntegrationTestWidgetsFlutterBinding.ensureInitialized();
+  final binding = IntegrationTestWidgetsFlutterBinding.ensureInitialized();
+  // These follow the phone layout. A desktop window is wide enough for the tablet one, where More opens pages beside
+  // the list: Back then has nothing to close but the app, which ends the run.
+  if (Platform.isLinux) {
+    binding.platformDispatcher.implicitView!
+      ..devicePixelRatio = 1
+      ..physicalSize = const Size(412, 915);
+  }
   // A failed test can hang the runner before it reports; print failures as they happen.
   final report = reportTestException;
   reportTestException = (details, description) {
@@ -400,7 +407,7 @@ void main() {
     await select();
     await tester.tap(find.byKey(const Key('select-remove')));
     await pump();
-    await soon(find.text('Remove 1 Novel?'));
+    await soon(find.text('Remove 1 Book?'));
     await tester.tap(find.byKey(const Key('remove-confirm')));
     await pump();
     await soon(find.text('Removed 1 book'));
@@ -523,8 +530,10 @@ void main() {
   testWidgets('Browse a source, open a novel, read online, add to library (live site)', (tester) async {
     Future<void> until(Finder f, {int tries = 60}) async {
       for (var i = 0; i < tries && f.evaluate().isEmpty; i++) {
-        await Future<void>.delayed(const Duration(milliseconds: 500));
-        await tester.pump();
+        // Many short frames: a page's slide moves one step a frame, and the novel page shows its chapters after it.
+        for (var frame = 0; frame < 10; frame++) {
+          await tester.pump(const Duration(milliseconds: 50));
+        }
       }
       expect(f, findsWidgets);
     }
@@ -536,7 +545,9 @@ void main() {
     await until(find.byKey(Key('source-${siteA.id}')));
     await tester.tap(find.byKey(Key('source-${siteA.id}')));
     // Loading (Figma 5.38): grey covers until the first page arrives.
-    await tester.pump(const Duration(milliseconds: 400));
+    for (var i = 0; i < 40 && find.byKey(const Key('source-skeleton')).evaluate().isEmpty; i++) {
+      await tester.pump(const Duration(milliseconds: 50)); // frame by frame: a quick site answers in under half a second
+    }
     expect(find.byKey(const Key('source-skeleton')), findsOneWidget);
     await until(find.byKey(const Key('novel-0')));
 
@@ -649,8 +660,7 @@ void main() {
     expect(find.byKey(const Key('source-open')), findsOneWidget);
     // Move to New Source (2.12): the current source is listed with the place.
     await tester.tap(find.byKey(const Key('source-move')));
-    await until(find.text('Move to New Source'));
-    expect(find.text('Current'), findsOneWidget);
+    await until(find.text('Current')); // not the title: the menu row just tapped says the same
     expect(find.textContaining('You’re on Chapter'), findsOneWidget);
     await tester.binding.handlePopRoute();
     await tester.pumpAndSettle();
@@ -697,10 +707,15 @@ void main() {
     await tester.tap(find.text('Cancel'));
     await tester.pump(const Duration(milliseconds: 300));
 
-    await tester.ensureVisible(find.byKey(const Key('chapter-filter')));
-    await tester.pumpAndSettle();
-    await tester.tap(find.byKey(const Key('chapter-filter')));
-    await tester.pumpAndSettle();
+    Future<void> openFilter() async {
+      // Mid-screen: at the very top the floating More button covers it.
+      await Scrollable.ensureVisible(tester.element(find.byKey(const Key('chapter-filter'))), alignment: 0.3);
+      await tester.pumpAndSettle();
+      await tester.tap(find.byKey(const Key('chapter-filter')));
+      await tester.pumpAndSettle();
+    }
+
+    await openFilter();
     await tester.tap(find.byKey(const Key('chapters-newest')));
     await tester.pumpAndSettle();
     expect(find.byKey(const Key('chapter-0')), findsNothing, reason: 'newest first puts chapter 1 at the bottom');
@@ -711,13 +726,25 @@ void main() {
     await tester.pumpAndSettle();
     await tester.tap(find.byKey(const Key('download-0')));
     // The Android download worker fetches them (Figma 7.16); the queue empties when the batch is done.
+    final id = (await libraryBooks(hidden: false, shelfId: null)).firstWhere((b) => b.title == title).id;
+    Future<void> downloaded() async {
+      if (!Platform.isAndroid) {
+        // No worker here: fetch what it would have, then clear the queue as it does.
+        final n = (await downloadQueue()).single.total;
+        for (final c in (await bookChapters(bookId: id)).where((c) => !c.downloaded).take(n)) {
+          await downloadChapter(chapterId: c.id);
+        }
+        await downloadsCancel(bookId: id);
+      }
+      for (var i = 0; i < 120 && (await downloadQueue()).isNotEmpty; i++) {
+        await tester.pump(const Duration(milliseconds: 500));
+      }
+    }
+
     await until(find.text('Downloading 5 chapters'));
     expect((await downloadQueue()).single.total, 5);
-    for (var i = 0; i < 120 && (await downloadQueue()).isNotEmpty; i++) {
-      await tester.pump(const Duration(milliseconds: 500));
-    }
+    await downloaded();
     expect(await downloadQueue(), isEmpty, reason: 'worker finished the batch');
-    final id = (await libraryBooks(hidden: false, shelfId: null)).firstWhere((b) => b.title == title).id;
     expect((await deviceBooks()).singleWhere((b) => b.bookId == id).chapters, greaterThanOrEqualTo(6));
     final chapters = await bookChapters(bookId: id);
     expect(chapters.take(6).where((c) => c.downloaded).length, 6, reason: 'chapter 1 (read) + next 5');
@@ -737,12 +764,10 @@ void main() {
     await tester.pumpAndSettle();
 
     // Select chapters (Figma 2.20, 2.20b) and touch-and-hold (2.21).
-    await tester.tap(find.byKey(const Key('chapter-filter')));
-    await tester.pumpAndSettle();
+    await openFilter();
     await tester.tap(find.byKey(const Key('chapters-oldest')));
     await tester.pumpAndSettle();
-    await tester.tap(find.byKey(const Key('chapter-filter')));
-    await tester.pumpAndSettle();
+    await openFilter();
     await tester.tap(find.byKey(const Key('chapters-select')));
     await tester.pumpAndSettle();
     await tester.ensureVisible(find.byKey(const Key('chapter-1')));
@@ -793,14 +818,12 @@ void main() {
       scrollable: find.byType(Scrollable).first,
     );
     await tester.pumpAndSettle();
-    await tester.tap(find.byKey(const Key('chapter-filter')));
-    await tester.pumpAndSettle();
+    await openFilter();
     await tester.tap(find.byKey(const Key('chapters-bookmarked')));
     await tester.pumpAndSettle();
     expect(find.byKey(const Key('chapter-2')), findsOneWidget);
     expect(find.byKey(const Key('chapter-3')), findsNothing);
-    await tester.tap(find.byKey(const Key('chapter-filter')));
-    await tester.pumpAndSettle();
+    await openFilter();
     await tester.tap(find.byKey(const Key('chapters-all')));
     await tester.pumpAndSettle();
     // Go to Chapter (2.43): tap the count, type 3, Show in List.
@@ -903,9 +926,7 @@ void main() {
     await tester.tap(find.byKey(const Key('custom-download')));
     await until(find.text('Downloading 1 chapter'));
     Toast.hide();
-    for (var i = 0; i < 60 && (await downloadQueue()).isNotEmpty; i++) {
-      await tester.pump(const Duration(milliseconds: 500));
-    }
+    await downloaded();
     // ponytail: cover menu (5.50) checked by hand; after a hold the test device drops taps on the grid, the phone doesn't.
 
     // A chapter counts as read, and enters History, after 10 s in it.
@@ -1118,7 +1139,7 @@ void main() {
     await tester.pumpAndSettle();
     expect(find.byKey(const Key('mini-player')), findsNothing);
     expect(await tts.invokeMapMethod<String, Object?>('state'), isNull);
-  });
+  }, skip: !Platform.isAndroid); // reads aloud with Android's speech service
 
   testWidgets('Extensions: uninstall, install again, invalid repository link', (tester) async {
     await tester.pumpWidget(const BooktaleApp(key: Key('extensions')));
@@ -1406,7 +1427,9 @@ void main() {
     );
     final offset = DateTime.now().timeZoneOffset.inMinutes;
     await setStatsPrefs(prefs: (await statsPrefs()).copy(goalMinutes: 30));
-    await statsRecord(bookId: id, seconds: 1500, listened: 0, offsetMinutes: offset);
+    // 25 minutes today, counting what the tests before this one read.
+    final before = (await statsView(range: StatsRange.week, offsetMinutes: offset)).todaySeconds;
+    await statsRecord(bookId: id, seconds: 1500 - before, listened: 0, offsetMinutes: offset);
     final ch = await bookChapters(bookId: id);
     await statsChapterRead(chapterId: ch[0].id, offsetMinutes: offset);
     await tester.pumpWidget(const BooktaleApp(key: Key('stats')));
