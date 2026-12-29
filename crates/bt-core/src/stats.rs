@@ -98,7 +98,10 @@ impl Store {
     }
 
     pub fn set_stats_prefs(&self, mut p: StatsPrefs) -> Result<()> {
-        p.goal_minutes = p.goal_minutes.clamp(5, 240);
+        // 0 is No Goal: any reading keeps the streak.
+        if p.goal_minutes != 0 {
+            p.goal_minutes = p.goal_minutes.clamp(5, 240);
+        }
         p.streak_goal = p.streak_goal.clamp(2, 365);
         self.set_group(PREFS, &p)
     }
@@ -669,6 +672,19 @@ mod tests {
             store.import_reading(day * DAY + 12 * 3600, book, 1800, 0).unwrap();
         }
         assert_eq!(store.seconds_by_day(day, day).unwrap(), [1800]);
+    }
+
+    #[test]
+    fn no_goal_is_kept_and_any_reading_counts() {
+        let (_d, store, book) = store();
+        let day = days_from_civil(2026, 12, 1);
+        store.set_stats_prefs(StatsPrefs { goal_minutes: 0, ..Default::default() }).unwrap();
+        assert_eq!(store.stats_prefs().unwrap().goal_minutes, 0);
+        store.record_reading_at(day * DAY, book, 40, 0).unwrap();
+        assert_eq!(store.streak(day).unwrap().1.current, 1);
+        assert_eq!(store.reminder(day).unwrap(), None);
+        store.set_stats_prefs(StatsPrefs { goal_minutes: 2, ..Default::default() }).unwrap();
+        assert_eq!(store.stats_prefs().unwrap().goal_minutes, 5);
     }
 
     fn store() -> (tempfile::TempDir, Store, i64) {
