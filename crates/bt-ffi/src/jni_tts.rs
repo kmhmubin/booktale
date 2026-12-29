@@ -21,10 +21,33 @@ pub extern "system" fn Java_app_booktale_RustTts_setPlaying<'caller>(
     _env: EnvUnowned<'caller>,
     _class: JClass<'caller>,
     index: jint,
+    offset_minutes: jint,
 ) {
     if let Ok(i) = usize::try_from(index) {
-        crate::api::tts::on_playing(i);
+        crate::api::tts::on_playing(i, offset_minutes);
     }
+}
+
+/// Everything queued has been played: see `api::tts::on_finished`.
+#[unsafe(no_mangle)]
+pub extern "system" fn Java_app_booktale_RustTts_finished<'caller>(
+    _env: EnvUnowned<'caller>,
+    _class: JClass<'caller>,
+    offset_minutes: jint,
+) {
+    crate::api::tts::on_finished(offset_minutes);
+}
+
+/// Seconds the voice was heard since the last report: see `api::stats::listened`.
+#[unsafe(no_mangle)]
+pub extern "system" fn Java_app_booktale_RustTts_listened<'caller>(
+    _env: EnvUnowned<'caller>,
+    _class: JClass<'caller>,
+    book_id: jlong,
+    seconds: jint,
+    offset_minutes: jint,
+) {
+    crate::api::stats::listened(book_id, seconds.max(0) as u32, offset_minutes);
 }
 
 /// Title of a chapter of the book being read aloud, for the lock screen.

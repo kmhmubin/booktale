@@ -1429,7 +1429,7 @@ void main() {
     await setStatsPrefs(prefs: (await statsPrefs()).copy(goalMinutes: 30));
     // 25 minutes today, counting what the tests before this one read.
     final before = (await statsView(range: StatsRange.week, offsetMinutes: offset)).todaySeconds;
-    await statsRecord(bookId: id, seconds: 1500 - before, listened: 0, offsetMinutes: offset);
+    await statsRecord(bookId: id, seconds: 1500 - before, offsetMinutes: offset);
     final ch = await bookChapters(bookId: id);
     await statsChapterRead(chapterId: ch[0].id, offsetMinutes: offset);
     await tester.pumpWidget(const BooktaleApp(key: Key('stats')));
@@ -1515,15 +1515,15 @@ void main() {
     await setStatsPrefs(prefs: start.copy(goalMinutes: 5, streakGoal: 7));
     final already = (await statsView(range: StatsRange.week, offsetMinutes: offset)).todaySeconds;
     if (already < 300) {
-      expect(await statsRecord(bookId: id, seconds: 1, listened: 0, offsetMinutes: offset), isNull);
+      expect(await statsRecord(bookId: id, seconds: 1, offsetMinutes: offset), isNull);
       expect(
-        await statsRecord(bookId: id, seconds: 300, listened: 0, offsetMinutes: offset),
+        await statsRecord(bookId: id, seconds: 300, offsetMinutes: offset),
         isNotNull,
         reason: 'goal just met',
       );
     }
     expect(
-      await statsRecord(bookId: id, seconds: 30, listened: 0, offsetMinutes: offset),
+      await statsRecord(bookId: id, seconds: 30, offsetMinutes: offset),
       isNull,
       reason: 'only once a day',
     );
@@ -1558,6 +1558,32 @@ void main() {
     expect((await statsPrefs()).streakGoal, 14);
     expect(find.textContaining('of 14 days'), findsOneWidget);
     await setStatsPrefs(prefs: start);
+  });
+
+  testWidgets('Reading time stops while a voice reads: the player counts that', (tester) async {
+    final id = await importBook(
+      fileName: 'Quiet Road.txt',
+      bytes: Uint8List.fromList(utf8.encode('Chapter 1\n\nA quiet road.')),
+    );
+    final offset = DateTime.now().timeZoneOffset.inMinutes;
+    Future<int> today() async => (await statsView(range: StatsRange.week, offsetMinutes: offset)).todaySeconds;
+    Future<int> read({required bool aloud}) async {
+      final before = await today();
+      listening.playing = aloud;
+      await tester.pumpWidget(BooktaleApp(key: Key('quiet-$aloud')));
+      await tester.pumpAndSettle();
+      await tester.tap(find.text('Quiet Road').last);
+      await tester.pumpAndSettle();
+      await tester.pump(const Duration(seconds: 3));
+      await tester.pumpWidget(const SizedBox());
+      await Future<void>.delayed(const Duration(milliseconds: 300));
+      listening.playing = false;
+      return await today() - before;
+    }
+
+    expect(id, isPositive);
+    expect(await read(aloud: false), greaterThanOrEqualTo(2));
+    expect(await read(aloud: true), 0);
   });
 
   testWidgets('Reader settings: tap edges and volume keys move a screen', (tester) async {

@@ -181,6 +181,7 @@ class MainActivity : FlutterFragmentActivity() {
                         call.argument<Double>("pitch")?.let { i.putExtra("pitch", it.toFloat()) }
                         call.argument<String>("voice")?.let { i.putExtra("voice", it) }
                         call.argument<String>("book")?.let { i.putExtra("book", it) }
+                        call.argument<Number>("id")?.let { i.putExtra("id", it.toLong()) }
                         call.argument<String>("lang")?.let { i.putExtra("lang", it) }
                         call.argument<String>("cover")?.let { i.putExtra("cover", it) }
                         startService(i)

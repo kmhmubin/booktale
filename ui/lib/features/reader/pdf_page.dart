@@ -87,7 +87,8 @@ class _PdfReaderPageState extends State<PdfReaderPage> {
     _clock = Timer.periodic(const Duration(seconds: 1), (_) {
       final life = WidgetsBinding.instance.lifecycleState;
       final front = life == null || life == AppLifecycleState.resumed;
-      if (front && DateTime.now().difference(_touched) < const Duration(minutes: 3)) _active++;
+      // A voice reading another book counts its own time.
+      if (front && !listening.playing && DateTime.now().difference(_touched) < const Duration(minutes: 3)) _active++;
       if (_active >= 30) _flushTime();
     });
     _init();

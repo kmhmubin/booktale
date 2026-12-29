@@ -59,6 +59,9 @@ class TtsService : MediaSessionService() {
     private val redone = HashSet<String>()
     private var voiceName = "" // chosen device voice ("" = default for the language)
     private var bookTitle = "Booktale"
+    private var bookId = 0L
+    private var heardFrom = 0L // elapsedRealtime since when sound plays uncounted; 0 = silent
+    private val countHeard: Runnable = Runnable { count(); main.postDelayed(countHeard, COUNT_MS) }
     private var cover: Uri? = null
     private var sleepAtChapterEnd = false
     private var sleepAt = 0L // elapsedRealtime when the sleep timer pauses; 0 = off
@@ -111,9 +114,21 @@ class TtsService : MediaSessionService() {
                     countdownUntil = SystemClock.elapsedRealtime() + COUNTDOWN_MS
                     main.postDelayed(countdown, COUNTDOWN_MS)
                 }
-                segments[item.mediaId]?.let { RustTts.setPlaying(it) }
+                segments[item.mediaId]?.let { RustTts.setPlaying(it, offsetMinutes()) }
                 dropPlayed()
                 fill()
+            }
+
+            // Statistics: the time sound really plays, whatever screen is on, if any.
+            override fun onIsPlayingChanged(isPlaying: Boolean) {
+                main.removeCallbacks(countHeard)
+                if (isPlaying) {
+                    heardFrom = SystemClock.elapsedRealtime()
+                    main.postDelayed(countHeard, COUNT_MS)
+                } else {
+                    count()
+                    heardFrom = 0
+                }
             }
 
             override fun onPlayWhenReadyChanged(playWhenReady: Boolean, reason: Int) {
@@ -123,6 +138,7 @@ class TtsService : MediaSessionService() {
             override fun onPlaybackStateChanged(state: Int) {
                 if (state != Player.STATE_ENDED || resetting) return
                 if (finished && inFlight == 0) {
+                    RustTts.finished(offsetMinutes())
                     stopSelf()
                 } else {
                     underruns++
@@ -198,6 +214,8 @@ class TtsService : MediaSessionService() {
             intent.getFloatExtra("pitch", 0f).takeIf { it > 0 }?.let(::setPitch)
             setVoiceName(intent.getStringExtra("voice").orEmpty())
             defaultLocale = intent.getStringExtra("lang")?.takeIf { it.isNotEmpty() }?.let { Locale.forLanguageTag(it) } ?: Locale.US
+            count() // the book before, up to here
+            bookId = intent.getLongExtra("id", 0)
             bookTitle = intent.getStringExtra("book") ?: "Booktale"
             cover = intent.getStringExtra("cover")?.let { Uri.fromFile(File(it)) }
             voiceLang = "\u0000" // re-pick the voice for the first segment
@@ -210,6 +228,9 @@ class TtsService : MediaSessionService() {
 
     override fun onDestroy() {
         instance = null
+        count()
+        heardFrom = 0
+        main.removeCallbacks(countHeard)
         main.removeCallbacks(sleep)
         main.removeCallbacks(retry)
         main.removeCallbacks(countdown)
@@ -220,6 +241,16 @@ class TtsService : MediaSessionService() {
         gemini.shutdownNow()
         Thread { LocalVoice.release() }.start() // waits for a sentence in progress
         super.onDestroy()
+    }
+
+    private fun offsetMinutes() = java.util.TimeZone.getDefault().getOffset(System.currentTimeMillis()) / 60_000
+
+    /** Send the seconds heard since the last count; what is left of a second waits for the next. */
+    private fun count() {
+        if (heardFrom == 0L) return
+        val s = (SystemClock.elapsedRealtime() - heardFrom) / 1000
+        heardFrom += s * 1000
+        if (s > 0 && bookId > 0) RustTts.listened(bookId, s.toInt(), offsetMinutes())
     }
 
     private fun skipChapter(dir: Int) {
@@ -532,6 +563,7 @@ class TtsService : MediaSessionService() {
         private const val AHEAD = 3
         private const val LOCAL_AHEAD = 8
         private const val COUNTDOWN_MS = 3000L
+        private const val COUNT_MS = 30_000L
         private const val WAV_HEADER_BYTES = 44L
         private const val PRIME_CHARS = 150
         private const val CLOUD_COOLDOWN_MS = 60_000L

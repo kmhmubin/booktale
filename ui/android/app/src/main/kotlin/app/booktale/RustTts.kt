@@ -11,7 +11,13 @@ object RustTts {
     @JvmStatic external fun nextSegment(): String
 
     /** Tell Rust which segment is audible now. */
-    @JvmStatic external fun setPlaying(index: Int)
+    @JvmStatic external fun setPlaying(index: Int, offsetMinutes: Int)
+
+    /** Everything was played: the last chapter counts as heard. */
+    @JvmStatic external fun finished(offsetMinutes: Int)
+
+    /** Add listening time to Statistics. */
+    @JvmStatic external fun listened(bookId: Long, seconds: Int, offsetMinutes: Int)
 
     /** Title of a chapter of the book being read aloud ("" if unknown). */
     @JvmStatic external fun chapterTitle(chapterId: Long): String

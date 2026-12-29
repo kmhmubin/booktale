@@ -505,11 +505,11 @@ pub fn installed_ids() -> Result<Vec<String>, String> {
 }
 
 #[cfg(test)]
-mod tests {
+pub(crate) mod tests {
     use super::*;
 
     /// An empty library of the test's own. The app has one at a time, so these tests take turns.
-    struct Library(std::path::PathBuf, #[allow(dead_code)] std::sync::MutexGuard<'static, ()>);
+    pub(crate) struct Library(std::path::PathBuf, #[allow(dead_code)] std::sync::MutexGuard<'static, ()>);
 
     impl Drop for Library {
         fn drop(&mut self) {
@@ -517,7 +517,7 @@ mod tests {
         }
     }
 
-    fn open(name: &str) -> Library {
+    pub(crate) fn open(name: &str) -> Library {
         static TURN: std::sync::Mutex<()> = std::sync::Mutex::new(());
         let turn = TURN.lock().unwrap_or_else(|p| p.into_inner());
         let dir = std::env::temp_dir().join(format!("bt-ext-{name}-{}", std::process::id()));

@@ -48,6 +48,7 @@ class Listening extends ChangeNotifier {
         'pitch': s.pitch,
         'voice': s.voice,
         'book': book.title,
+        'id': book.id, // whose Statistics the time counts for
         'cover': ?book.coverPath,
         'lang': await bookLang(book.id, book.sourceId),
       });

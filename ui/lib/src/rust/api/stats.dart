@@ -8,7 +8,7 @@ import 'library.dart';
 
 import 'package:flutter_rust_bridge/flutter_rust_bridge_for_generated.dart';
 
-// These functions are ignored because they are not marked as `pub`: `books`, `mark`, `stats_view_on`
+// These functions are ignored because they are not marked as `pub`: `books`, `listened`, `mark`, `stats_view_on`
 
 Future<OverallView> statsOverall({required int offsetMinutes}) => RustLib
     .instance
@@ -27,17 +27,16 @@ Future<RecapView> statsRecap({
   offsetMinutes: offsetMinutes,
 );
 
-/// Add reading time (the reader sends it every half minute of active reading and when it closes), `listened` of
-/// it with TTS playing. Returns the streak when this met today's goal, for Day Complete (7.13).
+/// Add reading time (the reader sends it every half minute of active reading and when it closes; 0 while a voice
+/// reads, whose time comes from the player). Returns the streak when today's goal was just met, by reading or by
+/// listening, for Day Complete (7.13).
 Future<int?> statsRecord({
   required PlatformInt64 bookId,
   required int seconds,
-  required int listened,
   required int offsetMinutes,
 }) => RustLib.instance.api.crateApiStatsStatsRecord(
   bookId: bookId,
   seconds: seconds,
-  listened: listened,
   offsetMinutes: offsetMinutes,
 );
 

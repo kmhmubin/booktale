@@ -4,6 +4,7 @@
 pub use bt_core::stats::StatsPrefs;
 use bt_core::stats::{DayMark, civil, days_from_civil, local};
 use flutter_rust_bridge::frb;
+use std::sync::Mutex;
 
 use super::library::{BookItem, book_item, with};
 
@@ -253,16 +254,34 @@ fn mark(m: DayMark) -> String {
     .into()
 }
 
-/// Add reading time (the reader sends it every half minute of active reading and when it closes), `listened` of
-/// it with TTS playing. Returns the streak when this met today's goal, for Day Complete (7.13).
-pub fn stats_record(book_id: i64, seconds: u32, listened: u32, offset_minutes: i32) -> Result<Option<u32>, String> {
+/// The day listening met the goal, until a reader page asks and celebrates it.
+static GOAL_HEARD: Mutex<Option<i64>> = Mutex::new(None);
+
+/// Time spent listening, from the player itself (JNI): it plays on with the screen off or the reader closed.
+#[cfg_attr(not(target_os = "android"), allow(dead_code))] // used by jni_tts
+pub(crate) fn listened(book_id: i64, seconds: u32, offset_minutes: i32) {
+    let t = bt_core::storage::now();
+    let met = with(|s| {
+        let met = s.record_reading_at(t, book_id, seconds, offset_minutes)?;
+        s.record_listened_at(t, book_id, seconds, offset_minutes)?;
+        Ok(met)
+    });
+    if met == Ok(true) {
+        *GOAL_HEARD.lock().unwrap_or_else(|p| p.into_inner()) = Some(local(t, offset_minutes).0);
+    }
+}
+
+/// Add reading time (the reader sends it every half minute of active reading and when it closes; 0 while a voice
+/// reads, whose time comes from the player). Returns the streak when today's goal was just met, by reading or by
+/// listening, for Day Complete (7.13).
+pub fn stats_record(book_id: i64, seconds: u32, offset_minutes: i32) -> Result<Option<u32>, String> {
     let t = bt_core::storage::now();
     let met = with(|s| s.record_reading_at(t, book_id, seconds, offset_minutes))?;
-    with(|s| s.record_listened_at(t, book_id, listened.min(seconds), offset_minutes))?;
-    if !met {
+    let today = local(t, offset_minutes).0;
+    let heard = GOAL_HEARD.lock().unwrap_or_else(|p| p.into_inner()).take() == Some(today);
+    if !met && !heard {
         return Ok(None);
     }
-    let today = local(bt_core::storage::now(), offset_minutes).0;
     Ok(Some(with(|s| s.streak(today))?.1.current))
 }
 

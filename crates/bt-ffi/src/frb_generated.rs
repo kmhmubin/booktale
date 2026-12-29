@@ -7374,7 +7374,6 @@ fn wire__crate__api__stats__stats_record_impl(
                 flutter_rust_bridge::for_generated::SseDeserializer::new(message);
             let api_book_id = <i64>::sse_decode(&mut deserializer);
             let api_seconds = <u32>::sse_decode(&mut deserializer);
-            let api_listened = <u32>::sse_decode(&mut deserializer);
             let api_offset_minutes = <i32>::sse_decode(&mut deserializer);
             deserializer.end();
             move |context| {
@@ -7382,7 +7381,6 @@ fn wire__crate__api__stats__stats_record_impl(
                     let output_ok = crate::api::stats::stats_record(
                         api_book_id,
                         api_seconds,
-                        api_listened,
                         api_offset_minutes,
                     )?;
                     std::result::Result::Ok(output_ok)

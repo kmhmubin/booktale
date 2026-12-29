@@ -47,6 +47,8 @@ struct Session {
     settings: ListenSettings,
     /// Last (chapter, block) saved as the reading position.
     saved: Option<(i64, u32)>,
+    /// The listener went to another chapter: the one left behind wasn't heard out.
+    jumped: bool,
 }
 
 static SESSION: LazyLock<Mutex<Option<Session>>> = LazyLock::new(Default::default);
@@ -94,6 +96,7 @@ pub fn tts_start(book_id: i64, chapter_id: i64, block: u32) -> Result<(), String
         failed: false,
         settings,
         saved: None,
+        jumped: false,
     });
     Ok(())
 }
@@ -140,28 +143,41 @@ pub(crate) fn next_for_player() -> String {
 }
 
 /// The player reports the segment audible now (JNI). Saves the reading position per paragraph and marks a
-/// chapter read when listening moves past it.
+/// chapter read when listening moves past it; Statistics counts it if it was heard out.
 #[cfg_attr(not(target_os = "android"), allow(dead_code))] // used by jni_tts
-pub(crate) fn on_playing(index: usize) {
+pub(crate) fn on_playing(index: usize, offset_minutes: i32) {
     let now = {
         let mut q = crate::tts();
         q.set_playing(index);
         q.segment(index).map(|s| (s.chapter, s.block))
     };
     let Some((chapter, block)) = now else { return };
-    let (book, prev) = {
+    let (book, prev, jumped) = {
         let mut g = session();
         let Some(sess) = g.as_mut() else { return };
         if sess.saved == Some((chapter, block)) {
             return;
         }
-        (sess.book_id, sess.saved.replace((chapter, block)))
+        (sess.book_id, sess.saved.replace((chapter, block)), std::mem::take(&mut sess.jumped))
     };
     let _ = with(|s| {
         if let Some((p, _)) = prev.filter(|p| p.0 != chapter) {
             s.set_chapters_read(&[p], true)?;
+            if !jumped {
+                s.record_chapter_read(p, offset_minutes)?;
+            }
         }
         s.save_progress(book, chapter, block, 0, 0.0)
+    });
+}
+
+/// The player played everything there was (JNI): the last chapter was heard out too.
+#[cfg_attr(not(target_os = "android"), allow(dead_code))] // used by jni_tts
+pub(crate) fn on_finished(offset_minutes: i32) {
+    let Some((chapter, _)) = session().as_ref().and_then(|s| s.saved) else { return };
+    let _ = with(|s| {
+        s.set_chapters_read(&[chapter], true)?;
+        s.record_chapter_read(chapter, offset_minutes)
     });
 }
 
@@ -185,6 +201,7 @@ pub fn tts_play_chapter(chapter_id: i64) -> Result<(), String> {
     if let Some(s) = session().as_mut() {
         s.queued = s.chapters.iter().position(|c| c.0 == chapter_id).unwrap_or(s.queued);
         s.failed = false;
+        s.jumped = true;
     }
     Ok(())
 }
@@ -397,4 +414,72 @@ pub(crate) fn local_plan(voice: &str, text: &str, lang: &str) -> String {
     with(|s| Ok(s.path("")))
         .and_then(|r| bt_core::local_tts::plan(&r, voice, text, lang))
         .unwrap_or_else(|e| format!("!{e}"))
+}
+
+#[cfg(test)]
+mod tests {
+    use super::super::{extensions::tests::open, library, stats};
+    use super::*;
+
+    fn book(chapters: usize) -> (i64, Vec<i64>) {
+        let text: String = (1..=chapters).map(|c| format!("Chapter {c}\n\nIt rained.\n\nThen it stopped.\n\n")).collect();
+        let id = library::import_book("Rain.txt".into(), text.into_bytes()).unwrap();
+        (id, library::book_chapters(id).unwrap().iter().map(|c| c.id).collect())
+    }
+
+    /// Play everything queued, as the service does.
+    fn play_all() {
+        loop {
+            match next_for_player().as_str() {
+                "" => break,
+                "~" => std::thread::sleep(std::time::Duration::from_millis(5)),
+                s => on_playing(s.split('|').next().unwrap().parse().unwrap(), 0),
+            }
+        }
+    }
+
+    fn chapters_read() -> u32 {
+        stats::stats_view(stats::StatsRange::Week, 0).unwrap().chapters
+    }
+
+    #[test]
+    fn listening_counts_time_and_chapters_without_the_reader() {
+        let _lib = open("listen");
+        let (id, ch) = book(2);
+        tts_start(id, ch[0], 0).unwrap();
+        play_all();
+        assert_eq!(chapters_read(), 1, "the last chapter is still being heard");
+        on_finished(0);
+        assert_eq!(chapters_read(), 2, "heard to the end");
+        assert!(library::book_chapters(id).unwrap().iter().all(|c| c.is_read));
+        tts_end();
+        stats::listened(id, 90, 0);
+        let v = stats::stats_view(stats::StatsRange::Week, 0).unwrap();
+        assert_eq!((v.today_seconds, v.listened), (90, 90));
+    }
+
+    #[test]
+    fn a_skipped_chapter_was_not_heard() {
+        let _lib = open("skip");
+        let (id, ch) = book(3);
+        tts_start(id, ch[0], 0).unwrap();
+        on_playing(0, 0);
+        tts_play_chapter(ch[2]).unwrap();
+        play_all();
+        assert_eq!(chapters_read(), 0);
+        on_finished(0);
+        assert_eq!(chapters_read(), 1, "only the one played through");
+        tts_end();
+    }
+
+    #[test]
+    fn a_goal_met_by_listening_is_told_once() {
+        let _lib = open("goal");
+        let (id, _) = book(1);
+        let p = stats::stats_prefs().unwrap();
+        stats::set_stats_prefs(stats::StatsPrefs { goal_minutes: 5, ..p }).unwrap();
+        stats::listened(id, 300, 0);
+        assert_eq!(stats::stats_record(id, 0, 0).unwrap(), Some(1));
+        assert_eq!(stats::stats_record(id, 0, 0).unwrap(), None);
+    }
 }

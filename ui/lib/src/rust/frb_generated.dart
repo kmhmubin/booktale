@@ -896,7 +896,6 @@ abstract class RustLibApi extends BaseApi {
   Future<int?> crateApiStatsStatsRecord({
     required PlatformInt64 bookId,
     required int seconds,
-    required int listened,
     required int offsetMinutes,
   });
 
@@ -7820,7 +7819,6 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
   Future<int?> crateApiStatsStatsRecord({
     required PlatformInt64 bookId,
     required int seconds,
-    required int listened,
     required int offsetMinutes,
   }) {
     return handler.executeNormal(
@@ -7829,7 +7827,6 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
           final serializer = SseSerializer(generalizedFrbRustBinding);
           sse_encode_i_64(bookId, serializer);
           sse_encode_u_32(seconds, serializer);
-          sse_encode_u_32(listened, serializer);
           sse_encode_i_32(offsetMinutes, serializer);
           pdeCallFfi(
             generalizedFrbRustBinding,
@@ -7843,7 +7840,7 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
           decodeErrorData: sse_decode_String,
         ),
         constMeta: kCrateApiStatsStatsRecordConstMeta,
-        argValues: [bookId, seconds, listened, offsetMinutes],
+        argValues: [bookId, seconds, offsetMinutes],
         apiImpl: this,
       ),
     );
@@ -7851,7 +7848,7 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
 
   TaskConstMeta get kCrateApiStatsStatsRecordConstMeta => const TaskConstMeta(
     debugName: "stats_record",
-    argNames: ["bookId", "seconds", "listened", "offsetMinutes"],
+    argNames: ["bookId", "seconds", "offsetMinutes"],
   );
 
   @override
