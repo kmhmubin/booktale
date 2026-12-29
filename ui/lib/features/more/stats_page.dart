@@ -6,6 +6,7 @@ import '../../src/rust/api/library.dart' show BookItem;
 import '../../src/rust/api/stats.dart';
 import '../../theme/components.dart';
 import '../../theme/paper.dart';
+import '../browse/setup_parts.dart' show InfoTitle;
 import '../library/library_page.dart' show BookCover, openBook;
 import 'badges.dart';
 import 'stats_cards.dart';
@@ -338,7 +339,7 @@ class _StatsPageState extends State<StatsPage> {
     final v = _v, o = _o, b = _b;
     final tablet = isTablet(context) && !SplitDetail.inside(context); // More's split detail is phone-wide
     if (v == null || o == null || b == null) {
-      return TitlePage(key: const Key('stats-page'), children: [pageTitle('Statistics')]);
+      return TitlePage(key: const Key('stats-page'), children: [const InfoTitle('Statistics', null)]);
     }
     final today = TodayCard(
       key: const Key('stats-goal'),
@@ -404,7 +405,7 @@ class _StatsPageState extends State<StatsPage> {
     return TitlePage(
       key: const Key('stats-page'),
       children: [
-        pageTitle('Statistics', library),
+        InfoTitle('Statistics', library),
         for (final (i, c) in [const RecapBanner(), ...cards].indexed)
           Padding(
             // The banner brings its own gap, and only when it shows.

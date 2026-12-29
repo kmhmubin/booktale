@@ -1441,6 +1441,11 @@ void main() {
     await tester.tap(find.byKey(const Key('more-stats')));
     await tester.pumpAndSettle();
     expect(find.byKey(const Key('stats-page')), findsOneWidget);
+    await tester.tap(find.byKey(const Key('info-Statistics')));
+    await tester.pumpAndSettle();
+    expect(find.byKey(const Key('about-card')), findsOneWidget);
+    await tester.binding.handlePopRoute();
+    await tester.pumpAndSettle();
     // On a wide screen More's list stays beside it.
     final page = find.descendant(of: find.byKey(const Key('stats-page')), matching: find.byType(Scrollable)).first;
     expect(tester.widget<Text>(find.byKey(const Key('stats-today'))).data, '25');
@@ -1475,6 +1480,11 @@ void main() {
     await tester.tap(find.byKey(const Key('stats-badges-all')));
     await tester.pumpAndSettle();
     expect(find.byKey(const Key('badges-page')), findsOneWidget);
+    await tester.tap(find.byKey(const Key('info-Badges')));
+    await tester.pumpAndSettle();
+    expect(find.byKey(const Key('about-card')), findsOneWidget);
+    await tester.binding.handlePopRoute();
+    await tester.pumpAndSettle();
     expect(find.byKey(const Key('badge-bookworm')), findsOneWidget);
     await tester.binding.handlePopRoute();
     await tester.pumpAndSettle();

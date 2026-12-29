@@ -1,6 +1,7 @@
 import 'dart:io';
 import 'dart:typed_data';
 
+import 'package:booktale/features/browse/setup_parts.dart' show InfoTitle;
 import 'package:booktale/features/more/badges.dart';
 import 'package:booktale/features/more/settings_pages.dart' show SwitchRow;
 import 'package:booktale/features/more/stats_cards.dart';
@@ -127,6 +128,21 @@ Widget host(Widget child, {double width = 390, double text = 1}) => MaterialApp(
 );
 
 void main() {
+  for (final (page, words) in [('Statistics', 'Genre Strength'), ('Badges', 'Tap a badge')]) {
+    testWidgets('the $page info card explains the page, on a small phone with large text too', (t) async {
+      t.view
+        ..physicalSize = const Size(320, 640)
+        ..devicePixelRatio = 1;
+      addTearDown(t.view.reset);
+      await t.pumpWidget(host(InfoTitle(page, null), width: 320, text: 1.3));
+      await t.tap(find.byKey(Key('info-$page')));
+      await t.pumpAndSettle();
+      expect(find.byKey(const Key('about-card')), findsOneWidget);
+      expect(find.textContaining(words), findsOneWidget);
+      expect(t.takeException(), isNull);
+    });
+  }
+
   group('badges', () {
     test('every badge has its words and its drawing', () {
       expect(badgeCatalog.map((b) => b.id).toSet().length, 30);
