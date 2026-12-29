@@ -30,9 +30,11 @@ pub struct StreakDay {
 }
 
 pub struct StatsBar {
-    /// "M", "W2", "Jan".
+    /// "M", "15–21", "J", "2026".
     pub label: String,
     pub seconds: u32,
+    /// Holds today.
+    pub now: bool,
 }
 
 pub struct MostRead {
@@ -93,6 +95,98 @@ pub struct StatsView {
     pub best_since: Option<i64>,
     /// Nothing earlier read more, and there was reading before ("your best week yet").
     pub best_ever: bool,
+    /// The last seven days, ending today.
+    pub last_days: Vec<StreakDay>,
+    /// Seconds a chapter takes you lately; none until there is enough to tell.
+    pub pace_seconds: Option<u32>,
+    /// Where Your Hours Go: up to four genres, then "Other".
+    pub genre_groups: Vec<GenreGroupView>,
+}
+
+pub struct GenreNovel {
+    pub title: String,
+    pub seconds: u32,
+}
+
+pub struct GenreGroupView {
+    pub name: String,
+    pub seconds: u32,
+    /// Most read first.
+    pub novels: Vec<GenreNovel>,
+}
+
+/// Genre Strength: novels of a genre you started, and those you read past chapter 25.
+pub struct GenreKeptView {
+    pub name: String,
+    pub kept: u32,
+    pub started: u32,
+}
+
+/// The Overall half of the page: seconds a day from `from` (a Monday, 14 weeks), and by hour over the same days.
+pub struct OverallView {
+    pub from: i64,
+    pub today: i64,
+    pub days: Vec<u32>,
+    pub hours: Vec<u32>,
+    pub strength: Vec<GenreKeptView>,
+}
+
+pub struct BadgeItem {
+    pub id: String,
+    pub progress: u32,
+    pub target: u32,
+    pub earned: bool,
+    /// The day it was earned, when known.
+    pub day: Option<i64>,
+}
+
+/// The Badges page: 30 badges and your records.
+pub struct BadgesView {
+    pub badges: Vec<BadgeItem>,
+    pub biggest_day: Option<RecordDay>,
+    pub binge: Option<RecordBinge>,
+    pub streak_from: Option<i64>,
+    pub streak_to: Option<i64>,
+    pub best_streak: u32,
+    pub month: Option<RecordMonth>,
+}
+
+pub fn stats_overall(offset_minutes: i32) -> Result<OverallView, String> {
+    let today = local(bt_core::storage::now(), offset_minutes).0;
+    let o = with(|s| s.overall(today))?;
+    Ok(OverallView {
+        from: o.from,
+        today,
+        days: o.days,
+        hours: o.hours.to_vec(),
+        strength: o.strength.into_iter().map(|g| GenreKeptView { name: g.name, kept: g.kept, started: g.started }).collect(),
+    })
+}
+
+pub fn stats_badges(offset_minutes: i32) -> Result<BadgesView, String> {
+    let today = local(bt_core::storage::now(), offset_minutes).0;
+    let r = with(|s| s.records(today))?;
+    Ok(BadgesView {
+        badges: with(|s| s.badges(today))?
+            .into_iter()
+            .map(|b| BadgeItem { id: b.id.into(), progress: b.progress, target: b.target, earned: b.earned, day: b.day })
+            .collect(),
+        biggest_day: match r.biggest_day {
+            Some((day, seconds, chapters, ids)) => Some(RecordDay { day, seconds, chapters, books: books(ids)? }),
+            None => None,
+        },
+        binge: match r.binge {
+            Some((id, chapters, day)) => book_item(id)?.map(|book| RecordBinge { book, chapters, day }),
+            None => None,
+        },
+        streak_from: r.streak.map(|s| s.0),
+        streak_to: r.streak.map(|s| s.1),
+        best_streak: with(|s| s.streak(today))?.1.best,
+        month: match r.month {
+            Some((year, month, novels, ids)) => Some(RecordMonth { year, month, novels, books: books(ids)? }),
+            None => None,
+        },
+    })
 }
 
 /// Achievements (Figma 7.8).
@@ -330,12 +424,20 @@ fn stats_view_on(range: StatsRange, today: i64) -> Result<StatsView, String> {
         StatsRange::Week => ["M", "T", "W", "T", "F", "S", "S"]
             .iter()
             .zip(&days)
-            .map(|(l, s)| StatsBar { label: (*l).into(), seconds: *s })
+            .enumerate()
+            .map(|(i, (l, s))| StatsBar { label: (*l).into(), seconds: *s, now: from + i as i64 == today })
             .collect(),
         StatsRange::Month => days
             .chunks(7)
             .enumerate()
-            .map(|(i, c)| StatsBar { label: format!("W{}", i + 1), seconds: c.iter().sum() })
+            .map(|(i, c)| {
+                let (a, b) = (i * 7 + 1, i * 7 + c.len());
+                StatsBar {
+                    label: if a == b { a.to_string() } else { format!("{a}–{b}") },
+                    seconds: c.iter().sum(),
+                    now: (a..=b).contains(&(civil(today).2 as usize)),
+                }
+            })
             .collect(),
         StatsRange::Year => {
             const NAMES: [&str; 12] = ["J", "F", "M", "A", "M", "J", "J", "A", "S", "O", "N", "D"];
@@ -343,7 +445,7 @@ fn stats_view_on(range: StatsRange, today: i64) -> Result<StatsView, String> {
                 .map(|mo| {
                     let a = (days_from_civil(y, mo, 1) - from) as usize;
                     let b = if mo == 12 { days.len() } else { (days_from_civil(y, mo + 1, 1) - from) as usize };
-                    StatsBar { label: NAMES[mo as usize - 1].into(), seconds: days[a..b].iter().sum() }
+                    StatsBar { label: NAMES[mo as usize - 1].into(), seconds: days[a..b].iter().sum(), now: mo == m }
                 })
                 .collect()
         }
@@ -352,7 +454,7 @@ fn stats_view_on(range: StatsRange, today: i64) -> Result<StatsView, String> {
             .map(|yr| {
                 let a = (days_from_civil(yr, 1, 1) - from).max(0) as usize;
                 let b = ((days_from_civil(yr + 1, 1, 1) - from) as usize).min(days.len());
-                StatsBar { label: yr.to_string(), seconds: days[a..b].iter().sum() }
+                StatsBar { label: yr.to_string(), seconds: days[a..b].iter().sum(), now: yr == y }
             })
             .collect(),
     };
@@ -396,13 +498,19 @@ fn stats_view_on(range: StatsRange, today: i64) -> Result<StatsView, String> {
             most_read.push(MostRead { book, seconds });
         }
     }
-    let week = (monday..monday + 7)
-        .map(|d| StreakDay {
-            day: d,
-            mark: marks.iter().find(|(x, _)| *x == d).map_or_else(
-                || if d < today { "missed".into() } else { "open".into() },
-                |(_, m)| mark(*m),
-            ),
+    let marked = |d: i64| StreakDay {
+        day: d,
+        mark: marks.iter().rev().find(|(x, _)| *x == d).map_or_else(
+            || if d < today { "missed".into() } else { "open".into() },
+            |(_, m)| mark(*m),
+        ),
+    };
+    let genre_groups = with(|s| s.genre_groups(from, to))?
+        .into_iter()
+        .map(|g| GenreGroupView {
+            name: g.name,
+            seconds: g.seconds,
+            novels: g.novels.into_iter().map(|(title, seconds)| GenreNovel { title, seconds }).collect(),
         })
         .collect();
     Ok(StatsView {
@@ -415,7 +523,7 @@ fn stats_view_on(range: StatsRange, today: i64) -> Result<StatsView, String> {
         streak: streak.current,
         best_streak: streak.best,
         rest_used: streak.rest_used,
-        week,
+        week: (monday..monday + 7).map(marked).collect(),
         bars,
         seconds,
         previous_seconds,
@@ -435,5 +543,8 @@ fn stats_view_on(range: StatsRange, today: i64) -> Result<StatsView, String> {
         activity_from,
         best_since,
         best_ever,
+        last_days: (today - 6..=today).map(marked).collect(),
+        pace_seconds: with(|s| s.pace(today))?,
+        genre_groups,
     })
 }

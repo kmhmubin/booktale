@@ -86,6 +86,12 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
   BackupState dco_decode_backup_state(dynamic raw);
 
   @protected
+  BadgeItem dco_decode_badge_item(dynamic raw);
+
+  @protected
+  BadgesView dco_decode_badges_view(dynamic raw);
+
+  @protected
   Block dco_decode_block(dynamic raw);
 
   @protected
@@ -269,6 +275,15 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
   FilterPick dco_decode_filter_pick(dynamic raw);
 
   @protected
+  GenreGroupView dco_decode_genre_group_view(dynamic raw);
+
+  @protected
+  GenreKeptView dco_decode_genre_kept_view(dynamic raw);
+
+  @protected
+  GenreNovel dco_decode_genre_novel(dynamic raw);
+
+  @protected
   GenreShare dco_decode_genre_share(dynamic raw);
 
   @protected
@@ -317,6 +332,9 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
   List<BackupItem> dco_decode_list_backup_item(dynamic raw);
 
   @protected
+  List<BadgeItem> dco_decode_list_badge_item(dynamic raw);
+
+  @protected
   List<Block> dco_decode_list_block(dynamic raw);
 
   @protected
@@ -357,6 +375,15 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
 
   @protected
   List<FilterPick> dco_decode_list_filter_pick(dynamic raw);
+
+  @protected
+  List<GenreGroupView> dco_decode_list_genre_group_view(dynamic raw);
+
+  @protected
+  List<GenreKeptView> dco_decode_list_genre_kept_view(dynamic raw);
+
+  @protected
+  List<GenreNovel> dco_decode_list_genre_novel(dynamic raw);
 
   @protected
   List<GenreShare> dco_decode_list_genre_share(dynamic raw);
@@ -634,6 +661,9 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
   Uint8List? dco_decode_opt_list_prim_u_8_strict(dynamic raw);
 
   @protected
+  OverallView dco_decode_overall_view(dynamic raw);
+
+  @protected
   PdfCheck dco_decode_pdf_check(dynamic raw);
 
   @protected
@@ -853,6 +883,12 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
   BackupState sse_decode_backup_state(SseDeserializer deserializer);
 
   @protected
+  BadgeItem sse_decode_badge_item(SseDeserializer deserializer);
+
+  @protected
+  BadgesView sse_decode_badges_view(SseDeserializer deserializer);
+
+  @protected
   Block sse_decode_block(SseDeserializer deserializer);
 
   @protected
@@ -1062,6 +1098,15 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
   FilterPick sse_decode_filter_pick(SseDeserializer deserializer);
 
   @protected
+  GenreGroupView sse_decode_genre_group_view(SseDeserializer deserializer);
+
+  @protected
+  GenreKeptView sse_decode_genre_kept_view(SseDeserializer deserializer);
+
+  @protected
+  GenreNovel sse_decode_genre_novel(SseDeserializer deserializer);
+
+  @protected
   GenreShare sse_decode_genre_share(SseDeserializer deserializer);
 
   @protected
@@ -1112,6 +1157,9 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
   List<BackupItem> sse_decode_list_backup_item(SseDeserializer deserializer);
 
   @protected
+  List<BadgeItem> sse_decode_list_badge_item(SseDeserializer deserializer);
+
+  @protected
   List<Block> sse_decode_list_block(SseDeserializer deserializer);
 
   @protected
@@ -1160,6 +1208,19 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
 
   @protected
   List<FilterPick> sse_decode_list_filter_pick(SseDeserializer deserializer);
+
+  @protected
+  List<GenreGroupView> sse_decode_list_genre_group_view(
+    SseDeserializer deserializer,
+  );
+
+  @protected
+  List<GenreKeptView> sse_decode_list_genre_kept_view(
+    SseDeserializer deserializer,
+  );
+
+  @protected
+  List<GenreNovel> sse_decode_list_genre_novel(SseDeserializer deserializer);
 
   @protected
   List<GenreShare> sse_decode_list_genre_share(SseDeserializer deserializer);
@@ -1475,6 +1536,9 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
   Uint8List? sse_decode_opt_list_prim_u_8_strict(SseDeserializer deserializer);
 
   @protected
+  OverallView sse_decode_overall_view(SseDeserializer deserializer);
+
+  @protected
   PdfCheck sse_decode_pdf_check(SseDeserializer deserializer);
 
   @protected
@@ -1708,6 +1772,12 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
 
   @protected
   void sse_encode_backup_state(BackupState self, SseSerializer serializer);
+
+  @protected
+  void sse_encode_badge_item(BadgeItem self, SseSerializer serializer);
+
+  @protected
+  void sse_encode_badges_view(BadgesView self, SseSerializer serializer);
 
   @protected
   void sse_encode_block(Block self, SseSerializer serializer);
@@ -1995,6 +2065,18 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
   void sse_encode_filter_pick(FilterPick self, SseSerializer serializer);
 
   @protected
+  void sse_encode_genre_group_view(
+    GenreGroupView self,
+    SseSerializer serializer,
+  );
+
+  @protected
+  void sse_encode_genre_kept_view(GenreKeptView self, SseSerializer serializer);
+
+  @protected
+  void sse_encode_genre_novel(GenreNovel self, SseSerializer serializer);
+
+  @protected
   void sse_encode_genre_share(GenreShare self, SseSerializer serializer);
 
   @protected
@@ -2057,6 +2139,12 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
   @protected
   void sse_encode_list_backup_item(
     List<BackupItem> self,
+    SseSerializer serializer,
+  );
+
+  @protected
+  void sse_encode_list_badge_item(
+    List<BadgeItem> self,
     SseSerializer serializer,
   );
 
@@ -2132,6 +2220,24 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
   @protected
   void sse_encode_list_filter_pick(
     List<FilterPick> self,
+    SseSerializer serializer,
+  );
+
+  @protected
+  void sse_encode_list_genre_group_view(
+    List<GenreGroupView> self,
+    SseSerializer serializer,
+  );
+
+  @protected
+  void sse_encode_list_genre_kept_view(
+    List<GenreKeptView> self,
+    SseSerializer serializer,
+  );
+
+  @protected
+  void sse_encode_list_genre_novel(
+    List<GenreNovel> self,
     SseSerializer serializer,
   );
 
@@ -2569,6 +2675,9 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
     Uint8List? self,
     SseSerializer serializer,
   );
+
+  @protected
+  void sse_encode_overall_view(OverallView self, SseSerializer serializer);
 
   @protected
   void sse_encode_pdf_check(PdfCheck self, SseSerializer serializer);
