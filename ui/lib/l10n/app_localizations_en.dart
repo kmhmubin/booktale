@@ -16,22 +16,16 @@ class AppLocalizationsEn extends AppLocalizations {
   String get incognito => 'Incognito';
 
   @override
-  String get onReadingIsntSavedToHistory => 'On · History is paused';
-
-  @override
-  String get readingWontBeSavedToHistory => 'Pause reading history';
-
-  @override
-  String get yourReading => 'Your Reading';
+  String get readingWontBeSavedToHistory => 'Pause history, stats and searches';
 
   @override
   String get downloads => 'Downloads';
 
   @override
-  String get notesHighlights => 'Notes & Highlights';
+  String get downloadSettings => 'Download Settings';
 
   @override
-  String get libraryData => 'Library & Data';
+  String get notesHighlights => 'Notes & Highlights';
 
   @override
   String get settings => 'Settings';
@@ -85,7 +79,7 @@ class AppLocalizationsEn extends AppLocalizations {
   String get voice => 'Voice';
 
   @override
-  String get system => 'System';
+  String get system => 'Default';
 
   @override
   String get services => 'Services';
@@ -147,7 +141,7 @@ class AppLocalizationsEn extends AppLocalizations {
   String get leftRight => 'Left · Right';
 
   @override
-  String get reading => 'Reading';
+  String get reading => 'Controls';
 
   @override
   String get keepScreenOn => 'Keep Screen On';
@@ -156,10 +150,10 @@ class AppLocalizationsEn extends AppLocalizations {
   String get volumeKeysTurnPages => 'Volume Keys Turn Pages';
 
   @override
-  String get tapZones => 'Tap Zones';
+  String get tapZones => 'Tap to Turn Pages';
 
   @override
-  String get whileReading => 'While Reading';
+  String get whileReading => 'On the Page';
 
   @override
   String get showProgress => 'Show Progress';
@@ -206,7 +200,7 @@ class AppLocalizationsEn extends AppLocalizations {
 
   @override
   String get noSoundsOrBannersDuringQuiet =>
-      'Notifications wait silently in Recent.';
+      'Notifications still arrive, but without sound or pop-ups.';
 
   @override
   String get quietHours2 => 'Quiet Hours';
@@ -246,13 +240,13 @@ class AppLocalizationsEn extends AppLocalizations {
   String get onlyOnWiFi => 'Wi-Fi Only';
 
   @override
-  String get atTheSameTime => 'At the Same Time';
+  String get atTheSameTime => 'Novels at Once';
 
   @override
   String get afterReading => 'After Reading';
 
   @override
-  String get deleteReadChapters => 'Delete Read Chapters';
+  String get deleteReadChapters => 'Delete Chapters I’ve Read';
 
   @override
   String get afterReading2 => 'After Reading';
@@ -264,7 +258,7 @@ class AppLocalizationsEn extends AppLocalizations {
   String get saveTo => 'Save To';
 
   @override
-  String get using => 'Using';
+  String get using => 'Space Used';
 
   @override
   String get paper => 'Paper';
@@ -297,7 +291,7 @@ class AppLocalizationsEn extends AppLocalizations {
   String get dark => 'Dark';
 
   @override
-  String get matchSystem => 'Match System';
+  String get matchSystem => 'Match Device';
 
   @override
   String get theme => 'Theme';
@@ -312,10 +306,10 @@ class AppLocalizationsEn extends AppLocalizations {
   String get reduceMotion => 'Reduce Motion';
 
   @override
-  String get haptics => 'Haptics';
+  String get haptics => 'Vibration';
 
   @override
-  String get hapticsDetail => 'A light tap when a swipe, drag or action lands';
+  String get hapticsDetail => 'A light buzz when you swipe or drag';
 
   @override
   String get pureBlackWhenDark => 'Pure Black When Dark';
@@ -327,25 +321,23 @@ class AppLocalizationsEn extends AppLocalizations {
   String get eInkScreen => 'E-ink Screen';
 
   @override
-  String get blackAndWhitePageTurnsNo =>
-      'Black and white, page turns, no motion';
+  String get blackAndWhitePageTurnsNo => 'Black and white, no animations';
 
   @override
   String get novelPage => 'Novel Page';
 
   @override
-  String get tintFromCover => 'Tint from Cover';
+  String get tintFromCover => 'Cover Colours';
 
   @override
   String get coloursEachNovelPageFromIts =>
-      'Colours each novel page from its cover';
+      'Match the page to the novel’s cover';
 
   @override
-  String get showSimilarTab => 'Similar Tab';
+  String get showSimilarTab => 'Similar Novels';
 
   @override
-  String get similarNovelsUnderTheDescription =>
-      'Similar novels under the description';
+  String get similarNovelsUnderTheDescription => 'Shown under the description';
 
   @override
   String get somethingWentWrongHere => 'Something went wrong here';
@@ -1196,7 +1188,7 @@ class AppLocalizationsEn extends AppLocalizations {
   String get onDevice => 'On device';
 
   @override
-  String get systemVoice => 'System Voice';
+  String get systemVoice => 'Default Voice';
 
   @override
   String get played => 'Played';
@@ -1300,10 +1292,19 @@ class AppLocalizationsEn extends AppLocalizations {
   String get on => 'On';
 
   @override
+  String get searchAll => 'All';
+
+  @override
+  String get searchMyLibrary => 'My Library';
+
+  @override
+  String get searchLibraryShort => 'Library';
+
+  @override
   String get suggested => 'Suggested';
 
   @override
-  String get novelsAuthors => 'Title or author';
+  String get novelsAuthors => 'Title, author';
 
   @override
   String get incognitoIsOnSearchesWontBe =>
@@ -1311,10 +1312,6 @@ class AppLocalizationsEn extends AppLocalizations {
 
   @override
   String get yourTags => 'Your Tags';
-
-  @override
-  String get searchesYourLibraryAndEveryInstalled =>
-      'Search your library and your sources.';
 
   @override
   String get showingResultsFromYourLibraryOnly =>
@@ -1417,7 +1414,7 @@ class AppLocalizationsEn extends AppLocalizations {
   String get screenRotation => 'Screen Rotation';
 
   @override
-  String get hideExtraTitlesCredits => 'Hide Extra Titles & Credits';
+  String get hideExtraTitlesCredits => 'Hide Repeated Titles & Credits';
 
   @override
   String get pitch => 'Pitch';

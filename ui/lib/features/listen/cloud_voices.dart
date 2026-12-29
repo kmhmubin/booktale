@@ -17,11 +17,11 @@ import 'voice_help.dart';
 /// Gemini shares its key with the AI features (More › AI Providers), so readers who set up AI get these voices with no setup.
 
 /// One line for the Voice page row, where the longer description won't fit.
-const cloudShort = {'gemini': 'Natural · paid; short free try', 'eleven': 'Most natural · paid'};
+const cloudShort = {'gemini': 'Natural · paid, small free limit', 'eleven': 'Most natural · paid, small free limit'};
 
 const cloudServices = [
-  ('gemini', 'Gemini', 'Google’s natural voices · paid, with a short free try'),
-  ('eleven', 'ElevenLabs', 'The most natural narration · paid; a short free try'),
+  ('gemini', 'Gemini', 'Google’s natural voices · paid, with a small free limit'),
+  ('eleven', 'ElevenLabs', 'The most natural narration · paid, with a small free limit'),
 ];
 
 

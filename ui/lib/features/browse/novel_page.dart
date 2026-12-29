@@ -1966,7 +1966,7 @@ class _NovelPageState extends State<NovelPage> {
               Positioned(
                 top: pad.top + 6,
                 right: _chapters.isNotEmpty ? 70 : 16,
-                child: GlassButton(key: const Key('novel-ai'), icon: 'sparkles', label: 'AI Helpers', onTap: _ai),
+                child: GlassButton(key: const Key('novel-ai'), icon: 'sparkles', label: 'AI Features', onTap: _ai),
               ),
             if (_bookId != null && _chapters.isNotEmpty)
               Positioned(

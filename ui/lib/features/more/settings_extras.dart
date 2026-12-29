@@ -125,7 +125,7 @@ class _CachedPagesRowState extends State<CachedPagesRow> {
   Widget build(BuildContext context) => IconRow(
     key: const Key('settings-cache'),
     icon: 'folder',
-    label: 'Cached Pages',
+    label: 'Saved Pages',
     trailing: Row(
       mainAxisSize: MainAxisSize.min,
       children: [
@@ -271,7 +271,7 @@ Future<void> showEraseAll(BuildContext context) async {
           child: SwitchRow(
             key: const Key('erase-backup'),
             label: 'Back Up First',
-            detail: 'Saved to Downloads',
+            detail: 'Saved in your Downloads folder',
             on: backup,
             onTap: () => setState(() => backup = !backup),
           ),
@@ -336,7 +336,7 @@ class LanguagePage extends StatelessWidget {
                       mainAxisAlignment: MainAxisAlignment.center,
                       crossAxisAlignment: CrossAxisAlignment.start,
                       children: [
-                        Text('System Default', style: Txt.body),
+                        Text(l10n.matchSystem, style: Txt.body),
                         Text('English', style: Txt.footnote),
                       ],
                     ),
@@ -537,12 +537,12 @@ class SvgPictureAppIcon extends StatelessWidget {
 const _trackPrefs = [
   ('track.each', 'Update After Each Chapter', null, true),
   ('track.toast', 'Show Undo After Updates', null, true),
-  ('track.complete', 'Mark Completed at Last Chapter', null, true),
+  ('track.complete', 'Mark Completed at the End', null, true),
   ('track.ask', 'Ask Before Updating', null, false),
   ('track.marked', 'Count Chapters I Mark Read', null, true),
-  ('track.pull', 'Get Progress from Trackers', 'When you read elsewhere', true),
-  ('track.library', 'Sync When Library Updates', null, true),
-  ('track.onadd', 'Open Tracking for New Novels', null, false),
+  ('track.pull', 'Get Progress from Your Lists', 'If you also read somewhere else', true),
+  ('track.library', 'Sync with Chapter Updates', null, true),
+  ('track.onadd', 'Ask to Track New Novels', 'When you add one to your library', false),
 ];
 
 bool _pref(String key, bool def) => (appPref(key: key) ?? (def ? 'on' : 'off')) == 'on';
@@ -600,7 +600,7 @@ class _TrackingPageState extends State<TrackingPage> {
     children: [
       pageTitle(
         'Tracking',
-        'Update your lists on other sites as you read.',
+        'Updates your lists on other sites as you read.',
       ),
       pageLabel('Services'),
       Panel(
@@ -727,13 +727,13 @@ const aiServices = [
 
 /// What each key turns on.
 const aiUnlocks = {
-  'gemini': 'Text · Voices',
+  'gemini': 'Text and voices',
   'openrouter': 'Text',
   'openai': 'Text',
   'claude': 'Text',
   'ollama': 'Text',
-  'other': 'Text',
-  'eleven': 'Voices',
+  'other': 'OpenAI-compatible',
+  'eleven': 'Voices only',
 };
 
 /// Services that answer text (the AI helpers and AI Picks).
@@ -857,13 +857,15 @@ class _AiProvidersPageState extends State<AiProvidersPage> {
                 key: Key('ai-provider-$id'),
                 icon: 'key',
                 label: label,
-                detail: aiUnlocks[id],
-                value: saved.containsKey(id) ? 'Key saved' : 'Add key',
+                detail: aiUnlocks[id] == 'Text' ? null : aiUnlocks[id], // what every key is for
+                value: id == 'ollama'
+                    ? (saved.containsKey(id) ? 'Connected' : 'Set up')
+                    : (saved.containsKey(id) ? 'Key saved' : 'Add key'),
                 onTap: () => _open(id),
               ),
           ],
         ),
-        pageLabel('On This Device'),
+        pageLabel('Voices on This Device'),
         Panel(
           indent: 56,
           radius: 20,
@@ -873,7 +875,7 @@ class _AiProvidersPageState extends State<AiProvidersPage> {
                 key: Key('ai-provider-${m.id}'),
                 icon: 'sparkles',
                 label: m.name,
-                detail: 'Voices · free, works offline',
+                detail: 'Free, works offline',
                 value: localInstalled(m.id) ? 'Downloaded' : 'Download',
                 onTap: () async {
                   await Navigator.of(context).push(MaterialPageRoute<void>(builder: (_) => LocalVoicePage(m)));
@@ -882,7 +884,7 @@ class _AiProvidersPageState extends State<AiProvidersPage> {
               ),
           ],
         ),
-        pageLabel('Free'),
+        pageLabel('Pictures'),
         Panel(
           indent: 56,
           radius: 20,
@@ -891,7 +893,7 @@ class _AiProvidersPageState extends State<AiProvidersPage> {
               key: const Key('ai-provider-horde'),
               icon: 'image',
               label: 'AI Horde',
-              detail: 'Images · free, no key',
+              detail: 'Free, no key needed',
               trailing: const SizedBox(),
             ),
           ],
@@ -1044,7 +1046,7 @@ class _AddProviderPageState extends State<AddProviderPage> {
             ),
           ),
         ],
-        pageLabel(_ollama ? 'Address' : (saved ? 'Replace key' : (_other ? 'API key (if it needs one)' : 'API key'))),
+        pageLabel(_ollama ? 'Address' : (saved ? 'Replace Key' : (_other ? 'API Key (If Needed)' : 'API Key'))),
         Container(
           height: 52,
           padding: const EdgeInsets.symmetric(horizontal: 16),
@@ -1233,8 +1235,8 @@ class PrivacyPage extends StatelessWidget {
         radius: 14,
         children: [
           for (final (icon, title, text) in const [
-            ('user', 'No account', 'You don’t sign up. There’s nothing to sign in to.'),
-            ('folder', 'Everything stays on this device', 'Your library, progress and notes live here.'),
+            ('user', 'No account', 'You never sign up or sign in to use Booktale.'),
+            ('folder', 'Your library stays on this device', 'It’s sent only to services you turn on, like Sync, Tracking or AI Features.'),
             ('refresh', 'Backups are yours', 'Backups are saved on this device, or where you choose to save them.'),
             ('extension', 'Sources talk to their websites', 'Novel sources only contact the sites they read from. Catalogues only contact your own server.'),
           ])
@@ -1259,7 +1261,7 @@ class PrivacyPage extends StatelessWidget {
             ),
         ],
       ),
-      pageNote('Crash reports are off. Nothing is sent unless you report a problem.'),
+      pageNote('Booktale never sends crash reports by itself. You choose when to report a problem.'),
     ],
   );
 }
@@ -1462,7 +1464,7 @@ class _AppIconPageState extends State<AppIconPage> {
     children: [
       pageTitle(
         'App Icon',
-        'Golpo stays the same. Only the colours change.',
+        'The same cat in different colours.',
       ),
       const SizedBox(height: 8),
       Wrap(

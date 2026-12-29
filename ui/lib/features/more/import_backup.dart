@@ -280,9 +280,9 @@ Future<void> showAppImport(BuildContext context, String fileName, AppBackup b) a
           children: [
             for (final (label, value) in [
               ('Novels', '${b.novels.length}'),
-              ('Reading Progress', '${b.progressChapters} chapters'),
+              ('Chapters Read', _thousands(b.progressChapters)),
               ('Notes & Highlights', '${b.notes}'),
-              if (b.statuses.isNotEmpty) ('Reading Lists', '${b.statuses.length} → Shelves'),
+              if (b.statuses.isNotEmpty) ('Reading Lists', '${b.statuses.length}'),
             ])
               OptionRow(
                 label: label,
@@ -292,7 +292,7 @@ Future<void> showAppImport(BuildContext context, String fileName, AppBackup b) a
         ),
         const SizedBox(height: 12),
         Text(
-          'Novels you already have are merged. Missing sources are listed after import.',
+          'Novels you already have aren’t added twice.${b.statuses.isEmpty ? '' : ' Reading lists become shelves.'}',
           style: Txt.footnote,
         ),
       ],
@@ -314,7 +314,7 @@ Future<void> showAppImport(BuildContext context, String fileName, AppBackup b) a
   if (!root.mounted) return;
   final missing = r.missingSources.isEmpty
       ? ''
-      : ' · ${r.missingSources.length} need sources: ${r.missingSources.join(', ')}';
+      : ' · Missing sources: ${r.missingSources.join(', ')}';
   final failed = r.failed == 0 ? '' : ' · ${r.failed} couldn’t load';
   final all = r.imported + joined;
   Toast.show(root, 'Imported $all novel${all == 1 ? '' : 's'}$failed$missing', icon: 'check-circle', done: true);
@@ -601,7 +601,7 @@ class ImportProgressCard extends StatelessWidget {
                   ImportShelf(run: run),
                   if (!run.finished) ...[
                     const SizedBox(height: 4),
-                    Text('Importing continues in the background.', style: Txt.footnote),
+                    Text('You can keep using Booktale while this finishes.', style: Txt.footnote),
                   ],
                 ],
               ),

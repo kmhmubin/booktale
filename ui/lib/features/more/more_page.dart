@@ -1,6 +1,7 @@
 import 'backup_page.dart';
 import '../../l10n/l10n.dart';
 
+import 'package:flutter/services.dart' show MethodChannel;
 import 'package:material_ui/material_ui.dart';
 import 'package:flutter_svg/flutter_svg.dart';
 
@@ -179,23 +180,33 @@ class _MorePageState extends State<MorePage> {
             color: _on('stats') ? Color.alphaBlend(Paper.accentTint, Paper.panel) : Paper.panel,
             borderRadius: BorderRadius.circular(20),
           ),
-          child: Row(
+          child: Column(
             children: [
-              for (final (value, label) in [
-                (hoursMinutes(_week?.seconds ?? 0), 'this week'),
-                ('${_week?.chapters ?? 0}', 'chapters'),
-                ('${_week?.streak ?? 0} day${_week?.streak == 1 ? '' : 's'}', 'in a row'),
-              ])
-                Expanded(
-                  child: Column(
-                    crossAxisAlignment: CrossAxisAlignment.start,
-                    children: [
-                      Text(value, style: Txt.headline),
-                      Text(label, style: Txt.footnote),
-                    ],
-                  ),
-                ),
-              BtIcon('chev-right', size: 15, color: Paper.fg2),
+              Row(
+                children: [
+                  Expanded(child: Text('This Week', style: Txt.body)),
+                  BtIcon('chev-right', size: 15, color: Paper.fg2),
+                ],
+              ),
+              const SizedBox(height: 12),
+              Row(
+                children: [
+                  for (final (value, label) in [
+                    (hoursMinutes(_week?.seconds ?? 0), 'reading'),
+                    ('${_week?.chapters ?? 0}', _week?.chapters == 1 ? 'chapter' : 'chapters'),
+                    ('${_week?.streak ?? 0}', 'day streak'),
+                  ])
+                    Expanded(
+                      child: Column(
+                        crossAxisAlignment: CrossAxisAlignment.start,
+                        children: [
+                          Text(value, style: Txt.headline),
+                          Text(label, style: Txt.footnote),
+                        ],
+                      ),
+                    ),
+                ],
+              ),
             ],
           ),
         ),
@@ -207,9 +218,9 @@ class _MorePageState extends State<MorePage> {
         children: [
           IconRow(
             key: const Key('more-incognito'),
-            icon: 'eye',
+            icon: 'eye-off',
             label: l10n.incognito,
-            detail: _incognito ? l10n.onReadingIsntSavedToHistory : l10n.readingWontBeSavedToHistory,
+            detail: l10n.readingWontBeSavedToHistory,
             detailColor: _incognito ? Paper.accent : null,
             trailing: BtSwitch(on: _incognito),
             onTap: () async {
@@ -225,7 +236,7 @@ class _MorePageState extends State<MorePage> {
           ),
         ],
       ),
-      pageLabel(l10n.yourReading),
+      const SizedBox(height: 16),
       Panel(
         indent: 56,
         radius: 20,
@@ -249,17 +260,11 @@ class _MorePageState extends State<MorePage> {
       ),
     ];
     final right = [
-      pageLabel(l10n.libraryData),
+      const SizedBox(height: 16),
       Panel(
         indent: 56,
         radius: 20,
         children: [
-          IconRow(
-            icon: 'refresh',
-            label: 'Backup & Sync',
-            selected: _on('backup'),
-            onTap: () => _open(const BackupPage(), 'backup'),
-          ),
           IconRow(
             key: const Key('more-sources'),
             icon: 'extension',
@@ -269,16 +274,23 @@ class _MorePageState extends State<MorePage> {
             onTap: () => _open(const SourcesPage(), 'extensions'),
           ),
           IconRow(
-            key: const Key('more-problems'),
-            icon: 'alert',
-            label: l10n.updateProblems,
-            badge: _problems,
-            selected: _on('problems'),
-            onTap: () => _open(const ProblemsPage(), 'problems'),
+            icon: 'refresh',
+            label: 'Backup & Sync',
+            selected: _on('backup'),
+            onTap: () => _open(const BackupPage(), 'backup'),
           ),
+          if (_problems > 0 || _on('problems'))
+            IconRow(
+              key: const Key('more-problems'),
+              icon: 'alert',
+              label: l10n.updateProblems,
+              badge: _problems,
+              selected: _on('problems'),
+              onTap: () => _open(const ProblemsPage(), 'problems'),
+            ),
         ],
       ),
-      const SizedBox(height: 22),
+      const SizedBox(height: 16),
       Panel(
         indent: 56,
         radius: 20,
@@ -291,7 +303,7 @@ class _MorePageState extends State<MorePage> {
           ),
           IconRow(
             key: const Key('more-about'),
-            icon: 'star',
+            icon: 'info',
             label: l10n.about,
             value: 'v$appVersion',
             selected: _on('about'),
@@ -317,6 +329,7 @@ class _SettingsPageState extends State<SettingsPage> {
   ReaderSettings? _reader;
   ListenSettings? _listen;
   DownloadPrefs? _downloads;
+  var _notifyAllowed = true; // by Android
 
   @override
   void initState() {
@@ -330,8 +343,12 @@ class _SettingsPageState extends State<SettingsPage> {
     final l = await listenSettings();
     await listening.voices(); // so the Voice row can name the voice
     final d = await downloadPrefs();
+    final allowed = await const MethodChannel('booktale/screen')
+        .invokeMethod<bool>('notificationsOn')
+        .catchError((_) => true);
     if (!mounted) return;
     setState(() {
+      _notifyAllowed = allowed ?? true;
       _downloads = d;
       _updates = u;
       _reader = r;
@@ -435,7 +452,7 @@ class _SettingsPageState extends State<SettingsPage> {
               key: const Key('settings-notifications'),
               icon: 'notify',
               label: l10n.notifications,
-              value: u == null ? null : (u.notify || u.notifyProblems ? l10n.on : l10n.off),
+              value: u == null ? null : (_notifyAllowed && (u.notify || u.notifyProblems) ? l10n.on : l10n.off),
               onTap: () => _open(const NotificationsPage(), 'notifications'),
             ),
           ],
@@ -461,7 +478,7 @@ class _SettingsPageState extends State<SettingsPage> {
               selected: _on('download-settings'),
               key: const Key('settings-downloads'),
               icon: 'download',
-              label: l10n.downloads,
+              label: l10n.downloadSettings,
               value: _downloads == null ? null : (_downloads!.wifiOnly ? l10n.wiFiOnly : l10n.anyNetwork),
               onTap: () => _open(const DownloadSettingsPage(), 'download-settings'),
             ),
@@ -531,7 +548,7 @@ class _SettingsPageState extends State<SettingsPage> {
             IconRow(
               selected: _on('app-lock'),
               key: const Key('settings-lock'),
-              icon: 'eye',
+              icon: 'lock',
               label: l10n.appLock,
               value: appLockOn ? l10n.on : l10n.off,
               onTap: () => _open(const AppLockPage(), 'app-lock'),

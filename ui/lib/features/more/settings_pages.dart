@@ -333,7 +333,7 @@ class _NotificationsPageState extends State<NotificationsPage> with WidgetsBindi
               SwitchRow(
                 key: const Key('notify-reminder'),
                 label: l10n.readingReminder,
-                detail: _n.reminder < 0 ? l10n.onceADayAtTheTime : 'Every day at ${clockTime(_n.reminder)}',
+                detail: l10n.onceADayAtTheTime,
                 on: _n.reminder >= 0,
                 onTap: () => _saveN(_n.copy(reminder: _n.reminder < 0 ? 21 * 60 : -1)),
               ),
@@ -490,7 +490,7 @@ class _QuietHoursPageState extends State<QuietHoursPage> {
             children: [
               SwitchRow(
                 key: const Key('quiet-on'),
-                label: l10n.quietHours,
+                label: 'Use Quiet Hours',
                 on: n.quietFrom >= 0,
                 onTap: () => _save(n.copy(quietFrom: n.quietFrom >= 0 ? -1 : _from)),
               ),
@@ -693,7 +693,7 @@ class _DownloadSettingsPageState extends State<DownloadSettingsPage> {
     return TitlePage(
       key: const Key('download-settings-page'),
       children: [
-        pageTitle(l10n.downloads),
+        pageTitle(l10n.downloadSettings),
         if (p != null) ...[
           pageLabel(l10n.newChapters),
           Panel(
@@ -736,9 +736,9 @@ class _DownloadSettingsPageState extends State<DownloadSettingsPage> {
                 builder: (row) => OptionRow(
                   key: const Key('downloads-parallel'),
                   label: l10n.atTheSameTime,
-                  trailing: _value('${p.parallel} novel${p.parallel == 1 ? '' : 's'}'),
+                  trailing: _value('${p.parallel}'),
                   onTap: () async {
-                    final v = await _menu<int>(row, [(1, '1 novel'), (2, '2 novels'), (3, '3 novels')], p.parallel);
+                    final v = await _menu<int>(row, [(1, '1'), (2, '2'), (3, '3')], p.parallel);
                     if (v != null) _save(_copy(parallel: v));
                   },
                 ),
@@ -749,16 +749,11 @@ class _DownloadSettingsPageState extends State<DownloadSettingsPage> {
           Panel(
             indent: 16,
             children: [
-              Builder(
-                builder: (row) => OptionRow(
-                  key: const Key('downloads-delete-read'),
-                  label: l10n.deleteReadChapters,
-                  trailing: _value(p.deleteRead ? l10n.afterReading2 : l10n.never),
-                  onTap: () async {
-                    final v = await _menu<bool>(row, [(false, l10n.never), (true, l10n.afterReading2)], p.deleteRead);
-                    if (v != null) _save(_copy(deleteRead: v));
-                  },
-                ),
+              SwitchRow(
+                key: const Key('downloads-delete-read'),
+                label: l10n.deleteReadChapters,
+                on: p.deleteRead,
+                onTap: () => _save(_copy(deleteRead: !p.deleteRead)),
               ),
             ],
           ),

@@ -106,23 +106,11 @@ abstract class AppLocalizations {
   /// **'Incognito'**
   String get incognito;
 
-  /// No description provided for @onReadingIsntSavedToHistory.
-  ///
-  /// In en, this message translates to:
-  /// **'On · History is paused'**
-  String get onReadingIsntSavedToHistory;
-
   /// No description provided for @readingWontBeSavedToHistory.
   ///
   /// In en, this message translates to:
-  /// **'Pause reading history'**
+  /// **'Pause history, stats and searches'**
   String get readingWontBeSavedToHistory;
-
-  /// No description provided for @yourReading.
-  ///
-  /// In en, this message translates to:
-  /// **'Your Reading'**
-  String get yourReading;
 
   /// No description provided for @downloads.
   ///
@@ -130,17 +118,17 @@ abstract class AppLocalizations {
   /// **'Downloads'**
   String get downloads;
 
+  /// No description provided for @downloadSettings.
+  ///
+  /// In en, this message translates to:
+  /// **'Download Settings'**
+  String get downloadSettings;
+
   /// No description provided for @notesHighlights.
   ///
   /// In en, this message translates to:
   /// **'Notes & Highlights'**
   String get notesHighlights;
-
-  /// No description provided for @libraryData.
-  ///
-  /// In en, this message translates to:
-  /// **'Library & Data'**
-  String get libraryData;
 
   /// No description provided for @settings.
   ///
@@ -247,7 +235,7 @@ abstract class AppLocalizations {
   /// No description provided for @system.
   ///
   /// In en, this message translates to:
-  /// **'System'**
+  /// **'Default'**
   String get system;
 
   /// No description provided for @services.
@@ -367,7 +355,7 @@ abstract class AppLocalizations {
   /// No description provided for @reading.
   ///
   /// In en, this message translates to:
-  /// **'Reading'**
+  /// **'Controls'**
   String get reading;
 
   /// No description provided for @keepScreenOn.
@@ -385,13 +373,13 @@ abstract class AppLocalizations {
   /// No description provided for @tapZones.
   ///
   /// In en, this message translates to:
-  /// **'Tap Zones'**
+  /// **'Tap to Turn Pages'**
   String get tapZones;
 
   /// No description provided for @whileReading.
   ///
   /// In en, this message translates to:
-  /// **'While Reading'**
+  /// **'On the Page'**
   String get whileReading;
 
   /// No description provided for @showProgress.
@@ -481,7 +469,7 @@ abstract class AppLocalizations {
   /// No description provided for @noSoundsOrBannersDuringQuiet.
   ///
   /// In en, this message translates to:
-  /// **'Notifications wait silently in Recent.'**
+  /// **'Notifications still arrive, but without sound or pop-ups.'**
   String get noSoundsOrBannersDuringQuiet;
 
   /// No description provided for @quietHours2.
@@ -559,7 +547,7 @@ abstract class AppLocalizations {
   /// No description provided for @atTheSameTime.
   ///
   /// In en, this message translates to:
-  /// **'At the Same Time'**
+  /// **'Novels at Once'**
   String get atTheSameTime;
 
   /// No description provided for @afterReading.
@@ -571,7 +559,7 @@ abstract class AppLocalizations {
   /// No description provided for @deleteReadChapters.
   ///
   /// In en, this message translates to:
-  /// **'Delete Read Chapters'**
+  /// **'Delete Chapters I’ve Read'**
   String get deleteReadChapters;
 
   /// No description provided for @afterReading2.
@@ -595,7 +583,7 @@ abstract class AppLocalizations {
   /// No description provided for @using.
   ///
   /// In en, this message translates to:
-  /// **'Using'**
+  /// **'Space Used'**
   String get using;
 
   /// No description provided for @paper.
@@ -661,7 +649,7 @@ abstract class AppLocalizations {
   /// No description provided for @matchSystem.
   ///
   /// In en, this message translates to:
-  /// **'Match System'**
+  /// **'Match Device'**
   String get matchSystem;
 
   /// No description provided for @theme.
@@ -691,13 +679,13 @@ abstract class AppLocalizations {
   /// No description provided for @haptics.
   ///
   /// In en, this message translates to:
-  /// **'Haptics'**
+  /// **'Vibration'**
   String get haptics;
 
   /// No description provided for @hapticsDetail.
   ///
   /// In en, this message translates to:
-  /// **'A light tap when a swipe, drag or action lands'**
+  /// **'A light buzz when you swipe or drag'**
   String get hapticsDetail;
 
   /// No description provided for @pureBlackWhenDark.
@@ -721,7 +709,7 @@ abstract class AppLocalizations {
   /// No description provided for @blackAndWhitePageTurnsNo.
   ///
   /// In en, this message translates to:
-  /// **'Black and white, page turns, no motion'**
+  /// **'Black and white, no animations'**
   String get blackAndWhitePageTurnsNo;
 
   /// No description provided for @novelPage.
@@ -733,25 +721,25 @@ abstract class AppLocalizations {
   /// No description provided for @tintFromCover.
   ///
   /// In en, this message translates to:
-  /// **'Tint from Cover'**
+  /// **'Cover Colours'**
   String get tintFromCover;
 
   /// No description provided for @coloursEachNovelPageFromIts.
   ///
   /// In en, this message translates to:
-  /// **'Colours each novel page from its cover'**
+  /// **'Match the page to the novel’s cover'**
   String get coloursEachNovelPageFromIts;
 
   /// No description provided for @showSimilarTab.
   ///
   /// In en, this message translates to:
-  /// **'Similar Tab'**
+  /// **'Similar Novels'**
   String get showSimilarTab;
 
   /// No description provided for @similarNovelsUnderTheDescription.
   ///
   /// In en, this message translates to:
-  /// **'Similar novels under the description'**
+  /// **'Shown under the description'**
   String get similarNovelsUnderTheDescription;
 
   /// No description provided for @somethingWentWrongHere.
@@ -2389,7 +2377,7 @@ abstract class AppLocalizations {
   /// No description provided for @systemVoice.
   ///
   /// In en, this message translates to:
-  /// **'System Voice'**
+  /// **'Default Voice'**
   String get systemVoice;
 
   /// No description provided for @played.
@@ -2584,6 +2572,24 @@ abstract class AppLocalizations {
   /// **'On'**
   String get on;
 
+  /// No description provided for @searchAll.
+  ///
+  /// In en, this message translates to:
+  /// **'All'**
+  String get searchAll;
+
+  /// No description provided for @searchMyLibrary.
+  ///
+  /// In en, this message translates to:
+  /// **'My Library'**
+  String get searchMyLibrary;
+
+  /// No description provided for @searchLibraryShort.
+  ///
+  /// In en, this message translates to:
+  /// **'Library'**
+  String get searchLibraryShort;
+
   /// No description provided for @suggested.
   ///
   /// In en, this message translates to:
@@ -2593,7 +2599,7 @@ abstract class AppLocalizations {
   /// No description provided for @novelsAuthors.
   ///
   /// In en, this message translates to:
-  /// **'Title or author'**
+  /// **'Title, author'**
   String get novelsAuthors;
 
   /// No description provided for @incognitoIsOnSearchesWontBe.
@@ -2607,12 +2613,6 @@ abstract class AppLocalizations {
   /// In en, this message translates to:
   /// **'Your Tags'**
   String get yourTags;
-
-  /// No description provided for @searchesYourLibraryAndEveryInstalled.
-  ///
-  /// In en, this message translates to:
-  /// **'Search your library and your sources.'**
-  String get searchesYourLibraryAndEveryInstalled;
 
   /// No description provided for @showingResultsFromYourLibraryOnly.
   ///
@@ -2779,7 +2779,7 @@ abstract class AppLocalizations {
   /// No description provided for @hideExtraTitlesCredits.
   ///
   /// In en, this message translates to:
-  /// **'Hide Extra Titles & Credits'**
+  /// **'Hide Repeated Titles & Credits'**
   String get hideExtraTitlesCredits;
 
   /// No description provided for @pitch.

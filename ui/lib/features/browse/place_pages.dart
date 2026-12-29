@@ -131,7 +131,7 @@ Future<void> _remove(BuildContext context, Place p) async {
 
 String problemText(PlaceProblem e) => switch (e) {
   PlaceProblem.signIn => 'That user name or password didn’t work.',
-  PlaceProblem.noAnswer => 'No answer. Check the address, and that this phone is on the same Wi‑Fi.',
+  PlaceProblem.noAnswer => 'No answer. Check the address, and that this device is on the same Wi‑Fi.',
   PlaceProblem.notCatalogue => 'This address answered, but it isn’t a catalogue. Check it and try again.',
   PlaceProblem.server => 'The server had a problem. Try again in a moment.',
 };
@@ -531,7 +531,7 @@ Future<void> addFromDrive(BuildContext context, PlaceKind k) async {
     if (!context.mounted) return;
     Toast.show(
       context,
-      e.code == 'missing' ? 'Install the ${k.label} app on this phone first' : 'Couldn’t get that from ${k.label}',
+      e.code == 'missing' ? 'Install the ${k.label} app on this device first' : 'Couldn’t add books from ${k.label}',
       icon: 'alert',
     );
   }
@@ -751,7 +751,7 @@ class _ConnectPageState extends State<ConnectPage> {
       if (!mounted) return;
       if (e == PlaceProblem.noAnswer && RegExp(r'^(https?://)?(localhost|127\.)').hasMatch(typed)) {
         // What servers show for themselves, Kavita's OPDS link included.
-        _fail('127.0.0.1 and localhost mean this phone. Put your computer’s address there, like 192.168.1.20.');
+        _fail('127.0.0.1 and localhost mean this device. Put your computer’s address there, like 192.168.1.20.');
       } else if (widget.kind.id == 'kavita' && (e == PlaceProblem.signIn || e == PlaceProblem.notCatalogue)) {
         // Kavita's link carries its own key: a password never helps.
         _fail('Kavita didn’t accept this. Paste its OPDS link, the one with /api/opds/ in it.');
@@ -807,7 +807,7 @@ class _ConnectPageState extends State<ConnectPage> {
                 : 'Connect ${k.label}',
           ),
           if (!_asked && !_editing && widget.address == null) ...[
-            pageLabel('How to get the ${k.id == 'kavita' ? 'link' : 'address'}'),
+            pageLabel('How to Get the ${k.id == 'kavita' ? 'Link' : 'Address'}'),
             Panel(indent: 52, radius: 20, children: [
                 for (final (i, step) in k.steps.indexed)
                   _Step(i + 1, step, example: i == k.steps.length - 1 ? k.example : null),
@@ -816,7 +816,7 @@ class _ConnectPageState extends State<ConnectPage> {
           ],
           if (_asked) ...[
             _Field(
-              label: 'User name',
+              label: 'User Name',
               fieldKey: const Key('place-user'),
               controller: _user,
               autofill: AutofillHints.username,
@@ -1764,7 +1764,7 @@ class _CataloguePageState extends State<CataloguePage> {
                 ],
               ),
               const SizedBox(height: 6),
-              Text('Check that the server is on and that this phone is on the same network.', style: _help),
+              Text('Check that the server is on and that this device is on the same network.', style: _help),
               const SizedBox(height: 16),
               Wrap(
                 spacing: 10,
@@ -1790,7 +1790,7 @@ class _CataloguePageState extends State<CataloguePage> {
         padding: const EdgeInsets.fromLTRB(16, 14, 16, 0),
       ),
       if (_kept.isNotEmpty) ...[
-        _section('On This Phone'),
+        _section('On This Device'),
         SliverPadding(
           padding: const EdgeInsets.symmetric(horizontal: 16),
           sliver: SliverLayoutBuilder(

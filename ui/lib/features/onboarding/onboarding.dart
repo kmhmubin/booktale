@@ -493,15 +493,17 @@ Future<List<(ExtensionRow, int)>> _missingSources(AppBackup b) async {
 }
 
 /// Make a Backup in Your Old App (0.4), before the picker opens: the apps Booktale reads, and how to make a backup in
-/// the one picked ([app] indexes [AppBackup.apps]). Also More › Backup & Sync › Import. True: Choose Backup File.
-Future<bool?> showBringHow(BuildContext context, {int app = 0}) {
-  var at = app;
+/// the one picked. Also More › Backup & Sync › Import, for the [app] tapped there
+/// (an index in [AppBackup.apps]). True: Choose Backup File.
+Future<bool?> showBringHow(BuildContext context, {int? app}) {
+  var at = app ?? 0;
+  final title = app == null ? 'Bring Your Library' : 'Import from ${AppBackup.apps[app].name}';
   return showBtSheet<bool>(
     context,
-    title: 'Bring Your Library',
+    title: title,
     header: (context, _) => Padding(
       padding: const EdgeInsets.only(left: 16, top: 4),
-      child: Text('Bring Your Library', style: Txt.section.copyWith(color: Palette.of(context).fg)),
+      child: Text(title, style: Txt.section.copyWith(color: Palette.of(context).fg)),
     ),
     builder: (context, _) => StatefulBuilder(
       builder: (context, setState) {
@@ -532,26 +534,28 @@ Future<bool?> showBringHow(BuildContext context, {int app = 0}) {
             mainAxisSize: MainAxisSize.min,
             crossAxisAlignment: CrossAxisAlignment.stretch,
             children: [
-              Text(
-                'Pick your app to see how to make a backup.',
-                style: Txt.subhead.copyWith(color: p.fg2),
-              ),
-              const SizedBox(height: 12),
-              // Chips, not Segments: four app names don't fit equal segments on a phone.
-              Wrap(
-                spacing: 8,
-                runSpacing: 8,
-                children: [
-                  for (final (i, a) in AppBackup.apps.indexed)
-                    OptionChip(
-                      key: Key('ob-app-${a.name.toLowerCase()}'),
-                      label: a.name,
-                      on: i == at,
-                      onTap: () => setState(() => at = i),
-                    ),
-                ],
-              ),
-              const SizedBox(height: 12),
+              if (app == null) ...[
+                Text(
+                  'Pick your app to see how to make a backup.',
+                  style: Txt.subhead.copyWith(color: p.fg2),
+                ),
+                const SizedBox(height: 12),
+                // Chips, not Segments: four app names don't fit equal segments on a phone.
+                Wrap(
+                  spacing: 8,
+                  runSpacing: 8,
+                  children: [
+                    for (final (i, a) in AppBackup.apps.indexed)
+                      OptionChip(
+                        key: Key('ob-app-${a.name.toLowerCase()}'),
+                        label: a.name,
+                        on: i == at,
+                        onTap: () => setState(() => at = i),
+                      ),
+                  ],
+                ),
+                const SizedBox(height: 12),
+              ],
               Container(
                 key: Key('ob-where-${a.name.toLowerCase()}'),
                 padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 6),

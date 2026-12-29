@@ -11,9 +11,11 @@ import 'package:material_ui/material_ui.dart';
 import '../../src/rust/api/downloads.dart';
 import '../../src/rust/api/library.dart';
 import '../../theme/components.dart';
+import '../../theme/faq.dart';
 import '../../theme/golpo.dart';
 import '../../theme/paper.dart';
 import '../library/library_page.dart' show BookCover, libraryChanged;
+import 'settings_help.dart' show downloadsFaq;
 
 const _screen = MethodChannel('booktale/screen');
 
@@ -136,9 +138,11 @@ class _DownloadsPageState extends State<DownloadsPage> {
     final allPaused = _queue.isNotEmpty && _queue.every((r) => r.paused);
     final page = TitlePage(
       key: const Key('downloads-page'),
-      action: _books.isEmpty
-          ? null
-          : LinkButton(
+      action: Row(
+        mainAxisSize: MainAxisSize.min,
+        children: [
+          if (_books.isNotEmpty) ...[
+            LinkButton(
               key: const Key('downloads-edit'),
               label: _editing ? l10n.done : l10n.edit,
               onTap: () => setState(() {
@@ -146,6 +150,11 @@ class _DownloadsPageState extends State<DownloadsPage> {
                 _picked.clear();
               }),
             ),
+            const SizedBox(width: 14),
+          ],
+          helpButton(context, 'About Downloads', faq: downloadsFaq),
+        ],
+      ),
       children: [
         pageTitle(l10n.downloads),
         if (_queue.isEmpty && _books.isEmpty)

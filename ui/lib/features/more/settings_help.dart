@@ -7,7 +7,7 @@ import '../../theme/faq.dart';
 const aiFaq = [
   (
     q: 'What does an AI provider do in Booktale?',
-    a: 'It powers the reading helpers: Recap (the story so far, without spoilers) and Who’s Who (the characters you’ve met). Reading and listening never need one.',
+    a: 'It powers Recap (the story so far, without spoilers), Characters (who you’ve met) and AI Picks (what to read next). Some also offer voices. You can read without one.',
     link: null,
     url: null,
   ),
@@ -19,7 +19,7 @@ const aiFaq = [
   ),
   (
     q: 'What gets sent?',
-    a: 'Only the chapters you’ve already read, and only when you ask for a recap or Who’s Who. It goes straight from this device to the provider you chose, never to a Booktale server.',
+    a: 'Recap and Characters send chapters you’ve already read. AI Picks sends what’s in your library, how far you’ve read and Your Taste. It goes straight from this device to the provider you chose, never to a Booktale server.',
     link: null,
     url: null,
   ),
@@ -97,7 +97,7 @@ final aiSteps = <String, List<SetupStep>>{
   'other': [
     step('Find the API address', 'Any service that speaks the OpenAI API: Groq, Together, Mistral, LM Studio and more. Its docs give a base URL, usually ending in /v1.'),
     step('Make a key', 'In that service’s account settings. Local servers like LM Studio need no key.'),
-    step('Enter both here', 'The address goes in Address, the key in API key. The key is only ever sent to that address.'),
+    step('Enter both here', 'The address goes in Address, the key in API Key. The key is only ever sent to that address.'),
   ],
 };
 
@@ -118,7 +118,7 @@ const backupFaq = [
   ),
   (
     q: 'How do I move to a new device?',
-    a: 'Tap Back Up Now, then copy the newest .booktale file from the Backups folder to the new device. There, open Restore from Backup › From a File.',
+    a: 'Tap Back Up Now, then copy the newest .booktale file from the Backups folder to the new device. There, tap Booktale under Import and choose that file. It replaces the library on that device.',
     link: null,
     url: null,
   ),
@@ -130,7 +130,7 @@ const backupFaq = [
   ),
   (
     q: 'Can I bring my library from another app?',
-    a: 'Yes: Kothagolp, Novery, LNReader and QuickNovel. Make a backup in that app first; Booktale shows you where. Then pick that file under Import.',
+    a: 'Yes: Kothagolp, Novery, LNReader and QuickNovel. Make a backup in that app first; Booktale shows you where. Then tap that app under Import here and choose the file.',
     link: null,
     url: null,
   ),
@@ -147,7 +147,7 @@ const trackingFaq = [
   ),
   (
     q: 'Which service should I use?',
-    a: 'The one you already have a list on. NovelUpdates suits web novels; AniList, MyAnimeList, MangaBaka and Hoshika light novels; Hardcover books. You can connect more than one.',
+    a: 'The one you already have a list on. NovelUpdates suits web novels; AniList, MyAnimeList and MangaBaka light novels; Hardcover books. You can connect more than one.',
     link: null,
     url: null,
   ),
@@ -170,8 +170,8 @@ const trackingFaq = [
     url: null,
   ),
   (
-    q: 'What does “Get Progress from Trackers” do?',
-    a: 'If you read somewhere else, Booktale catches up to the tracker. It never moves progress backwards.',
+    q: 'What does “Get Progress from Your Lists” do?',
+    a: 'If you also read somewhere else, Booktale catches up to your list there. It never moves your progress backwards.',
     link: null,
     url: null,
   ),
@@ -222,6 +222,126 @@ const tasteFaq = [
   (
     q: 'Why are some kinds of novels off?',
     a: 'Not everyone wants to see them. Turn one on to see it in For You.',
+    link: null,
+    url: null,
+  ),
+];
+
+const searchFaq = [
+  (
+    q: 'Where does Search look?',
+    a: 'In your library and on your online sources. To see only your own books, tap All in the search box and pick My Library.',
+    link: null,
+    url: null,
+  ),
+  (
+    q: 'Does it use the internet?',
+    a: 'Online sources need it. My Library doesn’t.',
+    link: null,
+    url: null,
+  ),
+  (
+    q: 'Why can’t I find my book?',
+    a: 'Check the spelling first. Calibre, Kavita and other catalogues have their own search, inside each catalogue. Hidden books don’t show here.',
+    link: null,
+    url: null,
+  ),
+];
+
+const downloadsFaq = [
+  (
+    q: 'How do I download chapters?',
+    a: 'Open a novel, tap ⋯, then Download, and pick how many. You can read them later without internet.',
+    link: null,
+    url: null,
+  ),
+  (
+    q: 'Why is a novel here that I didn’t download?',
+    a: 'Chapters you read online are kept too, so you can open them again without internet.',
+    link: null,
+    url: null,
+  ),
+  (
+    q: 'Where are my own books?',
+    a: 'In your Library. This page lists only chapters from novel websites. Books you add yourself are already on this device.',
+    link: null,
+    url: null,
+  ),
+  (
+    q: 'Why is a download waiting?',
+    a: 'It may be waiting for Wi‑Fi. You can change that in More › Settings › Download Settings. If a chapter failed, tap Retry.',
+    link: null,
+    url: null,
+  ),
+  (
+    q: 'How do I free up space?',
+    a: 'Tap Edit, pick the novels, then Delete. Your place and notes stay, and you can download the chapters again.',
+    link: null,
+    url: null,
+  ),
+];
+
+const notesFaq = [
+  (
+    q: 'How do I highlight something?',
+    a: 'While reading, touch and hold a word, then drag over the rest. Tap Highlight to colour it, or Note to write about it.',
+    link: null,
+    url: null,
+  ),
+  (
+    q: 'How do I change or delete a note?',
+    a: 'Touch and hold it here, then choose Edit Note or Delete. Tap a note to open its chapter.',
+    link: null,
+    url: null,
+  ),
+  (
+    q: 'Can I save my notes somewhere else?',
+    a: 'Yes. Once you have a note, tap ⋯, then Export Notes. It makes a file for apps like Obsidian or Notion.',
+    link: null,
+    url: null,
+  ),
+  (
+    q: 'Will my notes move to a new device?',
+    a: 'Yes, with a backup or Sync. Voice recordings stay on this device.',
+    link: null,
+    url: null,
+  ),
+];
+
+const setupFaq = [
+  (
+    q: 'What is this page for?',
+    a: 'It’s where you set up the places your books come from. To read from them, open Browse.',
+    link: null,
+    url: null,
+  ),
+  (
+    q: 'What is Import Books?',
+    a: 'It adds book files already on your device: EPUB, PDF, MOBI, AZW3, FB2 and DjVu. Booktale makes its own copy, so your original file stays where it is.',
+    link: null,
+    url: null,
+  ),
+  (
+    q: 'What is Cloud Storage?',
+    a: 'It adds books you keep in Google Drive, OneDrive or Dropbox. The drive opens and you choose the books. Booktale gets only those, and never changes or deletes your files.',
+    link: null,
+    url: null,
+  ),
+  (
+    q: 'What is a catalogue?',
+    a: 'A server that holds a book collection, often your own. Booktale works with Calibre, Kavita, Komga, BookOrbit and any OPDS address. A server at home may only answer on your home Wi‑Fi.',
+    link: null,
+    url: null,
+  ),
+  (
+    q: 'What is a novel source?',
+    a: 'It lets Booktale read one website, so each website needs its own. Sources come from repositories: lists shared by other people. Booktale doesn’t make, check or host them, so add only lists you trust.',
+    link: null,
+    url: null,
+  ),
+  (
+    q: 'Does Booktale come with books?',
+    a: 'No. You add your own books, or novel sources made by other people.',
     link: null,
     url: null,
   ),
@@ -282,7 +402,7 @@ const cataloguesFaq = [
 List<Faq> connectFaq(String kind) => [
   for (final (q, a) in [
     switch (kind) {
-      'calibre' => ('What is Calibre?', 'A free app that keeps your books on your computer. It can share them with your phone.'),
+      'calibre' => ('What is Calibre?', 'A free app that keeps your books on your computer. It can share them with your device.'),
       'kavita' => ('What is Kavita?', 'A server for your own books and comics. You run it on your computer or at home.'),
       'komga' => ('What is Komga?', 'A server for your own comics and books. You run it on your computer or at home.'),
       'bookorbit' => ('What is BookOrbit?', 'A server for your own books. You run it on your computer or at home.'),
@@ -305,7 +425,7 @@ List<Faq> connectFaq(String kind) => [
       ),
     (
       'Why won’t it connect?',
-      'Check that the server is turned on. If it’s on your computer, your phone needs to be on the same Wi‑Fi.',
+      'Check that the server is turned on. If it’s on your computer, your device needs to be on the same Wi‑Fi.',
     ),
     ('Can Booktale change my books?', 'No. It only shows them and downloads the ones you pick.'),
   ])

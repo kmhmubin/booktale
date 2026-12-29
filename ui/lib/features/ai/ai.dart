@@ -6,6 +6,8 @@ import 'package:material_ui/material_ui.dart';
 import '../../src/rust/api/library.dart' show appPref, setAppPref;
 import '../../src/rust/api/sources.dart' show novelSetCover;
 import '../../theme/components.dart';
+import '../../theme/faq.dart';
+import '../more/settings_help.dart' show aiFaq;
 import '../../theme/loading_cat.dart';
 import '../../theme/golpo.dart';
 import '../../theme/paper.dart';
@@ -1622,18 +1624,18 @@ class _AiHelpersPageState extends State<AiHelpersPage> {
     final provider = aiProvider;
     return TitlePage(
       key: const Key('ai-helpers'),
+      action: helpButton(context, 'About AI Features', faq: aiFaq),
       children: [
-        pageTitle('AI Features', 'Off until you turn it on. Never shows anything past where you are.'),
-        pageLabel('Features'),
+        pageTitle('AI Features', 'Optional extras, with no spoilers past where you’ve read.'),
         Panel(
           indent: 16,
           radius: 20,
           children: [
             for (final (key, label, detail) in [
               ('ai.recap', 'Recap', 'The story so far and chapter recaps'),
-              ('ai.characters', 'Characters', 'People, places and terms as you meet them'),
-              ('ai.images', 'Images', 'Pictures of characters, places and moments'),
-              ('ai.picks', 'AI Picks', 'Extra picks on For You'),
+              ('ai.characters', 'Characters', 'People and places you’ve met'),
+              ('ai.images', 'Images', 'Pictures from the story'),
+              ('ai.picks', 'AI Picks', 'More novels on For You'),
             ])
               SwitchRow(
                 key: Key('ai-helper-${key.substring(3)}'),
@@ -1644,16 +1646,16 @@ class _AiHelpersPageState extends State<AiHelpersPage> {
               ),
           ],
         ),
-        pageLabel('Uses'),
+        pageLabel('AI Provider'),
         Panel(
           indent: 16,
           radius: 20,
           children: [
             OptionRow(
               key: const Key('ai-uses-provider'),
-              label: 'Provider',
+              label: 'For Text',
               trailing: Text(
-                provider == null ? 'None' : aiServiceName(provider),
+                provider == null ? 'Set up' : aiServiceName(provider),
                 style: Txt.body.copyWith(color: Paper.fg2),
               ),
               onTap: provider == null ? _providers : _chooseProvider,
@@ -1672,21 +1674,14 @@ class _AiHelpersPageState extends State<AiHelpersPage> {
                 ),
                 onTap: _chooseModel,
               ),
-          ],
-        ),
-        pageLabel('Image Provider'),
-        Panel(
-          indent: 16,
-          radius: 20,
-          children: [
             OptionRow(
               key: const Key('ai-uses-images'),
-              label: 'AI Horde',
-              trailing: Text('Free · no key', style: Txt.body.copyWith(color: Paper.fg2)),
+              label: 'For Pictures',
+              trailing: Text('AI Horde', style: Txt.body.copyWith(color: Paper.fg2)),
             ),
           ],
         ),
-        pageNote('Run by volunteers, so a picture can take a minute or two when it’s busy.'),
+        pageNote('AI Horde is free and run by volunteers, so a picture can take a minute or two.'),
         pageLabel('Privacy'),
         Panel(
           indent: 16,
@@ -1694,25 +1689,21 @@ class _AiHelpersPageState extends State<AiHelpersPage> {
           children: [
             OptionRow(
               key: const Key('ai-forget'),
-              label: 'Forget Recaps and Who’s Who',
+              label: 'Delete Recaps & Characters',
               color: Paper.danger,
               onTap: () async {
                 await aiForget();
                 if (context.mounted) {
-                  ScaffoldMessenger.maybeOf(context)
-                      ?.showSnackBar(
-                        const SnackBar(content: Text('Forgotten · entries you kept stay')),
-                        snackBarAnimationStyle: einkStyle,
-                      );
+                  Toast.show(context, 'Deleted. Characters you edited stay', icon: 'delete');
                 }
               },
             ),
           ],
         ),
         pageNote(
-          'AI Picks sends what’s in your library, how far you’ve read, Your Taste and the picks it chooses from. Recap and Characters send the text of '
-          'chapters you’ve read, never later ones. Images send only the description you write. Everything goes '
-          'only to the provider you chose, and keys stay sealed on this device.',
+          'Recap and Characters send chapters you’ve read, never later ones. Images sends only the description you '
+          'write. AI Picks sends what’s in your library, how far you’ve read, Your Taste and the novels it chooses '
+          'from. Everything goes only to the provider above.',
         ),
       ],
     );

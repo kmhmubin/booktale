@@ -9,7 +9,7 @@ import '../../theme/components.dart';
 import '../../theme/faq.dart' show helpButton;
 import '../../theme/loading_cat.dart';
 import '../../theme/paper.dart';
-import '../more/settings_help.dart' show websitesFaq;
+import '../more/settings_help.dart' show setupFaq, websitesFaq;
 import '../library/shelves.dart' show showShelfNameDialog;
 import 'browse.dart' show SourceLogo, SourcePage;
 import 'links.dart' show openSite;
@@ -127,7 +127,7 @@ Future<void> updateSources(BuildContext context, {String? only}) async {
     changed > 0
         ? (n > 0 ? '$n updated. $_keyChanged' : _keyChanged)
         : n > 0
-        ? '$n updated, $failed couldn’t be'
+        ? '$n updated, $failed failed'
         : gone > 0
         ? (gone == 1 ? 'A repository didn’t answer' : '$gone repositories didn’t answer')
         : l10n.couldntUpdate,
@@ -203,13 +203,13 @@ class _SourcesPageState extends State<SourcesPage> {
     builder: (context, _) {
       final v = _view, repos = _repos;
       final clouds = [...Places.list.where((p) => p.kind.cloud)], servers = [...Places.list.where((p) => !p.kind.cloud)];
-      final on = clouds.where((p) => !p.locked).length, connected = servers.where((p) => !p.locked).length;
       final mine = [...?v?.updates, ...?v?.installed]..sort((a, b) => b.inLibrary.compareTo(a.inLibrary));
       final updates = v?.updates.length ?? 0;
       final changed = repos?.where((r) => r.keyChanged && !r.off).firstOrNull;
       return TitlePage(
+        action: helpButton(context, 'About Sources', faq: setupFaq),
         children: [
-          pageTitle('Sources', 'Bring your books into Booktale.'),
+          pageTitle('Sources'),
           SetupGroup(
             head: 'Import Books',
             first: true,
@@ -217,7 +217,7 @@ class _SourcesPageState extends State<SourcesPage> {
               SetupRow(
                 key: const Key('import-files'),
                 icon: 'folder',
-                label: 'From Files',
+                label: 'Add Books',
                 sub: _importing ? 'Adding…' : 'EPUB, PDF, MOBI and more',
                 busy: _importing,
                 chevron: !_importing,
@@ -227,7 +227,6 @@ class _SourcesPageState extends State<SourcesPage> {
           ),
           SetupGroup(
               head: 'Cloud Storage',
-              state: on == 0 ? null : '$on signed in',
               children: [
                 for (final p in clouds) _place(p),
                 for (final k in PlaceKind.all.where((k) => k.cloud))
@@ -244,7 +243,6 @@ class _SourcesPageState extends State<SourcesPage> {
             ),
           SetupGroup(
             head: 'Your Catalogues',
-            state: connected == 0 ? null : '$connected connected',
             children: [
               for (final p in servers) _place(p),
               SetupRow(
@@ -260,7 +258,6 @@ class _SourcesPageState extends State<SourcesPage> {
           if (v != null && repos != null)
             SetupGroup(
               head: 'Novel Sources',
-              state: mine.isEmpty ? null : '${mine.length} installed',
               children: [
                 if (mine.isNotEmpty)
                   SetupRow(
@@ -628,7 +625,7 @@ class _NovelSourcesPageState extends State<NovelSourcesPage> {
             padding: const EdgeInsets.only(top: 60, bottom: 20),
             child: Text(
               all.isNotEmpty
-                  ? 'Nothing called “${_query.trim()}”'
+                  ? 'Nothing matches “${_query.trim()}”'
                   : more && mine.isNotEmpty
                   ? 'You have every source from your repositories.'
                   : more

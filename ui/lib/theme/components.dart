@@ -966,7 +966,7 @@ class MenuGap extends StatelessWidget {
 /// [preview] (the cover menu's lifted cover) is drawn above the card; [dim] darkens the screen.
 /// [lifted] is drawn over [anchor] in place (a held row, Figma 4.11/4.15), the menu placed as without a preview.
 /// [from] is the button it grows out of, when that isn't the anchor (half of a [GlassPair]).
-/// As wide as its words need, up to [width].
+/// As wide as its words need, up to [width]. [keepFocus] leaves the keyboard up, for a menu inside a text field.
 Future<T?> showPopover<T>(
   BuildContext context, {
   required Rect anchor,
@@ -978,6 +978,7 @@ Future<T?> showPopover<T>(
   bool above = false,
   Widget? lifted,
   Rect? from,
+  bool keepFocus = false,
 }) {
   Toast.hide(); // a toast would float over the menu
   if (preview != null || lifted != null) holdTap(); // a held menu
@@ -996,6 +997,7 @@ Future<T?> showPopover<T>(
   }
 
   final route = PageRouteBuilder<T>(
+      requestFocus: keepFocus ? false : null,
       opaque: false,
       barrierDismissible: true,
       barrierColor: dim ? palette.dim : const Color(0x00000000),
@@ -2232,6 +2234,15 @@ Widget pageLabel(String text, {Widget? trailing}) => Padding(
       ?trailing,
     ],
   ),
+);
+
+/// A section's name in bold, for a page made of a few big sections (More › Sources, Backup & Sync).
+Widget pageHead(String text, {double top = 16}) => Container(
+  height: 42,
+  margin: EdgeInsets.only(top: top),
+  padding: const EdgeInsets.symmetric(horizontal: 4),
+  alignment: Alignment.centerLeft,
+  child: Semantics(header: true, child: Text(text, style: Txt.headline)),
 );
 
 Widget pageNote(String text) => Padding(

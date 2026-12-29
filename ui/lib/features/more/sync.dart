@@ -163,7 +163,7 @@ class Sync {
       builder: (context) => BtAlert(
         title: 'Turn Off Sync?',
         message:
-            'Your ${name(status.value?.provider)} copy stays, so you can turn it back on later.',
+            'This device stops syncing. The copy in your ${name(status.value?.provider)} stays, so you can turn sync back on later.',
         action: 'Turn Off',
         actionKey: const Key('sync-off'),
         destructive: true,
@@ -198,10 +198,11 @@ class Sync {
   static String problem(Object e) {
     if (e is! PlatformException) return _clean(e);
     final m = e.message ?? '';
-    if (m.contains('10:') || m.contains('DEVELOPER_ERROR')) return 'Google Drive sign-in isn’t set up in this build.';
+    if (m.contains('10:') || m.contains('DEVELOPER_ERROR')) return 'Google Drive sign-in isn’t set up in this version of Booktale.';
     if (e.code == 'nokey') return m;
     if (m.contains('7:') || m.contains('NETWORK')) return 'No connection. Try again when you’re online.';
-    return 'Couldn’t sign in to Google. $m';
+    debugPrint('sign-in: ${e.code} $m');
+    return 'Couldn’t sign in to Google. Try again.';
   }
 }
 
@@ -358,7 +359,7 @@ Future<void> showSyncSettings(BuildContext context) async {
               ],
             ),
             const SizedBox(height: 14),
-            const MenuLabel('Also Sync'),
+            const MenuLabel('What Else to Sync'),
             const SizedBox(height: 14),
             Group(children: [toggle('reader', 'Reader Settings', s.reader, (v) => copy(reader: v))]),
             const SizedBox(height: 12),

@@ -232,7 +232,7 @@ void main() {
 
     await tester.pumpWidget(app(const LanguagePage()));
     await pump(tester);
-    expect(find.text('System Default'), findsOneWidget);
+    expect(find.text('Match Device'), findsOneWidget);
 
     await tester.pumpWidget(app(const TrackingPage()));
     await pump(tester);
@@ -264,7 +264,7 @@ void main() {
     // AI Providers: every key in one place, with what each turns on.
     await tester.pumpWidget(app(const AiProvidersPage()));
     await pump(tester);
-    expect(find.text('Text · Voices'), findsOneWidget);
+    expect(find.text('Text and voices'), findsOneWidget);
     expect(find.text('OpenRouter'), findsOneWidget);
     expect(find.byKey(const Key('ai-provider-other')), findsOneWidget, reason: 'any OpenAI-compatible service');
     // Seven keyed services push On This Phone and Free below the fold of the lazy list.

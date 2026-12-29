@@ -54,7 +54,6 @@ class _BackupPageState extends State<BackupPage> {
   @override
   Widget build(BuildContext context) {
     final s = _s;
-    final justNow = s != null && DateTime.now().millisecondsSinceEpoch ~/ 1000 - s.last < 60;
     return TitlePage(
       key: const Key('backup-page'),
       action: helpButton(context, 'About Backup & Sync', faq: backupFaq),
@@ -65,14 +64,14 @@ class _BackupPageState extends State<BackupPage> {
             listenable: Listenable.merge([Sync.status, Sync.running]),
             builder: (context, _) => _sync(context, Sync.status.value),
           ),
-          pageLabel('Backup'),
+          pageHead('Backup'),
           Panel(
             indent: 16,
             children: [
               SwitchRow(
                 key: const Key('backup-auto'),
                 label: 'Automatic Backup',
-                detail: justNow ? 'Just now · keeps the last 7' : 'Every day · keeps the last 7',
+                detail: s.last == 0 ? 'Once a day' : 'Last backup: ${backupWhen(context, s.last.toInt())}',
                 on: s.auto,
                 onTap: () async {
                   await setBackupAuto(enabled: !s.auto);
@@ -93,21 +92,27 @@ class _BackupPageState extends State<BackupPage> {
               ),
             ],
           ),
-          pageNote('Library, progress and notes. Downloads aren’t included.'),
-          pageLabel('Import'),
+          pageNote('Saves your library, progress and notes, but not downloads.'),
+          pageHead('Import'),
           Panel(
             indent: 16,
             children: [
+              OptionRow(
+                key: const Key('import-booktale'),
+                label: 'Booktale',
+                onTap: _importBooktale,
+                trailing: BtIcon('chev-right', size: 15, color: Paper.fg2),
+              ),
               for (final (i, a) in AppBackup.apps.indexed)
                 OptionRow(
                   key: Key('import-${a.name.toLowerCase()}'),
-                  label: 'From ${a.name}',
+                  label: a.name,
                   onTap: () => _importAppBackup(i),
-                  trailing: Text(a.file, style: Txt.body.copyWith(color: Paper.fg2)),
+                  trailing: BtIcon('chev-right', size: 15, color: Paper.fg2),
                 ),
             ],
           ),
-                    const ImportProgressCard(),
+          const ImportProgressCard(),
         ],
       ],
     );
@@ -123,13 +128,12 @@ extension on _BackupPageState {
         ? '$where · Syncing…'
         : on && st!.last > 0
         ? '$where · Synced ${backupWhen(context, st.last.toInt())}'
-        : where;
+        : 'Uses your own $where';
     return Column(
       crossAxisAlignment: CrossAxisAlignment.stretch,
       children: [
         if (on && st!.problem.isNotEmpty)
           SyncBanner(status: st, onFix: () => _syncNow(interactive: true)),
-        pageLabel('Sync'),
         Panel(
           indent: 16,
           children: [
@@ -176,7 +180,6 @@ extension on _BackupPageState {
               ),
           ],
         ),
-        pageNote('Stored in your own $where.'),
       ],
     );
   }
@@ -188,14 +191,21 @@ extension on _BackupPageState {
     if (problem != null && Sync.status.value?.enabled != true) Toast.show(context, problem, icon: 'alert');
   }
 
+  /// A Booktale backup from another device: it replaces the library, so [_restore] asks first.
+  Future<void> _importBooktale() async {
+    final f = (await FilePicker.pickFiles()).firstOrNull;
+    if (f?.path != null && mounted) await _restore(context, f!.path!);
+  }
+
   /// How to make a backup in [app] first (the same sheet as onboarding 0.4), then the picker. Any app's file works.
   Future<void> _importAppBackup(int app) async {
     if (importing) return;
     if (await showBringHow(context, app: app) != true || !mounted) return;
     final f = (await FilePicker.pickFiles()).firstOrNull;
     if (f?.path == null || !mounted) return;
+    if (f!.name.endsWith('.booktale')) return _restore(context, f.path!);
     try {
-      final b = await AppBackup.read(f!.path!);
+      final b = await AppBackup.read(f.path!);
       if (mounted) await showAppImport(context, f.name, b);
     } on FormatException {
       if (mounted) Toast.show(context, 'That isn’t a Kothagolp, Novery, LNReader or QuickNovel backup', icon: 'alert');
@@ -214,16 +224,16 @@ Future<String?> showSyncSheet(BuildContext context) async {
       mainAxisSize: MainAxisSize.min,
       crossAxisAlignment: CrossAxisAlignment.start,
       children: [
-        Text('Sync', style: Txt.section),
+        Text('Sync Across Devices', style: Txt.section),
         const SizedBox(height: 10),
         Text(
-          'Keep your library the same on every device.',
+          'Keeps your library, reading progress and notes the same on all your devices.',
           style: Txt.body.copyWith(color: Paper.fg2),
         ),
         const SizedBox(height: 14),
         for (final (icon, title, text) in const [
           ('folder', 'Saved in your own Google Drive', 'In a private app folder only Booktale can see.'),
-          ('eye-off', 'Nothing goes to a Booktale server', 'There isn’t one.'),
+          ('eye-off', 'No Booktale account or server', 'Your library goes only to your own Drive.'),
         ])
           Padding(
             padding: const EdgeInsets.only(bottom: 12),
@@ -263,7 +273,7 @@ Future<String?> showSyncSheet(BuildContext context) async {
             ),
           ),
         const SizedBox(height: 12),
-        Text('Turn it off any time. Backups stay in your Drive.', style: Txt.footnote),
+        Text('You can turn it off any time.', style: Txt.footnote),
       ],
     ),
   );
@@ -292,13 +302,13 @@ Future<void> showRestoreSheet(BuildContext context) async {
   var picked = backups.firstOrNull;
   await showBtSheet<void>(
     context,
-    title: 'Restore',
+    title: 'Choose a Backup',
     confirmKey: const Key('restore-confirm'),
     onConfirm: picked == null
         ? null
         : (sheet) async {
             final b = picked!;
-            await _restore(context, b.path, '“${backupWhen(context, b.at.toInt())}”');
+            await _restore(context, b.path);
           },
     builder: (sheet, setState) => Column(
       mainAxisSize: MainAxisSize.min,
@@ -317,12 +327,12 @@ Future<void> showRestoreSheet(BuildContext context) async {
               ),
             MenuRow(
               key: const Key('restore-file'),
-              label: 'From a File',
+              label: 'Choose Backup File',
               color: Paper.accent,
               onTap: () async {
                 final f = (await FilePicker.pickFiles()).firstOrNull;
                 if (f?.path == null || !context.mounted) return;
-                await _restore(context, f!.path!, '“${f.name}”');
+                await _restore(context, f!.path!);
               },
             ),
           ],
@@ -331,7 +341,7 @@ Future<void> showRestoreSheet(BuildContext context) async {
         pageNote(
           backups.isEmpty
               ? 'No backups on this device yet.'
-              : 'Keeps the last 7 backups on this device.',
+              : 'Booktale keeps your last 7 backups.',
         ),
       ],
     ),
@@ -339,15 +349,19 @@ Future<void> showRestoreSheet(BuildContext context) async {
 }
 
 /// Ask, restore, then start the app over on the restored library (which closes this sheet too).
-Future<void> _restore(BuildContext context, String path, String name) async {
+Future<void> _restore(BuildContext context, String path) async {
+  if (!path.endsWith('.booktale')) {
+    return Toast.show(context, 'Choose a Booktale backup. The file name ends in .booktale', icon: 'alert');
+  }
   final ok = await showDialog<bool>(
     context: context,
     animationStyle: einkStyle,
     barrierColor: Paper.dim,
     builder: (context) => BtAlert(
       title: 'Replace Your Library?',
-      message: 'Restoring $name replaces the novels, progress and notes on this device.',
-      action: 'Restore',
+      message:
+          'This backup takes the place of the novels, progress and notes on this device. You can’t undo this.',
+      action: 'Replace',
       actionKey: const Key('restore-replace'),
       onAction: () => Navigator.of(context).pop(true),
     ),

@@ -1,6 +1,7 @@
 import 'package:flutter/services.dart' show MethodChannel;
 import 'package:material_ui/material_ui.dart';
 
+import '../../l10n/l10n.dart';
 import '../../src/rust/api/downloads.dart' show DownloadPrefs, downloadPrefs, setDownloadPrefs;
 import '../../src/rust/api/library.dart';
 import '../../src/rust/api/updates.dart';
@@ -148,7 +149,7 @@ class _UpdateSettingsPageState extends State<UpdateSettingsPage> with WidgetsBin
     return TitlePage(
       key: const Key('update-settings'),
       children: [
-        pageTitle('Updates', 'Booktale looks for new chapters in the background and lists them in Recent.'),
+        pageTitle('Updates', 'Finds new chapters and lists them in Recent.'),
         if (s.notify && !_notificationsOn) ...[
           NotificationsOff(onTurnOn: () => _screen.invokeMethod<void>('notificationSettings').catchError((_) {})),
           const SizedBox(height: 4),
@@ -191,11 +192,11 @@ class _UpdateSettingsPageState extends State<UpdateSettingsPage> with WidgetsBin
                 label: 'Shelves',
                 onTap: () => _pick<int?>(
                   rectOf(row),
-                  [(null, 'All'), for (final x in _shelves) (x.id, x.name)],
+                  [(null, l10n.allNovels), for (final x in _shelves) (x.id, x.name)],
                   s.shelf,
                   (id) => _change(s.copy(shelf: () => id)),
                 ),
-                trailing: _value(shelf?.name ?? 'All'),
+                trailing: _value(shelf?.name ?? l10n.allNovels),
               ),
             ),
             SwitchRow(
@@ -212,7 +213,8 @@ class _UpdateSettingsPageState extends State<UpdateSettingsPage> with WidgetsBin
             ),
           ],
         ),
-        KeyedSubtree(key: const Key('update-counts'), child: pageNote(last == null ? counted : '$last · $counted')),
+        if (n > 0 || last != null)
+          KeyedSubtree(key: const Key('update-counts'), child: pageNote([?last, if (n > 0) counted].join(' · '))),
         pageLabel('After Checking'),
         Panel(
           indent: 16,
@@ -270,7 +272,7 @@ class NotificationsOff extends StatelessWidget {
                 Text('Notifications are off', style: Txt.headline.copyWith(color: p.fg)),
                 const SizedBox(height: 1),
                 Text(
-                  'New chapters still show up here, without a notification.',
+                  'New chapters still show in Recent.',
                   style: Txt.footnote.copyWith(color: p.fg2),
                 ),
               ],

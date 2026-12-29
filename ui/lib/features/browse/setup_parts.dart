@@ -9,36 +9,6 @@ import 'browse.dart' show AdultLabel;
 
 /// What each ⓘ says: one sentence, then the facts behind it.
 const _about = <String, (String, List<String>)>{
-  'Import Books': (
-    'Add book files that are already on your phone.',
-    [
-      'Opens EPUB, PDF, MOBI, AZW3, FB2 and DjVu.',
-      'Booktale keeps its own copy, so the original file stays where it is.',
-    ],
-  ),
-  'Cloud Storage': (
-    'Add books you keep in Google Drive, OneDrive or Dropbox.',
-    [
-      'The drive opens, and you choose the books.',
-      'Booktale gets only the books you choose.',
-      'It never changes or deletes your files.',
-    ],
-  ),
-  'Your Catalogues': (
-    'A catalogue is a server that holds a book collection, often your own.',
-    [
-      'Works with Calibre, Kavita, Komga, BookOrbit and any OPDS address.',
-      'Browse it in Booktale and download the books you want.',
-      'A server at home may only answer on your home Wi‑Fi.',
-    ],
-  ),
-  'Novel Sources': (
-    'A novel source lets Booktale read one website: search it, show its novels and load chapters.',
-    [
-      'Each website needs its own source.',
-      'They come from repositories run by the community. Booktale doesn’t make, check or host them.',
-    ],
-  ),
   'Installed': (
     'The novel sources you have now.',
     [
@@ -86,10 +56,10 @@ const _about = <String, (String, List<String>)>{
 
 /// ⓘ right after a name: what it is, in a card from the bottom.
 class InfoButton extends StatelessWidget {
-  const InfoButton(this.topic, {super.key, this.size = 18, this.height = 44});
+  const InfoButton(this.topic, {super.key, this.size = 18});
 
   final String topic;
-  final double size, height;
+  final double size;
 
   @override
   Widget build(BuildContext context) => Semantics(
@@ -100,7 +70,7 @@ class InfoButton extends StatelessWidget {
       onTap: () => _showAbout(context, topic),
       child: SizedBox(
         width: 44,
-        height: height,
+        height: 44,
         child: Align(
           alignment: Alignment.centerLeft,
           child: Padding(
@@ -249,11 +219,11 @@ class LogoTitle extends PageTitle {
   );
 }
 
-/// A card of rows. [head] is a big name with its ⓘ and [state] at the right end; [label] a small gray one.
+/// A card of rows. [head] is a big name; [label] a small gray one.
 class SetupGroup extends StatelessWidget {
-  const SetupGroup({super.key, this.head, this.state, this.label, this.first = false, required this.children});
+  const SetupGroup({super.key, this.head, this.label, this.first = false, required this.children});
 
-  final String? head, state, label;
+  final String? head, label;
 
   /// Right under a [PageTitle], which leaves room of its own.
   final bool first;
@@ -265,29 +235,9 @@ class SetupGroup extends StatelessWidget {
     return Column(
       crossAxisAlignment: CrossAxisAlignment.stretch,
       children: [
-        if (head case final h?) ...[
-          SizedBox(height: 16 - near),
-          SizedBox(
-            height: 42,
-            child: Row(
-              children: [
-                const SizedBox(width: 4),
-                Semantics(header: true, child: Text(h, style: Txt.headline)),
-                InfoButton(h, height: 42),
-                Expanded(
-                  child: Text(
-                    state ?? '',
-                    style: Txt.footnote,
-                    textAlign: TextAlign.end,
-                    maxLines: 1,
-                    overflow: TextOverflow.ellipsis,
-                  ),
-                ),
-                const SizedBox(width: 4),
-              ],
-            ),
-          ),
-        ] else if (label case final l?)
+        if (head case final h?)
+          pageHead(h, top: 16 - near)
+        else if (label case final l?)
           Padding(
             padding: EdgeInsets.fromLTRB(4, 26 - near, 4, 8),
             child: Semantics(header: true, child: Text(l, style: Txt.subhead.copyWith(color: Paper.fg2))),

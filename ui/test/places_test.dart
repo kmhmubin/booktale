@@ -3,6 +3,7 @@ import 'dart:convert';
 import 'dart:io';
 
 import 'package:booktale/features/browse/browse.dart';
+import 'package:booktale/features/browse/setup_parts.dart';
 import 'package:booktale/features/browse/extensions.dart';
 import 'package:booktale/features/browse/places.dart';
 import 'package:booktale/src/rust/api/catalog.dart';
@@ -282,7 +283,7 @@ void main() {
     await t.enterText(find.byKey(const Key('place-address')), 'http://127.0.0.1:5000/api/opds/k');
     await t.tap(find.byKey(const Key('place-connect')));
     await settle(t, 300);
-    expect(find.textContaining('mean this phone'), findsOneWidget);
+    expect(find.textContaining('mean this device'), findsOneWidget);
     await t.tap(find.bySemanticsLabel('Back').last);
     await settle(t);
     await t.tap(find.text('Calibre'));
@@ -355,7 +356,7 @@ void main() {
     await t.tap(find.byKey(const Key('place-refresh')));
     await settle(t);
     expect(find.byKey(const Key('place-offline')), findsOneWidget);
-    expect(find.text('On This Phone'), findsOneWidget);
+    expect(find.text('On This Device'), findsOneWidget);
     expect(find.text('Moonwell'), findsWidgets); // the title, and on the drawn cover
     rust.up = true;
     await t.tap(find.byKey(const Key('place-retry')));
@@ -409,7 +410,7 @@ void main() {
     expect(find.text('Sources'), findsOneWidget);
     expect(find.text('Novel Sources'), findsOneWidget);
     expect(find.byType(TextField), findsNothing); // searching belongs to the lists behind it
-    expect(find.text('1 connected'), findsOneWidget);
+    expect(find.text('1 connected'), findsNothing);
     expect(find.text('Google Drive'), findsOneWidget);
     expect(find.byKey(const Key('ext-first-repo')), findsOneWidget);
     await t.tap(find.byKey(const Key('manage-add')));
@@ -491,9 +492,13 @@ void main() {
     await t.pumpWidget(MaterialApp(theme: Paper.theme(), home: const SourcesPage()));
     await t.pumpAndSettle();
     expect(find.text('2 updates available'), findsOneWidget);
-    await t.tap(find.byKey(const Key('info-Novel Sources')));
+    // One ? for the whole page, no ⓘ per section.
+    expect(find.byType(InfoButton), findsNothing);
+    await t.tap(find.byKey(const Key('help')));
     await t.pumpAndSettle();
-    expect(find.text('Each website needs its own source.'), findsOneWidget);
+    await t.tap(find.text('What is a novel source?'));
+    await t.pumpAndSettle();
+    expect(find.textContaining('each website needs its own'), findsOneWidget);
     await t.tap(find.bySemanticsLabel('Close'));
     await t.pumpAndSettle();
 

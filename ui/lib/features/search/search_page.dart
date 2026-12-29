@@ -8,12 +8,14 @@ import '../../src/rust/api/library.dart';
 import '../../src/rust/api/sources.dart';
 import '../../src/rust/api/updates.dart';
 import '../../theme/components.dart';
+import '../../theme/faq.dart';
 import '../../theme/loading_cat.dart';
 import '../../theme/paper.dart';
 import '../browse/browse.dart';
 import '../browse/extensions.dart' show shownSources;
 import '../browse/novel_page.dart';
 import '../library/library_page.dart' show BookCover, openBook, placeIn;
+import '../more/settings_help.dart' show searchFaq;
 
 /// Search (Figma 6.1–6.15): your library and every installed source. Start: recents (swipe to delete), Your
 /// Tags, Incognito note; typing: suggestions; results: Search In, touch and hold a cover, offline state.
@@ -30,6 +32,18 @@ class SearchPage extends StatefulWidget {
   State<SearchPage> createState() => _SearchPageState();
 }
 
+/// Where Search looks, as the app keeps it: null is everywhere, no sources is the library alone. Sources that are
+/// gone are left out.
+Set<String>? scopeOf(String? saved, Iterable<String> installed) {
+  if (saved == _libraryOnly) return const {};
+  final picked = {...?saved?.split(',')}.intersection(installed.toSet());
+  return picked.isEmpty || picked.length == installed.length ? null : picked;
+}
+
+String scopeText(Set<String>? scope) => scope == null ? '' : (scope.isEmpty ? _libraryOnly : scope.join(','));
+
+const _libraryOnly = 'library';
+
 typedef _Result = ({List<NovelCard>? novels, Object? error});
 
 class _SearchPageState extends State<SearchPage> {
@@ -41,7 +55,9 @@ class _SearchPageState extends State<SearchPage> {
   List<SourceInfo> _sources = const [];
   final _results = <String, _Result>{};
   int _gen = 0;
-  Set<String>? _scope = _savedScope(); // Search In (6.11): source ids; null = all. Kept between searches.
+  List<SourceInfo> _installed = const [];
+  Set<String>? _scope; // Search In (6.11), see [scopeOf]. Kept between searches.
+  late final Future<void> _scoped;
   Timer? _suggestTimer;
   ({String query, List<String> titles}) _remote = (query: '', titles: const []); // source titles for the typed text
   List<LibraryTag> _tags = const [];
@@ -52,15 +68,24 @@ class _SearchPageState extends State<SearchPage> {
   void initState() {
     super.initState();
     _loadRecents();
+    _scoped = _loadScope();
     libraryTags().then((t) => mounted ? setState(() => _tags = t) : null, onError: (_) {});
     libraryBooks(hidden: false).then((b) => mounted ? setState(() => _all = b) : null, onError: (_) {});
     historyPaused().then((p) => mounted ? setState(() => _incognito = p) : null, onError: (_) {});
     if (widget.query case final q?) WidgetsBinding.instance.addPostFrameCallback((_) => _search(q));
   }
 
-  static Set<String>? _savedScope() {
-    final v = appPref(key: 'search_in');
-    return v == null || v.isEmpty ? null : v.split(',').toSet();
+  /// The sources there are, and which of them to search as last chosen.
+  Future<List<SourceInfo>> _loadScope() async {
+    final all = await shownSources().catchError((_) => <SourceInfo>[]);
+    if (!mounted) return all;
+    final scope = scopeOf(appPref(key: 'search_in'), all.map((s) => s.id));
+    setState(() {
+      _installed = all;
+      // Opened to look for a novel on other sources: the library alone would never find it.
+      _scope = widget.query != null && (scope?.isEmpty ?? false) ? null : scope;
+    });
+    return all;
   }
 
   /// Source titles for what is being typed (6.6 "From Sources"), once typing stops.
@@ -74,7 +99,7 @@ class _SearchPageState extends State<SearchPage> {
     _suggestTimer = Timer(const Duration(milliseconds: 600), () async {
       final titles = <String>{};
       final sources = [
-        for (final s in await shownSources().catchError((_) => <SourceInfo>[]))
+        for (final s in _installed)
           if (_scope?.contains(s.id) ?? true) s,
       ];
       // Each source's titles show as they arrive; a slow site doesn't hold up the rest.
@@ -109,8 +134,9 @@ class _SearchPageState extends State<SearchPage> {
     final gen = ++_gen;
     await searchRemember(query: q);
     final books = _all.isNotEmpty ? _all : await libraryBooks(hidden: false); // loaded on open
+    await _scoped;
     final sources = [
-      for (final s in await shownSources())
+      for (final s in _installed)
         if (_scope?.contains(s.id) ?? true) s,
     ];
     if (!mounted || gen != _gen) return;
@@ -155,43 +181,50 @@ class _SearchPageState extends State<SearchPage> {
     if (mounted && gen == _gen) setState(() => _results[s.id] = r);
   }
 
-  /// Search In (6.11, 6.12): All Sources or a few.
+  /// Search In (6.11, 6.12): everywhere, the library alone, or a few sources beside it.
   Future<void> _pickScope(Rect anchor) async {
-    final all = await shownSources();
-    if (!mounted) return;
-    final v = await showPopover<String>(
+    Widget row(String key, Widget leading, String label, bool on, Set<String>? to) => MenuRow(
+      key: Key('search-in-$key'),
+      leading: leading,
+      label: label,
+      trailing: on ? BtIcon('tick', size: 18, color: Paper.accent) : null,
+      onTap: () => Navigator.of(context).pop((scope: to)),
+    );
+    final v = await showPopover<({Set<String>? scope})>(
       context,
       anchor: anchor,
       width: 240,
-      items: (context) => [
-        MenuRow(
-          key: const Key('search-in-all'),
-          label: l10n.allSources,
-          trailing: _scope == null ? BtIcon('tick', size: 18, color: Paper.accent) : null,
-          onTap: () => Navigator.of(context).pop(''),
-        ),
-        const MenuGap(),
-        for (final s in all)
-          MenuRow(
-            key: Key('search-in-${s.id}'),
-            label: s.name,
-            trailing: _scope?.contains(s.id) ?? false ? BtIcon('tick', size: 18, color: Paper.accent) : null,
-            onTap: () => Navigator.of(context).pop(s.id),
-          ),
+      keepFocus: true, // the field, and this button in it, stay where they are
+      items: (_) => [
+        row('all', BtIcon('globe', size: 20, color: Paper.fg), l10n.searchAll, _scope == null, null),
+        row('library', BtIcon('library', size: 20, color: Paper.fg), l10n.searchMyLibrary, _scope?.isEmpty ?? false, const {}),
+        // The only source is the same as everywhere.
+        if (_installed.length > 1) ...[
+          const MenuGap(),
+          for (final s in _installed)
+            if (_scope?.contains(s.id) ?? false)
+              // The last one unticked goes back to everywhere.
+              row(s.id, SourceLogo(s.id, s.name, size: 24), s.name, true, _scope!.length == 1 ? null : ({..._scope!}..remove(s.id)))
+            else
+              row(s.id, SourceLogo(s.id, s.name, size: 24), s.name, false, {...?_scope, s.id}),
+        ],
       ],
     );
     if (v == null || !mounted) return;
+    _setScope(_installed.length > 1 && v.scope?.length == _installed.length ? null : v.scope);
+  }
+
+  void _setScope(Set<String>? to) {
     setState(() {
-      if (v.isEmpty) {
-        _scope = null;
-      } else {
-        final next = {...?_scope};
-        next.contains(v) ? next.remove(v) : next.add(v);
-        _scope = next.isEmpty || next.length == all.length ? null : next;
-      }
+      _scope = to;
+      _remote = (query: '', titles: const []);
     });
-    setAppPref(key: 'search_in', value: _scope?.join(',') ?? '').ignore();
-    if (_query case final q?) _search(q);
+    setAppPref(key: 'search_in', value: scopeText(to)).ignore();
+    if (_typing) {
+      _typed(_field.text);
+    } else if (_query case final q?) {
+      _search(q);
+    }
   }
 
   void _markResult(NovelCard n, bool inLibrary) {
@@ -325,7 +358,8 @@ class _SearchPageState extends State<SearchPage> {
                                 ),
                               ),
                             ),
-                          const SizedBox(width: 6),
+                          if (_installed.isNotEmpty) _scopeButton(),
+                          SizedBox(width: _installed.isEmpty ? 6 : 10),
                         ],
                       ),
                     ),
@@ -344,7 +378,7 @@ class _SearchPageState extends State<SearchPage> {
           key: const Key('search-page'),
           color: Paper.bg,
           child: ListView(
-            padding: EdgeInsets.fromLTRB(24, pad.top + 18, 24, pad.bottom + 40),
+            padding: EdgeInsets.fromLTRB(24, pad.top + 16, 24, pad.bottom + 40),
             children: [
               _title(),
               const SizedBox(height: 12),
@@ -374,7 +408,7 @@ class _SearchPageState extends State<SearchPage> {
       resizeToAvoidBottomInset: true,
       body: Stack(
         children: [
-          ListView(padding: EdgeInsets.fromLTRB(16, pad.top + 18, 16, 120), children: [_title(), ...body]),
+          ListView(padding: EdgeInsets.fromLTRB(16, pad.top + 16, 16, 120), children: [_title(), ...body]),
           const Positioned(left: 0, right: 0, bottom: 0, height: 150, child: BottomFade()),
           Positioned(
             left: 16,
@@ -399,7 +433,6 @@ class _SearchPageState extends State<SearchPage> {
     );
   }
 
-  /// The title, and where Search looks once that matters: with results, or when it isn't everywhere.
   Widget _title() => Padding(
     padding: const EdgeInsets.only(left: 4),
     child: Row(
@@ -407,46 +440,70 @@ class _SearchPageState extends State<SearchPage> {
       children: [
         Expanded(
           child: Padding(
-            padding: const EdgeInsets.only(bottom: 4),
+            padding: const EdgeInsets.only(top: 2),
             child: Text(l10n.search, style: Txt.largeTitle),
           ),
         ),
-        if (_scope != null || _query != null && !_typing && _sources.length > 1)
-          Builder(
-            builder: (b) => Semantics(
-              button: true,
-              child: Pressable(
-                key: const Key('search-in'),
-                onTap: () => _pickScope(rectOf(b)),
-                child: Container(
-                  // As tall as the title with its gap, so the title stays put when this comes.
-                  height: Txt.largeTitle.fontSize! * Txt.largeTitle.height! + 4,
-                  padding: const EdgeInsets.only(left: 12, bottom: 4),
+        helpButton(context, 'About Search', faq: searchFaq),
+      ],
+    ),
+  );
+
+  /// Where Search looks, in the field by the thumb. Only its icon beside typed words, which need the room.
+  Widget _scopeButton() {
+    final scope = _scope;
+    final label = switch (scope) {
+      null => l10n.searchAll,
+      final s when s.isEmpty => l10n.searchLibraryShort,
+      final s => '${s.length}', // how many sources: the hint needs the room
+    };
+    return Builder(
+      builder: (b) => Semantics(
+        button: true,
+        label: scope?.isNotEmpty ?? false ? 'Search in $label sources' : 'Search in $label',
+        excludeSemantics: true,
+        child: Pressable(
+          key: const Key('search-in'),
+          onTap: () => _pickScope(rectOf(b)),
+          child: SizedBox(
+            height: 56,
+            child: Center(
+              widthFactor: 1,
+              child: Container(
+                height: 36,
+                padding: const EdgeInsets.symmetric(horizontal: 10),
+                decoration: BoxDecoration(color: Paper.accentTint, borderRadius: BorderRadius.circular(18)),
+                child: animatedSize(
+                  duration: Motion.quick,
+                  alignment: Alignment.centerRight,
                   child: Row(
+                    mainAxisSize: MainAxisSize.min,
                     children: [
-                      Text(
-                        _scope == null ? l10n.allSources : '${_scope!.length} Source${_scope!.length == 1 ? '' : 's'}',
-                        style: Txt.subhead.copyWith(color: Paper.accent),
+                      BtIcon(
+                        scope == null ? 'globe' : (scope.isEmpty ? 'library' : 'browse'),
+                        size: 17,
+                        color: Paper.accent,
                       ),
+                      if (_field.text.isEmpty) ...[
+                        const SizedBox(width: 5),
+                        Text(label, style: Txt.subhead.copyWith(color: Paper.accent)),
+                      ],
                       const SizedBox(width: 4),
-                      BtIcon('chev-down', size: 13, color: Paper.accent),
-                      const SizedBox(width: 4),
+                      BtIcon('chev-down', size: 12, color: Paper.accent),
                     ],
                   ),
                 ),
               ),
             ),
           ),
-      ],
-    ),
-  );
+        ),
+      ),
+    );
+  }
 
   List<Widget> _start() {
     final recents = _recentsPart(), tags = _tagsPart();
-    if (widget.onClose == null || recents.isEmpty || tags.isEmpty) {
-      // Said once: a reader with searches behind them knows.
-      return [if (_recents.isEmpty) pageNote(l10n.searchesYourLibraryAndEveryInstalled), ...recents, ...tags];
-    }
+    if (widget.onClose == null || recents.isEmpty || tags.isEmpty) return [...recents, ...tags];
     // Tablet (Figma T6.1): Recent and Your Tags side by side.
     Widget col(List<Widget> c) => Expanded(
       child: Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: c),
@@ -584,13 +641,11 @@ class _SearchPageState extends State<SearchPage> {
             title: l10n.noResults,
             text: _scope == null
                 ? 'Nothing matches “$_query”. Check the spelling, or try fewer words.'
+                : _scope!.isEmpty
+                ? 'Nothing in your library matches “$_query”.'
                 : 'Nothing matches “$_query” in the sources you chose.',
-            action: _scope == null ? null : 'Search All Sources',
-            onAction: () {
-              setState(() => _scope = null);
-              setAppPref(key: 'search_in', value: '').ignore();
-              _search(_query!);
-            },
+            action: _scope == null ? null : 'Search All',
+            onAction: () => _setScope(null),
           ),
         ),
     ];

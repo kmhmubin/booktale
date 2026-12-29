@@ -94,7 +94,7 @@ class _HiddenShelfPageState extends State<HiddenShelfPage> {
         ],
       ),
       pageNote(
-        'To open it, touch and hold the Library tab.',
+        'Keeps the books you hide out of your library. To open it, touch and hold the Library tab.',
       ),
     ],
   );

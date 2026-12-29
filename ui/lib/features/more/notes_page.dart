@@ -6,12 +6,14 @@ import 'package:path_provider/path_provider.dart';
 
 import '../../src/rust/api/library.dart';
 import '../../theme/components.dart';
+import '../../theme/faq.dart';
 import '../../theme/golpo.dart';
 import '../../theme/paper.dart';
 import '../library/library_page.dart' show BookCover;
 import '../reader/marks.dart' show markFill, markInk;
 import '../reader/reader_page.dart';
 import '../reader/share_quote.dart';
+import 'settings_help.dart' show notesFaq;
 
 const _screen = MethodChannel('booktale/screen');
 const _colourNames = ['Yellow', 'Red', 'Green', 'Blue'];
@@ -67,10 +69,11 @@ class _NotesPageState extends State<NotesPage> {
     if (mounted) setState(() => _all = all);
   }
 
-  Future<void> _more(Rect anchor) async {
+  Future<void> _more(Rect anchor, {Rect? from}) async {
     final pick = await showPopover<String>(
       context,
       anchor: anchor,
+      from: from,
       width: 250,
       dim: true,
       items: (context) => [
@@ -106,13 +109,19 @@ class _NotesPageState extends State<NotesPage> {
     return TitlePage(
       key: const Key('notes-page'),
       action: all == null || all.isEmpty
-          ? null
-          : Builder(
-              builder: (cx) => GlassButton(
+          ? helpButton(context, 'About Notes', faq: notesFaq)
+          : GlassPair(
+              GlassPairButton(
                 key: const Key('notes-more'),
                 icon: 'more',
                 label: 'More',
-                onTap: () => _more(rectOf(cx)),
+                onTap: (b) => _more(GlassPair.rectAround(b), from: rectOf(b)),
+              ),
+              GlassPairButton(
+                key: const Key('help'),
+                icon: 'help',
+                label: 'Help',
+                onTap: (_) => showHelp(context, 'About Notes', faq: notesFaq),
               ),
             ),
       children: [

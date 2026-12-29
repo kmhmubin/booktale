@@ -1188,7 +1188,6 @@ void main() {
     await tester.tap(find.byKey(const Key('more-incognito')));
     await eventually(historyPaused, true);
     await tester.pumpAndSettle();
-    expect(find.text('On · History is paused'), findsOneWidget);
     await tester.tap(find.byKey(const Key('more-incognito')));
     await eventually(historyPaused, false);
 
@@ -1326,10 +1325,10 @@ void main() {
     expect(find.byKey(const Key('downloads-auto-shelf')), findsOneWidget);
     await tester.tap(find.byKey(const Key('downloads-parallel')));
     await tester.pumpAndSettle();
-    await tester.tap(find.text('3 novels'));
+    await tester.tap(find.text('3'));
     await eventually(() async => (await downloadPrefs()).parallel, 3);
     await tester.pumpAndSettle();
-    expect(find.text('3 novels'), findsOneWidget);
+    expect(find.text('3'), findsOneWidget);
     await tester.binding.handlePopRoute();
     await tester.pumpAndSettle();
     expect(find.text('Any network'), findsOneWidget);
@@ -1409,7 +1408,7 @@ void main() {
     await tester.pumpAndSettle();
     await tester.tap(find.byKey(const Key('tab-more')));
     await tester.pumpAndSettle();
-    expect(find.descendant(of: find.byKey(const Key('more-stats')), matching: find.text('this week')), findsOneWidget);
+    expect(find.descendant(of: find.byKey(const Key('more-stats')), matching: find.text('This Week')), findsOneWidget);
 
     await tester.tap(find.byKey(const Key('more-stats')));
     await tester.pumpAndSettle();

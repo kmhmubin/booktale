@@ -160,7 +160,7 @@ Decoration warmthOver(ReaderSettings s) => s.warmth <= 0
         backgroundBlendMode: BlendMode.multiply,
       );
 
-const orientationLabels = {'auto': 'Follow Device', 'portrait': 'Portrait', 'landscape': 'Landscape'};
+const orientationLabels = {'auto': 'Match Device', 'portrait': 'Portrait', 'landscape': 'Landscape'};
 
 /// Screen Rotation's choices, for Customize and Settings › Reader.
 Future<String?> pickOrientation(BuildContext context, Rect anchor, String current, {bool above = false}) =>
@@ -659,7 +659,7 @@ class _AppearanceSheetState extends State<_AppearanceSheet> {
           ),
           OptionRow(
             key: const Key('customize-hide-bloat'),
-            label: 'Hide Extra Titles & Credits',
+            label: 'Hide Repeated Titles & Credits',
             onTap: () => _set(_s.copy(hideBloat: !_s.hideBloat)),
             trailing: BtSwitch(on: _s.hideBloat),
           ),

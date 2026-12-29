@@ -109,7 +109,7 @@ class _VoicePageState extends State<VoicePage> {
     final voice = s?.voice ?? '';
     final device = _all.where((v) => v.name == voice).firstOrNull;
     final kind = voiceKind(voice, device);
-    String? inUse(bool yes) => yes ? 'In Use' : null;
+    String? inUse(bool yes) => yes ? 'In use' : null;
     return TitlePage(
       key: const Key('voice-page'),
       action: helpButton(context, 'About Voices', faq: voiceFaq),
@@ -157,7 +157,7 @@ class _VoicePageState extends State<VoicePage> {
               ),
           ],
         ),
-        pageLabel('Online Voices'),
+        pageLabel('With Your Own Key'),
         Panel(
           indent: 56,
           radius: 20,

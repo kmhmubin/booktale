@@ -129,8 +129,10 @@ void main() {
     await tester.pumpWidget(const MaterialApp(home: SourcesPage()));
     await wait(tester, find.text('Installed'));
     await shot('ds-extensions');
-    await tap(tester, key('info-Novel Sources'));
-    expect(find.text('Each website needs its own source.'), findsOneWidget);
+    await tap(tester, key('help'));
+    await tester.tap(find.text('What is a novel source?'));
+    await tester.pumpAndSettle();
+    expect(find.textContaining('each website needs its own'), findsOneWidget);
     await shot('ds-help');
     await tester.binding.handlePopRoute();
     await tester.pumpAndSettle();
