@@ -100,6 +100,7 @@ class _HoursCardState extends State<HoursCard> {
       );
     }
     final at = _at == null ? null : _groups[_at!];
+    final line = MediaQuery.textScalerOf(context).scale(StatTxt.line.fontSize!) * StatTxt.line.height!;
     final novels = _groups.fold(0, (n, g) => n + g.novels.length);
     final (mid, sub) = at == null ? ('$novels', novels == 1 ? 'novel' : 'novels') : (hoursMinutes(at.seconds), at.name);
     return StatCard(
@@ -109,30 +110,28 @@ class _HoursCardState extends State<HoursCard> {
           head,
           const SizedBox(height: 3),
           // Always one line: a title may be cut, a genre shrinks to fit.
-          if (at == null)
-            Text(
-              top == null ? '' : 'Most read: $top',
-              maxLines: 1,
-              overflow: TextOverflow.ellipsis,
-              style: StatTxt.line,
-            )
-          else
-            Stack(
-              children: [
-                Text('', style: StatTxt.line),
-                Positioned.fill(
-                  child: FittedBox(
-                    fit: BoxFit.scaleDown,
-                    alignment: Alignment.centerLeft,
-                    child: Text(
-                      '${_share(at).replaceFirst('<', 'Less than ')} of your time went to '
-                      '${_isOther(at) ? 'other novels' : at.name}.',
-                      style: StatTxt.line,
+          _fade(
+            size: Text('', style: StatTxt.line),
+            at == null
+                ? Text(
+                    top == null ? '' : 'Most read: $top',
+                    maxLines: 1,
+                    overflow: TextOverflow.ellipsis,
+                    style: StatTxt.line,
+                  )
+                : SizedBox(
+                    height: line,
+                    child: FittedBox(
+                      fit: BoxFit.scaleDown,
+                      alignment: Alignment.centerLeft,
+                      child: Text(
+                        '${_share(at).replaceFirst('<', 'Less than ')} of your time went to '
+                        '${_isOther(at) ? 'other novels' : at.name}.',
+                        style: StatTxt.line,
+                      ),
                     ),
                   ),
-                ),
-              ],
-            ),
+          ),
           const SizedBox(height: 16),
           LayoutBuilder(
             builder: (context, c) {
@@ -159,14 +158,17 @@ class _HoursCardState extends State<HoursCard> {
                           child: Center(
                             child: SizedBox(
                               width: 72 * k,
-                              child: FittedBox(
-                                fit: BoxFit.scaleDown,
-                                child: Column(
-                                  mainAxisSize: MainAxisSize.min,
-                                  children: [
-                                    Text(mid, style: StatTxt.number),
-                                    Text(sub, style: StatTxt.tiny),
-                                  ],
+                              child: _fade(
+                                alignment: Alignment.center,
+                                FittedBox(
+                                  fit: BoxFit.scaleDown,
+                                  child: Column(
+                                    mainAxisSize: MainAxisSize.min,
+                                    children: [
+                                      Text(mid, style: StatTxt.number),
+                                      Text(sub, style: StatTxt.tiny),
+                                    ],
+                                  ),
                                 ),
                               ),
                             ),
@@ -177,18 +179,10 @@ class _HoursCardState extends State<HoursCard> {
                   ),
                   const SizedBox(width: 14),
                   Expanded(
-                    child: AnimatedSwitcher(
-                      duration: Motion.quick,
-                      // As tall as the longest list, so picking a genre moves nothing below.
-                      layoutBuilder: (now, before) => Stack(
-                        alignment: Alignment.centerLeft,
-                        children: [
-                          IndexedStack(index: null, children: [_list(null), for (final g in _groups) _list(g)]),
-                          ...before,
-                          ?now,
-                        ],
-                      ),
-                      child: KeyedSubtree(key: ValueKey(_at), child: _list(at)),
+                    // As tall as the longest list, so picking a genre moves nothing below.
+                    child: _fade(
+                      size: IndexedStack(index: null, children: [_list(null), for (final g in _groups) _list(g)]),
+                      _list(at),
                     ),
                   ),
                 ],
@@ -204,6 +198,13 @@ class _HoursCardState extends State<HoursCard> {
       ),
     );
   }
+
+  /// What a pick changes fades with the ring; [size] keeps its room.
+  Widget _fade(Widget child, {Widget? size, Alignment alignment = Alignment.centerLeft}) => AnimatedSwitcher(
+    duration: Motion.quick,
+    layoutBuilder: (now, before) => Stack(alignment: alignment, children: [?size, ...before, ?now]),
+    child: KeyedSubtree(key: ValueKey(_at), child: child),
+  );
 
   /// Every genre, or the novels of one.
   Widget _list(GenreGroupView? g) => Column(

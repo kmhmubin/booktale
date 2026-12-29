@@ -3,6 +3,7 @@ import 'dart:math';
 import 'package:flutter/services.dart';
 import 'package:flutter_svg/flutter_svg.dart';
 import 'package:material_ui/material_ui.dart';
+import 'package:vector_graphics/vector_graphics_compat.dart' show RenderingStrategy;
 
 import '../../src/rust/api/library.dart' show BookItem;
 import '../../src/rust/api/stats.dart';
@@ -137,6 +138,7 @@ class BadgeStamp extends StatelessWidget {
       width: size,
       height: size,
       excludeFromSemantics: true,
+      renderingStrategy: RenderingStrategy.raster, // hundreds of shapes: drawn once, not on every scroll frame
       colorFilter: earned ? null : _lockedInk(Paper.t.dark),
     ),
   );
