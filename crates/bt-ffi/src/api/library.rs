@@ -30,6 +30,7 @@ pub(crate) fn ensure_open(data_dir: String) -> Result<(), String> {
         *guard = Some(open_store(data_dir)?);
         drop(guard);
         forget_prefs();
+        read_old_genres();
     }
     Ok(())
 }
@@ -41,7 +42,19 @@ pub fn library_open(data_dir: String) -> Result<Option<String>, String> {
     let quarantined = store.quarantined.as_ref().map(|p| p.display().to_string());
     *STORE.lock().unwrap_or_else(|p| p.into_inner()) = Some(store);
     forget_prefs();
+    read_old_genres();
     Ok(quarantined)
+}
+
+/// Genres of EPUBs added before the app read them, once each; the library is free between files.
+fn read_old_genres() {
+    std::thread::spawn(|| {
+        for (id, path) in with(|s| s.epubs_without_genres()).unwrap_or_default() {
+            let Ok(file) = std::fs::File::open(path) else { continue };
+            let genres = bt_core::formats::epub_genres(file);
+            let _ = with(|s| s.set_file_genres(id, &genres));
+        }
+    });
 }
 
 fn open_store(data_dir: String) -> Result<Store, String> {

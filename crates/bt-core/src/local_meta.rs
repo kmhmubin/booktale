@@ -50,6 +50,25 @@ impl Store {
         Ok(())
     }
 
+    /// EPUBs added before the app read genres from them: `(book, file)`. Yours to clear, so not one you edited.
+    pub fn epubs_without_genres(&self) -> Result<Vec<(i64, std::path::PathBuf)>> {
+        let mut st = self.conn.prepare(
+            "SELECT b.id, b.file_rel_path FROM books b LEFT JOIN novel_meta m ON m.book_id = b.id
+             WHERE m.book_id IS NULL AND b.edited = 0 AND b.file_rel_path LIKE '%.epub'",
+        )?;
+        let rows = st.query_map([], |r| Ok((r.get(0)?, self.path(&r.get::<_, String>(1)?))))?;
+        Ok(rows.collect::<rusqlite::Result<_>>()?)
+    }
+
+    /// The genres a book's file names, unless the book has some already. None is kept too: a file is read once.
+    pub fn set_file_genres(&self, book_id: i64, genres: &[String]) -> Result<()> {
+        self.conn.execute(
+            "INSERT OR IGNORE INTO novel_meta(book_id, genres, fetched_at) VALUES (?1, ?2, 0)",
+            params![book_id, serde_json::to_string(genres)?],
+        )?;
+        Ok(())
+    }
+
     pub fn has_local_originals(&self, book_id: i64) -> Result<bool> {
         Ok(self.conn.query_row("SELECT count(*) FROM local_meta WHERE book_id = ?1", [book_id], |r| r.get::<_, i64>(0))? > 0)
     }
@@ -271,5 +290,36 @@ mod tests {
         s.apply_local_meta(id, &LocalMetaApply { author: Some("X".into()), ..apply(None) }).unwrap();
         let d = s.local_details(id).unwrap();
         assert_eq!((d.title.as_str(), d.author.as_deref()), ("my novel", Some("X")));
+    }
+
+    #[test]
+    fn an_epub_brings_its_genres() {
+        let dir = tempfile::tempdir().unwrap();
+        let mut s = Store::open(dir.path()).unwrap();
+        let file = |subjects: &[&str]| {
+            let subjects: String = subjects.iter().map(|t| format!("<dc:subject>{t}</dc:subject>")).collect();
+            let opf = format!(
+                r#"<package version="3.0"><metadata xmlns:dc="http://purl.org/dc/elements/1.1/"><dc:title>T</dc:title>{subjects}</metadata>
+                <manifest><item id="c" href="c.xhtml" media-type="application/xhtml+xml"/></manifest><spine><itemref idref="c"/></spine></package>"#
+            );
+            crate::formats::epub_tests::epub(&[("content.opf", opf.as_bytes()), ("c.xhtml", b"<html><body><p>Words.</p></body></html>")])
+        };
+        let id = s.import_bytes("a.epub", &file(&["Fiction", "Fantasy", "General", "Action &amp; Adventure", "fantasy"])).unwrap();
+        assert_eq!(s.local_details(id).unwrap().tags, ["Fantasy", "Action & Adventure"]);
+        let b = s.import_bytes("b.epub", &file(&["FICTION / Science Fiction / Space Opera", "Magic, Dragons"])).unwrap();
+        assert_eq!(s.local_details(b).unwrap().tags, ["Science Fiction", "Space Opera", "Magic", "Dragons"]);
+
+        // Books added before the app read genres get them once.
+        s.conn.execute("DELETE FROM novel_meta", []).unwrap();
+        s.edit_book(b, "Mine", None, None, &[]).unwrap();
+        s.import_bytes("c.txt", b"Chapter 1\n\nWords.").unwrap();
+        let old = s.epubs_without_genres().unwrap();
+        assert_eq!(old.iter().map(|o| o.0).collect::<Vec<_>>(), [id], "not a TXT, nor one whose tags you cleared");
+        s.set_file_genres(id, &crate::formats::epub_genres(std::fs::File::open(&old[0].1).unwrap())).unwrap();
+        assert_eq!(s.local_details(id).unwrap().tags, ["Fantasy", "Action & Adventure"]);
+        assert!(s.epubs_without_genres().unwrap().is_empty());
+        let c = s.import_bytes("d.epub", &file(&[])).unwrap();
+        assert!(s.local_details(c).unwrap().tags.is_empty());
+        assert!(s.epubs_without_genres().unwrap().is_empty(), "looked at once, not on every start");
     }
 }

@@ -665,6 +665,10 @@ impl Store {
             }
         }
         tx.commit()?;
+        if file_name.to_ascii_lowercase().ends_with(".epub") {
+            let genres = fs::File::open(self.path(&file_rel)).map(formats::epub_genres).unwrap_or_default();
+            self.set_file_genres(book_id, &genres)?;
+        }
         Ok(book_id)
     }
 

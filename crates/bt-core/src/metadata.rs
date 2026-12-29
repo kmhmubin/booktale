@@ -208,7 +208,7 @@ fn parse_google(json: &str) -> Vec<Candidate> {
 }
 
 /// Trim; drop empty or over 30 chars; dedupe ignoring case (first wins); keep 8.
-fn clean_tags(raw: impl IntoIterator<Item = String>) -> Vec<String> {
+pub(crate) fn clean_tags(raw: impl IntoIterator<Item = String>) -> Vec<String> {
     let mut seen = std::collections::HashSet::new();
     raw.into_iter()
         .map(|t| t.trim().to_owned())

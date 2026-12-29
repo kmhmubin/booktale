@@ -65,7 +65,8 @@ Reading Rhythm | Genre Strength.
   hour it uses minutes; no earlier reading, no line. Reading less is said the same way, with no warning colour.
 - **One genre per novel in the ring.** Source tags are often alphabetical (6 of 13 lists on the test phone), so the first
   tag means nothing. A novel goes to whichever of its tags you read most overall. Novels with no tags (16 of 25 on the
-  test phone) count under Other. If nothing in the period has tags, the card lists the top three novels instead.
+  test phone) count under Other. If nothing in the period has tags, the ring
+  shows the top four novels and Other instead. EPUB files name their own genres (`dc:subject`), read when they are added.
 - **Genre Strength** counts a novel under each of its tags, needs at least 3 started novels in a genre and at least 3
   such genres, and ignores novels with 25 chapters or fewer.
 - **Too little data.** Rhythm needs 7 days with reading: before that, squares show and the sentence and curve are

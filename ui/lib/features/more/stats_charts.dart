@@ -52,13 +52,28 @@ Color _shade(GenreGroupView g, int i, [double k = 1]) =>
 class _HoursCardState extends State<HoursCard> {
   int? _at;
 
-  List<GenreGroupView> get _groups => widget.v.genreGroups;
+  /// Nothing in this period names a genre: the novels are the slices instead.
+  bool get _byNovel => widget.v.genreGroups.every(_isOther);
+  late List<GenreGroupView> _groups = _slices();
+
+  List<GenreGroupView> _slices() {
+    if (!_byNovel) return widget.v.genreGroups;
+    final novels = [for (final g in widget.v.genreGroups) ...g.novels]; // most read first
+    final rest = novels.skip(4).toList();
+    return [
+      for (final n in novels.take(4)) GenreGroupView(name: n.title, seconds: n.seconds, novels: [n]),
+      if (rest.isNotEmpty) GenreGroupView(name: 'Other', seconds: rest.fold(0, (s, n) => s + n.seconds), novels: rest),
+    ];
+  }
+
   int get _total => max(1, _groups.fold(0, (n, g) => n + g.seconds));
 
   @override
   void didUpdateWidget(HoursCard old) {
     super.didUpdateWidget(old);
-    if (!identical(old.v, widget.v)) _at = null; // another period
+    if (identical(old.v, widget.v)) return;
+    _at = null; // another period
+    _groups = _slices();
   }
 
   void _pick(int? i) => setState(() => _at = i == _at ? null : i);
@@ -87,29 +102,19 @@ class _HoursCardState extends State<HoursCard> {
       linkKey: const Key('stats-most-read-all'),
       onLink: widget.onAll,
     );
-    // Nothing in this period names a genre: the novels themselves say more than a one-colour ring.
-    if (_groups.every(_isOther)) {
-      return StatCard(
-        padding: const EdgeInsets.only(bottom: 4),
-        child: Column(
-          children: [
-            Padding(padding: const EdgeInsets.fromLTRB(18, 16, 18, 6), child: head),
-            ...mostReadRows(widget.v.mostRead.take(3).toList()),
-          ],
-        ),
-      );
-    }
     final at = _at == null ? null : _groups[_at!];
     final line = MediaQuery.textScalerOf(context).scale(StatTxt.line.fontSize!) * StatTxt.line.height!;
     final novels = _groups.fold(0, (n, g) => n + g.novels.length);
-    final (mid, sub) = at == null ? ('$novels', novels == 1 ? 'novel' : 'novels') : (hoursMinutes(at.seconds), at.name);
+    final (mid, sub) = at == null
+        ? ('$novels', novels == 1 ? 'novel' : 'novels')
+        : (_time(at.seconds), _byNovel && !_isOther(at) ? 'read' : at.name);
     return StatCard(
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.start,
         children: [
           head,
           const SizedBox(height: 3),
-          // Always one line: a title may be cut, a genre shrinks to fit.
+          // Always one line: a title is cut, a genre shrinks to fit.
           _fade(
             size: Text('', style: StatTxt.line),
             at == null
@@ -119,17 +124,11 @@ class _HoursCardState extends State<HoursCard> {
                     overflow: TextOverflow.ellipsis,
                     style: StatTxt.line,
                   )
-                : SizedBox(
+                : _oneLine(
+                    '${_share(at).replaceFirst('<', 'Less than ')} of your time went to '
+                    '${_isOther(at) ? 'other novels' : at.name}.',
+                    StatTxt.line,
                     height: line,
-                    child: FittedBox(
-                      fit: BoxFit.scaleDown,
-                      alignment: Alignment.centerLeft,
-                      child: Text(
-                        '${_share(at).replaceFirst('<', 'Less than ')} of your time went to '
-                        '${_isOther(at) ? 'other novels' : at.name}.',
-                        style: StatTxt.line,
-                      ),
-                    ),
                   ),
           ),
           const SizedBox(height: 16),
@@ -144,8 +143,8 @@ class _HoursCardState extends State<HoursCard> {
                 button: at != null,
                 onTap: at == null ? null : () => _pick(null),
                 label: at == null
-                    ? 'Reading time by genre: ${[for (final g in _groups) '${g.name} ${_share(g)}'].join(', ')}'
-                    : 'Show every genre',
+                    ? 'Reading time by ${_byNovel ? 'novel' : 'genre'}: ${[for (final g in _groups) '${g.name} ${_share(g)}'].join(', ')}'
+                    : 'Show every ${_byNovel ? 'novel' : 'genre'}',
                 excludeSemantics: true,
                 child: GestureDetector(
                   key: const Key('hours-ring'),
@@ -198,13 +197,28 @@ class _HoursCardState extends State<HoursCard> {
           ),
           const SizedBox(height: 14),
           Text(
-            at == null ? 'Tap a genre to see its novels.' : 'Tap the middle to see every genre.',
+            at == null
+                ? (_byNovel ? 'Tap a novel to see its time.' : 'Tap a genre to see its novels.')
+                : 'Tap the middle to see every ${_byNovel ? 'novel' : 'genre'}.',
             style: StatTxt.note,
           ),
         ],
       ),
     );
   }
+
+  static String _time(int seconds) => seconds > 0 && seconds < 60 ? '<1m' : hoursMinutes(seconds);
+
+  Widget _oneLine(String s, TextStyle style, {double? height}) => _byNovel
+      ? Text(s, maxLines: 1, overflow: TextOverflow.ellipsis, style: style)
+      : SizedBox(
+          height: height,
+          child: FittedBox(
+            fit: BoxFit.scaleDown,
+            alignment: Alignment.centerLeft,
+            child: Text(s, maxLines: 1, style: style),
+          ),
+        );
 
   /// What a pick changes fades with the ring; [size] keeps its room.
   Widget _fade(Widget child, {Widget? size, Alignment alignment = Alignment.centerLeft}) => AnimatedSwitcher(
@@ -241,13 +255,7 @@ class _HoursCardState extends State<HoursCard> {
               decoration: BoxDecoration(shape: BoxShape.circle, color: _shade(g, i, _isOther(g) ? 2 : 1)),
             ),
             const SizedBox(width: 8),
-            Expanded(
-              child: FittedBox(
-                fit: BoxFit.scaleDown,
-                alignment: Alignment.centerLeft,
-                child: Text(g.name, maxLines: 1, style: Txt.subhead),
-              ),
-            ),
+            Expanded(child: _oneLine(g.name, Txt.subhead)),
             const SizedBox(width: 4),
             Text(_share(g), style: Txt.subhead.copyWith(color: Paper.fg2)),
           ],
@@ -268,7 +276,7 @@ class _HoursCardState extends State<HoursCard> {
           style: Txt.novelTitleS.copyWith(fontSize: 14, height: 17 / 14),
         ),
         const SizedBox(height: 2),
-        Text(hoursMinutes(seconds), style: StatTxt.small),
+        Text(_time(seconds), style: StatTxt.small),
       ],
     ),
   );

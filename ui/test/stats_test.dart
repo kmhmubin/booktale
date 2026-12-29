@@ -470,20 +470,32 @@ void main() {
       expect(t.getTopLeft(name).dy, greaterThan(t.getBottomLeft(find.byKey(const Key('hours-ring'))).dy));
     });
 
-    testWidgets('novels without genres list instead of a ring', (t) async {
+    testWidgets('without genres the ring shows novels', (t) async {
       final v = view(
-        seconds: 600,
+        seconds: 1000,
         genres: [
-          genre('Other', [('A', 300), ('B', 200), ('C', 100)]),
+          genre('Other', [('A', 500), ('B', 200), ('C', 150), ('D', 100), ('E', 30), ('F', 20)]),
         ],
-        mostRead: [
-          for (final (i, n) in ['A', 'B', 'C', 'D'].indexed) MostRead(book: book(i, n), seconds: 300),
-        ],
+        mostRead: [MostRead(book: book(1, 'A'), seconds: 500)],
       );
       await t.pumpWidget(host(HoursCard(v: v, onAll: () {})));
-      expect(find.byKey(const Key('hours-ring')), findsNothing);
-      expect(find.byKey(const Key('most-read-2')), findsOneWidget);
-      expect(find.byKey(const Key('most-read-3')), findsNothing);
+      expect(find.byKey(const Key('hours-ring')), findsOneWidget);
+      expect(find.text('6'), findsOneWidget, reason: 'novels in the middle');
+      for (final s in ['A', '50%', 'D', '10%', 'Other', '5%', 'Tap a novel to see its time.']) {
+        expect(find.text(s), findsOneWidget, reason: s);
+      }
+      expect(find.text('E'), findsNothing);
+      await t.tap(find.text('A'));
+      await t.pumpAndSettle();
+      expect(find.text('50% of your time went to A.'), findsOneWidget);
+      expect(find.text('8m'), findsWidgets);
+      await t.tap(find.byKey(const Key('hours-ring')));
+      await t.pumpAndSettle();
+      await t.tap(find.text('Other'));
+      await t.pumpAndSettle();
+      expect(find.text('5% of your time went to other novels.'), findsOneWidget);
+      expect(find.text('E'), findsOneWidget);
+      expect(find.text('<1m'), findsWidgets, reason: 'never 0m for something you read');
     });
 
     testWidgets('six days of reading claim no pattern', (t) async {

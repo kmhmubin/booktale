@@ -180,9 +180,9 @@ pub fn parse_epub(bytes: &[u8]) -> Result<ParsedBook, EpubError> {
     Ok(ParsedBook { images, ..book })
 }
 
-pub fn read_epub<R: Read + Seek>(file: R, keep: &mut Keep) -> Result<ParsedBook, EpubError> {
-    let mut zip = ZipArchive::new(file).map_err(|_| EpubError::NotEpub)?;
-    let container = read(&mut zip, "META-INF/container.xml").map(|c| repaired(decode(&c)));
+/// The package file: its path and text.
+fn package<R: Read + Seek>(zip: &mut ZipArchive<R>) -> Result<(String, String), EpubError> {
+    let container = read(zip, "META-INF/container.xml").map(|c| repaired(decode(&c)));
     let named = container.as_deref().and_then(|c| {
         let doc = xml(c).ok()?;
         doc.descendants().find(|n| n.tag_name().name() == "rootfile").and_then(|n| n.attribute("full-path")).map(percent_decode)
@@ -190,7 +190,26 @@ pub fn read_epub<R: Read + Seek>(file: R, keep: &mut Keep) -> Result<ParsedBook,
     // Without a container that says where, the package file is still in there.
     let any = || (0..zip.len()).filter_map(|i| zip.name_for_index(i)?.ok()).map(|n| n.into_owned()).find(|n| n.to_lowercase().ends_with(".opf"));
     let opf_path = named.filter(|p| zip.index_for_name(p).is_some()).or_else(any).ok_or(EpubError::NotEpub)?;
-    let opf_text = repaired(decode(&read(&mut zip, &opf_path).ok_or_else(|| EpubError::Broken(format!("missing {opf_path}")))?));
+    let text = repaired(decode(&read(zip, &opf_path).ok_or_else(|| EpubError::Broken(format!("missing {opf_path}")))?));
+    Ok((opf_path, text))
+}
+
+/// The genres an EPUB names (`dc:subject`). Shops write a shelf path in one ("Fiction / Fantasy / Epic"), and words
+/// that fit any novel say nothing.
+pub fn epub_genres<R: Read + Seek>(file: R) -> Vec<String> {
+    let Ok(mut zip) = ZipArchive::new(file) else { return Vec::new() };
+    let Ok((_, text)) = package(&mut zip) else { return Vec::new() };
+    let Ok(opf) = xml(&text) else { return Vec::new() };
+    let subjects = opf.descendants().filter(|n| n.tag_name().name() == "subject").filter_map(|n| n.text());
+    let parts = subjects.flat_map(|s| s.split(['/', ',', ';']).flat_map(|p| p.split("--")).map(clean).collect::<Vec<_>>());
+    crate::metadata::clean_tags(parts.filter(|g| {
+        !["fiction", "general", "novel", "novels", "book", "books", "ebook", "ebooks"].contains(&g.to_lowercase().as_str())
+    }))
+}
+
+pub fn read_epub<R: Read + Seek>(file: R, keep: &mut Keep) -> Result<ParsedBook, EpubError> {
+    let mut zip = ZipArchive::new(file).map_err(|_| EpubError::NotEpub)?;
+    let (opf_path, opf_text) = package(&mut zip)?;
     let opf = xml(&opf_text)?;
     let base = dir_of(&opf_path);
 
