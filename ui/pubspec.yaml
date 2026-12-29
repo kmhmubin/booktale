@@ -44,6 +44,7 @@ flutter:
     - assets/app-icons/
     - assets/trackers/
     - assets/places/
+    - assets/badges/
     - assets/licenses.txt
   fonts:
     - family: Inter

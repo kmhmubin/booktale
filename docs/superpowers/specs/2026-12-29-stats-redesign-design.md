@@ -4,7 +4,7 @@ Status: waiting for approval. The look was approved on the canvas; the rules mar
 
 Pictures: [page, light](2026-12-29-stats-redesign/page-light.png), [page, dark](2026-12-29-stats-redesign/page-dark.png),
 [genre tapped](2026-12-29-stats-redesign/genre-tapped.png), [badges, light](2026-12-29-stats-redesign/badges-light.png),
-[badges, dark](2026-12-29-stats-redesign/badges-dark.png). Badge drawings: [badge_stamps.py](2026-12-29-stats-redesign/badge_stamps.py).
+[badges, dark](2026-12-29-stats-redesign/badges-dark.png). Badge drawings: [badge_stamps.py](../../../ui/tool/badge_stamps.py).
 
 ## Why
 

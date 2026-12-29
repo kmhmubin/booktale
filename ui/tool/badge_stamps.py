@@ -1,4 +1,8 @@
-"""Booktale badge stamps: 30 hand-drawn scenes, flat SVG paths only (no filters, no live text)."""
+"""Booktale badge stamps: 30 hand-drawn scenes, flat SVG paths only (no filters, no live text).
+
+Writes ui/assets/badges/<id>.svg. Needs fonttools (pip install fonttools). Run from the repo root:
+python3 ui/tool/badge_stamps.py
+"""
 import math,random
 from fontTools.ttLib import TTFont
 from fontTools.varLib.instancer import instantiateVariableFont
@@ -368,3 +372,12 @@ def stamp(name,size,locked=None):
     fn,sh=ART[name]; MODE[0]=locked; R.seed(name); N[0]+=1; k=f's{N[0]}'; d=SHAPE[sh]; body=fn()
     o=f'<svg role="img" aria-label="{name}{", not earned yet" if locked else ""}" width="{size}" height="{size}" viewBox="0 0 120 120" style="flex:none;display:block"><defs><clipPath id="{k}"><path d="{d}" transform="translate(60 60) scale(.925) translate(-60 -60)"></path></clipPath></defs>{path(d,"cream")}<g clip-path="url(#{k})">{body}</g></svg>'
     MODE[0]=None; return o
+
+# Stamp name -> badge id (crates/bt-core/src/badges.rs).
+IDS={**{n:n.lower().replace(' ','-') for n in ART},'Month Strong':'month','Library Card':'library'}
+if __name__=='__main__':
+    import os,re
+    os.makedirs('ui/assets/badges',exist_ok=True)
+    for n,i in IDS.items():
+        svg=re.sub(r' role="img" aria-label="[^"]*"| style="[^"]*"','',stamp(n,120)).replace('<svg ','<svg xmlns="http://www.w3.org/2000/svg" ',1)
+        open(f'ui/assets/badges/{i}.svg','w').write(re.sub(r'></(path|rect|circle|ellipse)>','/>',svg)+'\n')
