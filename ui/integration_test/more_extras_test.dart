@@ -55,6 +55,17 @@ void main() {
     expect(f, findsWidgets);
   }
 
+  /// Rows below the fold of a lazy list aren't built yet: scroll to [f], from the top.
+  Future<void> reveal(WidgetTester tester, Finder f) async {
+    if (f.evaluate().isEmpty) {
+      final page = find.byType(Scrollable).first;
+      await tester.drag(page, const Offset(0, 5000));
+      await tester.scrollUntilVisible(f, 200, scrollable: page);
+    }
+    await tester.ensureVisible(f);
+    await pump(tester);
+  }
+
   Widget app(Widget home) => MaterialApp(key: UniqueKey(), theme: Paper.theme(), home: home);
 
   testWidgets('Notes & Highlights: list, search, hold menu, edit, filter, export, empty', (tester) async {
@@ -185,7 +196,7 @@ void main() {
     expect(Paper.t, Tokens.nightInk);
     await tester.pumpWidget(app(const AppearancePage()));
     await pump(tester);
-    expect(tester.widget<Text>(find.byKey(const Key('appearance-theme-name'))).data, 'Night Ink');
+    expect(find.text('Night Ink is always dark.'), findsOneWidget, reason: 'Night Ink has no light version');
     expect(find.byKey(const Key('theme-golden')), findsNothing, reason: 'needs a 30-day streak');
     await shot();
     await appLook.set(theme: 'paper');
@@ -249,8 +260,7 @@ void main() {
     // Seven services push Save below the fold; the keyboard can drop it from the lazy list, so close it first.
     FocusManager.instance.primaryFocus?.unfocus();
     await pump(tester, 600);
-    await tester.ensureVisible(find.byKey(const Key('provider-save')));
-    await tester.pump(const Duration(milliseconds: 300));
+    await reveal(tester, find.byKey(const Key('provider-save')));
     await tester.tap(find.byKey(const Key('provider-save')));
     await until(tester, find.byKey(const Key('provider-error')));
     expect(aiProviders(), isEmpty);
@@ -278,18 +288,12 @@ void main() {
     expect(await aiActive(), isNull);
     await setAppPref(key: 'ai.providers', value: '{}');
 
-    await tester.pumpWidget(app(const AppIconPage()));
-    await pump(tester);
-    expect(find.text('Halftone Dark'), findsOneWidget);
-    await shot();
-
     await tester.pumpWidget(app(const AppearancePage()));
     await pump(tester);
-    await tester.ensureVisible(find.byKey(const Key('appearance-eink')));
-    await pump(tester);
+    await reveal(tester, find.byKey(const Key('appearance-eink')));
     await tester.tap(find.byKey(const Key('appearance-eink')));
     await pump(tester);
-    expect(find.text('Set up Booktale for E-ink?'), findsOneWidget);
+    expect(find.text('Turn On E-ink Mode?'), findsOneWidget);
     await tester.tap(find.byKey(const Key('eink-on')));
     await pump(tester, 500);
     expect((await readerSettings(bookId: null)).pageTurn, 'none');
@@ -362,8 +366,7 @@ void main() {
 
   testWidgets('Notifications and Appearance rows (7.51, 7.45)', (tester) async {
     Future<void> tap(String key) async {
-      await tester.ensureVisible(find.byKey(Key(key)));
-      await pump(tester);
+      await reveal(tester, find.byKey(Key(key)));
       await tester.tap(find.byKey(Key(key)));
       await pump(tester, 400);
     }

@@ -2236,7 +2236,7 @@ Widget pageLabel(String text, {Widget? trailing}) => Padding(
   ),
 );
 
-/// A section's name in bold, for a page made of a few big sections (More › Sources, Backup & Sync).
+/// A section’s name in bold: Settings and its pages, More › Sources, Backup & Sync.
 Widget pageHead(String text, {double top = 16}) => Container(
   height: 42,
   margin: EdgeInsets.only(top: top),

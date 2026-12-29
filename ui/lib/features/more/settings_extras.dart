@@ -602,7 +602,7 @@ class _TrackingPageState extends State<TrackingPage> {
         'Tracking',
         'Updates your lists on other sites as you read.',
       ),
-      pageLabel('Services'),
+      pageHead('Services'),
       Panel(
         indent: 16,
         radius: 20,
@@ -652,7 +652,7 @@ class _TrackingPageState extends State<TrackingPage> {
             ),
         ],
       ),
-      pageLabel('While You Read'),
+      pageHead('While You Read'),
       Panel(
         indent: 16,
         radius: 20,
@@ -847,7 +847,7 @@ class _AiProvidersPageState extends State<AiProvidersPage> {
       action: helpButton(context, 'AI Providers', steps: aiSteps['gemini']!, faq: aiFaq),
       children: [
         pageTitle('AI Providers'),
-        pageLabel('With Your Own Key'),
+        pageHead('With Your Own Key'),
         Panel(
           indent: 56,
           radius: 20,
@@ -865,7 +865,7 @@ class _AiProvidersPageState extends State<AiProvidersPage> {
               ),
           ],
         ),
-        pageLabel('Voices on This Device'),
+        pageHead('Voices on This Device'),
         Panel(
           indent: 56,
           radius: 20,
@@ -884,7 +884,7 @@ class _AiProvidersPageState extends State<AiProvidersPage> {
               ),
           ],
         ),
-        pageLabel('Pictures'),
+        pageHead('Pictures'),
         Panel(
           indent: 56,
           radius: 20,
@@ -979,7 +979,7 @@ class _AddProviderPageState extends State<AddProviderPage> {
           widget.service == null ? null : aiUnlocks[_service],
         ),
         if (widget.service == null) ...[
-          pageLabel('Service'),
+          pageHead('Service'),
           Panel(
             indent: 16,
             radius: 20,
@@ -1026,7 +1026,7 @@ class _AddProviderPageState extends State<AddProviderPage> {
           ),
         ],
         if (_other) ...[
-          pageLabel('Address'),
+          pageHead('Address'),
           Container(
             height: 52,
             padding: const EdgeInsets.symmetric(horizontal: 16),
@@ -1046,7 +1046,7 @@ class _AddProviderPageState extends State<AddProviderPage> {
             ),
           ),
         ],
-        pageLabel(_ollama ? 'Address' : (saved ? 'Replace Key' : (_other ? 'API Key (If Needed)' : 'API Key'))),
+        pageHead(_ollama ? 'Address' : (saved ? 'Replace Key' : (_other ? 'API Key (If Needed)' : 'API Key'))),
         Container(
           height: 52,
           padding: const EdgeInsets.symmetric(horizontal: 16),
@@ -1401,8 +1401,8 @@ class ErrorScreen extends StatelessWidget {
 const appIcons = [
   ('Paper', 'Paper', 'paper'),
   ('Ember', 'Ember', 'ember'),
-  ('Halftone', 'Halftone', 'halftone'),
-  ('HalftoneDark', 'Halftone Dark', 'halftone-dark'),
+  ('Halftone', 'Dots', 'halftone'),
+  ('HalftoneDark', 'Dots Dark', 'halftone-dark'),
   ('Night', 'Night', 'night'),
   ('Ink', 'Ink', 'ink'),
 ];
@@ -1437,75 +1437,12 @@ Future<bool> pickAppIcon(BuildContext context, String name) async {
   final ok = await _screen.invokeMethod<bool>('setAppIcon', name).catchError((_) => false) == true;
   if (!context.mounted) return false;
   if (!ok) {
-    Toast.show(context, 'Couldn’t change the icon', icon: 'alert');
+    Toast.show(context, 'Couldn’t change the app icon', icon: 'alert');
     return false;
   }
   await setAppPref(key: 'app.icon', value: name);
-  if (context.mounted) Toast.show(context, 'Icon changed · your home screen may take a moment', icon: 'check-circle', done: true);
+  if (context.mounted) Toast.show(context, 'App icon changed. It may take a moment to show', icon: 'check-circle', done: true);
   return true;
-}
-
-/// App Icon (Figma 7.46): the launcher icon's colours, switched with Android activity aliases.
-class AppIconPage extends StatefulWidget {
-  const AppIconPage({super.key});
-
-  @override
-  State<AppIconPage> createState() => _AppIconPageState();
-}
-
-class _AppIconPageState extends State<AppIconPage> {
-  Future<void> _pick(String name) async {
-    if (await pickAppIcon(context, name) && mounted) setState(() {});
-  }
-
-  @override
-  Widget build(BuildContext context) => TitlePage(
-    key: const Key('app-icon-page'),
-    children: [
-      pageTitle(
-        'App Icon',
-        'The same cat in different colours.',
-      ),
-      const SizedBox(height: 8),
-      Wrap(
-        spacing: 12,
-        runSpacing: 16,
-        alignment: WrapAlignment.spaceBetween,
-        children: [
-          for (final (name, label, file) in appIcons)
-            GestureDetector(
-              key: Key('app-icon-$name'),
-              onTap: () => _pick(name),
-              child: Column(
-                children: [
-                  Container(
-                    width: 104,
-                    height: 104,
-                    padding: const EdgeInsets.all(4),
-                    decoration: BoxDecoration(
-                      borderRadius: BorderRadius.circular(28),
-                      border: Border.all(color: name == appIcon ? Paper.accent : Colors.transparent, width: 2.5),
-                    ),
-                    child: ClipRRect(
-                      borderRadius: BorderRadius.circular(21),
-                      child: AppIconArt(file: file, size: 96),
-                    ),
-                  ),
-                  const SizedBox(height: 8),
-                  Text(
-                    label,
-                    style: Txt.subhead.copyWith(
-                      color: name == appIcon ? Paper.accent : Paper.fg,
-                      fontWeight: name == appIcon ? FontWeight.w600 : FontWeight.w400,
-                    ),
-                  ),
-                ],
-              ),
-            ),
-        ],
-      ),
-    ],
-  );
 }
 
 // ── E-ink (7.47, 7.48) ────────────────────────────────────────────────
@@ -1525,7 +1462,7 @@ Widget _einkRow(String icon, String text) => Padding(
   ),
 );
 
-/// Set up Booktale for E-ink? (Figma 7.47) and Turn off E-ink mode? (7.48). True when something changed.
+/// Turn On E-ink Mode? (Figma 7.47) and Turn Off E-ink Mode? (7.48). True when something changed.
 Future<bool> showEinkSheet(BuildContext context) async {
   final on = einkOn;
   final pick = await showPlainSheet<String>(
@@ -1535,12 +1472,12 @@ Future<bool> showEinkSheet(BuildContext context) async {
       mainAxisSize: MainAxisSize.min,
       crossAxisAlignment: CrossAxisAlignment.start,
       children: [
-        Text(on ? 'Turn off E-ink mode?' : 'Set up Booktale for E-ink?', style: Txt.section),
+        Text(on ? 'Turn Off E-ink Mode?' : 'Turn On E-ink Mode?', style: Txt.section),
         const SizedBox(height: 10),
         Text(
           on
-              ? 'You can keep the page turns and quieter motion, or go back to how things were before.'
-              : 'Makes pages easy to read on Kindle-style screens. Your current settings are saved first.',
+              ? 'Go back to the reader settings you had before, or keep the ones you have now.'
+              : 'Makes Booktale easier to read on E-ink screens, like a Kindle’s. You can go back to your own settings later.',
           style: Txt.body.copyWith(color: Paper.fg2),
         ),
         const SizedBox(height: 14),
@@ -1552,8 +1489,8 @@ Future<bool> showEinkSheet(BuildContext context) async {
               children: [
                 _einkRow('moon', 'Black-and-white pages'),
                 _einkRow('book-open', 'Turn pages instead of scrolling'),
-                _einkRow('list', 'Page buttons at the edges'),
-                _einkRow('pause', 'No page-turn animation'),
+                _einkRow('list', 'Tap the edges to turn pages'),
+                _einkRow('pause', 'No animations'),
               ],
             ),
           ),
@@ -1561,12 +1498,12 @@ Future<bool> showEinkSheet(BuildContext context) async {
         on
             ? _buttons(
                 context,
-                ('Keep Settings', const Key('eink-keep'), () => Navigator.of(context).pop('keep')),
-                ('Restore Mine', const Key('eink-restore'), () => Navigator.of(context).pop('restore'), Paper.inverse),
+                ('Keep Current', const Key('eink-keep'), () => Navigator.of(context).pop('keep')),
+                ('Restore Previous', const Key('eink-restore'), () => Navigator.of(context).pop('restore'), Paper.inverse),
               )
             : _buttons(
                 context,
-                ('Theme Only', const Key('eink-theme'), () => Navigator.of(context).pop('theme')),
+                ('Colours Only', const Key('eink-theme'), () => Navigator.of(context).pop('theme')),
                 ('Turn On', const Key('eink-on'), () => Navigator.of(context).pop('on'), Paper.inverse),
               ),
       ],

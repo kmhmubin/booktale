@@ -592,23 +592,11 @@ abstract class AppLocalizations {
   /// **'Paper'**
   String get paper;
 
-  /// No description provided for @midnight.
-  ///
-  /// In en, this message translates to:
-  /// **'Midnight'**
-  String get midnight;
-
   /// No description provided for @mist.
   ///
   /// In en, this message translates to:
   /// **'Mist'**
   String get mist;
-
-  /// No description provided for @mistDark.
-  ///
-  /// In en, this message translates to:
-  /// **'Mist Dark'**
-  String get mistDark;
 
   /// No description provided for @sage.
   ///
@@ -616,23 +604,11 @@ abstract class AppLocalizations {
   /// **'Sage'**
   String get sage;
 
-  /// No description provided for @sageDark.
-  ///
-  /// In en, this message translates to:
-  /// **'Sage Dark'**
-  String get sageDark;
-
   /// No description provided for @harbor.
   ///
   /// In en, this message translates to:
-  /// **'Harbor'**
+  /// **'Harbour'**
   String get harbor;
-
-  /// No description provided for @harborDark.
-  ///
-  /// In en, this message translates to:
-  /// **'Harbor Dark'**
-  String get harborDark;
 
   /// No description provided for @light.
   ///
@@ -658,6 +634,24 @@ abstract class AppLocalizations {
   /// **'Theme'**
   String get theme;
 
+  /// No description provided for @lightOrDark.
+  ///
+  /// In en, this message translates to:
+  /// **'Light or Dark'**
+  String get lightOrDark;
+
+  /// No description provided for @nightInkIsAlwaysDark.
+  ///
+  /// In en, this message translates to:
+  /// **'Night Ink is always dark.'**
+  String get nightInkIsAlwaysDark;
+
+  /// No description provided for @accessibility.
+  ///
+  /// In en, this message translates to:
+  /// **'Accessibility'**
+  String get accessibility;
+
   /// No description provided for @appIcon.
   ///
   /// In en, this message translates to:
@@ -676,6 +670,12 @@ abstract class AppLocalizations {
   /// **'Reduce Motion'**
   String get reduceMotion;
 
+  /// No description provided for @reduceMotionDetail.
+  ///
+  /// In en, this message translates to:
+  /// **'Use fewer animations'**
+  String get reduceMotionDetail;
+
   /// No description provided for @haptics.
   ///
   /// In en, this message translates to:
@@ -685,7 +685,7 @@ abstract class AppLocalizations {
   /// No description provided for @hapticsDetail.
   ///
   /// In en, this message translates to:
-  /// **'A light buzz when you swipe or drag'**
+  /// **'Buzz lightly as you tap and drag'**
   String get hapticsDetail;
 
   /// No description provided for @pureBlackWhenDark.
@@ -697,19 +697,19 @@ abstract class AppLocalizations {
   /// No description provided for @savesBatteryOnOledScreens.
   ///
   /// In en, this message translates to:
-  /// **'Saves battery on OLED screens'**
+  /// **'Save battery on OLED screens'**
   String get savesBatteryOnOledScreens;
 
   /// No description provided for @eInkScreen.
   ///
   /// In en, this message translates to:
-  /// **'E-ink Screen'**
+  /// **'E-ink Mode'**
   String get eInkScreen;
 
   /// No description provided for @blackAndWhitePageTurnsNo.
   ///
   /// In en, this message translates to:
-  /// **'Black and white, no animations'**
+  /// **'Use black and white book pages'**
   String get blackAndWhitePageTurnsNo;
 
   /// No description provided for @novelPage.
@@ -739,7 +739,7 @@ abstract class AppLocalizations {
   /// No description provided for @similarNovelsUnderTheDescription.
   ///
   /// In en, this message translates to:
-  /// **'Shown under the description'**
+  /// **'Show more novels like this one'**
   String get similarNovelsUnderTheDescription;
 
   /// No description provided for @somethingWentWrongHere.

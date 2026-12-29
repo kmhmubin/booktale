@@ -108,7 +108,7 @@ class _ReaderSettingsPageState extends State<ReaderSettingsPage> {
       children: [
         pageTitle(l10n.reader),
         if (s != null) ...[
-          pageLabel(l10n.reading),
+          pageHead(l10n.reading),
           Panel(
             indent: 16,
             children: [
@@ -159,7 +159,7 @@ class _ReaderSettingsPageState extends State<ReaderSettingsPage> {
               ),
             ],
           ),
-          pageLabel(l10n.whileReading),
+          pageHead(l10n.whileReading),
           Panel(
             indent: 16,
             children: [
@@ -286,7 +286,7 @@ class _NotificationsPageState extends State<NotificationsPage> with WidgetsBindi
             NotificationsOff(onTurnOn: () => _screen.invokeMethod<void>('notificationSettings').catchError((_) {})),
             const SizedBox(height: 4),
           ],
-          pageLabel(l10n.tellMeAbout),
+          pageHead(l10n.tellMeAbout),
           Panel(
             indent: 16,
             children: [
@@ -695,7 +695,7 @@ class _DownloadSettingsPageState extends State<DownloadSettingsPage> {
       children: [
         pageTitle(l10n.downloadSettings),
         if (p != null) ...[
-          pageLabel(l10n.newChapters),
+          pageHead(l10n.newChapters),
           Panel(
             indent: 16,
             children: [
@@ -722,7 +722,7 @@ class _DownloadSettingsPageState extends State<DownloadSettingsPage> {
                 ),
             ],
           ),
-          pageLabel(l10n.whileDownloading),
+          pageHead(l10n.whileDownloading),
           Panel(
             indent: 16,
             children: [
@@ -745,7 +745,7 @@ class _DownloadSettingsPageState extends State<DownloadSettingsPage> {
               ),
             ],
           ),
-          pageLabel(l10n.afterReading2),
+          pageHead(l10n.afterReading2),
           Panel(
             indent: 16,
             children: [
@@ -757,7 +757,7 @@ class _DownloadSettingsPageState extends State<DownloadSettingsPage> {
               ),
             ],
           ),
-          pageLabel(l10n.storage),
+          pageHead(l10n.storage),
           Panel(
             indent: 16,
             children: [
@@ -791,8 +791,18 @@ class _DownloadSettingsPageState extends State<DownloadSettingsPage> {
   }
 }
 
-/// Settings › Appearance (Figma 7.45): Light / Dark / Match System, the four themes, text and motion, and how
-/// novel pages look.
+/// Theme names by id. Night Ink and Golden Pages are streak rewards.
+Map<String, String> get themeNames => {
+  'paper': l10n.paper,
+  'mist': l10n.mist,
+  'sage': l10n.sage,
+  'harbor': l10n.harbor,
+  'nightink': 'Night Ink',
+  'golden': 'Golden Pages',
+};
+
+/// Settings › Appearance (Figma 7.45): light or dark, theme, app icon, novel pages, accessibility. Every choice is in
+/// view, nothing scrolls sideways.
 class AppearancePage extends StatefulWidget {
   const AppearancePage({super.key});
 
@@ -801,7 +811,6 @@ class AppearancePage extends StatefulWidget {
 }
 
 class _AppearancePageState extends State<AppearancePage> {
-  static const _modes = ['light', 'dark', 'system'];
   int _best = 0; // best streak: earned themes show (Figma 7.14)
 
   @override
@@ -813,15 +822,6 @@ class _AppearancePageState extends State<AppearancePage> {
         })
         .catchError((_) {});
   }
-
-  static Map<String, (String, String)> get _names => {
-    'paper': (l10n.paper, l10n.midnight),
-    'mist': (l10n.mist, l10n.mistDark),
-    'sage': (l10n.sage, l10n.sageDark),
-    'harbor': (l10n.harbor, l10n.harborDark),
-    'nightink': ('Night Ink', ''),
-    'golden': ('Golden Pages', 'Golden Dark'),
-  };
 
   Future<void> _set({String? theme, String? mode}) async {
     await appLook.set(theme: theme, mode: mode);
@@ -837,25 +837,6 @@ class _AppearancePageState extends State<AppearancePage> {
     if (mounted) setState(() {});
   }
 
-  Future<void> _modeMenu(Rect anchor) async {
-    final pick = await showPopover<String>(
-      context,
-      anchor: anchor,
-      width: 220,
-      items: (context) => [
-        for (final (i, label) in [l10n.light, l10n.dark, l10n.matchSystem].indexed)
-          MenuRow(
-            key: Key('mode-${_modes[i]}'),
-            label: label,
-            icon: const ['sun', 'moon', 'refresh'][i],
-            trailing: appLook.mode == _modes[i] ? BtIcon('tick', size: 18, color: Paper.accent) : null,
-            onTap: () => Navigator.of(context).pop(_modes[i]),
-          ),
-      ],
-    );
-    if (pick != null) await _set(mode: pick);
-  }
-
   Future<void> _icon(String name) async {
     if (await pickAppIcon(context, name) && mounted) setState(() {});
   }
@@ -863,73 +844,42 @@ class _AppearancePageState extends State<AppearancePage> {
   @override
   Widget build(BuildContext context) {
     final themes = [
-      for (final MapEntry(key: id, value: (name, dark)) in _names.entries)
-        if (_best >= (Tokens.rewards[id] ?? 0) || appLook.theme == id) (id, name, dark),
+      for (final MapEntry(key: id, value: name) in themeNames.entries)
+        if (_best >= (Tokens.rewards[id] ?? 0) || appLook.theme == id) (id, name),
     ];
-    final (_, name, dark) = themes.firstWhere((t) => t.$1 == appLook.theme, orElse: () => themes.first);
-    final modeLabel = [l10n.light, l10n.dark, l10n.matchSystem][_modes.indexOf(appLook.mode).clamp(0, 2)];
+    final (light, dark) = Tokens.themes[appLook.theme] ?? Tokens.themes['paper']!;
     return TitlePage(
       key: const Key('appearance-page'),
       children: [
         pageTitle(l10n.appearance),
-        // Theme (reference: big current name, mode pill, a strip of tall previews).
-        pageLabel(l10n.theme),
-        Padding(
-          padding: const EdgeInsets.only(left: 4),
-          child: Row(
-            crossAxisAlignment: CrossAxisAlignment.center,
-            children: [
-              Expanded(
-                child: Column(
-                  crossAxisAlignment: CrossAxisAlignment.start,
-                  children: [
-                    Text(name, key: const Key('appearance-theme-name'), style: Txt.largeTitle.copyWith(fontSize: 32)),
-                    Text(dark.isEmpty ? 'Always dark' : '$dark when dark', style: Txt.footnote),
-                  ],
-                ),
-              ),
-              Builder(
-                builder: (cx) => GestureDetector(
-                  key: const Key('appearance-mode'),
-                  onTap: () => _modeMenu(rectOf(cx)),
-                  child: Container(
-                    height: 44,
-                    padding: const EdgeInsets.only(left: 18, right: 14),
-                    decoration: BoxDecoration(color: Paper.panel, borderRadius: BorderRadius.circular(22)),
-                    child: Row(
-                      mainAxisSize: MainAxisSize.min,
-                      children: [
-                        Text(modeLabel, style: Txt.body.copyWith(fontWeight: FontWeight.w500, fontVariations: const [FontVariation.weight(500)])),
-                        const SizedBox(width: 8),
-                        BtIcon('chev-down', size: 15, color: Paper.fg2),
-                      ],
-                    ),
-                  ),
-                ),
-              ),
-            ],
-          ),
-        ),
-        const SizedBox(height: 18),
-        _Strip(
-          height: 170,
-          children: [
-            for (final (id, name, _) in themes)
-              _Pick(
-                key: Key('theme-$id'),
-                label: name,
-                on: appLook.theme == id,
-                radius: 24,
-                onTap: () => _set(theme: id),
-                child: _ThemePreview(tokens: Paper.t.dark ? Tokens.themes[id]!.$2 : Tokens.themes[id]!.$1),
-              ),
-          ],
-        ),
-        const SizedBox(height: 14),
+        pageHead(l10n.lightOrDark),
         Panel(
           indent: 16,
           radius: 20,
           children: [
+            _Grid(
+              columns: 3,
+              children: [
+                for (final (mode, label) in [('system', l10n.matchSystem), ('light', l10n.light), ('dark', l10n.dark)])
+                  _Pick(
+                    key: Key('mode-$mode'),
+                    label: label,
+                    on: appLook.mode == mode,
+                    radius: 16,
+                    onTap: () => _set(mode: mode),
+                    child: switch (mode) {
+                      'light' => _ModePreview(tokens: light),
+                      'dark' => _ModePreview(tokens: dark),
+                      _ => Stack(
+                        children: [
+                          _ModePreview(tokens: light),
+                          ClipRect(clipper: _RightHalf(), child: _ModePreview(tokens: dark)),
+                        ],
+                      ),
+                    },
+                  ),
+              ],
+            ),
             SwitchRow(
               key: const Key('appearance-pure-black'),
               label: l10n.pureBlackWhenDark,
@@ -942,29 +892,75 @@ class _AppearancePageState extends State<AppearancePage> {
             ),
           ],
         ),
-        // App icon: picked right here, no separate page.
-        pageLabel(l10n.appIcon),
-        _Strip(
-          height: 112,
+        if (light == dark) pageNote(l10n.nightInkIsAlwaysDark),
+        pageHead(l10n.theme),
+        Panel(
+          radius: 20,
           children: [
-            for (final (icon, label, file) in appIcons)
-              _Pick(
-                key: Key('app-icon-$icon'),
-                label: label,
-                on: appIcon == icon,
-                radius: 18,
-                onTap: () => _icon(icon),
-                child: Container(
-                  foregroundDecoration: BoxDecoration(
-                    border: Border.all(color: Paper.fg.withValues(alpha: 0.12)),
-                    borderRadius: BorderRadius.circular(18),
+            _Grid(
+              columns: 4,
+              children: [
+                for (final (id, name) in themes)
+                  _Pick(
+                    key: Key('theme-$id'),
+                    label: name,
+                    on: appLook.theme == id,
+                    radius: 26,
+                    onTap: () => _set(theme: id),
+                    child: _ThemeDot(tokens: Paper.t.dark ? Tokens.themes[id]!.$2 : Tokens.themes[id]!.$1),
                   ),
-                  child: AppIconArt(file: file, size: 64),
-                ),
-              ),
+              ],
+            ),
           ],
         ),
-        const SizedBox(height: 22),
+        pageHead(l10n.appIcon),
+        Panel(
+          radius: 20,
+          children: [
+            _Grid(
+              columns: 3,
+              children: [
+                for (final (icon, label, file) in appIcons)
+                  _Pick(
+                    key: Key('app-icon-$icon'),
+                    label: label,
+                    on: appIcon == icon,
+                    radius: 16,
+                    onTap: () => _icon(icon),
+                    child: Container(
+                      foregroundDecoration: BoxDecoration(
+                        border: Border.all(color: Paper.fg.withValues(alpha: 0.12)),
+                        borderRadius: BorderRadius.circular(16),
+                      ),
+                      child: AppIconArt(file: file, size: 60),
+                    ),
+                  ),
+              ],
+            ),
+          ],
+        ),
+        pageHead(l10n.novelPage),
+        Panel(
+          indent: 16,
+          radius: 20,
+          children: [
+            SwitchRow(
+              key: const Key('appearance-tint'),
+              label: l10n.tintFromCover,
+              detail: l10n.coloursEachNovelPageFromIts,
+              on: appPref(key: 'novel.tint') == 'on',
+              onTap: () => _novelPref('novel.tint'),
+            ),
+            SwitchRow(
+              key: const Key('appearance-similar'),
+              label: l10n.showSimilarTab,
+              detail: l10n.similarNovelsUnderTheDescription,
+              on: appPref(key: 'novel.similar') == 'on',
+              onTap: () => _novelPref('novel.similar'),
+            ),
+          ],
+        ),
+        pageHead(l10n.accessibility),
         Panel(
           indent: 16,
           radius: 20,
@@ -972,6 +968,7 @@ class _AppearancePageState extends State<AppearancePage> {
             SwitchRow(
               key: const Key('appearance-reduce-motion'),
               label: l10n.reduceMotion,
+              detail: l10n.reduceMotionDetail,
               on: appLook.reduceMotion,
               onTap: () async {
                 await appLook.setReduceMotion(!appLook.reduceMotion);
@@ -999,61 +996,38 @@ class _AppearancePageState extends State<AppearancePage> {
             ),
           ],
         ),
-        pageLabel(l10n.novelPage),
-        Panel(
-          indent: 16,
-          radius: 20,
-          children: [
-            SwitchRow(
-              key: const Key('appearance-tint'),
-              label: l10n.tintFromCover,
-              detail: l10n.coloursEachNovelPageFromIts,
-              on: appPref(key: 'novel.tint') == 'on',
-              onTap: () => _novelPref('novel.tint'),
-            ),
-            SwitchRow(
-              key: const Key('appearance-similar'),
-              label: l10n.showSimilarTab,
-              detail: l10n.similarNovelsUnderTheDescription,
-              on: appPref(key: 'novel.similar') == 'on',
-              onTap: () => _novelPref('novel.similar'),
-            ),
-          ],
-        ),
       ],
     );
   }
 }
 
-/// A sideways row that runs edge to edge past the page's side padding, first item lined up with the content.
-class _Strip extends StatelessWidget {
-  const _Strip({required this.height, required this.children});
+/// Choices in even columns, inside a [Panel]; a short last row stays lined up with the ones above.
+class _Grid extends StatelessWidget {
+  const _Grid({required this.columns, required this.children});
 
-  final double height;
+  final int columns;
   final List<Widget> children;
 
   @override
-  Widget build(BuildContext context) => LayoutBuilder(
-    builder: (context, box) {
-      final side = (MediaQuery.sizeOf(context).width - box.maxWidth) / 2;
-      return SizedBox(
-        height: height,
-        child: OverflowBox(
-          maxWidth: box.maxWidth + 2 * side,
-          child: ListView.separated(
-            scrollDirection: Axis.horizontal,
-            padding: EdgeInsets.symmetric(horizontal: side),
-            itemCount: children.length,
-            separatorBuilder: (_, _) => const SizedBox(width: 10),
-            itemBuilder: (_, i) => children[i],
+  Widget build(BuildContext context) => Padding(
+    padding: const EdgeInsets.fromLTRB(8, 12, 8, 14),
+    child: Column(
+      spacing: 14,
+      children: [
+        for (var i = 0; i < children.length; i += columns)
+          Row(
+            crossAxisAlignment: CrossAxisAlignment.start,
+            children: [
+              for (var j = i; j < i + columns; j++)
+                Expanded(child: j < children.length ? children[j] : const SizedBox()),
+            ],
           ),
-        ),
-      );
-    },
+      ],
+    ),
   );
 }
 
-/// One choice in a strip: the picture with a ring when picked, its name under it.
+/// One choice in a [_Grid]: the picture with a ring when picked, its name under it.
 class _Pick extends StatelessWidget {
   const _Pick({
     super.key,
@@ -1105,9 +1079,9 @@ class _Pick extends StatelessWidget {
   );
 }
 
-/// A theme as a tall card: its page colour, a line of book type in its ink, and its accent.
-class _ThemePreview extends StatelessWidget {
-  const _ThemePreview({required this.tokens});
+/// Light or dark as a small page in the picked theme's own colours.
+class _ModePreview extends StatelessWidget {
+  const _ModePreview({required this.tokens});
 
   final Tokens tokens;
 
@@ -1121,41 +1095,56 @@ class _ThemePreview extends StatelessWidget {
       decoration: BoxDecoration(color: c, borderRadius: BorderRadius.circular(2)),
     );
     return Container(
-      width: 84,
-      height: 124,
-      padding: const EdgeInsets.fromLTRB(12, 14, 12, 12),
+      width: 76,
+      height: 92,
+      padding: const EdgeInsets.all(12),
       decoration: BoxDecoration(
         color: t.bg,
         border: Border.all(color: t.sep.withValues(alpha: 0.6)),
-        borderRadius: BorderRadius.circular(24),
+        borderRadius: BorderRadius.circular(16),
       ),
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.start,
         children: [
           Text('Aa', style: Txt.novelTitleL.copyWith(color: t.accent, height: 1)),
-          const SizedBox(height: 4),
-          bar(52, t.fg.withValues(alpha: 0.55)),
-          bar(40, t.fg2.withValues(alpha: 0.4)),
-          bar(46, t.fg2.withValues(alpha: 0.4)),
           const Spacer(),
-          Row(
-            children: [
-              Expanded(
-                child: Container(
-                  height: 16,
-                  decoration: BoxDecoration(color: t.inverse, borderRadius: BorderRadius.circular(8)),
-                ),
-              ),
-              const SizedBox(width: 6),
-              Container(
-                width: 16,
-                height: 16,
-                decoration: BoxDecoration(color: t.accent, shape: BoxShape.circle),
-              ),
-            ],
-          ),
+          bar(50, t.fg.withValues(alpha: 0.55)),
+          bar(38, t.fg2.withValues(alpha: 0.4)),
+          bar(44, t.fg2.withValues(alpha: 0.4)),
         ],
       ),
     );
   }
+}
+
+class _RightHalf extends CustomClipper<Rect> {
+  @override
+  Rect getClip(Size size) => Rect.fromLTRB(size.width / 2, 0, size.width, size.height);
+
+  @override
+  bool shouldReclip(_RightHalf old) => false;
+}
+
+/// A theme as a dot: its page colour around its accent.
+class _ThemeDot extends StatelessWidget {
+  const _ThemeDot({required this.tokens});
+
+  final Tokens tokens;
+
+  @override
+  Widget build(BuildContext context) => Container(
+    width: 52,
+    height: 52,
+    alignment: Alignment.center,
+    decoration: BoxDecoration(
+      color: tokens.bg,
+      shape: BoxShape.circle,
+      border: Border.all(color: Paper.fg.withValues(alpha: 0.12)),
+    ),
+    child: Container(
+      width: 28,
+      height: 28,
+      decoration: BoxDecoration(color: tokens.accent, shape: BoxShape.circle),
+    ),
+  );
 }

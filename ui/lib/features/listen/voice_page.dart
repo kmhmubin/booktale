@@ -122,7 +122,7 @@ class _VoicePageState extends State<VoicePage> {
               ? 'Your device’s default voice'
               : '${voiceName(voice, _all)} · $kind',
         ),
-        pageLabel('Free'),
+        pageHead('Free'),
         Panel(
           indent: 56,
           radius: 20,
@@ -157,7 +157,7 @@ class _VoicePageState extends State<VoicePage> {
               ),
           ],
         ),
-        pageLabel('With Your Own Key'),
+        pageHead('With Your Own Key'),
         Panel(
           indent: 56,
           radius: 20,
@@ -173,7 +173,7 @@ class _VoicePageState extends State<VoicePage> {
               ),
           ],
         ),
-        pageLabel(l10n.listening),
+        pageHead(l10n.listening),
         if (s != null)
           Panel(
             indent: 16,
@@ -225,7 +225,7 @@ class _VoicePageState extends State<VoicePage> {
         pageNote(
           voice.contains(':') && localModelOf(voice) == null || (device?.network ?? false)
               ? 'Offline, your device’s own voice takes over.'
-              : 'Free voices read on this device. Nothing you read leaves it.',
+              : 'Voices that work offline never send what you read.',
         ),
       ],
     );
@@ -437,7 +437,7 @@ class _DeviceVoicesPageState extends State<DeviceVoicesPage> {
           ],
         ),
         for (final region in {for (final v in shown) _region(v)}) ...[
-          pageLabel(_regionName(region)),
+          pageHead(_regionName(region)),
           Panel(
             indent: 44,
             children: [

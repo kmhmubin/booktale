@@ -154,7 +154,7 @@ class _UpdateSettingsPageState extends State<UpdateSettingsPage> with WidgetsBin
           NotificationsOff(onTurnOn: () => _screen.invokeMethod<void>('notificationSettings').catchError((_) {})),
           const SizedBox(height: 4),
         ],
-        pageLabel('Checking'),
+        pageHead('Checking'),
         Panel(
           indent: 16,
           radius: 20,
@@ -181,7 +181,7 @@ class _UpdateSettingsPageState extends State<UpdateSettingsPage> with WidgetsBin
             ),
           ],
         ),
-        pageLabel('Which Novels'),
+        pageHead('Which Novels'),
         Panel(
           indent: 16,
           radius: 20,
@@ -215,7 +215,7 @@ class _UpdateSettingsPageState extends State<UpdateSettingsPage> with WidgetsBin
         ),
         if (n > 0 || last != null)
           KeyedSubtree(key: const Key('update-counts'), child: pageNote([?last, if (n > 0) counted].join(' · '))),
-        pageLabel('After Checking'),
+        pageHead('After Checking'),
         Panel(
           indent: 16,
           radius: 20,

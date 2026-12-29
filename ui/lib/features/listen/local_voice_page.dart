@@ -265,7 +265,7 @@ class _LocalVoicePageState extends State<LocalVoicePage> {
             )
           else
             pageNote('${_m.needs} Resumes if the connection drops.'),
-          pageLabel('Voices You’ll Get'),
+          pageHead('Voices You’ll Get'),
         ] else ...[
           if (_m.id == 'supertonic')
             Panel(
@@ -292,9 +292,9 @@ class _LocalVoicePageState extends State<LocalVoicePage> {
         ],
         for (final lang in {for (final v in voices) v.lang}) ...[
           if (lang == 'en-GB')
-            pageLabel('British English')
+            pageHead('British English')
           else if (_installed)
-            pageLabel(lang.isEmpty ? 'Voices' : 'American English'),
+            pageHead(lang.isEmpty ? 'Voices' : 'American English'),
           Panel(
             indent: 44,
             children: [

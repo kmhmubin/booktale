@@ -264,25 +264,13 @@ class AppLocalizationsEn extends AppLocalizations {
   String get paper => 'Paper';
 
   @override
-  String get midnight => 'Midnight';
-
-  @override
   String get mist => 'Mist';
-
-  @override
-  String get mistDark => 'Mist Dark';
 
   @override
   String get sage => 'Sage';
 
   @override
-  String get sageDark => 'Sage Dark';
-
-  @override
-  String get harbor => 'Harbor';
-
-  @override
-  String get harborDark => 'Harbor Dark';
+  String get harbor => 'Harbour';
 
   @override
   String get light => 'Light';
@@ -297,6 +285,15 @@ class AppLocalizationsEn extends AppLocalizations {
   String get theme => 'Theme';
 
   @override
+  String get lightOrDark => 'Light or Dark';
+
+  @override
+  String get nightInkIsAlwaysDark => 'Night Ink is always dark.';
+
+  @override
+  String get accessibility => 'Accessibility';
+
+  @override
   String get appIcon => 'App Icon';
 
   @override
@@ -306,22 +303,25 @@ class AppLocalizationsEn extends AppLocalizations {
   String get reduceMotion => 'Reduce Motion';
 
   @override
+  String get reduceMotionDetail => 'Use fewer animations';
+
+  @override
   String get haptics => 'Vibration';
 
   @override
-  String get hapticsDetail => 'A light buzz when you swipe or drag';
+  String get hapticsDetail => 'Buzz lightly as you tap and drag';
 
   @override
   String get pureBlackWhenDark => 'Pure Black When Dark';
 
   @override
-  String get savesBatteryOnOledScreens => 'Saves battery on OLED screens';
+  String get savesBatteryOnOledScreens => 'Save battery on OLED screens';
 
   @override
-  String get eInkScreen => 'E-ink Screen';
+  String get eInkScreen => 'E-ink Mode';
 
   @override
-  String get blackAndWhitePageTurnsNo => 'Black and white, no animations';
+  String get blackAndWhitePageTurnsNo => 'Use black and white book pages';
 
   @override
   String get novelPage => 'Novel Page';
@@ -337,7 +337,8 @@ class AppLocalizationsEn extends AppLocalizations {
   String get showSimilarTab => 'Similar Novels';
 
   @override
-  String get similarNovelsUnderTheDescription => 'Shown under the description';
+  String get similarNovelsUnderTheDescription =>
+      'Show more novels like this one';
 
   @override
   String get somethingWentWrongHere => 'Something went wrong here';

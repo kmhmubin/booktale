@@ -426,7 +426,7 @@ class _SettingsPageState extends State<SettingsPage> {
       key: const Key('settings-page'),
       children: [
         pageTitle(l10n.settings),
-        pageLabel(l10n.general),
+        pageHead(l10n.general),
         Panel(
           indent: 56,
           radius: 20,
@@ -436,7 +436,7 @@ class _SettingsPageState extends State<SettingsPage> {
               key: const Key('settings-appearance'),
               icon: 'sun',
               label: l10n.appearance,
-              value: '${cap(appLook.theme)}${appLook.mode == 'system' ? '' : ' · ${cap(appLook.mode)}'}',
+              value: '${themeNames[appLook.theme] ?? l10n.paper}${appLook.mode == 'system' || appLook.theme == 'nightink' ? '' : ' · ${cap(appLook.mode)}'}',
               onTap: () => _open(const AppearancePage(), 'appearance'),
             ),
             IconRow(
@@ -457,7 +457,7 @@ class _SettingsPageState extends State<SettingsPage> {
             ),
           ],
         ),
-        pageLabel(l10n.library),
+        pageHead(l10n.library),
         Panel(
           indent: 56,
           radius: 20,
@@ -485,7 +485,7 @@ class _SettingsPageState extends State<SettingsPage> {
             const RefreshDetailsRow(),
           ],
         ),
-        pageLabel(l10n.readingListening),
+        pageHead(l10n.readingListening),
         Panel(
           indent: 56,
           radius: 20,
@@ -510,7 +510,7 @@ class _SettingsPageState extends State<SettingsPage> {
             ),
           ],
         ),
-        pageLabel(l10n.services),
+        pageHead(l10n.services),
         Panel(
           indent: 56,
           radius: 20,
@@ -540,7 +540,7 @@ class _SettingsPageState extends State<SettingsPage> {
             ),
           ],
         ),
-        pageLabel(l10n.privacy),
+        pageHead(l10n.privacy),
         Panel(
           indent: 56,
           radius: 20,
@@ -563,7 +563,7 @@ class _SettingsPageState extends State<SettingsPage> {
             ),
           ],
         ),
-        pageLabel(l10n.storage),
+        pageHead(l10n.storage),
         Panel(indent: 56, radius: 20, children: const [CachedPagesRow()]),
         pageNote(l10n.pagesSavedWhileBrowsingSourcesDownloaded),
         // Destructive and alone, last (iOS Settings: Reset sits at the end).
@@ -657,7 +657,7 @@ class AboutPage extends StatelessWidget {
             ),
           ],
         ),
-        pageLabel(l10n.community),
+        pageHead(l10n.community),
         Panel(
           indent: 16,
           radius: 20,

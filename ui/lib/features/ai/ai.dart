@@ -1646,7 +1646,7 @@ class _AiHelpersPageState extends State<AiHelpersPage> {
               ),
           ],
         ),
-        pageLabel('AI Provider'),
+        pageHead('AI Provider'),
         Panel(
           indent: 16,
           radius: 20,
@@ -1682,7 +1682,7 @@ class _AiHelpersPageState extends State<AiHelpersPage> {
           ],
         ),
         pageNote('AI Horde is free and run by volunteers, so a picture can take a minute or two.'),
-        pageLabel('Privacy'),
+        pageHead('Privacy'),
         Panel(
           indent: 16,
           radius: 20,

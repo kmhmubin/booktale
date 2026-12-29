@@ -140,7 +140,7 @@ class _CloudVoicesPageState extends State<CloudVoicesPage> {
               ),
             ),
         ] else ...[
-          pageLabel('Voices'),
+          pageHead('Voices'),
           Panel(
             indent: 16,
             children: [
