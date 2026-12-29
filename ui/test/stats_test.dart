@@ -354,6 +354,14 @@ void main() {
       expect(t.getSize(find.byType(HoursCard)), before);
     });
 
+    testWidgets('a narrow tablet pane keeps genre names readable', (t) async {
+      final v = view(seconds: 60100, genres: sampleGenres);
+      await t.pumpWidget(host(HoursCard(v: v, onAll: () {}), width: 270));
+      final name = find.text('Cultivation');
+      expect(t.getRect(name).height, greaterThan(14), reason: 'not shrunk beside the ring');
+      expect(t.getTopLeft(name).dy, greaterThan(t.getBottomLeft(find.byKey(const Key('hours-ring'))).dy));
+    });
+
     testWidgets('novels without genres list instead of a ring', (t) async {
       final v = view(
         seconds: 600,

@@ -88,7 +88,7 @@ class TodayCard extends StatelessWidget {
                 child: CustomPaint(
                   painter: _Ring(done, Paper.t),
                   child: Padding(
-                    padding: const EdgeInsets.all(14),
+                    padding: const EdgeInsets.symmetric(horizontal: 18, vertical: 14),
                     child: FittedBox(
                       fit: BoxFit.scaleDown,
                       child: Column(
@@ -205,6 +205,7 @@ class _Day extends StatelessWidget {
           Container(
             width: 30,
             height: 30,
+            margin: const EdgeInsets.symmetric(horizontal: 1),
             alignment: Alignment.center,
             decoration: BoxDecoration(
               shape: BoxShape.circle,
@@ -352,63 +353,66 @@ class _Bars extends StatelessWidget {
   final String label;
 
   @override
-  Widget build(BuildContext context) {
-    final top = bars.fold(0, (n, b) => max(n, b.seconds));
-    String value(StatsBar b) => b.seconds < 60
-        ? ''
-        : range == StatsRange.month && b.now && b.seconds < top
-        ? 'so far'
-        // Twelve bars leave no room for minutes.
-        : range == StatsRange.year && b.seconds >= 3600
-        ? '${b.seconds ~/ 3600}h'
-        : hoursMinutes(b.seconds);
-    return Semantics(
-      label:
-          '$label: ${[for (final b in bars)
-            if (b.seconds >= 60) '${b.label}, ${hoursMinutes(b.seconds)}'].join('; ')}',
-      excludeSemantics: true,
-      child: Row(
-        crossAxisAlignment: CrossAxisAlignment.end,
-        children: [
-          for (final (i, b) in bars.indexed) ...[
-            if (i > 0) SizedBox(width: bars.length > 7 ? 4 : 8),
-            Expanded(
-              child: Column(
-                children: [
-                  FittedBox(
-                    fit: BoxFit.scaleDown,
-                    child: Text(
-                      value(b),
-                      maxLines: 1,
-                      style: weight(Txt.caption, 600).copyWith(color: b.seconds == top ? Paper.fg : Paper.fg2),
+  Widget build(BuildContext context) => LayoutBuilder(
+    builder: (context, c) {
+      final hoursOnly = range == StatsRange.year || c.maxWidth / bars.length < 34;
+      final top = bars.fold(0, (n, b) => max(n, b.seconds));
+      String value(StatsBar b) => b.seconds < 60
+          ? ''
+          : range == StatsRange.month && b.now && b.seconds < top
+          ? 'so far'
+          // Twelve bars, or seven in a narrow pane, leave no room for minutes.
+          : hoursOnly && b.seconds >= 3600
+          ? '${b.seconds ~/ 3600}h'
+          : hoursMinutes(b.seconds);
+      return Semantics(
+        label:
+            '$label: ${[for (final b in bars)
+              if (b.seconds >= 60) '${b.label}, ${hoursMinutes(b.seconds)}'].join('; ')}',
+        excludeSemantics: true,
+        child: Row(
+          crossAxisAlignment: CrossAxisAlignment.end,
+          children: [
+            for (final (i, b) in bars.indexed) ...[
+              if (i > 0) SizedBox(width: bars.length > 7 ? 4 : 8),
+              Expanded(
+                child: Column(
+                  children: [
+                    FittedBox(
+                      fit: BoxFit.scaleDown,
+                      child: Text(
+                        value(b),
+                        maxLines: 1,
+                        style: weight(Txt.caption, 600).copyWith(color: b.seconds == top ? Paper.fg : Paper.fg2),
+                      ),
                     ),
-                  ),
-                  const SizedBox(height: 6),
-                  Container(
-                    width: 64, // a few year bars would stretch wide
-                    height: top == 0 ? 4 : max(4, 96 * b.seconds / top),
-                    decoration: BoxDecoration(
-                      color: b.seconds == top && top > 0 ? Paper.t.accent : Paper.selected,
-                      borderRadius: BorderRadius.circular(6),
+                    const SizedBox(height: 6),
+                    Container(
+                      width: 64, // a few year bars would stretch wide
+                      height: top == 0 ? 4 : max(4, 96 * b.seconds / top),
+                      decoration: BoxDecoration(
+                        color: b.seconds == top && top > 0 ? Paper.t.accent : Paper.selected,
+                        borderRadius: BorderRadius.circular(6),
+                      ),
                     ),
-                  ),
-                  const SizedBox(height: 6),
-                  FittedBox(
-                    fit: BoxFit.scaleDown,
-                    child: Text(
-                      b.label,
-                      maxLines: 1,
-                      style: weight(Txt.caption, b.now ? 600 : 500).copyWith(color: b.now ? Paper.fg : Paper.fg2),
+                    const SizedBox(height: 6),
+                    FittedBox(
+                      fit: BoxFit.scaleDown,
+                      child: Text(
+                        b.label,
+                        maxLines: 1,
+                        style: weight(Txt.caption, b.now ? 600 : 500).copyWith(color: b.now ? Paper.fg : Paper.fg2),
+                      ),
                     ),
-                  ),
-                ],
+                  ],
+                ),
               ),
-            ),
+            ],
           ],
-        ],
-      ),
-    );
-  }
+        ),
+      );
+    },
+  );
 }
 
 /// No reading in this period.

@@ -135,41 +135,37 @@ class _HoursCardState extends State<HoursCard> {
           const SizedBox(height: 16),
           LayoutBuilder(
             builder: (context, c) {
-              final size = min(180.0, c.maxWidth * .5);
+              // A small tablet's detail pane: the list goes under the ring.
+              final narrow = c.maxWidth < 240;
+              final size = min(180.0, c.maxWidth * (narrow ? 1 : .5));
               final k = size / 180;
-              return Row(
-                children: [
-                  Semantics(
-                    label: 'Reading time by genre: ${[for (final g in _groups) '${g.name} ${_share(g)}'].join(', ')}',
-                    excludeSemantics: true,
-                    child: GestureDetector(
-                      key: const Key('hours-ring'),
-                      behavior: HitTestBehavior.opaque,
-                      onTapUp: (d) => _tapRing((d.localPosition - Offset(size / 2, size / 2)) / k),
-                      child: SizedBox.square(
-                        dimension: size,
-                        child: TweenAnimationBuilder<List<double>>(
-                          tween: _ListTween([
-                            for (var i = 0; i < _groups.length; i++) _at == null || _at == i ? 1 : .22,
-                          ]),
-                          duration: Motion.quick,
-                          builder: (context, dim, child) =>
-                              CustomPaint(painter: _GenreRing(_groups, _total, dim, Paper.t), child: child),
-                          child: Center(
-                            child: SizedBox(
-                              width: 72 * k,
-                              child: _fade(
-                                alignment: Alignment.center,
-                                FittedBox(
-                                  fit: BoxFit.scaleDown,
-                                  child: Column(
-                                    mainAxisSize: MainAxisSize.min,
-                                    children: [
-                                      Text(mid, style: StatTxt.number),
-                                      Text(sub, style: StatTxt.tiny),
-                                    ],
-                                  ),
-                                ),
+              final ring = Semantics(
+                label: 'Reading time by genre: ${[for (final g in _groups) '${g.name} ${_share(g)}'].join(', ')}',
+                excludeSemantics: true,
+                child: GestureDetector(
+                  key: const Key('hours-ring'),
+                  behavior: HitTestBehavior.opaque,
+                  onTapUp: (d) => _tapRing((d.localPosition - Offset(size / 2, size / 2)) / k),
+                  child: SizedBox.square(
+                    dimension: size,
+                    child: TweenAnimationBuilder<List<double>>(
+                      tween: _ListTween([for (var i = 0; i < _groups.length; i++) _at == null || _at == i ? 1 : .22]),
+                      duration: Motion.quick,
+                      builder: (context, dim, child) =>
+                          CustomPaint(painter: _GenreRing(_groups, _total, dim, Paper.t), child: child),
+                      child: Center(
+                        child: SizedBox(
+                          width: 72 * k,
+                          child: _fade(
+                            alignment: Alignment.center,
+                            FittedBox(
+                              fit: BoxFit.scaleDown,
+                              child: Column(
+                                mainAxisSize: MainAxisSize.min,
+                                children: [
+                                  Text(mid, style: StatTxt.number),
+                                  Text(sub, style: StatTxt.tiny),
+                                ],
                               ),
                             ),
                           ),
@@ -177,16 +173,22 @@ class _HoursCardState extends State<HoursCard> {
                       ),
                     ),
                   ),
-                  const SizedBox(width: 14),
-                  Expanded(
-                    // As tall as the longest list, so picking a genre moves nothing below.
-                    child: _fade(
-                      size: IndexedStack(index: null, children: [_list(null), for (final g in _groups) _list(g)]),
-                      _list(at),
-                    ),
-                  ),
-                ],
+                ),
               );
+              // As tall as the longest list, so picking a genre moves nothing below.
+              final list = _fade(
+                size: IndexedStack(index: null, children: [_list(null), for (final g in _groups) _list(g)]),
+                _list(at),
+              );
+              return narrow
+                  ? Column(children: [ring, const SizedBox(height: 12), list])
+                  : Row(
+                      children: [
+                        ring,
+                        const SizedBox(width: 14),
+                        Expanded(child: list),
+                      ],
+                    );
             },
           ),
           const SizedBox(height: 14),
