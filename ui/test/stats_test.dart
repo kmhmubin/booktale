@@ -4,6 +4,7 @@ import 'dart:typed_data';
 import 'package:booktale/features/more/badges.dart';
 import 'package:booktale/features/more/stats_cards.dart';
 import 'package:booktale/features/more/stats_charts.dart';
+import 'package:booktale/features/more/stats_extras.dart';
 import 'package:booktale/src/rust/api/library.dart' show BookItem;
 import 'package:booktale/src/rust/api/stats.dart';
 import 'package:booktale/theme/paper.dart';
@@ -352,6 +353,48 @@ void main() {
       await t.pumpAndSettle();
       expect(find.text('2 more'), findsOneWidget);
       expect(t.getSize(find.byType(HoursCard)), before);
+    });
+
+    testWidgets('any daily goal can be typed', (t) async {
+      Future<void> open(int current) async {
+        await t.pumpWidget(
+          MaterialApp(
+            home: Builder(
+              builder: (context) =>
+                  TextButton(onPressed: () => showDailyGoalSheet(context, current), child: const Text('goal')),
+            ),
+          ),
+        );
+        await t.tap(find.text('goal'));
+        await t.pumpAndSettle();
+      }
+
+      Future<void> type(String s) async {
+        await t.enterText(find.byKey(const Key('goal-minutes')), s);
+        await t.tap(find.byKey(const Key('goal-minutes-set')));
+        await t.pumpAndSettle();
+      }
+
+      await open(30);
+      await t.tap(find.text('Custom'));
+      await t.pumpAndSettle();
+      for (final bad in ['', '4', '721', '1.5', 'two']) {
+        await type(bad);
+        expect(find.text('Enter 5 to 720 minutes.'), findsOneWidget, reason: bad);
+      }
+      await type('150');
+      expect(find.byKey(const Key('goal-minutes')), findsNothing);
+      expect(find.text('Custom: 150 min'), findsOneWidget);
+      await t.tap(find.text('45 min'));
+      await t.pumpAndSettle();
+      expect(find.text('Custom'), findsOneWidget);
+
+      // A goal set before opens filled in, ready to change.
+      await t.pumpWidget(const SizedBox());
+      await open(200);
+      await t.tap(find.text('Custom: 200 min'));
+      await t.pumpAndSettle();
+      expect(t.widget<TextField>(find.byKey(const Key('goal-minutes'))).controller!.text, '200');
     });
 
     testWidgets('a screen reader can leave a picked genre', (t) async {

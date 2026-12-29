@@ -105,7 +105,7 @@ impl Store {
     pub fn set_stats_prefs(&self, mut p: StatsPrefs) -> Result<()> {
         // 0 is No Goal: any reading keeps the streak.
         if p.goal_minutes != 0 {
-            p.goal_minutes = p.goal_minutes.clamp(5, 240);
+            p.goal_minutes = p.goal_minutes.clamp(5, 720);
         }
         p.streak_goal = p.streak_goal.clamp(2, 365);
         self.set_group(PREFS, &p)
@@ -811,6 +811,8 @@ mod tests {
         assert_eq!(store.reminder(day).unwrap(), None);
         store.set_stats_prefs(StatsPrefs { goal_minutes: 2, ..Default::default() }).unwrap();
         assert_eq!(store.stats_prefs().unwrap().goal_minutes, 5);
+        store.set_stats_prefs(StatsPrefs { goal_minutes: 720, ..Default::default() }).unwrap();
+        assert_eq!(store.stats_prefs().unwrap().goal_minutes, 720, "a typed goal is kept as typed");
     }
 
     fn store() -> (tempfile::TempDir, Store, i64) {

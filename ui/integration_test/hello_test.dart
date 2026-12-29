@@ -1451,9 +1451,22 @@ void main() {
     await tester.binding.handlePopRoute();
     await tester.pumpAndSettle();
 
-    // No Goal is kept, and the card says so.
+    // A typed goal is kept.
     await tester.drag(page, const Offset(0, 5000));
     await tester.pumpAndSettle();
+    await tester.tap(find.byKey(const Key('stats-adjust-goal')));
+    await tester.pumpAndSettle();
+    await tester.tap(find.byKey(const Key('goal-custom')));
+    await tester.pumpAndSettle();
+    await tester.enterText(find.byKey(const Key('goal-minutes')), '300');
+    await tester.tap(find.byKey(const Key('goal-minutes-set')));
+    await tester.pumpAndSettle();
+    await tester.tap(find.byKey(const Key('goal-save')));
+    await tester.pumpAndSettle();
+    expect(find.text('of 300 min'), findsOneWidget);
+    expect((await statsPrefs()).goalMinutes, 300);
+
+    // No Goal is kept, and the card says so.
     await tester.tap(find.byKey(const Key('stats-adjust-goal')));
     await tester.pumpAndSettle();
     await tester.tap(find.byKey(const Key('goal-0')));

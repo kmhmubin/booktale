@@ -22,9 +22,46 @@ const monthNames = [
   'July', 'August', 'September', 'October', 'November', 'December',
 ];
 
+/// Any number of minutes a day, 5 to 720 (the core keeps the same limits); null if cancelled.
+Future<int?> _askGoalMinutes(BuildContext context, int? current) {
+  final field = TextEditingController(text: '${current ?? ''}');
+  String? error;
+  return showDialog<int>(
+    context: context,
+    animationStyle: einkStyle,
+    barrierColor: Paper.dim,
+    builder: (context) => StatefulBuilder(
+      builder: (context, setState) {
+        void submit() {
+          final m = int.tryParse(field.text.trim());
+          if (m == null || m < 5 || m > 720) return setState(() => error = 'Enter 5 to 720 minutes.');
+          Navigator.of(context).pop(m);
+        }
+
+        return BtAlert(
+          title: 'Custom Goal',
+          message: 'How many minutes do you want to read each day?',
+          field: AlertField(
+            fieldKey: const Key('goal-minutes'),
+            controller: field,
+            hint: 'Minutes',
+            number: true,
+            error: error,
+            onSubmitted: (_) => submit(),
+          ),
+          action: 'Set',
+          actionKey: const Key('goal-minutes-set'),
+          onAction: submit,
+        );
+      },
+    ),
+  );
+}
+
 /// Daily Goal (Figma 7.9). 0 is No Goal: any reading keeps the streak.
 Future<bool> showDailyGoalSheet(BuildContext context, int current) async {
   var pick = current;
+  bool custom() => !const [0, 10, 15, 30, 45, 60].contains(pick);
   final saved = await showBtSheet<bool>(
     context,
     title: 'Daily Goal',
@@ -49,16 +86,27 @@ Future<bool> showDailyGoalSheet(BuildContext context, int current) async {
               (30, '30 min'),
               (45, '45 min'),
               (60, '1 hour'),
-              (0, 'No Goal'),
             ])
               OptionChip(key: Key('goal-$m'), label: label, on: pick == m, onTap: () => setState(() => pick = m)),
+            OptionChip(
+              key: const Key('goal-custom'),
+              label: custom() ? 'Custom: $pick min' : 'Custom',
+              on: custom(),
+              onTap: () async {
+                final m = await _askGoalMinutes(context, custom() ? pick : null);
+                if (m != null && context.mounted) setState(() => pick = m);
+              },
+            ),
+            OptionChip(
+              key: const Key('goal-0'),
+              label: 'No Goal',
+              on: pick == 0,
+              onTap: () => setState(() => pick = 0),
+            ),
           ],
         ),
         const SizedBox(height: 16),
-        Text(
-          'With No Goal, any reading counts.',
-          style: Txt.footnote,
-        ),
+        Text('With No Goal, any reading counts.', style: Txt.footnote),
       ],
     ),
   );
@@ -96,7 +144,8 @@ class _RecapBannerState extends State<RecapBanner> {
       child: GestureDetector(
         key: const Key('recap-banner'),
         onTap: () =>
-            SplitDetail.navigator(context).push(MaterialPageRoute<void>(builder: (_) => const RecapPage(previous: true))),
+            SplitDetail.navigator(context)
+                .push(MaterialPageRoute<void>(builder: (_) => const RecapPage(previous: true))),
         child: Container(
           padding: const EdgeInsets.fromLTRB(16, 14, 14, 14),
           decoration: BoxDecoration(color: Paper.accentTint, borderRadius: BorderRadius.circular(20)),
@@ -245,7 +294,12 @@ class _RecapPageState extends State<RecapPage> {
                             Text('${r.chapters}', key: const Key('recap-chapters'), style: Txt.largeTitle),
                             Text(
                               'chapters ${widget.previous ? 'that month' : 'this month'}',
-                              style: Txt.body.copyWith(fontSize: 15, fontWeight: FontWeight.w500, fontVariations: const [FontVariation.weight(500)], color: Paper.fg2),
+                              style: Txt.body.copyWith(
+                                fontSize: 15,
+                                fontWeight: FontWeight.w500,
+                                fontVariations: const [FontVariation.weight(500)],
+                                color: Paper.fg2,
+                              ),
                             ),
                             if (r.previousChapters > 0 && diff != 0)
                               Text(
