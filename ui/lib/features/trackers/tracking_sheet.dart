@@ -6,6 +6,7 @@ import 'package:material_ui/material_ui.dart';
 import '../../src/rust/api/library.dart' show appPref;
 import '../../src/rust/api/trackers.dart';
 import '../../theme/components.dart';
+import '../../theme/hold_repeat.dart';
 import '../../theme/loading_cat.dart';
 import '../../theme/paper.dart';
 import '../more/settings_pages.dart' show SwitchRow;
@@ -489,7 +490,7 @@ class _TrackingState extends State<_Tracking> {
             Row(
               mainAxisAlignment: MainAxisAlignment.center,
               children: [
-                _Repeat(
+                HoldRepeat(
                   onStep: () => go(i == null ? at : at - 1),
                   child: GlassButton(
                     key: const Key('tracker-score-fewer'),
@@ -528,7 +529,7 @@ class _TrackingState extends State<_Tracking> {
                     ],
                   ),
                 ),
-                _Repeat(
+                HoldRepeat(
                   onStep: () => go(i == null ? at : at + 1),
                   child: GlassButton(
                     key: const Key('tracker-score-more'),
@@ -1095,38 +1096,4 @@ class _LinkSheetState extends State<_LinkSheet> {
       ],
     );
   }
-}
-
-/// Holding − or + keeps stepping, like a volume button.
-class _Repeat extends StatefulWidget {
-  const _Repeat({required this.onStep, required this.child});
-
-  final VoidCallback onStep;
-  final Widget child;
-
-  @override
-  State<_Repeat> createState() => _RepeatState();
-}
-
-class _RepeatState extends State<_Repeat> {
-  Timer? _timer;
-
-  void _stop() => _timer?.cancel();
-
-  @override
-  void dispose() {
-    _stop();
-    super.dispose();
-  }
-
-  @override
-  Widget build(BuildContext context) => GestureDetector(
-    onLongPressStart: (_) => _timer = Timer.periodic(const Duration(milliseconds: 140), (_) {
-      Haptic.tick(); // a tick per step while held
-      widget.onStep();
-    }),
-    onLongPressEnd: (_) => _stop(),
-    onLongPressCancel: _stop,
-    child: widget.child,
-  );
 }

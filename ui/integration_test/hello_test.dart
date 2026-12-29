@@ -1456,10 +1456,7 @@ void main() {
     await tester.pumpAndSettle();
     await tester.tap(find.byKey(const Key('stats-adjust-goal')));
     await tester.pumpAndSettle();
-    await tester.tap(find.byKey(const Key('goal-custom')));
-    await tester.pumpAndSettle();
     await tester.enterText(find.byKey(const Key('goal-minutes')), '300');
-    await tester.tap(find.byKey(const Key('goal-minutes-set')));
     await tester.pumpAndSettle();
     await tester.tap(find.byKey(const Key('goal-save')));
     await tester.pumpAndSettle();

@@ -10,9 +10,11 @@ import 'package:material_ui/material_ui.dart';
 import '../../src/rust/api/stats.dart';
 import '../../theme/components.dart';
 import '../../theme/golpo.dart';
+import '../../theme/hold_repeat.dart';
 import '../../theme/look.dart';
 import '../../theme/paper.dart';
 import '../library/library_page.dart' show BookCover;
+import 'settings_pages.dart' show SwitchRow;
 import 'stats_page.dart' show StatsPrefsCopy, hoursMinutes, tzOffset;
 
 const _screen = MethodChannel('booktale/screen');
@@ -22,95 +24,155 @@ const monthNames = [
   'July', 'August', 'September', 'October', 'November', 'December',
 ];
 
-/// Any number of minutes a day, 5 to 720 (the core keeps the same limits); null if cancelled.
-Future<int?> _askGoalMinutes(BuildContext context, int? current) {
-  final field = TextEditingController(text: '${current ?? ''}');
-  String? error;
-  return showDialog<int>(
-    context: context,
-    animationStyle: einkStyle,
-    barrierColor: Paper.dim,
-    builder: (context) => StatefulBuilder(
-      builder: (context, setState) {
-        void submit() {
-          final m = int.tryParse(field.text.trim());
-          if (m == null || m < 5 || m > 720) return setState(() => error = 'Enter 5 to 720 minutes.');
-          Navigator.of(context).pop(m);
-        }
-
-        return BtAlert(
-          title: 'Custom Goal',
-          message: 'How many minutes do you want to read each day?',
-          field: AlertField(
-            fieldKey: const Key('goal-minutes'),
-            controller: field,
-            hint: 'Minutes',
-            number: true,
-            error: error,
-            onSubmitted: (_) => submit(),
-          ),
-          action: 'Set',
-          actionKey: const Key('goal-minutes-set'),
-          onAction: submit,
-        );
-      },
-    ),
-  );
-}
-
-/// Daily Goal (Figma 7.9). 0 is No Goal: any reading keeps the streak.
+/// Daily Goal: − minutes +, quick picks, and No Goal (saved as 0: any reading keeps the streak).
+/// Any 5 to 720 minutes can be typed; the core keeps the same limits.
 Future<bool> showDailyGoalSheet(BuildContext context, int current) async {
-  var pick = current;
-  bool custom() => !const [0, 10, 15, 30, 45, 60].contains(pick);
+  var none = current == 0, wrong = false;
+  final field = TextEditingController(text: '${none ? 30 : current}');
+  int typed() => int.tryParse(field.text) ?? 0;
+  bool fits() => typed() >= 5 && typed() <= 720;
+  late StateSetter update;
+  void set(int m) => update(() {
+    field.text = '${m.clamp(5, 720)}';
+    none = wrong = false;
+  });
+  Widget step(String key, String icon, String label, int Function() next) => HoldRepeat(
+    onStep: () => set(next()),
+    child: GlassButton(key: Key(key), icon: icon, label: label, onTap: () => set(next())),
+  );
+
   final saved = await showBtSheet<bool>(
     context,
     title: 'Daily Goal',
     confirmKey: const Key('goal-save'),
     onConfirm: (context) async {
-      await setStatsPrefs(prefs: (await statsPrefs()).copy(goalMinutes: pick));
+      if (!none && !fits()) return update(() => wrong = true);
+      await setStatsPrefs(prefs: (await statsPrefs()).copy(goalMinutes: none ? 0 : typed()));
       if (context.mounted) Navigator.of(context).pop(true);
     },
-    builder: (context, setState) => Column(
-      mainAxisSize: MainAxisSize.min,
-      crossAxisAlignment: CrossAxisAlignment.start,
-      children: [
-        Text('How long do you want to read each day?', style: Txt.subhead.copyWith(color: Paper.fg2)),
-        const SizedBox(height: 16),
-        Wrap(
-          spacing: 8,
-          runSpacing: 8,
-          children: [
-            for (final (m, label) in const [
-              (10, '10 min'),
-              (15, '15 min'),
-              (30, '30 min'),
-              (45, '45 min'),
-              (60, '1 hour'),
-            ])
-              OptionChip(key: Key('goal-$m'), label: label, on: pick == m, onTap: () => setState(() => pick = m)),
-            OptionChip(
-              key: const Key('goal-custom'),
-              label: custom() ? 'Custom: $pick min' : 'Custom',
-              on: custom(),
-              onTap: () async {
-                final m = await _askGoalMinutes(context, custom() ? pick : null);
-                if (m != null && context.mounted) setState(() => pick = m);
-              },
-            ),
-            OptionChip(
-              key: const Key('goal-0'),
-              label: 'No Goal',
-              on: pick == 0,
-              onTap: () => setState(() => pick = 0),
-            ),
-          ],
-        ),
-        const SizedBox(height: 16),
-        Text('With No Goal, any reading counts.', style: Txt.footnote),
-      ],
-    ),
+    builder: (context, setState) {
+      update = setState;
+      return Column(
+        mainAxisSize: MainAxisSize.min,
+        children: [
+          const SizedBox(height: 8),
+          Row(
+            mainAxisAlignment: MainAxisAlignment.center,
+            children: [
+              step('goal-fewer', 'minus', '5 minutes less', () => (typed() - 1) ~/ 5 * 5),
+              const SizedBox(width: 20),
+              // Filled like every text field, so it reads as something to type in.
+              SizedBox(
+                width: 124,
+                child: TextField(
+                  key: const Key('goal-minutes'),
+                  controller: field,
+                  textAlign: TextAlign.center,
+                  keyboardType: TextInputType.number,
+                  inputFormatters: [FilteringTextInputFormatter.digitsOnly, LengthLimitingTextInputFormatter(3)],
+                  style: Txt.largeTitle.copyWith(fontSize: 40, height: 1.2, color: none ? Paper.fg2 : Paper.fg),
+                  onTap: () {
+                    // Typing replaces the number.
+                    field.selection = TextSelection(baseOffset: 0, extentOffset: field.text.length);
+                    setState(() => none = false);
+                  },
+                  onChanged: (_) => setState(() => none = wrong = false),
+                  decoration: InputDecoration(
+                    isDense: true,
+                    filled: true,
+                    fillColor: Paper.selected,
+                    contentPadding: const EdgeInsets.symmetric(horizontal: 8, vertical: 10),
+                    border: OutlineInputBorder(borderRadius: BorderRadius.circular(18), borderSide: BorderSide.none),
+                  ),
+                ),
+              ),
+              const SizedBox(width: 20),
+              step('goal-more', 'add', '5 minutes more', () => typed() ~/ 5 * 5 + 5),
+            ],
+          ),
+          const SizedBox(height: 8),
+          Text(
+            wrong ? 'Enter 5 to 720 minutes' : 'minutes a day',
+            style: Txt.footnote.copyWith(color: wrong ? Paper.danger : null),
+          ),
+          const SizedBox(height: 20),
+          Row(
+            children: [
+              for (final (i, (m, label)) in const [
+                (15, '15 min'),
+                (30, '30 min'),
+                (60, '1 hour'),
+                (120, '2 hours'),
+              ].indexed) ...[
+                if (i > 0) const SizedBox(width: 8),
+                Expanded(
+                  child: _GoalPick(key: Key('goal-$m'), label: label, on: !none && typed() == m, onTap: () => set(m)),
+                ),
+              ],
+            ],
+          ),
+          const SizedBox(height: 16),
+          Panel(
+            color: Paper.selected,
+            children: [
+              SwitchRow(
+                key: const Key('goal-0'),
+                label: 'No Goal',
+                on: none,
+                onTap: () {
+                  FocusScope.of(context).unfocus();
+                  Haptic.tick();
+                  setState(() {
+                    none = !none;
+                    if (!fits()) field.text = '30';
+                    wrong = false;
+                  });
+                },
+              ),
+            ],
+          ),
+          const SizedBox(height: 8),
+          Text('With No Goal, any reading keeps your streak.', style: Txt.footnote, textAlign: TextAlign.center),
+        ],
+      );
+    },
   );
   return saved == true;
+}
+
+/// A quick pick: one of four of the same width.
+class _GoalPick extends StatelessWidget {
+  const _GoalPick({super.key, required this.label, required this.on, required this.onTap});
+
+  final String label;
+  final bool on;
+  final VoidCallback onTap;
+
+  @override
+  Widget build(BuildContext context) => Semantics(
+    selected: on,
+    button: true,
+    child: Pressable(
+      onTap: () {
+        FocusScope.of(context).unfocus();
+        Haptic.tick();
+        onTap();
+      },
+      child: Container(
+        height: 40,
+        padding: const EdgeInsets.symmetric(horizontal: 6),
+        alignment: Alignment.center,
+        decoration: BoxDecoration(
+          color: on ? Paper.accentTint : Paper.selected,
+          borderRadius: BorderRadius.circular(20),
+        ),
+        child: FittedBox(
+          fit: BoxFit.scaleDown,
+          child: Text(label, style: Txt.subhead.copyWith(color: on ? Paper.accent : Paper.fg)),
+        ),
+      ),
+    ),
+  );
 }
 
 /// "Your November recap is ready" (Figma 7.3 top): the first week of a month, if last month had reading.

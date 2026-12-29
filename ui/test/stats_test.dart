@@ -2,6 +2,7 @@ import 'dart:io';
 import 'dart:typed_data';
 
 import 'package:booktale/features/more/badges.dart';
+import 'package:booktale/features/more/settings_pages.dart' show SwitchRow;
 import 'package:booktale/features/more/stats_cards.dart';
 import 'package:booktale/features/more/stats_charts.dart';
 import 'package:booktale/features/more/stats_extras.dart';
@@ -9,6 +10,7 @@ import 'package:booktale/src/rust/api/library.dart' show BookItem;
 import 'package:booktale/src/rust/api/stats.dart';
 import 'package:booktale/theme/paper.dart';
 import 'package:flutter/rendering.dart';
+import 'package:flutter/services.dart' show FontLoader;
 import 'package:flutter_test/flutter_test.dart';
 import 'package:material_ui/material_ui.dart';
 
@@ -369,32 +371,75 @@ void main() {
         await t.pumpAndSettle();
       }
 
-      Future<void> type(String s) async {
-        await t.enterText(find.byKey(const Key('goal-minutes')), s);
-        await t.tap(find.byKey(const Key('goal-minutes-set')));
+      String shown() => t.widget<TextField>(find.byKey(const Key('goal-minutes'))).controller!.text;
+      Future<void> tap(Finder f) async {
+        await t.tap(f);
         await t.pumpAndSettle();
       }
 
       await open(30);
-      await t.tap(find.text('Custom'));
-      await t.pumpAndSettle();
-      for (final bad in ['', '4', '721', '1.5', 'two']) {
-        await type(bad);
-        expect(find.text('Enter 5 to 720 minutes.'), findsOneWidget, reason: bad);
+      expect(shown(), '30');
+      await tap(find.byKey(const Key('goal-minutes')));
+      final picked = t.widget<TextField>(find.byKey(const Key('goal-minutes'))).controller!.selection;
+      expect((picked.start, picked.end), (0, 2), reason: 'typing replaces the number');
+      for (final bad in ['', '4', '721']) {
+        await t.enterText(find.byKey(const Key('goal-minutes')), bad);
+        await tap(find.byKey(const Key('goal-save')));
+        expect(find.text('Enter 5 to 720 minutes'), findsOneWidget, reason: '"$bad" stays open and says why');
       }
-      await type('150');
-      expect(find.byKey(const Key('goal-minutes')), findsNothing);
-      expect(find.text('Custom: 150 min'), findsOneWidget);
-      await t.tap(find.text('45 min'));
-      await t.pumpAndSettle();
-      expect(find.text('Custom'), findsOneWidget);
+      await t.enterText(find.byKey(const Key('goal-minutes')), '152');
+      await t.pump();
+      expect(find.text('minutes a day'), findsOneWidget);
+      await tap(find.byKey(const Key('goal-more')));
+      expect(shown(), '155', reason: 'steps land on fives');
+      await tap(find.byKey(const Key('goal-fewer')));
+      await tap(find.byKey(const Key('goal-fewer')));
+      expect(shown(), '145');
+      await tap(find.text('2 hours'));
+      expect(shown(), '120');
 
-      // A goal set before opens filled in, ready to change.
+      // No Goal greys the number; picking one turns it off again.
+      bool none() => t.widget<SwitchRow>(find.byKey(const Key('goal-0'))).on;
+      await tap(find.byKey(const Key('goal-0')));
+      expect(none(), isTrue);
+      await tap(find.byKey(const Key('goal-more')));
+      expect((none(), shown()), (false, '125'));
+      await t.enterText(find.byKey(const Key('goal-minutes')), '900');
+      await tap(find.byKey(const Key('goal-0')));
+      expect(shown(), '30', reason: 'no impossible number left behind No Goal');
+
+      // The ends of the range.
       await t.pumpWidget(const SizedBox());
-      await open(200);
-      await t.tap(find.text('Custom: 200 min'));
+      await open(5);
+      await tap(find.byKey(const Key('goal-fewer')));
+      expect(shown(), '5');
+      await t.pumpWidget(const SizedBox());
+      await open(0);
+      expect((none(), shown()), (true, '30'));
+    });
+
+    testWidgets('the goal sheet fits a small phone with large text', (t) async {
+      // The app's own font: the test font's wide squares wrap where real text does not.
+      await t.runAsync(() async {
+        final data = File('assets/fonts/Inter.ttf').readAsBytesSync();
+        await (FontLoader('Inter')..addFont(Future.value(ByteData.sublistView(data)))).load();
+      });
+      t.view.physicalSize = const Size(320, 640);
+      t.view.devicePixelRatio = 1;
+      t.platformDispatcher.textScaleFactorTestValue = 1.5;
+      addTearDown(t.view.reset);
+      addTearDown(t.platformDispatcher.clearAllTestValues);
+      await t.pumpWidget(
+        MaterialApp(
+          home: Builder(
+            builder: (context) =>
+                TextButton(onPressed: () => showDailyGoalSheet(context, 720), child: const Text('goal')),
+          ),
+        ),
+      );
+      await t.tap(find.text('goal'));
       await t.pumpAndSettle();
-      expect(t.widget<TextField>(find.byKey(const Key('goal-minutes'))).controller!.text, '200');
+      expect(t.takeException(), isNull);
     });
 
     testWidgets('a screen reader can leave a picked genre', (t) async {
