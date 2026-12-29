@@ -2,6 +2,7 @@
 
 pub mod ai;
 pub mod backup;
+pub mod badges;
 pub mod bloat;
 pub mod bookmarks;
 pub mod catalog;
