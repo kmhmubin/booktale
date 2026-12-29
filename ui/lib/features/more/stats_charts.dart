@@ -140,7 +140,12 @@ class _HoursCardState extends State<HoursCard> {
               final size = min(180.0, c.maxWidth * (narrow ? 1 : .5));
               final k = size / 180;
               final ring = Semantics(
-                label: 'Reading time by genre: ${[for (final g in _groups) '${g.name} ${_share(g)}'].join(', ')}',
+                // Its slices are the list beside it, so all it needs is the way back.
+                button: at != null,
+                onTap: at == null ? null : () => _pick(null),
+                label: at == null
+                    ? 'Reading time by genre: ${[for (final g in _groups) '${g.name} ${_share(g)}'].join(', ')}'
+                    : 'Show every genre',
                 excludeSemantics: true,
                 child: GestureDetector(
                   key: const Key('hours-ring'),

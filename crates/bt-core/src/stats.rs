@@ -86,6 +86,9 @@ pub fn day_number(name: &str) -> Option<i64> {
     Some(days_from_civil(y as i32, m as u32, d as u32))
 }
 
+/// `reading_time.hour` of imported days, whose time of day nobody kept.
+const NO_HOUR: u32 = 24;
+
 /// Local (day number, hour) of unix time `t` at `offset_minutes` east of UTC.
 pub fn local(t: i64, offset_minutes: i32) -> (i64, u32) {
     let s = t + i64::from(offset_minutes) * 60;
@@ -178,11 +181,14 @@ impl Store {
         if seconds == 0 {
             return Ok(());
         }
-        let (day, hour) = local(t, offset_minutes);
+        let (day, noon) = local(t, offset_minutes);
+        // Only the day is known. Builds before 2026-12-29 put it at noon: a row there keeps its place, so importing
+        // the same backup again doesn't count the day twice.
         self.conn.execute(
-            "INSERT INTO reading_time(day, hour, book_id, seconds) VALUES (?1, ?2, ?3, ?4)
+            "INSERT INTO reading_time(day, hour, book_id, seconds)
+             VALUES (?1, IIF(EXISTS (SELECT 1 FROM reading_time WHERE src = '' AND day = ?1 AND hour = ?2 AND book_id = ?3), ?2, ?5), ?3, ?4)
              ON CONFLICT(src, day, hour, book_id) DO UPDATE SET seconds = max(seconds, excluded.seconds)",
-            params![day_name(day), hour, book_id, seconds],
+            params![day_name(day), noon, book_id, seconds, NO_HOUR],
         )?;
         Ok(())
     }
@@ -348,7 +354,7 @@ pub struct Overall {
     /// A Monday; `days` runs from it to this Sunday.
     pub from: i64,
     pub days: Vec<u32>,
-    /// Seconds by hour of the day over the same days.
+    /// Seconds by hour of the day over the same days, where the hour is known.
     pub hours: [u32; 24],
     pub strength: Vec<GenreKept>,
 }
@@ -438,7 +444,9 @@ impl Store {
         let mut st = self.conn.prepare("SELECT hour, SUM(seconds) FROM reading_time WHERE day BETWEEN ?1 AND ?2 GROUP BY hour")?;
         for row in st.query_map(params![day_name(from), day_name(to)], |r| Ok((r.get::<_, u32>(0)?, r.get::<_, u32>(1)?)))? {
             let (h, s) = row?;
-            hours[h as usize % 24] += s;
+            if let Some(hour) = hours.get_mut(h as usize) {
+                *hour += s; // not NO_HOUR
+            }
         }
         // Genre Strength: a novel counts under each of its tags. Up to 25 chapters it can't pass chapter 25.
         let mut st = self.conn.prepare(&format!(

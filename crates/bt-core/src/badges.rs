@@ -1,9 +1,10 @@
 //! Reading badges: 30 goals worked out from your history. Just for fun: nothing expires or is taken away.
 //! The app holds their names, words and drawings (`badges.dart`).
 
+use std::collections::hash_map::Entry;
 use std::collections::{BTreeMap, HashMap, HashSet};
 
-use crate::stats::{civil, day_number};
+use crate::stats::{civil, day_name, day_number};
 use crate::storage::{Result, Store};
 
 /// `progress` of `target`: minutes for the time badges, otherwise a count.
@@ -13,7 +14,7 @@ pub struct Badge {
     pub progress: u32,
     pub target: u32,
     pub earned: bool,
-    /// The day it was first seen earned; `None` if that was before the app kept track.
+    /// The day it was earned; `None` if that was before the app kept track.
     pub day: Option<i64>,
 }
 
@@ -21,6 +22,9 @@ pub struct Badge {
 const EARNED: &str = "awards.earned";
 /// Set once badges were worked out for the first time.
 const SEEN: &str = "badges.seen";
+
+/// A badge's id, progress, target and whether it is met.
+type Count = (&'static str, u32, u32, bool);
 
 /// Longest run of days in a row in `days` (sorted, each once).
 fn longest_run(days: &[i64]) -> u32 {
@@ -45,6 +49,61 @@ fn weekday(day: i64) -> i64 {
 impl Store {
     /// All 30 badges, in the order the Badges page shows them. Remembers the ones earned.
     pub fn badges(&self, today: i64) -> Result<Vec<Badge>> {
+        let mut saved: HashMap<String, i64> =
+            self.app_pref(EARNED)?.and_then(|s| serde_json::from_str(&s).ok()).unwrap_or_default();
+        let known = saved.len();
+        let first_time = self.app_pref(SEEN)?.is_none();
+        let all = self.badge_counts(today)?;
+        // The history up to a day, counted once however many badges ask.
+        let mut upto: HashMap<i64, Vec<Count>> = HashMap::new();
+        for (i, (id, _, _, met)) in all.iter().enumerate() {
+            if !met || saved.contains_key(*id) {
+                continue;
+            }
+            let day = if first_time { 0 } else { self.day_met(i, today, &mut upto)? };
+            saved.insert((*id).into(), day);
+        }
+        if saved.len() != known {
+            self.set_app_pref(EARNED, &serde_json::to_string(&saved).unwrap_or_default())?;
+        }
+        if first_time {
+            self.set_app_pref(SEEN, "1")?;
+        }
+        Ok(all
+            .into_iter()
+            .map(|(id, progress, target, _)| {
+                let day = saved.get(id).copied();
+                Badge { id, progress: progress.min(target), target, earned: day.is_some(), day: day.filter(|d| *d != 0) }
+            })
+            .collect())
+    }
+
+    /// The day badge `i`, met by `today`, was met: you may look days later, and synced or imported history may be old.
+    fn day_met(&self, i: usize, today: i64, upto: &mut HashMap<i64, Vec<Count>>) -> Result<i64> {
+        let first: Option<String> = self.conn.query_row(
+            "SELECT MIN(d) FROM (SELECT MIN(day) d FROM reading_time UNION ALL SELECT MIN(day) FROM chapter_reads)",
+            [],
+            |r| r.get(0),
+        )?;
+        let (mut from, mut to) = (first.and_then(|d| day_number(&d)).unwrap_or(today).min(today), today);
+        while from < to {
+            let mid = from + (to - from) / 2;
+            if let Entry::Vacant(e) = upto.entry(mid) {
+                // Temporary views in front of the two history tables, gone when the transaction is dropped.
+                let tx = self.conn.unchecked_transaction()?;
+                for table in ["reading_time", "chapter_reads"] {
+                    let day = day_name(mid);
+                    tx.execute_batch(&format!("CREATE TEMP VIEW {table} AS SELECT * FROM main.{table} WHERE day <= '{day}'"))?;
+                }
+                e.insert(self.badge_counts(mid)?);
+            }
+            if upto[&mid][i].3 { to = mid } else { from = mid + 1 }
+        }
+        Ok(to)
+    }
+
+    /// Where each badge stands.
+    fn badge_counts(&self, today: i64) -> Result<Vec<Count>> {
         let q = |sql: &str| -> Result<u32> { Ok(self.conn.query_row(sql, [], |r| r.get(0))?) };
 
         // Reading days: when, how long, which novels.
@@ -94,8 +153,9 @@ impl Store {
 
         // Novels finished: the day the last chapter was read.
         let mut st = self.conn.prepare(
-            "SELECT b.id, b.total_chapters, r.day, (SELECT MIN(day) FROM chapter_reads x WHERE x.book_id = b.id)
+            "SELECT b.id, b.total_chapters, r.day, f.day
              FROM chapter_reads r JOIN chapters c ON c.id = r.chapter_id JOIN books b ON b.id = r.book_id
+             JOIN (SELECT book_id, MIN(day) day FROM chapter_reads GROUP BY book_id) f ON f.book_id = b.id
              WHERE b.total_chapters > 0 AND c.chapter_index = b.total_chapters - 1",
         )?;
         let (mut finished, mut quick) = (0, 0);
@@ -177,28 +237,10 @@ impl Store {
             ("no-rush", of_novels(|d| d.len() as u32), 90),
         ];
 
-        let mut saved: HashMap<String, i64> =
-            self.app_pref(EARNED)?.and_then(|s| serde_json::from_str(&s).ok()).unwrap_or_default();
-        let known = saved.len();
-        let first_time = self.app_pref(SEEN)?.is_none();
-        let out = all
+        Ok(all
             .into_iter()
-            .map(|(id, progress, target)| {
-                let met = if id == "top-cat" { top_cat } else { progress >= target };
-                if met && !saved.contains_key(id) {
-                    saved.insert(id.into(), if first_time { 0 } else { today });
-                }
-                let day = saved.get(id).copied();
-                Badge { id, progress: progress.min(target), target, earned: day.is_some(), day: day.filter(|d| *d != 0) }
-            })
-            .collect();
-        if saved.len() != known {
-            self.set_app_pref(EARNED, &serde_json::to_string(&saved).unwrap_or_default())?;
-        }
-        if first_time {
-            self.set_app_pref(SEEN, "1")?;
-        }
-        Ok(out)
+            .map(|(id, progress, target)| (id, progress, target, if id == "top-cat" { top_cat } else { progress >= target }))
+            .collect())
     }
 }
 
@@ -271,8 +313,41 @@ mod tests {
         for i in 0..10 {
             read(&store, book, d + 21 + i, 14, 5);
         }
-        assert_eq!(get(&store, "cat-nap", d + 31).day, Some(d + 31));
+        assert_eq!(get(&store, "cat-nap", d + 31).day, Some(d + 30), "the day it was met, not the day you looked");
         assert_eq!(get(&store, "night-owl", d + 40).day, None);
+    }
+
+    #[test]
+    fn history_that_arrives_late_keeps_its_dates() {
+        let (_d, store, book) = store();
+        let today = days_from_civil(2026, 12, 29);
+        store.badges(today).unwrap(); // looked before the first sync
+        let d = today - 300;
+        for i in 0..20 {
+            read(&store, book, d + i, 23, 30);
+        }
+        store.conn.execute("UPDATE reading_time SET src = 'other'", []).unwrap();
+        assert_eq!(get(&store, "first-week", today).day, Some(d + 6));
+        assert_eq!(get(&store, "night-owl", today).day, Some(d + 19));
+        assert_eq!(get(&store, "big-appetite", today).progress, 600, "the whole history still counts");
+    }
+
+    #[test]
+    fn imported_days_have_no_hour() {
+        let (_d, store, book) = store();
+        let d = days_from_civil(2026, 12, 7);
+        for i in 0..10 {
+            store.import_reading((d + i) * DAY + 12 * 3600, book, 1800, 0).unwrap();
+        }
+        assert_eq!(get(&store, "cat-nap", d + 9).progress, 0);
+        assert_eq!(get(&store, "big-appetite", d + 9).progress, 300);
+        let o = store.overall(d + 9).unwrap();
+        assert_eq!(o.hours.iter().sum::<u32>(), 0);
+        assert_eq!(o.days.iter().sum::<u32>(), 18_000);
+        // Again, over a day an older version put at noon: still counted once.
+        store.conn.execute("UPDATE reading_time SET hour = 12", []).unwrap();
+        store.import_reading(d * DAY + 12 * 3600, book, 2400, 0).unwrap();
+        assert_eq!(store.overall(d + 9).unwrap().days.iter().sum::<u32>(), 18_600);
     }
 
     #[test]

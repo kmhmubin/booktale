@@ -354,6 +354,26 @@ void main() {
       expect(t.getSize(find.byType(HoursCard)), before);
     });
 
+    testWidgets('a screen reader can leave a picked genre', (t) async {
+      final semantics = t.ensureSemantics();
+      await t.pumpWidget(
+        host(
+          HoursCard(
+            v: view(seconds: 165600, genres: sampleGenres),
+            onAll: () {},
+          ),
+        ),
+      );
+      await t.tap(find.text('Fantasy'));
+      await t.pumpAndSettle();
+      final back = find.semantics.byLabel('Show every genre');
+      expect(back, findsOne);
+      t.semantics.tap(back);
+      await t.pumpAndSettle();
+      expect(find.text('Tap a genre to see its novels.'), findsOneWidget);
+      semantics.dispose();
+    });
+
     testWidgets('a narrow tablet pane keeps genre names readable', (t) async {
       final v = view(seconds: 60100, genres: sampleGenres);
       await t.pumpWidget(host(HoursCard(v: v, onAll: () {}), width: 270));
