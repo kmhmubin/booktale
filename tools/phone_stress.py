@@ -5,6 +5,7 @@
   phone_stress.py seed [options]          the saved library plus test data, installed on the phone
       --books N        N extra library novels with covers and shelves (e.g. 3200)
       --chapters N     one Chinese novel with N chapters (e.g. 12345), read to the middle
+      --history        a year of reading over 24 novels with genres, for Statistics and Badges
       --words N        one local book whose chapters each hold N words (e.g. 15000): many paragraphs,
                        one giant paragraph, and Chinese text of the same length
   phone_stress.py restore                 put the real library back and delete the test files
@@ -35,7 +36,7 @@ HOME = Path.home() / ".cache" / "booktale-stress"
 BACKUP = HOME / "backup"
 DB_FILES = ["booktale.sqlite", "booktale.sqlite-wal"]
 # Test rows live far above real ids, so restore can find their files.
-LIB_BASE, BIG_NOVEL, BIG_BOOK = 900_000, 990_000, 990_001
+LIB_BASE, HISTORY, BIG_NOVEL, BIG_BOOK = 900_000, 980_000, 990_000, 990_001
 TMP = "/data/local/tmp"
 
 
@@ -186,6 +187,38 @@ def seed(a: argparse.Namespace) -> None:
             next_chapter += 1
         print(f"a book of {len(chapters)} chapters with {w} words each")
 
+    if a.history:
+        genres = [["Fantasy", "Adventure"], ["Cultivation", "Action"], ["Mystery"], ["Slice of Life"], ["Romance"], ["Sci-Fi"], []]
+        names = ("Tower of Small Hours|Ninth Gate Sect|The Paper Dragon|Salt and Iron|Winter Court|Old Star Inn|Moon Over Vale|"
+                 "The Lantern Keeper|A Quiet Regression|Clockwork Orchard|River Sutra|Glass Empire").split("|")
+        novels = []
+        for i in range(24):
+            b, n = HISTORY + i, random.choice([20, 60, 200, 600])
+            add_book(b, f"stress:history{i}", names[i % 12] + (" II" if i > 11 else ""), None, n, now - i * 86400)
+            c.execute("INSERT INTO novel_meta(book_id, genres, fetched_at) VALUES (?,?,?)", (b, json.dumps(genres[i % 7]), now))
+            c.executemany(
+                "INSERT INTO chapters(id, book_id, chapter_index, title, word_count, fetched_at) VALUES (?,?,?,?,?,?)",
+                [(next_chapter + k, b, k, f"Chapter {k + 1}", 1800, now) for k in range(n)])
+            novels.append([b, next_chapter, n, 0])
+            next_chapter += n
+        for back in range(364, -1, -1):
+            day = time.strftime("%Y-%m-%d", time.localtime(now - back * 86400))
+            if back > 24 and random.random() < 0.3:
+                continue
+            # One novel at a time, three in turn; the first ones get the most.
+            for novel in random.sample(novels[(364 - back) // 46 * 3:][:3], random.randint(1, 2)):
+                b, first, n, read = novel
+                hour = random.choice([7, 8, 13, 19, 20, 21, 21, 22, 22, 23, 0])
+                secs = random.randint(600, 3000) if back else 1320
+                c.execute("INSERT OR REPLACE INTO reading_time(day, hour, book_id, seconds, listened) VALUES (?,?,?,?,?)",
+                          (day, hour, b, secs, secs if random.random() < 0.1 else 0))
+                upto = min(n, read + secs // 400)
+                c.executemany("INSERT INTO chapter_reads(chapter_id, book_id, day) VALUES (?,?,?)",
+                              [(first + k, b, day) for k in range(read, upto)])
+                c.execute("UPDATE chapters SET is_read = 1 WHERE book_id = ? AND chapter_index < ?", (b, upto))
+                novel[3] = upto
+        print("a year of reading")
+
     c.commit()
     c.execute("PRAGMA wal_checkpoint(TRUNCATE)")
     c.close()
@@ -249,6 +282,7 @@ def main() -> None:
     s.add_argument("--books", type=int, default=0)
     s.add_argument("--chapters", type=int, default=0)
     s.add_argument("--words", type=int, default=0)
+    s.add_argument("--history", action="store_true")
     s.set_defaults(f=seed)
     sub.add_parser("restore").set_defaults(f=restore)
     f = sub.add_parser("fling")
