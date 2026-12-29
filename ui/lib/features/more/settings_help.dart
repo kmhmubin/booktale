@@ -281,6 +281,60 @@ const downloadsFaq = [
   ),
 ];
 
+const statsFaq = [
+  (
+    q: 'What counts as reading?',
+    a: 'Reading and listening both count, for your own books and online novels. Nothing is counted while Incognito is on.',
+    link: null,
+    url: null,
+  ),
+  (
+    q: 'How does my streak grow?',
+    a: 'Reach your daily goal and the day is added to your streak. You can miss 2 days a month and keep it.',
+    link: null,
+    url: null,
+  ),
+  (
+    q: 'What is Reading Rhythm?',
+    a: 'Each square is one day. A stronger color means you read more that day.',
+    link: null,
+    url: null,
+  ),
+  (
+    q: 'What is Genre Strength?',
+    a: 'It shows which genres you stick with. A bigger number means you read past chapter 25 in more of those novels.',
+    link: null,
+    url: null,
+  ),
+];
+
+const badgesFaq = [
+  (
+    q: 'How do I earn a badge?',
+    a: 'Just read. Tap a badge to see what it needs.',
+    link: null,
+    url: null,
+  ),
+  (
+    q: 'Why are some badges gray?',
+    a: 'You haven’t earned them yet. They turn to color when you do.',
+    link: null,
+    url: null,
+  ),
+  (
+    q: 'Can I lose a badge?',
+    a: 'No. Once you earn a badge, you keep it.',
+    link: null,
+    url: null,
+  ),
+  (
+    q: 'What are Records?',
+    a: 'Your best so far, like your biggest reading day and your longest streak. They are at the bottom of the page.',
+    link: null,
+    url: null,
+  ),
+];
+
 const notesFaq = [
   (
     q: 'How do I highlight something?',

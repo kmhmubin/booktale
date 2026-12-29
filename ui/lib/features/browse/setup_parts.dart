@@ -51,24 +51,6 @@ const _about = <String, (String, List<String>)>{
   ),
   'User Name': ('The account Booktale signs in with on this server.', []),
   'Refresh Now': ('Checks the server for new and changed books.', ['Books you already downloaded don’t change.']),
-  'Statistics': (
-    'See how much you read, and when.',
-    [
-      'Reading and listening both count.',
-      'Reach your daily goal to grow your streak. You can miss 2 days a month and keep it.',
-      'Reading Rhythm has a square for each day. A stronger color means you read more.',
-      'Genre Strength shows which genres you stick with. It looks at how often you read past chapter 25.',
-    ],
-  ),
-  'Badges': (
-    'Little rewards for reading, just for fun.',
-    [
-      'Tap a badge to see how to earn it.',
-      'Gray badges are still waiting for you.',
-      'Once you earn a badge, you keep it.',
-      'Records, at the bottom, shows your best days and months.',
-    ],
-  ),
   'Repository': ('The list this source was installed from. Its updates come from there too.', []),
 };
 

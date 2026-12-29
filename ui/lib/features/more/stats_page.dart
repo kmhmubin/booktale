@@ -5,10 +5,11 @@ import 'package:material_ui/material_ui.dart';
 import '../../src/rust/api/library.dart' show BookItem;
 import '../../src/rust/api/stats.dart';
 import '../../theme/components.dart';
+import '../../theme/faq.dart' show helpButton;
 import '../../theme/paper.dart';
-import '../browse/setup_parts.dart' show InfoTitle;
 import '../library/library_page.dart' show BookCover, openBook;
 import 'badges.dart';
+import 'settings_help.dart' show statsFaq;
 import 'stats_cards.dart';
 import 'stats_charts.dart';
 import 'stats_extras.dart' show RecapBanner, showDailyGoalSheet;
@@ -338,8 +339,9 @@ class _StatsPageState extends State<StatsPage> {
   Widget build(BuildContext context) {
     final v = _v, o = _o, b = _b;
     final tablet = isTablet(context) && !SplitDetail.inside(context); // More's split detail is phone-wide
+    final help = helpButton(context, 'About Statistics', faq: statsFaq);
     if (v == null || o == null || b == null) {
-      return TitlePage(key: const Key('stats-page'), children: [const InfoTitle('Statistics', null)]);
+      return TitlePage(key: const Key('stats-page'), action: help, children: [pageTitle('Statistics')]);
     }
     final today = TodayCard(
       key: const Key('stats-goal'),
@@ -404,8 +406,9 @@ class _StatsPageState extends State<StatsPage> {
           ];
     return TitlePage(
       key: const Key('stats-page'),
+      action: help,
       children: [
-        InfoTitle('Statistics', library),
+        pageTitle('Statistics', library),
         for (final (i, c) in [const RecapBanner(), ...cards].indexed)
           Padding(
             // The banner brings its own gap, and only when it shows.

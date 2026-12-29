@@ -8,8 +8,9 @@ import 'package:vector_graphics/vector_graphics_compat.dart' show RenderingStrat
 import '../../src/rust/api/library.dart' show BookItem;
 import '../../src/rust/api/stats.dart';
 import '../../theme/components.dart';
+import '../../theme/faq.dart' show helpButton;
 import '../../theme/paper.dart';
-import '../browse/setup_parts.dart' show InfoTitle;
+import 'settings_help.dart' show badgesFaq;
 import 'stats_page.dart';
 
 const _screen = MethodChannel('booktale/screen');
@@ -285,7 +286,8 @@ class _BadgesPageState extends State<BadgesPage> {
   @override
   Widget build(BuildContext context) {
     final v = _v;
-    if (v == null) return TitlePage(key: const Key('badges-page'), children: [const InfoTitle('Badges', null)]);
+    final help = helpButton(context, 'About Badges', faq: badgesFaq);
+    if (v == null) return TitlePage(key: const Key('badges-page'), action: help, children: [pageTitle('Badges')]);
     final families = <String, List<BadgeItem>>{};
     for (final b in v.badges) {
       (families[b.info.family] ??= []).add(b);
@@ -297,8 +299,9 @@ class _BadgesPageState extends State<BadgesPage> {
     final tablet = isTablet(context) && !SplitDetail.inside(context);
     return TitlePage(
       key: const Key('badges-page'),
+      action: help,
       children: [
-        InfoTitle('Badges', '${v.badges.where((b) => b.earned).length} of ${v.badges.length} earned'),
+        pageTitle('Badges', '${v.badges.where((b) => b.earned).length} of ${v.badges.length} earned'),
         if (tablet)
           for (var i = 0; i < cards.length; i += 2)
             Padding(

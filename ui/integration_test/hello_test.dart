@@ -1441,9 +1441,9 @@ void main() {
     await tester.tap(find.byKey(const Key('more-stats')));
     await tester.pumpAndSettle();
     expect(find.byKey(const Key('stats-page')), findsOneWidget);
-    await tester.tap(find.byKey(const Key('info-Statistics')));
+    await tester.tap(find.byKey(const Key('help')));
     await tester.pumpAndSettle();
-    expect(find.byKey(const Key('about-card')), findsOneWidget);
+    expect(find.text('About Statistics'), findsOneWidget);
     await tester.binding.handlePopRoute();
     await tester.pumpAndSettle();
     // On a wide screen More's list stays beside it.
@@ -1480,9 +1480,9 @@ void main() {
     await tester.tap(find.byKey(const Key('stats-badges-all')));
     await tester.pumpAndSettle();
     expect(find.byKey(const Key('badges-page')), findsOneWidget);
-    await tester.tap(find.byKey(const Key('info-Badges')));
+    await tester.tap(find.byKey(const Key('help')));
     await tester.pumpAndSettle();
-    expect(find.byKey(const Key('about-card')), findsOneWidget);
+    expect(find.text('About Badges'), findsOneWidget);
     await tester.binding.handlePopRoute();
     await tester.pumpAndSettle();
     expect(find.byKey(const Key('badge-bookworm')), findsOneWidget);
