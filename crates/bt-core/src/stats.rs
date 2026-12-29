@@ -3,6 +3,8 @@
 //! Time is kept per local day and hour as the phone saw it when you read (`2026-11-28`, 21): the app passes its
 //! UTC offset with every record, so flying across timezones never moves or splits a day already read.
 
+use std::collections::HashMap;
+
 use rusqlite::params;
 use serde::{Deserialize, Serialize};
 
@@ -353,7 +355,159 @@ pub struct Milestone {
     pub book: Option<i64>,
 }
 
+/// Reading time of a genre and its novels, most first. Each novel counts under one genre ([Store::main_genres]).
+#[derive(Debug, Clone, PartialEq, Default)]
+pub struct GenreGroup {
+    pub name: String,
+    pub seconds: u32,
+    /// `(title, seconds)`.
+    pub novels: Vec<(String, u32)>,
+}
+
+/// Smaller genres and novels without tags.
+pub const OTHER: &str = "Other";
+
+/// How many novels of a genre you started, and how many of those you read past chapter 25.
+#[derive(Debug, Clone, PartialEq)]
+pub struct GenreKept {
+    pub name: String,
+    pub kept: u32,
+    pub started: u32,
+}
+
+/// The Overall half of Statistics: the last 14 weeks, and Genre Strength over everything.
+#[derive(Debug, Clone, PartialEq)]
+pub struct Overall {
+    /// A Monday; `days` runs from it to this Sunday.
+    pub from: i64,
+    pub days: Vec<u32>,
+    /// Seconds by hour of the day over the same days.
+    pub hours: [u32; 24],
+    pub strength: Vec<GenreKept>,
+}
+
+const VISIBLE: &str = "b.hidden_at IS NULL AND b.deleted_at IS NULL";
+
+/// A novel's tags from its JSON list: trimmed, no blanks, each once.
+fn tags(json: &str) -> Vec<String> {
+    let mut out: Vec<String> = Vec::new();
+    for g in serde_json::from_str::<Vec<String>>(json).unwrap_or_default() {
+        let g = g.trim();
+        if !g.is_empty() && !out.iter().any(|x| x.to_lowercase() == g.to_lowercase()) {
+            out.push(g.into());
+        }
+    }
+    out
+}
+
 impl Store {
+    /// The one genre each visible novel you read counts under: whichever of its tags you read most overall (sources
+    /// often list tags alphabetically, so the first one means nothing). Novels without tags are absent.
+    pub(crate) fn main_genres(&self) -> Result<HashMap<i64, String>> {
+        let mut st = self.conn.prepare(&format!(
+            "SELECT t.book_id, SUM(t.seconds), m.genres FROM reading_time t JOIN books b ON b.id = t.book_id
+             JOIN novel_meta m ON m.book_id = t.book_id WHERE {VISIBLE} GROUP BY t.book_id ORDER BY t.book_id"
+        ))?;
+        let novels: Vec<(i64, f64, Vec<String>)> = st
+            .query_map([], |r| Ok((r.get(0)?, r.get(1)?, tags(&r.get::<_, String>(2)?))))?
+            .collect::<rusqlite::Result<_>>()?;
+        // Lowercase tag -> (as first spelled, its share of the time).
+        let mut total: HashMap<String, (String, f64)> = HashMap::new();
+        for (_, secs, tags) in &novels {
+            for g in tags {
+                total.entry(g.to_lowercase()).or_insert_with(|| (g.clone(), 0.0)).1 += secs / tags.len() as f64;
+            }
+        }
+        Ok(novels
+            .into_iter()
+            .filter_map(|(id, _, tags)| {
+                let best = tags.iter().map(|g| &total[&g.to_lowercase()]).min_by(|a, b| b.1.total_cmp(&a.1).then_with(|| a.0.cmp(&b.0)))?;
+                Some((id, best.0.clone()))
+            })
+            .collect())
+    }
+
+    /// Where the hours between two days went: the four most read genres, then Other.
+    pub fn genre_groups(&self, from: i64, to: i64) -> Result<Vec<GenreGroup>> {
+        let main = self.main_genres()?;
+        let mut st = self.conn.prepare(&format!(
+            "SELECT t.book_id, b.title, SUM(t.seconds) s FROM reading_time t JOIN books b ON b.id = t.book_id
+             WHERE t.day BETWEEN ?1 AND ?2 AND {VISIBLE} GROUP BY t.book_id HAVING s > 0 ORDER BY s DESC, b.title"
+        ))?;
+        let rows = st.query_map(params![day_name(from), day_name(to)], |r| Ok((r.get::<_, i64>(0)?, r.get(1)?, r.get(2)?)))?;
+        let mut groups: Vec<GenreGroup> = Vec::new();
+        let mut other = GenreGroup { name: OTHER.into(), ..Default::default() };
+        for row in rows {
+            let (id, title, secs): (i64, String, u32) = row?;
+            let group = match main.get(&id).filter(|g| !g.eq_ignore_ascii_case(OTHER)) {
+                None => &mut other,
+                Some(name) => {
+                    let i = groups.iter().position(|g| g.name == *name).unwrap_or_else(|| {
+                        groups.push(GenreGroup { name: name.clone(), ..Default::default() });
+                        groups.len() - 1
+                    });
+                    &mut groups[i]
+                }
+            };
+            group.seconds += secs;
+            group.novels.push((title, secs));
+        }
+        groups.sort_by(|a, b| b.seconds.cmp(&a.seconds).then_with(|| a.name.cmp(&b.name)));
+        for g in groups.split_off(groups.len().min(4)) {
+            other.seconds += g.seconds;
+            other.novels.extend(g.novels);
+        }
+        other.novels.sort_by(|a, b| b.1.cmp(&a.1).then_with(|| a.0.cmp(&b.0)));
+        if other.seconds > 0 {
+            groups.push(other);
+        }
+        Ok(groups)
+    }
+
+    pub fn overall(&self, today: i64) -> Result<Overall> {
+        let monday = today - (today + 3).rem_euclid(7); // 1970-01-01 was a Thursday
+        let (from, to) = (monday - 7 * 13, monday + 6);
+        let mut hours = [0u32; 24];
+        let mut st = self.conn.prepare("SELECT hour, SUM(seconds) FROM reading_time WHERE day BETWEEN ?1 AND ?2 GROUP BY hour")?;
+        for row in st.query_map(params![day_name(from), day_name(to)], |r| Ok((r.get::<_, u32>(0)?, r.get::<_, u32>(1)?)))? {
+            let (h, s) = row?;
+            hours[h as usize % 24] += s;
+        }
+        // Genre Strength: a novel counts under each of its tags. Up to 25 chapters it can't pass chapter 25.
+        let mut st = self.conn.prepare(&format!(
+            "SELECT m.genres, MAX(c.chapter_index) >= 25 FROM chapter_reads r JOIN chapters c ON c.id = r.chapter_id
+             JOIN books b ON b.id = r.book_id JOIN novel_meta m ON m.book_id = r.book_id
+             WHERE {VISIBLE} AND b.total_chapters > 25 GROUP BY r.book_id ORDER BY r.book_id"
+        ))?;
+        let mut strength: Vec<GenreKept> = Vec::new();
+        for row in st.query_map([], |r| Ok((r.get::<_, String>(0)?, r.get::<_, bool>(1)?)))? {
+            let (json, kept) = row?;
+            for name in tags(&json) {
+                let i = strength.iter().position(|g| g.name.to_lowercase() == name.to_lowercase()).unwrap_or_else(|| {
+                    strength.push(GenreKept { name, kept: 0, started: 0 });
+                    strength.len() - 1
+                });
+                strength[i].started += 1;
+                strength[i].kept += u32::from(kept);
+            }
+        }
+        strength.retain(|g| g.started >= 3);
+        strength.sort_by(|a, b| b.started.cmp(&a.started).then_with(|| a.name.cmp(&b.name)));
+        strength.truncate(6);
+        Ok(Overall { from, days: self.seconds_by_day(from, to)?, hours, strength })
+    }
+
+    /// Seconds a chapter takes you, over the last 28 days; `None` under five chapters.
+    pub fn pace(&self, today: i64) -> Result<Option<u32>> {
+        let chapters: u32 = self.conn.query_row(
+            "SELECT COUNT(*) FROM chapter_reads WHERE day BETWEEN ?1 AND ?2",
+            params![day_name(today - 27), day_name(today)],
+            |r| r.get(0),
+        )?;
+        let seconds: u32 = self.seconds_by_day(today - 27, today)?.iter().sum();
+        Ok((chapters >= 5 && seconds > 0).then(|| (seconds / chapters).max(1)))
+    }
+
     /// Visible books of `ids`, in order.
     fn visible(&self, ids: Vec<i64>) -> Result<Vec<i64>> {
         let mut out = Vec::new();
@@ -573,7 +727,7 @@ impl Store {
             seconds: p.seconds,
             finished,
             longest_streak: longest,
-            top_genre: p.genres.first().map(|g| g.0.clone()),
+            top_genre: self.genre_groups(from, to)?.into_iter().find(|g| g.name != OTHER).map(|g| g.name),
             most_read,
             top_books: p.most_read.iter().take(3).map(|m| m.0).collect(),
             weeks,
@@ -672,6 +826,85 @@ mod tests {
             store.import_reading(day * DAY + 12 * 3600, book, 1800, 0).unwrap();
         }
         assert_eq!(store.seconds_by_day(day, day).unwrap(), [1800]);
+    }
+
+    /// A TXT novel of `chapters` chapters with these tags (JSON).
+    fn tagged(store: &mut Store, name: &str, chapters: usize, genres: &str) -> i64 {
+        let text: String = (1..=chapters).map(|i| format!("Chapter {i}\n\n{name} says {i}.\n\n")).collect();
+        let id = store.import_bytes(&format!("{name}.txt"), text.as_bytes()).unwrap();
+        store.conn.execute("INSERT INTO novel_meta(book_id, genres, fetched_at) VALUES (?1, ?2, 0)", params![id, genres]).unwrap();
+        id
+    }
+
+    #[test]
+    fn each_novel_counts_under_its_most_read_genre() {
+        let (_d, mut store, _) = store();
+        let day = days_from_civil(2026, 12, 1);
+        let a = tagged(&mut store, "A", 2, r#"["Action","Fantasy"]"#);
+        let b = tagged(&mut store, "B", 2, r#"["fantasy"]"#);
+        let c = tagged(&mut store, "C", 2, "[]");
+        for (id, secs) in [(a, 900), (b, 1800), (c, 600)] {
+            store.record_reading_at(day * DAY, id, secs, 0).unwrap();
+        }
+        let g = store.genre_groups(day, day).unwrap();
+        assert_eq!(g.iter().map(|g| (g.name.as_str(), g.seconds)).collect::<Vec<_>>(), [("Fantasy", 2700), ("Other", 600)]);
+        assert_eq!(g[0].novels, [("B".to_string(), 1800), ("A".to_string(), 900)]);
+        assert_eq!(store.recap(day, day + 30, day - 30).unwrap().top_genre.as_deref(), Some("Fantasy"), "the recap agrees");
+        store.conn.execute("UPDATE books SET hidden_at = 1 WHERE id = ?1", [b]).unwrap();
+        let g = store.genre_groups(day, day).unwrap();
+        assert_eq!((g[0].name.as_str(), g[0].seconds), ("Action", 900), "a tie goes by name; hidden novels stay out");
+    }
+
+    #[test]
+    fn small_genres_fold_into_other_last() {
+        let (_d, mut store, _) = store();
+        let day = days_from_civil(2026, 12, 1);
+        for (i, g) in ["Drama", "Comedy", "Horror", "Mystery", "Romance", "Other"].iter().enumerate() {
+            let id = tagged(&mut store, g, 1, &format!("[\"{g}\"]"));
+            store.record_reading_at(day * DAY, id, 600 - 100 * i as u32, 0).unwrap();
+        }
+        let g = store.genre_groups(day, day).unwrap();
+        assert_eq!(g.len(), 5);
+        assert_eq!((g[0].name.as_str(), g[4].name.as_str(), g[4].seconds, g[4].novels.len()), ("Drama", "Other", 300, 2));
+    }
+
+    #[test]
+    fn overall_covers_fourteen_weeks_and_strength_ignores_short_novels() {
+        let (_d, mut store, book) = store();
+        let today = days_from_civil(2026, 12, 29);
+        let outside = days_from_civil(2026, 9, 27);
+        store.record_reading_at(today * DAY + 21 * 3600, book, 600, 0).unwrap();
+        store.record_reading_at(outside * DAY + 21 * 3600, book, 600, 0).unwrap();
+        for (name, chapters, upto) in [("A", 30, 26), ("B", 30, 25), ("C", 30, 1), ("D", 10, 10)] {
+            let id = tagged(&mut store, name, chapters, r#"["Fantasy","Rare"]"#);
+            for c in store.chapters(id).unwrap().iter().take(upto) {
+                store.record_chapter_read_at(today * DAY, c.id, 0).unwrap();
+            }
+            if name != "A" {
+                store.conn.execute(r#"UPDATE novel_meta SET genres = '["fantasy"]' WHERE book_id = ?1"#, [id]).unwrap();
+            }
+        }
+        let o = store.overall(today).unwrap();
+        assert_eq!((o.from, o.days.len()), (days_from_civil(2026, 9, 28), 98));
+        assert_eq!((o.days.iter().sum::<u32>(), o.hours[21]), (600, 600));
+        assert_eq!(o.strength, [GenreKept { name: "Fantasy".into(), kept: 1, started: 3 }]);
+    }
+
+    #[test]
+    fn pace_needs_five_chapters_in_28_days() {
+        let (_d, mut store, _) = store();
+        let today = days_from_civil(2026, 12, 29);
+        let id = tagged(&mut store, "A", 6, "[]");
+        let ch = store.chapters(id).unwrap();
+        store.record_chapter_read_at((today - 28) * DAY, ch[5].id, 0).unwrap(); // too long ago
+        store.record_reading_at(today * DAY, id, 2400, 0).unwrap();
+        for c in &ch[..4] {
+            store.record_chapter_read_at(today * DAY, c.id, 0).unwrap();
+        }
+        assert_eq!(store.pace(today).unwrap(), None);
+        store.record_chapter_read_at((today - 27) * DAY, ch[4].id, 0).unwrap();
+        store.record_reading_at((today - 27) * DAY, id, 600, 0).unwrap();
+        assert_eq!(store.pace(today).unwrap(), Some(600));
     }
 
     #[test]
