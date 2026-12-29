@@ -17,8 +17,11 @@ double _text(
   double maxWidth = double.infinity,
   TextScaler scaler = TextScaler.noScaling,
 }) {
-  TextPainter lay(TextStyle st) =>
-      TextPainter(text: TextSpan(text: s, style: st), textDirection: TextDirection.ltr, textScaler: scaler)..layout();
+  TextPainter lay(TextStyle st) => TextPainter(
+    text: TextSpan(text: s, style: st),
+    textDirection: TextDirection.ltr,
+    textScaler: scaler,
+  )..layout();
   var p = lay(style);
   if (p.width > maxWidth) p = lay(style.copyWith(fontSize: style.fontSize! * maxWidth / p.width));
   p.paint(canvas, at - Offset(p.width * align, 0));
@@ -70,7 +73,10 @@ class _HoursCardState extends State<HoursCard> {
     }
   }
 
-  String _share(GenreGroupView g) => '${(g.seconds * 100 / _total).round()}%';
+  String _share(GenreGroupView g) {
+    final n = (g.seconds * 100 / _total).round();
+    return n == 0 ? '<1%' : '$n%';
+  }
 
   @override
   Widget build(BuildContext context) {
@@ -102,20 +108,35 @@ class _HoursCardState extends State<HoursCard> {
         children: [
           head,
           const SizedBox(height: 3),
-          Text(
-            at != null
-                ? '${_share(at)} of your time went to ${_isOther(at) ? 'other novels' : at.name}.'
-                : top == null
-                ? ''
-                : 'Most read: $top',
-            maxLines: 2,
-            overflow: TextOverflow.ellipsis,
-            style: StatTxt.line,
-          ),
+          // Always one line: a title may be cut, a genre shrinks to fit.
+          if (at == null)
+            Text(
+              top == null ? '' : 'Most read: $top',
+              maxLines: 1,
+              overflow: TextOverflow.ellipsis,
+              style: StatTxt.line,
+            )
+          else
+            Stack(
+              children: [
+                Text('', style: StatTxt.line),
+                Positioned.fill(
+                  child: FittedBox(
+                    fit: BoxFit.scaleDown,
+                    alignment: Alignment.centerLeft,
+                    child: Text(
+                      '${_share(at).replaceFirst('<', 'Less than ')} of your time went to '
+                      '${_isOther(at) ? 'other novels' : at.name}.',
+                      style: StatTxt.line,
+                    ),
+                  ),
+                ),
+              ],
+            ),
           const SizedBox(height: 16),
           LayoutBuilder(
             builder: (context, c) {
-              final size = min(180.0, c.maxWidth * .56);
+              final size = min(180.0, c.maxWidth * .5);
               final k = size / 180;
               return Row(
                 children: [
@@ -129,7 +150,9 @@ class _HoursCardState extends State<HoursCard> {
                       child: SizedBox.square(
                         dimension: size,
                         child: TweenAnimationBuilder<List<double>>(
-                          tween: _ListTween([for (var i = 0; i < _groups.length; i++) _at == null || _at == i ? 1 : .22]),
+                          tween: _ListTween([
+                            for (var i = 0; i < _groups.length; i++) _at == null || _at == i ? 1 : .22,
+                          ]),
                           duration: Motion.quick,
                           builder: (context, dim, child) =>
                               CustomPaint(painter: _GenreRing(_groups, _total, dim, Paper.t), child: child),
@@ -154,24 +177,18 @@ class _HoursCardState extends State<HoursCard> {
                   ),
                   const SizedBox(width: 14),
                   Expanded(
-                    child: ConstrainedBox(
-                      constraints: BoxConstraints(minHeight: size),
-                      child: AnimatedSwitcher(
-                        duration: Motion.quick,
-                        child: Column(
-                          key: ValueKey(_at),
-                          mainAxisAlignment: MainAxisAlignment.center,
-                          crossAxisAlignment: CrossAxisAlignment.stretch,
-                          mainAxisSize: MainAxisSize.min,
-                          children: at == null
-                              ? [for (final (i, g) in _groups.indexed) _legend(g, i)]
-                              : [
-                                  for (final n in at.novels.take(3)) _novel(n.title, n.seconds),
-                                  if (at.novels.length > 3)
-                                    _novel('${at.novels.length - 3} more', at.novels.skip(3).fold(0, (n, x) => n + x.seconds)),
-                                ],
-                        ),
+                    child: AnimatedSwitcher(
+                      duration: Motion.quick,
+                      // As tall as the longest list, so picking a genre moves nothing below.
+                      layoutBuilder: (now, before) => Stack(
+                        alignment: Alignment.centerLeft,
+                        children: [
+                          IndexedStack(index: null, children: [_list(null), for (final g in _groups) _list(g)]),
+                          ...before,
+                          ?now,
+                        ],
                       ),
+                      child: KeyedSubtree(key: ValueKey(_at), child: _list(at)),
                     ),
                   ),
                 ],
@@ -187,6 +204,19 @@ class _HoursCardState extends State<HoursCard> {
       ),
     );
   }
+
+  /// Every genre, or the novels of one.
+  Widget _list(GenreGroupView? g) => Column(
+    crossAxisAlignment: CrossAxisAlignment.stretch,
+    mainAxisSize: MainAxisSize.min,
+    children: g == null
+        ? [for (final (i, g) in _groups.indexed) _legend(g, i)]
+        : [
+            for (final n in g.novels.take(3)) _novel(n.title, n.seconds),
+            if (g.novels.length > 3)
+              _novel('${g.novels.length - 3} more', g.novels.skip(3).fold(0, (n, x) => n + x.seconds)),
+          ],
+  );
 
   Widget _legend(GenreGroupView g, int i) => Semantics(
     button: true,
@@ -204,7 +234,11 @@ class _HoursCardState extends State<HoursCard> {
             ),
             const SizedBox(width: 8),
             Expanded(
-              child: Text(g.name, maxLines: 1, overflow: TextOverflow.ellipsis, style: Txt.subhead),
+              child: FittedBox(
+                fit: BoxFit.scaleDown,
+                alignment: Alignment.centerLeft,
+                child: Text(g.name, maxLines: 1, style: Txt.subhead),
+              ),
             ),
             const SizedBox(width: 4),
             Text(_share(g), style: Txt.subhead.copyWith(color: Paper.fg2)),
@@ -219,7 +253,12 @@ class _HoursCardState extends State<HoursCard> {
     child: Column(
       crossAxisAlignment: CrossAxisAlignment.start,
       children: [
-        Text(title, maxLines: 1, overflow: TextOverflow.ellipsis, style: Txt.novelTitleS.copyWith(fontSize: 14, height: 17 / 14)),
+        Text(
+          title,
+          maxLines: 1,
+          overflow: TextOverflow.ellipsis,
+          style: Txt.novelTitleS.copyWith(fontSize: 14, height: 17 / 14),
+        ),
         const SizedBox(height: 2),
         Text(hoursMinutes(seconds), style: StatTxt.small),
       ],
@@ -256,7 +295,8 @@ class _GenreRing extends CustomPainter {
       ..strokeWidth = 2
       ..color = theme.raised;
     void slice(double from, double sweep, double inner, double outer, Color color) {
-      final a = Rect.fromCircle(center: Offset.zero, radius: outer), b = Rect.fromCircle(center: Offset.zero, radius: inner);
+      final a = Rect.fromCircle(center: Offset.zero, radius: outer),
+          b = Rect.fromCircle(center: Offset.zero, radius: inner);
       if (sweep > 2 * pi - .001) {
         // A full turn has no edges.
         canvas.drawPath(
@@ -327,11 +367,14 @@ class RhythmCard extends StatelessWidget {
   Widget build(BuildContext context) {
     final read = o.days.where((s) => s > 0).length;
     final known = read >= 7;
-    final byDay = [for (var d = 0; d < 7; d++) [for (var i = d; i < o.days.length; i += 7) o.days[i]].fold(0, (a, b) => a + b)];
+    final byDay = [
+      for (var d = 0; d < 7; d++) [for (var i = d; i < o.days.length; i += 7) o.days[i]].fold(0, (a, b) => a + b),
+    ];
     final top = known ? byDay.indexOf(byDay.reduce(max)) : null;
     final total = max(1, o.hours.fold(0, (a, b) => a + b));
     final shares = [
-      for (final (_, a, b) in _parts) ([for (var h = a; h < b; h++) o.hours[h % 24]].fold(0, (x, y) => x + y) * 100 / total).round(),
+      for (final (_, a, b) in _parts)
+        ([for (var h = a; h < b; h++) o.hours[h % 24]].fold(0, (x, y) => x + y) * 100 / total).round(),
     ];
     final window = bestWindow(o.hours);
     final scaler = _scaler(context);
@@ -392,7 +435,8 @@ class RhythmCard extends StatelessWidget {
             ),
             const SizedBox(height: 10),
             Semantics(
-              label: 'Share of reading: ${[for (final (i, p) in _parts.indexed) '${p.$1.toLowerCase()} ${shares[i]}%'].join(', ')}',
+              label:
+                  'Share of reading: ${[for (final (i, p) in _parts.indexed) '${p.$1.toLowerCase()} ${shares[i]}%'].join(', ')}',
               child: CustomPaint(
                 key: const Key('rhythm-curve'),
                 size: Size(double.infinity, 96 + 38 * k),
@@ -488,11 +532,7 @@ class _Curve extends CustomPainter {
     final hw = size.width / 24, peak = hours.reduce(max);
     final edge = (hours[4] + hours[5]) / 2;
     Offset at(double x, num v) => Offset(x, base - 76 * v / peak);
-    final p = [
-      at(0, edge),
-      for (var i = 0; i < 24; i++) at((i + .5) * hw, hours[(i + 5) % 24]),
-      at(size.width, edge),
-    ];
+    final p = [at(0, edge), for (var i = 0; i < 24; i++) at((i + .5) * hw, hours[(i + 5) % 24]), at(size.width, edge)];
     // Monotone cubic: never dips under zero or rises above a real hour.
     final d = [for (var i = 0; i + 1 < p.length; i++) (p[i + 1].dy - p[i].dy) / (p[i + 1].dx - p[i].dx)];
     final m = [
@@ -503,7 +543,14 @@ class _Curve extends CustomPainter {
     final line = Path()..moveTo(p.first.dx, p.first.dy);
     for (var i = 0; i < d.length; i++) {
       final w = (p[i + 1].dx - p[i].dx) / 3;
-      line.cubicTo(p[i].dx + w, p[i].dy + m[i] * w, p[i + 1].dx - w, p[i + 1].dy - m[i + 1] * w, p[i + 1].dx, p[i + 1].dy);
+      line.cubicTo(
+        p[i].dx + w,
+        p[i].dy + m[i] * w,
+        p[i + 1].dx - w,
+        p[i + 1].dy - m[i + 1] * w,
+        p[i + 1].dx,
+        p[i + 1].dy,
+      );
     }
     final area = Path.from(line)
       ..lineTo(size.width, base)
@@ -531,19 +578,30 @@ class _Curve extends CustomPainter {
     final dash = Paint()
       ..strokeWidth = 1
       ..color = theme.fg2.withValues(alpha: .28);
+    // One size for all four names: the largest at which each fits its part.
+    final bold = weight(Txt.caption, 600);
+    final fit = [
+      for (final (name, a, b) in _parts)
+        (x(b) - x(a) - 8) /
+            (TextPainter(
+              text: TextSpan(text: name, style: bold),
+              textDirection: TextDirection.ltr,
+              textScaler: scaler,
+            )..layout()).width,
+    ].reduce(min);
+    final label = bold.copyWith(fontSize: bold.fontSize! * min(1, fit));
     for (final (i, (name, a, b)) in _parts.indexed) {
       for (var y = 8.0; i > 0 && y < base; y += 6) {
         canvas.drawLine(Offset(x(a), y), Offset(x(a), y + 2), dash);
       }
       final color = i == best ? theme.fg : theme.fg2;
-      final mid = (x(a) + x(b)) / 2, room = x(b) - x(a) - 2;
+      final mid = (x(a) + x(b)) / 2, room = x(b) - x(a) - 8;
       final h = _text(
         canvas,
         name,
         Offset(mid, 96),
-        weight(Txt.caption, i == best ? 600 : 500).copyWith(color: color),
+        weight(label, i == best ? 600 : 500).copyWith(color: color),
         align: .5,
-        maxWidth: room,
         scaler: scaler,
       );
       _text(
@@ -580,7 +638,10 @@ class StrengthCard extends StatelessWidget {
           children: [
             const CardHead('Genre Strength'),
             const SizedBox(height: 6),
-            Text('Start a few more novels to see which genres hold you.', style: Txt.subhead.copyWith(color: Paper.fg2)),
+            Text(
+              'Start a few more novels to see which genres hold you.',
+              style: Txt.subhead.copyWith(color: Paper.fg2),
+            ),
           ],
         ),
       );
@@ -656,7 +717,11 @@ class _Radar extends CustomPainter {
       final top = g == best;
       canvas.drawCircle(at(i, share(i)), top ? 5.5 : 3.5, Paint()..color = theme.accent);
       final p = at(i, r + 10), side = p.dx - mid.dx;
-      final align = side.abs() < 2 ? .5 : side > 0 ? 0.0 : 1.0;
+      final align = side.abs() < 2
+          ? .5
+          : side > 0
+          ? 0.0
+          : 1.0;
       // Two lines: above the top corner, below a bottom one, beside the rest.
       final down = (p.dy - mid.dy) / (r + 10);
       final y = p.dy - line * (1 - down);

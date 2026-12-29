@@ -141,7 +141,10 @@ class CardHead extends StatelessWidget {
           key: linkKey,
           behavior: HitTestBehavior.opaque,
           onTap: onLink,
-          child: Padding(padding: const EdgeInsets.symmetric(vertical: 4), child: Text(link!, style: StatTxt.link)),
+          child: Padding(
+            padding: const EdgeInsets.symmetric(vertical: 4),
+            child: Text(link!, style: StatTxt.link),
+          ),
         ),
     ],
   );
@@ -305,7 +308,11 @@ class _StatsPageState extends State<StatsPage> {
   }
 
   Future<void> _load() async {
-    final (_, o, b) = await (_loadPeriod(), statsOverall(offsetMinutes: tzOffset), statsBadges(offsetMinutes: tzOffset)).wait;
+    final (_, o, b) = await (
+      _loadPeriod(),
+      statsOverall(offsetMinutes: tzOffset),
+      statsBadges(offsetMinutes: tzOffset),
+    ).wait;
     if (mounted) {
       setState(() {
         _o = o;
@@ -324,8 +331,7 @@ class _StatsPageState extends State<StatsPage> {
     if (await showDailyGoalSheet(context, _v!.goalMinutes)) _load();
   }
 
-  Future<void> _push(Widget page) =>
-      SplitDetail.navigator(context).push(MaterialPageRoute<void>(builder: (_) => page));
+  Future<void> _push(Widget page) => SplitDetail.navigator(context).push(MaterialPageRoute<void>(builder: (_) => page));
 
   @override
   Widget build(BuildContext context) {
@@ -350,7 +356,11 @@ class _StatsPageState extends State<StatsPage> {
     final time = TimeCard(key: const Key('stats-chart'), v: v, range: v.range);
     final hours = v.mostRead.isEmpty
         ? null
-        : HoursCard(key: const Key('stats-hours'), v: v, onAll: () => _push(MostReadPage(range: _range)));
+        : HoursCard(
+            key: const Key('stats-hours'),
+            v: v,
+            onAll: () => _push(MostReadPage(range: _range)),
+          );
     final badges = BadgesCard(
       key: const Key('stats-badges'),
       badges: b.badges,

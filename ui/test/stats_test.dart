@@ -7,6 +7,7 @@ import 'package:booktale/features/more/stats_charts.dart';
 import 'package:booktale/src/rust/api/library.dart' show BookItem;
 import 'package:booktale/src/rust/api/stats.dart';
 import 'package:booktale/theme/paper.dart';
+import 'package:flutter/rendering.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:material_ui/material_ui.dart';
 
@@ -31,13 +32,29 @@ StatsView view({
   List<StatsBar> bars = const [],
 }) => StatsView(
   range: StatsRange.month,
-  today: today, from: today - 28, to: today + 2, libraryCounts: Uint32List.fromList([212, 148, 61, 0]),
-  todaySeconds: today_, goalMinutes: goal, streak: 25, bestStreak: 25, restUsed: 1,
-  week: const [], bars: bars, seconds: seconds, previousSeconds: before, daysSoFar: 29,
-  chapters: chapters, novels: 14, words: BigInt.from(1100000), mostRead: mostRead,
-  daysRead: 20, listened: listened,
+  today: today,
+  from: today - 28,
+  to: today + 2,
+  libraryCounts: Uint32List.fromList([212, 148, 61, 0]),
+  todaySeconds: today_,
+  goalMinutes: goal,
+  streak: 25,
+  bestStreak: 25,
+  restUsed: 1,
+  week: const [],
+  bars: bars,
+  seconds: seconds,
+  previousSeconds: before,
+  daysSoFar: 29,
+  chapters: chapters,
+  novels: 14,
+  words: BigInt.from(1100000),
+  mostRead: mostRead,
+  daysRead: 20,
+  listened: listened,
   lastDays: [_day(6, 'rest'), for (var i = 5; i > 1; i--) _day(i, 'done'), _day(1, 'rest'), _day(0, 'open')],
-  paceSeconds: pace, genreGroups: genres,
+  paceSeconds: pace,
+  genreGroups: genres,
 );
 
 GenreGroupView genre(String name, List<(String, int)> novels) => GenreGroupView(
@@ -51,11 +68,25 @@ final sampleGenres = [
   genre('Cultivation', [('Ninth Gate Sect', 30000), ('A Quiet Regression', 9600)]),
   genre('Mystery', [('The Paper Dragon', 14400), ('Clockwork Orchard', 9000)]),
   genre('Romance', [('Winter Court', 9000), ('River Sutra', 5400)]),
-  genre('Other', [('Moon Over Vale', 7200), ('Iron Lotus', 5400), ('Deep Archive', 3600), ('Old Star Inn', 1800), ('Glass Empire', 1800)]),
+  genre('Other', [
+    ('Moon Over Vale', 7200),
+    ('Iron Lotus', 5400),
+    ('Deep Archive', 3600),
+    ('Old Star Inn', 1800),
+    ('Glass Empire', 1800),
+  ]),
 ];
 
 BookItem book(int id, String title) => BookItem(
-  id: id, title: title, totalChapters: 10, addedAt: 0, latestChapterAt: 0, unread: 0, downloaded: false, pdf: false, pdfAsText: false,
+  id: id,
+  title: title,
+  totalChapters: 10,
+  addedAt: 0,
+  latestChapterAt: 0,
+  unread: 0,
+  downloaded: false,
+  pdf: false,
+  pdfAsText: false,
 );
 
 /// 14 weeks from Monday, September 28: `seconds(i)` read on day i, none after today.
@@ -83,7 +114,11 @@ Widget host(Widget child, {double width = 390, double text = 1}) => MaterialApp(
   home: MediaQuery(
     data: MediaQueryData(size: Size(width, 900), textScaler: TextScaler.linear(text)),
     child: Material(
-      child: SingleChildScrollView(child: Center(child: SizedBox(width: width - 32, child: child))),
+      child: SingleChildScrollView(
+        child: Center(
+          child: SizedBox(width: width - 32, child: child),
+        ),
+      ),
     ),
   ),
 );
@@ -133,7 +168,12 @@ void main() {
         ['finisher', 'cat-nap', 'bookworm'],
       );
       expect(
-        ids([badge('explorer', 5, 25), badge('weekender', 5, 8), badge('month', 29, 30), badge('marathon', 1, 1, earned: true, day: 1)]),
+        ids([
+          badge('explorer', 5, 25),
+          badge('weekender', 5, 8),
+          badge('month', 29, 30),
+          badge('marathon', 1, 1, earned: true, day: 1),
+        ]),
         ['marathon', 'weekender', 'explorer'],
       );
     });
@@ -146,7 +186,10 @@ void main() {
         Paper.t = theme;
         for (final earned in [true, false]) {
           await t.pumpWidget(
-            host(Wrap(children: [for (final b in badgeCatalog) BadgeStamp(b.id, size: 102, earned: earned)]), width: 780),
+            host(
+              Wrap(children: [for (final b in badgeCatalog) BadgeStamp(b.id, size: 102, earned: earned)]),
+              width: 780,
+            ),
           );
           await t.runAsync(() => Future<void>.delayed(const Duration(milliseconds: 300)));
           await t.pump();
@@ -158,7 +201,24 @@ void main() {
     });
 
     testWidgets('the card says what is next', (t) async {
-      await t.pumpWidget(host(BadgesCard(badges: [badge('weekender', 5, 8), badge('month', 29, 30), badge('explorer', 3, 25), badge('finisher', 4, 10), badge('cat-nap', 1, 1, earned: true), badge('binge', 50, 50, earned: true), badge('marathon', 1, 1, earned: true)], onAll: () {}), width: 320, text: 1.3));
+      await t.pumpWidget(
+        host(
+          BadgesCard(
+            badges: [
+              badge('weekender', 5, 8),
+              badge('month', 29, 30),
+              badge('explorer', 3, 25),
+              badge('finisher', 4, 10),
+              badge('cat-nap', 1, 1, earned: true),
+              badge('binge', 50, 50, earned: true),
+              badge('marathon', 1, 1, earned: true),
+            ],
+            onAll: () {},
+          ),
+          width: 320,
+          text: 1.3,
+        ),
+      );
       expect(find.text('3 more weekends to Weekender'), findsOneWidget);
       expect(t.takeException(), isNull);
       await t.pumpWidget(host(BadgesCard(badges: [for (final b in badgeCatalog) badge(b.id, 0, 5)], onAll: () {})));
@@ -191,10 +251,13 @@ void main() {
     });
 
     test('the two hours you read most, also across midnight', () {
-      expect(
-        [21, 23, 11, 10, 22].map((h) => windowWords(h).replaceAll('\u00a0', ' ')),
-        ['9 to 11 pm', '11 pm to 1 am', '11 am to 1 pm', '10 am to 12 pm', '10 pm to 12 am'],
-      );
+      expect([21, 23, 11, 10, 22].map((h) => windowWords(h).replaceAll('\u00a0', ' ')), [
+        '9 to 11 pm',
+        '11 pm to 1 am',
+        '11 am to 1 pm',
+        '10 am to 12 pm',
+        '10 pm to 12 am',
+      ]);
       expect(bestWindow(List.filled(24, 0)), isNull);
       expect(bestWindow([5, for (var h = 1; h < 23; h++) 1, 5]), 23);
       expect(bestWindow(overall((_) => 60).hours), 21);
@@ -206,18 +269,36 @@ void main() {
         const StatsBar(label: '8–14', seconds: 0, now: false),
         const StatsBar(label: '29–31', seconds: 1320, now: true),
       ];
-      await t.pumpWidget(host(TimeCard(v: view(seconds: 39120, chapters: 9, bars: bars), range: StatsRange.month)));
+      await t.pumpWidget(
+        host(
+          TimeCard(
+            v: view(seconds: 39120, chapters: 9, bars: bars),
+            range: StatsRange.month,
+          ),
+        ),
+      );
       expect(find.text('10h 30m'), findsOneWidget);
       expect(find.text('so far'), findsOneWidget);
       expect(find.text('Week by week'), findsOneWidget);
       expect(find.text('days read'), findsOneWidget);
-      await t.pumpWidget(host(TimeCard(v: view(seconds: 39120, listened: 21900, bars: [bars.last]), range: StatsRange.month)));
+      await t.pumpWidget(
+        host(
+          TimeCard(
+            v: view(seconds: 39120, listened: 21900, bars: [bars.last]),
+            range: StatsRange.month,
+          ),
+        ),
+      );
       expect(find.text('22m'), findsOneWidget, reason: 'the only bar is the highest: it shows its value');
       expect(find.text('listened'), findsOneWidget);
     });
 
     testWidgets('tapping a genre shows its novels, tapping the middle goes back', (t) async {
-      final v = view(seconds: 165600, genres: sampleGenres, mostRead: [MostRead(book: book(1, 'Tower of Small Hours'), seconds: 33000)]);
+      final v = view(
+        seconds: 165600,
+        genres: sampleGenres,
+        mostRead: [MostRead(book: book(1, 'Tower of Small Hours'), seconds: 33000)],
+      );
       await t.pumpWidget(host(HoursCard(v: v, onAll: () {})));
       expect(find.text('Most read: Tower of Small Hours'), findsOneWidget);
       expect(find.text('14'), findsOneWidget);
@@ -234,16 +315,54 @@ void main() {
       await t.pumpAndSettle();
       expect(find.text('12% of your time went to other novels.'), findsOneWidget);
       expect(find.text('2 more'), findsOneWidget, reason: 'three novels, then the other two together');
-      await t.pumpWidget(host(HoursCard(v: view(seconds: 60, genres: [sampleGenres[1]], mostRead: v.mostRead), onAll: () {})));
+      await t.pumpWidget(
+        host(
+          HoursCard(
+            v: view(seconds: 60, genres: [sampleGenres[1]], mostRead: v.mostRead),
+            onAll: () {},
+          ),
+        ),
+      );
       await t.pumpAndSettle();
       expect(find.text('Most read: Tower of Small Hours'), findsOneWidget, reason: 'a new period starts unpicked');
+    });
+
+    testWidgets('genre names show whole, and a sliver is not 0%', (t) async {
+      final v = view(
+        seconds: 60100,
+        genres: [
+          genre('Cultivation', [('A', 60000)]),
+          genre('Other', [('B', 100)]),
+        ],
+      );
+      await t.pumpWidget(host(HoursCard(v: v, onAll: () {}), width: 328));
+      final name = t.renderObject<RenderParagraph>(find.text('Cultivation', findRichText: true).last);
+      expect(name.didExceedMaxLines, isFalse);
+      expect(find.text('<1%'), findsOneWidget);
+      await t.tap(find.text('Other'));
+      await t.pumpAndSettle();
+      expect(find.text('Less than 1% of your time went to other novels.'), findsOneWidget);
+    });
+
+    testWidgets('tapping a genre keeps the card its size', (t) async {
+      final v = view(seconds: 60100, genres: sampleGenres.skip(2).toList());
+      await t.pumpWidget(host(HoursCard(v: v, onAll: () {}), width: 328));
+      final before = t.getSize(find.byType(HoursCard));
+      await t.tap(find.text('Other'));
+      await t.pumpAndSettle();
+      expect(find.text('2 more'), findsOneWidget);
+      expect(t.getSize(find.byType(HoursCard)), before);
     });
 
     testWidgets('novels without genres list instead of a ring', (t) async {
       final v = view(
         seconds: 600,
-        genres: [genre('Other', [('A', 300), ('B', 200), ('C', 100)])],
-        mostRead: [for (final (i, n) in ['A', 'B', 'C', 'D'].indexed) MostRead(book: book(i, n), seconds: 300)],
+        genres: [
+          genre('Other', [('A', 300), ('B', 200), ('C', 100)]),
+        ],
+        mostRead: [
+          for (final (i, n) in ['A', 'B', 'C', 'D'].indexed) MostRead(book: book(i, n), seconds: 300),
+        ],
       );
       await t.pumpWidget(host(HoursCard(v: v, onAll: () {})));
       expect(find.byKey(const Key('hours-ring')), findsNothing);
@@ -272,9 +391,15 @@ void main() {
     });
 
     testWidgets('cards fit a small phone with large text and No Goal', (t) async {
-      final v = view(goal: 0, today_: 60, seconds: 165600, before: 1, listened: 9, genres: sampleGenres, bars: [
-        for (var i = 0; i < 12; i++) StatsBar(label: 'JFMAMJJASOND'[i], seconds: 360000 * i, now: i == 11),
-      ]);
+      final v = view(
+        goal: 0,
+        today_: 60,
+        seconds: 165600,
+        before: 1,
+        listened: 9,
+        genres: sampleGenres,
+        bars: [for (var i = 0; i < 12; i++) StatsBar(label: 'JFMAMJJASOND'[i], seconds: 360000 * i, now: i == 11)],
+      );
       final o = overall((i) => i * 60, strength: sampleStrength);
       for (final card in [
         TodayCard(v: v, onEdit: () {}, onStreak: () {}),

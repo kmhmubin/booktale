@@ -56,7 +56,9 @@ class _MostReadPageState extends State<MostReadPage> {
                   padding: const EdgeInsets.fromLTRB(18, 16, 18, 6),
                   child: CardHead(
                     cap(rangeWords(range)),
-                    note: list.isEmpty ? null : '${list.length} novel${list.length == 1 ? '' : 's'} · ${hoursMinutes(secs)}',
+                    note: list.isEmpty
+                        ? null
+                        : '${list.length} novel${list.length == 1 ? '' : 's'} · ${hoursMinutes(secs)}',
                   ),
                 ),
                 if (list.isEmpty)

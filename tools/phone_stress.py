@@ -188,14 +188,15 @@ def seed(a: argparse.Namespace) -> None:
         print(f"a book of {len(chapters)} chapters with {w} words each")
 
     if a.history:
-        genres = [["Fantasy", "Adventure"], ["Cultivation", "Action"], ["Mystery"], ["Slice of Life"], ["Romance"], ["Sci-Fi"], []]
+        genres = [["Fantasy", "Adventure"], ["Cultivation", "Action"], ["Mystery", "Fantasy"], ["Slice of Life", "Romance"],
+                  ["Romance"], ["Sci-Fi", "Action"], []]
         names = ("Tower of Small Hours|Ninth Gate Sect|The Paper Dragon|Salt and Iron|Winter Court|Old Star Inn|Moon Over Vale|"
                  "The Lantern Keeper|A Quiet Regression|Clockwork Orchard|River Sutra|Glass Empire").split("|")
         novels = []
         for i in range(24):
-            b, n = HISTORY + i, random.choice([20, 60, 200, 600])
+            b, n = HISTORY + i, random.choice([40, 90, 200, 600])
             add_book(b, f"stress:history{i}", names[i % 12] + (" II" if i > 11 else ""), None, n, now - i * 86400)
-            c.execute("INSERT INTO novel_meta(book_id, genres, fetched_at) VALUES (?,?,?)", (b, json.dumps(genres[i % 7]), now))
+            c.execute("INSERT INTO novel_meta(book_id, genres, fetched_at) VALUES (?,?,?)", (b, json.dumps(genres[random.randrange(7)]), now))
             c.executemany(
                 "INSERT INTO chapters(id, book_id, chapter_index, title, word_count, fetched_at) VALUES (?,?,?,?,?,?)",
                 [(next_chapter + k, b, k, f"Chapter {k + 1}", 1800, now) for k in range(n)])

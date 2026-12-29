@@ -14,15 +14,20 @@ const _screen = MethodChannel('booktale/screen');
 
 /// A badge's words. The core counts (`badges.rs`), the drawing is `assets/badges/<id>.svg` (`tool/badge_stamps.py`).
 class BadgeInfo {
-  const BadgeInfo(this.id, this.family, this.title, this.caption, this.how, [this.one = '', this.many = '']) : hours = false;
+  const BadgeInfo(this.id, this.family, this.title, this.caption, this.how, [this.one = '', this.many = ''])
+    : hours = false;
 
   /// Counted in minutes, shown in hours.
-  const BadgeInfo.hours(this.id, this.family, this.title, this.caption, this.how) : one = 'hour', many = 'hours', hours = true;
+  const BadgeInfo.hours(this.id, this.family, this.title, this.caption, this.how)
+    : one = 'hour',
+      many = 'hours',
+      hours = true;
 
   final String id, family, title, caption, how, one, many;
   final bool hours;
 }
 
+// dart format off
 /// In the core's order, which is the page's order.
 const badgeCatalog = [
   BadgeInfo('first-week', 'Streaks', 'First Week', '7 days in a row', 'Meet your goal 7 days in a row. Rest days keep it going.', 'day', 'days'),
@@ -56,6 +61,7 @@ const badgeCatalog = [
   BadgeInfo('loyal-friend', 'Animals', 'Loyal Friend', '500 chapters of one novel', 'Read 500 chapters of the same novel.', 'chapter', 'chapters'),
   BadgeInfo('no-rush', 'Animals', 'No Rush', '90 days with one novel', 'Read the same novel on 90 different days.', 'day', 'days'),
 ];
+// dart format on
 
 final _info = {for (final b in badgeCatalog) b.id: b};
 
@@ -74,7 +80,8 @@ extension on BadgeItem {
 String _grouped(int n) => '$n'.replaceAllMapped(RegExp(r'(?<=\d)(?=(\d{3})+$)'), (_) => ',');
 
 /// The badge you are closest to.
-BadgeItem? nextBadge(List<BadgeItem> all) => (all.where((b) => b.canBeNext).toList()..sort((a, b) => b.share.compareTo(a.share))).firstOrNull;
+BadgeItem? nextBadge(List<BadgeItem> all) =>
+    (all.where((b) => b.canBeNext).toList()..sort((a, b) => b.share.compareTo(a.share))).firstOrNull;
 
 /// Three for the Statistics card: the latest you earned, then the closest ones.
 List<BadgeItem> showcase(List<BadgeItem> all) {
@@ -218,7 +225,11 @@ Future<void> showBadgeSheet(BuildContext context, BadgeItem b) {
         const SizedBox(height: 14),
         Text(b.info.title, style: Txt.largeTitle.copyWith(fontSize: 24, height: 1.2)),
         const SizedBox(height: 8),
-        Text(b.info.how, textAlign: TextAlign.center, style: Txt.body.copyWith(fontSize: 15, color: Paper.fg2)),
+        Text(
+          b.info.how,
+          textAlign: TextAlign.center,
+          style: Txt.body.copyWith(fontSize: 15, color: Paper.fg2),
+        ),
         const SizedBox(height: 12),
         if (b.earned)
           Text(
@@ -341,7 +352,9 @@ class BadgeFamily extends StatelessWidget {
       onTap: () => showBadgeSheet(context, b),
       child: Column(
         children: [
-          LayoutBuilder(builder: (context, c) => BadgeStamp(b.id, size: min(102, c.maxWidth), earned: b.earned)),
+          LayoutBuilder(
+            builder: (context, c) => BadgeStamp(b.id, size: min(102, c.maxWidth), earned: b.earned),
+          ),
           const SizedBox(height: 8),
           Text(
             b.info.caption,
@@ -352,7 +365,11 @@ class BadgeFamily extends StatelessWidget {
             const SizedBox(height: 8),
             Meter(value: b.share, width: 64),
             const SizedBox(height: 4),
-            Text(progressWords(b), textAlign: TextAlign.center, style: Txt.caption.copyWith(height: 16 / 12)),
+            Text(
+              progressWords(b),
+              textAlign: TextAlign.center,
+              style: Txt.caption.copyWith(height: 16 / 12),
+            ),
           ],
         ],
       ),
@@ -384,7 +401,10 @@ class RecordsCard extends StatelessWidget {
               const SizedBox(height: 9),
               Row(
                 children: [
-                  for (final (i, b) in books.indexed) ...[if (i > 0) const SizedBox(width: 4), CoverThumb(b, width: 24)],
+                  for (final (i, b) in books.indexed) ...[
+                    if (i > 0) const SizedBox(width: 4),
+                    CoverThumb(b, width: 24),
+                  ],
                 ],
               ),
             ],
@@ -393,7 +413,10 @@ class RecordsCard extends StatelessWidget {
       ),
     );
     Widget row(List<Widget> tiles) => IntrinsicHeight(
-      child: Row(crossAxisAlignment: CrossAxisAlignment.stretch, children: [tiles[0], const SizedBox(width: 12), tiles[1]]),
+      child: Row(
+        crossAxisAlignment: CrossAxisAlignment.stretch,
+        children: [tiles[0], const SizedBox(width: 12), tiles[1]],
+      ),
     );
     String count(int n, String one) => '$n $one${n == 1 ? '' : 's'}';
     final day = v.biggestDay, binge = v.binge, month = v.month;

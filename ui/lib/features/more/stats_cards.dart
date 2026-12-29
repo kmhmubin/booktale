@@ -54,7 +54,10 @@ class _Ends extends StatelessWidget {
       alignment: WrapAlignment.spaceBetween,
       crossAxisAlignment: WrapCrossAlignment.center,
       spacing: 8,
-      children: [start, Text(note, style: StatTxt.note)],
+      children: [
+        start,
+        Text(note, style: StatTxt.note),
+      ],
     ),
   );
 }
@@ -266,7 +269,10 @@ class TimeCard extends StatelessWidget {
       return StatCard(
         child: Column(
           crossAxisAlignment: CrossAxisAlignment.start,
-          children: [const CardHead('Time Reading'), _Empty(range: range)],
+          children: [
+            const CardHead('Time Reading'),
+            _Empty(range: range),
+          ],
         ),
       );
     }
@@ -326,7 +332,10 @@ class _Number extends StatelessWidget {
     child: Column(
       crossAxisAlignment: CrossAxisAlignment.start,
       children: [
-        FittedBox(fit: BoxFit.scaleDown, child: Text(value, style: StatTxt.number)),
+        FittedBox(
+          fit: BoxFit.scaleDown,
+          child: Text(value, style: StatTxt.number),
+        ),
         const SizedBox(height: 2),
         Text(label, style: StatTxt.small),
       ],
@@ -354,7 +363,9 @@ class _Bars extends StatelessWidget {
         ? '${b.seconds ~/ 3600}h'
         : hoursMinutes(b.seconds);
     return Semantics(
-      label: '$label: ${[for (final b in bars) if (b.seconds >= 60) '${b.label}, ${hoursMinutes(b.seconds)}'].join('; ')}',
+      label:
+          '$label: ${[for (final b in bars)
+            if (b.seconds >= 60) '${b.label}, ${hoursMinutes(b.seconds)}'].join('; ')}',
       excludeSemantics: true,
       child: Row(
         crossAxisAlignment: CrossAxisAlignment.end,
