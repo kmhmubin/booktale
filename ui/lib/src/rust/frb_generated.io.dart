@@ -54,9 +54,6 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
   String dco_decode_String(dynamic raw);
 
   @protected
-  AchievementsView dco_decode_achievements_view(dynamic raw);
-
-  @protected
   AiBookData dco_decode_ai_book_data(dynamic raw);
 
   @protected
@@ -73,9 +70,6 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
 
   @protected
   AiSuggestion dco_decode_ai_suggestion(dynamic raw);
-
-  @protected
-  AwardItem dco_decode_award_item(dynamic raw);
 
   @protected
   BackupItem dco_decode_backup_item(dynamic raw);
@@ -282,9 +276,6 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
   GenreNovel dco_decode_genre_novel(dynamic raw);
 
   @protected
-  GenreShare dco_decode_genre_share(dynamic raw);
-
-  @protected
   HistoryItem dco_decode_history_item(dynamic raw);
 
   @protected
@@ -322,9 +313,6 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
 
   @protected
   List<AiSuggestion> dco_decode_list_ai_suggestion(dynamic raw);
-
-  @protected
-  List<AwardItem> dco_decode_list_award_item(dynamic raw);
 
   @protected
   List<BackupItem> dco_decode_list_backup_item(dynamic raw);
@@ -384,9 +372,6 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
   List<GenreNovel> dco_decode_list_genre_novel(dynamic raw);
 
   @protected
-  List<GenreShare> dco_decode_list_genre_share(dynamic raw);
-
-  @protected
   List<HistoryItem> dco_decode_list_history_item(dynamic raw);
 
   @protected
@@ -412,9 +397,6 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
 
   @protected
   List<MetaCandidate> dco_decode_list_meta_candidate(dynamic raw);
-
-  @protected
-  List<MilestoneItem> dco_decode_list_milestone_item(dynamic raw);
 
   @protected
   List<MostRead> dco_decode_list_most_read(dynamic raw);
@@ -555,9 +537,6 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
 
   @protected
   MetaSearch dco_decode_meta_search(dynamic raw);
-
-  @protected
-  MilestoneItem dco_decode_milestone_item(dynamic raw);
 
   @protected
   MostRead dco_decode_most_read(dynamic raw);
@@ -851,9 +830,6 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
   String sse_decode_String(SseDeserializer deserializer);
 
   @protected
-  AchievementsView sse_decode_achievements_view(SseDeserializer deserializer);
-
-  @protected
   AiBookData sse_decode_ai_book_data(SseDeserializer deserializer);
 
   @protected
@@ -870,9 +846,6 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
 
   @protected
   AiSuggestion sse_decode_ai_suggestion(SseDeserializer deserializer);
-
-  @protected
-  AwardItem sse_decode_award_item(SseDeserializer deserializer);
 
   @protected
   BackupItem sse_decode_backup_item(SseDeserializer deserializer);
@@ -1105,9 +1078,6 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
   GenreNovel sse_decode_genre_novel(SseDeserializer deserializer);
 
   @protected
-  GenreShare sse_decode_genre_share(SseDeserializer deserializer);
-
-  @protected
   HistoryItem sse_decode_history_item(SseDeserializer deserializer);
 
   @protected
@@ -1147,9 +1117,6 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
   List<AiSuggestion> sse_decode_list_ai_suggestion(
     SseDeserializer deserializer,
   );
-
-  @protected
-  List<AwardItem> sse_decode_list_award_item(SseDeserializer deserializer);
 
   @protected
   List<BackupItem> sse_decode_list_backup_item(SseDeserializer deserializer);
@@ -1221,9 +1188,6 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
   List<GenreNovel> sse_decode_list_genre_novel(SseDeserializer deserializer);
 
   @protected
-  List<GenreShare> sse_decode_list_genre_share(SseDeserializer deserializer);
-
-  @protected
   List<HistoryItem> sse_decode_list_history_item(SseDeserializer deserializer);
 
   @protected
@@ -1251,11 +1215,6 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
 
   @protected
   List<MetaCandidate> sse_decode_list_meta_candidate(
-    SseDeserializer deserializer,
-  );
-
-  @protected
-  List<MilestoneItem> sse_decode_list_milestone_item(
     SseDeserializer deserializer,
   );
 
@@ -1406,9 +1365,6 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
 
   @protected
   MetaSearch sse_decode_meta_search(SseDeserializer deserializer);
-
-  @protected
-  MilestoneItem sse_decode_milestone_item(SseDeserializer deserializer);
 
   @protected
   MostRead sse_decode_most_read(SseDeserializer deserializer);
@@ -1739,12 +1695,6 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
   void sse_encode_String(String self, SseSerializer serializer);
 
   @protected
-  void sse_encode_achievements_view(
-    AchievementsView self,
-    SseSerializer serializer,
-  );
-
-  @protected
   void sse_encode_ai_book_data(AiBookData self, SseSerializer serializer);
 
   @protected
@@ -1761,9 +1711,6 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
 
   @protected
   void sse_encode_ai_suggestion(AiSuggestion self, SseSerializer serializer);
-
-  @protected
-  void sse_encode_award_item(AwardItem self, SseSerializer serializer);
 
   @protected
   void sse_encode_backup_item(BackupItem self, SseSerializer serializer);
@@ -2075,9 +2022,6 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
   void sse_encode_genre_novel(GenreNovel self, SseSerializer serializer);
 
   @protected
-  void sse_encode_genre_share(GenreShare self, SseSerializer serializer);
-
-  @protected
   void sse_encode_history_item(HistoryItem self, SseSerializer serializer);
 
   @protected
@@ -2125,12 +2069,6 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
   @protected
   void sse_encode_list_ai_suggestion(
     List<AiSuggestion> self,
-    SseSerializer serializer,
-  );
-
-  @protected
-  void sse_encode_list_award_item(
-    List<AwardItem> self,
     SseSerializer serializer,
   );
 
@@ -2240,12 +2178,6 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
   );
 
   @protected
-  void sse_encode_list_genre_share(
-    List<GenreShare> self,
-    SseSerializer serializer,
-  );
-
-  @protected
   void sse_encode_list_history_item(
     List<HistoryItem> self,
     SseSerializer serializer,
@@ -2293,12 +2225,6 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
   @protected
   void sse_encode_list_meta_candidate(
     List<MetaCandidate> self,
-    SseSerializer serializer,
-  );
-
-  @protected
-  void sse_encode_list_milestone_item(
-    List<MilestoneItem> self,
     SseSerializer serializer,
   );
 
@@ -2514,9 +2440,6 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
 
   @protected
   void sse_encode_meta_search(MetaSearch self, SseSerializer serializer);
-
-  @protected
-  void sse_encode_milestone_item(MilestoneItem self, SseSerializer serializer);
 
   @protected
   void sse_encode_most_read(MostRead self, SseSerializer serializer);

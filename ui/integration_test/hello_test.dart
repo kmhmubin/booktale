@@ -1392,7 +1392,7 @@ void main() {
     expect(picture, findsOneWidget);
   });
 
-  testWidgets('Statistics: today, streak, goal, chart and awards (Figma 7.1, 7.3–7.6)', (tester) async {
+  testWidgets('Statistics: today, streak, goal, chart and badges', (tester) async {
     await tester.pumpWidget(const BooktaleApp(key: Key('stats-open')));
     await tester.pumpAndSettle();
     final id = await importBook(
@@ -1413,8 +1413,11 @@ void main() {
     await tester.tap(find.byKey(const Key('more-stats')));
     await tester.pumpAndSettle();
     expect(find.byKey(const Key('stats-page')), findsOneWidget);
+    // On a wide screen More's list stays beside it.
+    final page = find.descendant(of: find.byKey(const Key('stats-page')), matching: find.byType(Scrollable)).first;
     expect(tester.widget<Text>(find.byKey(const Key('stats-today'))).data, '25');
     expect(find.text('No streak yet'), findsOneWidget, reason: '25 of 30 minutes: not met yet');
+    expect(find.text('5 minutes to go'), findsOneWidget);
 
     // Lower the goal to 15 minutes: today counts, a 1-day streak.
     await tester.tap(find.byKey(const Key('stats-adjust-goal')));
@@ -1423,33 +1426,42 @@ void main() {
     await tester.pumpAndSettle();
     await tester.tap(find.byKey(const Key('goal-save')));
     await tester.pumpAndSettle();
-    expect(tester.widget<Text>(find.byKey(const Key('stats-streak'))).data, '1 day in a row');
+    expect(tester.widget<Text>(find.byKey(const Key('stats-streak'))).data, '1-day streak');
+    expect(find.text('Goal met'), findsOneWidget);
     expect(find.text('of 15 min'), findsOneWidget);
     expect(find.byKey(const Key('stats-chart')), findsOneWidget);
 
     await tester.tap(find.text('Month'));
     await tester.pumpAndSettle();
-    expect(find.textContaining('This Month · '), findsOneWidget);
-    expect(find.text('W1'), findsOneWidget);
+    expect(find.text('Week by week'), findsOneWidget);
+    expect(find.text('1–7'), findsOneWidget);
     await tester.tap(find.text('Year'));
     await tester.pumpAndSettle();
-    expect(find.textContaining('This Year · '), findsOneWidget);
+    expect(find.text('Month by month'), findsOneWidget);
 
     await tester.scrollUntilVisible(
-      find.byKey(const Key('stats-achievements-all')),
+      find.byKey(const Key('stats-badges-all')),
       300,
-      scrollable: find.byType(Scrollable).first,
+      scrollable: page,
     );
-    await tester.tap(find.byKey(const Key('stats-achievements-all')));
+    await tester.tap(find.byKey(const Key('stats-badges-all')));
     await tester.pumpAndSettle();
-    await tester.scrollUntilVisible(
-      find.byKey(const Key('stats-awards')),
-      300,
-      scrollable: find.byType(Scrollable).last,
-    );
-    expect(find.byKey(const Key('award-bookworm')), findsOneWidget);
+    expect(find.byKey(const Key('badges-page')), findsOneWidget);
+    expect(find.byKey(const Key('badge-bookworm')), findsOneWidget);
     await tester.binding.handlePopRoute();
     await tester.pumpAndSettle();
+
+    // No Goal is kept, and the card says so.
+    await tester.drag(page, const Offset(0, 5000));
+    await tester.pumpAndSettle();
+    await tester.tap(find.byKey(const Key('stats-adjust-goal')));
+    await tester.pumpAndSettle();
+    await tester.tap(find.byKey(const Key('goal-0')));
+    await tester.pumpAndSettle();
+    await tester.tap(find.byKey(const Key('goal-save')));
+    await tester.pumpAndSettle();
+    expect(find.text('No daily goal'), findsOneWidget);
+    expect((await statsPrefs()).goalMinutes, 0);
     await setStatsPrefs(prefs: (await statsPrefs()).copy(goalMinutes: 30));
   });
 

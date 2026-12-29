@@ -1,4 +1,3 @@
-import 'dart:convert';
 import 'dart:io';
 import 'dart:ui' as ui;
 
@@ -8,7 +7,6 @@ import 'package:path_provider/path_provider.dart';
 import 'package:flutter/services.dart';
 import 'package:material_ui/material_ui.dart';
 
-import '../../src/rust/api/library.dart' show appPref, setAppPref;
 import '../../src/rust/api/stats.dart';
 import '../../theme/components.dart';
 import '../../theme/golpo.dart';
@@ -66,126 +64,6 @@ Future<bool> showDailyGoalSheet(BuildContext context, int current) async {
   );
   return saved == true;
 }
-
-const awardIcons = {
-  'first-week': 'flame',
-  'bookworm': 'book',
-  'night-owl': 'moon',
-  'finisher': 'check-circle',
-  'early-bird': 'sun',
-  'marathon': 'timer',
-  'month': 'star',
-  'library': 'library',
-};
-
-// What each award asks for, as the stats count it (bt-core stats.rs awards()).
-const _awardText = {
-  'first-week': ('You read 7 days in a row.', 'Read 7 days in a row. Rest days count.'),
-  'bookworm': ('You read 100 chapters.', 'Read 100 chapters, from any novels.'),
-  'night-owl': (
-    'You read after 11 pm on 20 different nights. The quiet hours suit you.',
-    'Read after 11 pm on 20 different nights.',
-  ),
-  'finisher': ('You finished 10 novels.', 'Finish 10 novels. Any length counts, even short ones.'),
-  'early-bird': ('You read before 7 am on 20 different mornings.', 'Read before 7 am on 20 different mornings.'),
-  'marathon': ('You read for 3 hours in one day.', 'Read for 3 hours in one day.'),
-  'month': ('You read 30 days in a row.', 'Read 30 days in a row. Rest days count.'),
-  'library': ('You read 1,000 chapters.', 'Read 1,000 chapters, from any novels.'),
-};
-
-/// Day each award was first seen earned, `{id: unix day}`. Saved the first time the stats load after it is earned.
-Map<String, int> awardsEarned(List<AwardItem> awards, int today) {
-  final saved = (jsonDecode(appPref(key: 'awards.earned') ?? '{}') as Map).cast<String, int>();
-  var changed = false;
-  for (final a in awards) {
-    if (a.progress >= a.target && !saved.containsKey(a.id)) {
-      saved[a.id] = today;
-      changed = true;
-    }
-  }
-  if (changed) setAppPref(key: 'awards.earned', value: jsonEncode(saved));
-  return saved;
-}
-
-/// Award (Figma 7.7 earned, 7.8 in progress).
-Future<void> showAwardSheet(BuildContext context, AwardItem a, int? earnedDay) {
-  final earned = a.progress >= a.target;
-  final text = _awardText[a.id] ?? (a.goal, a.goal);
-  final date = earnedDay == null ? null : DateTime.utc(1970).add(Duration(days: earnedDay));
-  final progress = a.id == 'marathon'
-      ? '${hoursMinutes(a.progress * 60)} of 3 hours'
-      : '${a.progress} of ${a.goal.replaceFirst(RegExp(r'^[\d,]+ '), '${_n(a.target)} ')}';
-  return showBtSheet<void>(
-    context,
-    title: 'Award',
-    builder: (context, _) => Column(
-      key: Key('award-sheet-${a.id}'),
-      mainAxisSize: MainAxisSize.min,
-      children: [
-        const SizedBox(height: 6),
-        Container(
-          width: 120,
-          height: 120,
-          decoration: BoxDecoration(
-            shape: BoxShape.circle,
-            color: earned ? Paper.accentTint : Paper.selected,
-            border: earned ? Border.all(color: Paper.accent, width: 2) : null,
-            boxShadow: earned
-                ? [BoxShadow(color: Paper.accent.withValues(alpha: 0.25), blurRadius: 24, offset: const Offset(0, 8))]
-                : null,
-          ),
-          child: Center(child: BtIcon(awardIcons[a.id] ?? 'star', size: 48, color: earned ? Paper.accent : Paper.fg2)),
-        ),
-        const SizedBox(height: 10),
-        Text(a.title, style: Txt.largeTitle.copyWith(fontSize: 24, height: 1.2)),
-        const SizedBox(height: 10),
-        Text(
-          earned ? text.$1 : text.$2,
-          textAlign: TextAlign.center,
-          style: Txt.body.copyWith(fontSize: 15, color: Paper.fg2),
-        ),
-        const SizedBox(height: 10),
-        if (earned && date != null)
-          Text(
-            'Earned ${date.day} ${monthNames[date.month - 1]} ${date.year}',
-            style: Txt.footnote.copyWith(color: Paper.accent, fontWeight: FontWeight.w500, fontVariations: const [FontVariation.weight(500)]),
-          )
-        else if (!earned) ...[
-          ClipRRect(
-            borderRadius: BorderRadius.circular(4),
-            child: SizedBox(
-              width: 240,
-              height: 8,
-              child: LinearProgressIndicator(
-                value: a.progress / a.target,
-                backgroundColor: Paper.selected,
-                color: Paper.accent,
-              ),
-            ),
-          ),
-          const SizedBox(height: 10),
-          Text('$progress · no rush', style: Txt.footnote.copyWith(fontWeight: FontWeight.w500, fontVariations: const [FontVariation.weight(500)])),
-        ],
-        const SizedBox(height: 18),
-        SizedBox(
-          width: double.infinity,
-          child: earned
-              ? PillButton(
-                  key: const Key('award-share'),
-                  label: 'Share',
-                  height: 52,
-                  onTap: () => _screen
-                      .invokeMethod<void>('share', 'I earned the ${a.title} award on Booktale. ${text.$1}')
-                      .catchError((_) {}),
-                )
-              : SoftButton(label: 'Done', onTap: () => Navigator.of(context).pop()),
-        ),
-      ],
-    ),
-  );
-}
-
-String _n(int n) => n >= 1000 ? '${n ~/ 1000},${(n % 1000).toString().padLeft(3, '0')}' : '$n';
 
 /// "Your November recap is ready" (Figma 7.3 top): the first week of a month, if last month had reading.
 class RecapBanner extends StatefulWidget {

@@ -8,7 +8,7 @@ import 'library.dart';
 
 import 'package:flutter_rust_bridge/flutter_rust_bridge_for_generated.dart';
 
-// These functions are ignored because they are not marked as `pub`: `awards`, `books`, `mark`, `stats_view_on`
+// These functions are ignored because they are not marked as `pub`: `books`, `mark`, `stats_view_on`
 
 Future<OverallView> statsOverall({required int offsetMinutes}) => RustLib
     .instance
@@ -17,11 +17,6 @@ Future<OverallView> statsOverall({required int offsetMinutes}) => RustLib
 
 Future<BadgesView> statsBadges({required int offsetMinutes}) =>
     RustLib.instance.api.crateApiStatsStatsBadges(offsetMinutes: offsetMinutes);
-
-Future<AchievementsView> statsAchievements({required int offsetMinutes}) =>
-    RustLib.instance.api.crateApiStatsStatsAchievements(
-      offsetMinutes: offsetMinutes,
-    );
 
 /// The month before this one (`previous`) or this month so far.
 Future<RecapView> statsRecap({
@@ -90,89 +85,6 @@ Future<StatsView> statsView({
   range: range,
   offsetMinutes: offsetMinutes,
 );
-
-/// Achievements (Figma 7.8).
-class AchievementsView {
-  final RecordDay? biggestDay;
-  final RecordBinge? binge;
-  final PlatformInt64? streakFrom;
-  final PlatformInt64? streakTo;
-  final int bestStreak;
-  final RecordMonth? month;
-  final List<MilestoneItem> milestones;
-  final List<AwardItem> awards;
-
-  const AchievementsView({
-    this.biggestDay,
-    this.binge,
-    this.streakFrom,
-    this.streakTo,
-    required this.bestStreak,
-    this.month,
-    required this.milestones,
-    required this.awards,
-  });
-
-  @override
-  int get hashCode =>
-      biggestDay.hashCode ^
-      binge.hashCode ^
-      streakFrom.hashCode ^
-      streakTo.hashCode ^
-      bestStreak.hashCode ^
-      month.hashCode ^
-      milestones.hashCode ^
-      awards.hashCode;
-
-  @override
-  bool operator ==(Object other) =>
-      identical(this, other) ||
-      other is AchievementsView &&
-          runtimeType == other.runtimeType &&
-          biggestDay == other.biggestDay &&
-          binge == other.binge &&
-          streakFrom == other.streakFrom &&
-          streakTo == other.streakTo &&
-          bestStreak == other.bestStreak &&
-          month == other.month &&
-          milestones == other.milestones &&
-          awards == other.awards;
-}
-
-class AwardItem {
-  final String id;
-  final String title;
-  final String goal;
-  final int progress;
-  final int target;
-
-  const AwardItem({
-    required this.id,
-    required this.title,
-    required this.goal,
-    required this.progress,
-    required this.target,
-  });
-
-  @override
-  int get hashCode =>
-      id.hashCode ^
-      title.hashCode ^
-      goal.hashCode ^
-      progress.hashCode ^
-      target.hashCode;
-
-  @override
-  bool operator ==(Object other) =>
-      identical(this, other) ||
-      other is AwardItem &&
-          runtimeType == other.runtimeType &&
-          id == other.id &&
-          title == other.title &&
-          goal == other.goal &&
-          progress == other.progress &&
-          target == other.target;
-}
 
 class BadgeItem {
   final String id;
@@ -322,60 +234,6 @@ class GenreNovel {
           runtimeType == other.runtimeType &&
           title == other.title &&
           seconds == other.seconds;
-}
-
-class GenreShare {
-  final String name;
-  final int seconds;
-
-  const GenreShare({required this.name, required this.seconds});
-
-  @override
-  int get hashCode => name.hashCode ^ seconds.hashCode;
-
-  @override
-  bool operator ==(Object other) =>
-      identical(this, other) ||
-      other is GenreShare &&
-          runtimeType == other.runtimeType &&
-          name == other.name &&
-          seconds == other.seconds;
-}
-
-/// "10th novel" or "1,000th chapter": reached on `day` with `book`, or `count` of `target` so far.
-class MilestoneItem {
-  final bool novel;
-  final int target;
-  final int count;
-  final PlatformInt64? day;
-  final BookItem? book;
-
-  const MilestoneItem({
-    required this.novel,
-    required this.target,
-    required this.count,
-    this.day,
-    this.book,
-  });
-
-  @override
-  int get hashCode =>
-      novel.hashCode ^
-      target.hashCode ^
-      count.hashCode ^
-      day.hashCode ^
-      book.hashCode;
-
-  @override
-  bool operator ==(Object other) =>
-      identical(this, other) ||
-      other is MilestoneItem &&
-          runtimeType == other.runtimeType &&
-          novel == other.novel &&
-          target == other.target &&
-          count == other.count &&
-          day == other.day &&
-          book == other.book;
 }
 
 class MostRead {
@@ -656,6 +514,7 @@ enum StatsRange { week, month, year, all }
 
 /// Everything on the Statistics page for one range.
 class StatsView {
+  final StatsRange range;
   final PlatformInt64 today;
 
   /// First and last day of the range (day numbers), for "Nov 23 – 29" under the total.
@@ -683,34 +542,13 @@ class StatsView {
   final int chapters;
   final int novels;
   final BigInt words;
-  final Uint32List partsOfDay;
-  final int? topHour;
   final List<MostRead> mostRead;
-  final List<AwardItem> awards;
-
-  /// Top genres (Figma 7.6): `(name, seconds)`, most first.
-  final List<GenreShare> genres;
 
   /// Days with reading, for "Days read" and "Time per reading day".
   final int daysRead;
 
-  /// Seconds read on Mondays … Sundays (Figma 7.7 By weekday).
-  final Uint32List weekdays;
-
   /// Seconds of the range spent listening (TTS).
   final int listened;
-
-  /// Reading Activity (Figma 7.6): seconds a day for the last 52 weeks, from `activity_from` (a Monday) to
-  /// this Sunday.
-  final Uint32List activity;
-  final PlatformInt64 activityFrom;
-
-  /// First day of the latest earlier week/month/year that read more than this one so far, when that is older
-  /// than the one just before ("your best week since October").
-  final PlatformInt64? bestSince;
-
-  /// Nothing earlier read more, and there was reading before ("your best week yet").
-  final bool bestEver;
 
   /// The last seven days, ending today.
   final List<StreakDay> lastDays;
@@ -722,6 +560,7 @@ class StatsView {
   final List<GenreGroupView> genreGroups;
 
   const StatsView({
+    required this.range,
     required this.today,
     required this.from,
     required this.to,
@@ -739,18 +578,9 @@ class StatsView {
     required this.chapters,
     required this.novels,
     required this.words,
-    required this.partsOfDay,
-    this.topHour,
     required this.mostRead,
-    required this.awards,
-    required this.genres,
     required this.daysRead,
-    required this.weekdays,
     required this.listened,
-    required this.activity,
-    required this.activityFrom,
-    this.bestSince,
-    required this.bestEver,
     required this.lastDays,
     this.paceSeconds,
     required this.genreGroups,
@@ -758,6 +588,7 @@ class StatsView {
 
   @override
   int get hashCode =>
+      range.hashCode ^
       today.hashCode ^
       from.hashCode ^
       to.hashCode ^
@@ -775,18 +606,9 @@ class StatsView {
       chapters.hashCode ^
       novels.hashCode ^
       words.hashCode ^
-      partsOfDay.hashCode ^
-      topHour.hashCode ^
       mostRead.hashCode ^
-      awards.hashCode ^
-      genres.hashCode ^
       daysRead.hashCode ^
-      weekdays.hashCode ^
       listened.hashCode ^
-      activity.hashCode ^
-      activityFrom.hashCode ^
-      bestSince.hashCode ^
-      bestEver.hashCode ^
       lastDays.hashCode ^
       paceSeconds.hashCode ^
       genreGroups.hashCode;
@@ -796,6 +618,7 @@ class StatsView {
       identical(this, other) ||
       other is StatsView &&
           runtimeType == other.runtimeType &&
+          range == other.range &&
           today == other.today &&
           from == other.from &&
           to == other.to &&
@@ -813,18 +636,9 @@ class StatsView {
           chapters == other.chapters &&
           novels == other.novels &&
           words == other.words &&
-          partsOfDay == other.partsOfDay &&
-          topHour == other.topHour &&
           mostRead == other.mostRead &&
-          awards == other.awards &&
-          genres == other.genres &&
           daysRead == other.daysRead &&
-          weekdays == other.weekdays &&
           listened == other.listened &&
-          activity == other.activity &&
-          activityFrom == other.activityFrom &&
-          bestSince == other.bestSince &&
-          bestEver == other.bestEver &&
           lastDays == other.lastDays &&
           paceSeconds == other.paceSeconds &&
           genreGroups == other.genreGroups;

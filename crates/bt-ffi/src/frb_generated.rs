@@ -39,7 +39,7 @@ flutter_rust_bridge::frb_generated_boilerplate!(
     default_rust_auto_opaque = RustAutoOpaqueMoi,
 );
 pub(crate) const FLUTTER_RUST_BRIDGE_CODEGEN_VERSION: &str = "2.13.0";
-pub(crate) const FLUTTER_RUST_BRIDGE_CODEGEN_CONTENT_HASH: i32 = 299080344;
+pub(crate) const FLUTTER_RUST_BRIDGE_CODEGEN_CONTENT_HASH: i32 = -1370514770;
 
 // Section: executor
 
@@ -7141,39 +7141,6 @@ fn wire__crate__api__sources__sources_list_impl(
         },
     )
 }
-fn wire__crate__api__stats__stats_achievements_impl(
-    port_: flutter_rust_bridge::for_generated::MessagePort,
-    ptr_: flutter_rust_bridge::for_generated::PlatformGeneralizedUint8ListPtr,
-    rust_vec_len_: i32,
-    data_len_: i32,
-) {
-    FLUTTER_RUST_BRIDGE_HANDLER.wrap_normal::<flutter_rust_bridge::for_generated::SseCodec, _, _>(
-        flutter_rust_bridge::for_generated::TaskInfo {
-            debug_name: "stats_achievements",
-            port: Some(port_),
-            mode: flutter_rust_bridge::for_generated::FfiCallMode::Normal,
-        },
-        move || {
-            let message = unsafe {
-                flutter_rust_bridge::for_generated::Dart2RustMessageSse::from_wire(
-                    ptr_,
-                    rust_vec_len_,
-                    data_len_,
-                )
-            };
-            let mut deserializer =
-                flutter_rust_bridge::for_generated::SseDeserializer::new(message);
-            let api_offset_minutes = <i32>::sse_decode(&mut deserializer);
-            deserializer.end();
-            move |context| {
-                transform_result_sse::<_, String>((move || {
-                    let output_ok = crate::api::stats::stats_achievements(api_offset_minutes)?;
-                    std::result::Result::Ok(output_ok)
-                })())
-            }
-        },
-    )
-}
 fn wire__crate__api__stats__stats_badges_impl(
     port_: flutter_rust_bridge::for_generated::MessagePort,
     ptr_: flutter_rust_bridge::for_generated::PlatformGeneralizedUint8ListPtr,
@@ -9517,30 +9484,6 @@ impl SseDecode for String {
     }
 }
 
-impl SseDecode for crate::api::stats::AchievementsView {
-    // Codec=Sse (Serialization based), see doc to use other codecs
-    fn sse_decode(deserializer: &mut flutter_rust_bridge::for_generated::SseDeserializer) -> Self {
-        let mut var_biggestDay = <Option<crate::api::stats::RecordDay>>::sse_decode(deserializer);
-        let mut var_binge = <Option<crate::api::stats::RecordBinge>>::sse_decode(deserializer);
-        let mut var_streakFrom = <Option<i64>>::sse_decode(deserializer);
-        let mut var_streakTo = <Option<i64>>::sse_decode(deserializer);
-        let mut var_bestStreak = <u32>::sse_decode(deserializer);
-        let mut var_month = <Option<crate::api::stats::RecordMonth>>::sse_decode(deserializer);
-        let mut var_milestones = <Vec<crate::api::stats::MilestoneItem>>::sse_decode(deserializer);
-        let mut var_awards = <Vec<crate::api::stats::AwardItem>>::sse_decode(deserializer);
-        return crate::api::stats::AchievementsView {
-            biggest_day: var_biggestDay,
-            binge: var_binge,
-            streak_from: var_streakFrom,
-            streak_to: var_streakTo,
-            best_streak: var_bestStreak,
-            month: var_month,
-            milestones: var_milestones,
-            awards: var_awards,
-        };
-    }
-}
-
 impl SseDecode for crate::api::ai::AiBookData {
     // Codec=Sse (Serialization based), see doc to use other codecs
     fn sse_decode(deserializer: &mut flutter_rust_bridge::for_generated::SseDeserializer) -> Self {
@@ -9647,24 +9590,6 @@ impl SseDecode for crate::api::ai::AiSuggestion {
             title: var_title,
             author: var_author,
             reason: var_reason,
-        };
-    }
-}
-
-impl SseDecode for crate::api::stats::AwardItem {
-    // Codec=Sse (Serialization based), see doc to use other codecs
-    fn sse_decode(deserializer: &mut flutter_rust_bridge::for_generated::SseDeserializer) -> Self {
-        let mut var_id = <String>::sse_decode(deserializer);
-        let mut var_title = <String>::sse_decode(deserializer);
-        let mut var_goal = <String>::sse_decode(deserializer);
-        let mut var_progress = <u32>::sse_decode(deserializer);
-        let mut var_target = <u32>::sse_decode(deserializer);
-        return crate::api::stats::AwardItem {
-            id: var_id,
-            title: var_title,
-            goal: var_goal,
-            progress: var_progress,
-            target: var_target,
         };
     }
 }
@@ -10240,18 +10165,6 @@ impl SseDecode for crate::api::stats::GenreNovel {
     }
 }
 
-impl SseDecode for crate::api::stats::GenreShare {
-    // Codec=Sse (Serialization based), see doc to use other codecs
-    fn sse_decode(deserializer: &mut flutter_rust_bridge::for_generated::SseDeserializer) -> Self {
-        let mut var_name = <String>::sse_decode(deserializer);
-        let mut var_seconds = <u32>::sse_decode(deserializer);
-        return crate::api::stats::GenreShare {
-            name: var_name,
-            seconds: var_seconds,
-        };
-    }
-}
-
 impl SseDecode for crate::api::updates::HistoryItem {
     // Codec=Sse (Serialization based), see doc to use other codecs
     fn sse_decode(deserializer: &mut flutter_rust_bridge::for_generated::SseDeserializer) -> Self {
@@ -10406,18 +10319,6 @@ impl SseDecode for Vec<crate::api::ai::AiSuggestion> {
         let mut ans_ = Vec::with_capacity(len_ as usize);
         for idx_ in 0..len_ {
             ans_.push(<crate::api::ai::AiSuggestion>::sse_decode(deserializer));
-        }
-        return ans_;
-    }
-}
-
-impl SseDecode for Vec<crate::api::stats::AwardItem> {
-    // Codec=Sse (Serialization based), see doc to use other codecs
-    fn sse_decode(deserializer: &mut flutter_rust_bridge::for_generated::SseDeserializer) -> Self {
-        let mut len_ = <i32>::sse_decode(deserializer);
-        let mut ans_ = Vec::with_capacity(len_ as usize);
-        for idx_ in 0..len_ {
-            ans_.push(<crate::api::stats::AwardItem>::sse_decode(deserializer));
         }
         return ans_;
     }
@@ -10663,18 +10564,6 @@ impl SseDecode for Vec<crate::api::stats::GenreNovel> {
     }
 }
 
-impl SseDecode for Vec<crate::api::stats::GenreShare> {
-    // Codec=Sse (Serialization based), see doc to use other codecs
-    fn sse_decode(deserializer: &mut flutter_rust_bridge::for_generated::SseDeserializer) -> Self {
-        let mut len_ = <i32>::sse_decode(deserializer);
-        let mut ans_ = Vec::with_capacity(len_ as usize);
-        for idx_ in 0..len_ {
-            ans_.push(<crate::api::stats::GenreShare>::sse_decode(deserializer));
-        }
-        return ans_;
-    }
-}
-
 impl SseDecode for Vec<crate::api::updates::HistoryItem> {
     // Codec=Sse (Serialization based), see doc to use other codecs
     fn sse_decode(deserializer: &mut flutter_rust_bridge::for_generated::SseDeserializer) -> Self {
@@ -10780,18 +10669,6 @@ impl SseDecode for Vec<crate::api::metadata::MetaCandidate> {
             ans_.push(<crate::api::metadata::MetaCandidate>::sse_decode(
                 deserializer,
             ));
-        }
-        return ans_;
-    }
-}
-
-impl SseDecode for Vec<crate::api::stats::MilestoneItem> {
-    // Codec=Sse (Serialization based), see doc to use other codecs
-    fn sse_decode(deserializer: &mut flutter_rust_bridge::for_generated::SseDeserializer) -> Self {
-        let mut len_ = <i32>::sse_decode(deserializer);
-        let mut ans_ = Vec::with_capacity(len_ as usize);
-        for idx_ in 0..len_ {
-            ans_.push(<crate::api::stats::MilestoneItem>::sse_decode(deserializer));
         }
         return ans_;
     }
@@ -11419,24 +11296,6 @@ impl SseDecode for crate::api::metadata::MetaSearch {
         return crate::api::metadata::MetaSearch {
             candidates: var_candidates,
             failed: var_failed,
-        };
-    }
-}
-
-impl SseDecode for crate::api::stats::MilestoneItem {
-    // Codec=Sse (Serialization based), see doc to use other codecs
-    fn sse_decode(deserializer: &mut flutter_rust_bridge::for_generated::SseDeserializer) -> Self {
-        let mut var_novel = <bool>::sse_decode(deserializer);
-        let mut var_target = <u32>::sse_decode(deserializer);
-        let mut var_count = <u32>::sse_decode(deserializer);
-        let mut var_day = <Option<i64>>::sse_decode(deserializer);
-        let mut var_book = <Option<crate::api::library::BookItem>>::sse_decode(deserializer);
-        return crate::api::stats::MilestoneItem {
-            novel: var_novel,
-            target: var_target,
-            count: var_count,
-            day: var_day,
-            book: var_book,
         };
     }
 }
@@ -12573,6 +12432,7 @@ impl SseDecode for crate::api::stats::StatsRange {
 impl SseDecode for crate::api::stats::StatsView {
     // Codec=Sse (Serialization based), see doc to use other codecs
     fn sse_decode(deserializer: &mut flutter_rust_bridge::for_generated::SseDeserializer) -> Self {
+        let mut var_range = <crate::api::stats::StatsRange>::sse_decode(deserializer);
         let mut var_today = <i64>::sse_decode(deserializer);
         let mut var_from = <i64>::sse_decode(deserializer);
         let mut var_to = <i64>::sse_decode(deserializer);
@@ -12590,23 +12450,15 @@ impl SseDecode for crate::api::stats::StatsView {
         let mut var_chapters = <u32>::sse_decode(deserializer);
         let mut var_novels = <u32>::sse_decode(deserializer);
         let mut var_words = <u64>::sse_decode(deserializer);
-        let mut var_partsOfDay = <Vec<u32>>::sse_decode(deserializer);
-        let mut var_topHour = <Option<u32>>::sse_decode(deserializer);
         let mut var_mostRead = <Vec<crate::api::stats::MostRead>>::sse_decode(deserializer);
-        let mut var_awards = <Vec<crate::api::stats::AwardItem>>::sse_decode(deserializer);
-        let mut var_genres = <Vec<crate::api::stats::GenreShare>>::sse_decode(deserializer);
         let mut var_daysRead = <u32>::sse_decode(deserializer);
-        let mut var_weekdays = <Vec<u32>>::sse_decode(deserializer);
         let mut var_listened = <u32>::sse_decode(deserializer);
-        let mut var_activity = <Vec<u32>>::sse_decode(deserializer);
-        let mut var_activityFrom = <i64>::sse_decode(deserializer);
-        let mut var_bestSince = <Option<i64>>::sse_decode(deserializer);
-        let mut var_bestEver = <bool>::sse_decode(deserializer);
         let mut var_lastDays = <Vec<crate::api::stats::StreakDay>>::sse_decode(deserializer);
         let mut var_paceSeconds = <Option<u32>>::sse_decode(deserializer);
         let mut var_genreGroups =
             <Vec<crate::api::stats::GenreGroupView>>::sse_decode(deserializer);
         return crate::api::stats::StatsView {
+            range: var_range,
             today: var_today,
             from: var_from,
             to: var_to,
@@ -12624,18 +12476,9 @@ impl SseDecode for crate::api::stats::StatsView {
             chapters: var_chapters,
             novels: var_novels,
             words: var_words,
-            parts_of_day: var_partsOfDay,
-            top_hour: var_topHour,
             most_read: var_mostRead,
-            awards: var_awards,
-            genres: var_genres,
             days_read: var_daysRead,
-            weekdays: var_weekdays,
             listened: var_listened,
-            activity: var_activity,
-            activity_from: var_activityFrom,
-            best_since: var_bestSince,
-            best_ever: var_bestEver,
             last_days: var_lastDays,
             pace_seconds: var_paceSeconds,
             genre_groups: var_genreGroups,
@@ -13261,71 +13104,70 @@ fn pde_ffi_dispatcher_primary_impl(
         204 => wire__crate__api__sources__source_opened_impl(port, ptr, rust_vec_len, data_len),
         205 => wire__crate__api__sources__source_pin_impl(port, ptr, rust_vec_len, data_len),
         207 => wire__crate__api__sources__sources_list_impl(port, ptr, rust_vec_len, data_len),
-        208 => wire__crate__api__stats__stats_achievements_impl(port, ptr, rust_vec_len, data_len),
-        209 => wire__crate__api__stats__stats_badges_impl(port, ptr, rust_vec_len, data_len),
-        210 => wire__crate__api__stats__stats_chapter_read_impl(port, ptr, rust_vec_len, data_len),
-        211 => wire__crate__api__stats__stats_import_impl(port, ptr, rust_vec_len, data_len),
-        212 => wire__crate__api__stats__stats_overall_impl(port, ptr, rust_vec_len, data_len),
-        213 => wire__crate__api__stats__stats_prefs_impl(port, ptr, rust_vec_len, data_len),
-        214 => wire__crate__api__stats__stats_recap_impl(port, ptr, rust_vec_len, data_len),
-        215 => wire__crate__api__stats__stats_record_impl(port, ptr, rust_vec_len, data_len),
-        216 => wire__crate__api__stats__stats_view_impl(port, ptr, rust_vec_len, data_len),
-        217 => wire__crate__api__stats__streak_days_impl(port, ptr, rust_vec_len, data_len),
-        218 => wire__crate__api__sync__sync_now_impl(port, ptr, rust_vec_len, data_len),
-        219 => wire__crate__api__sync__sync_off_impl(port, ptr, rust_vec_len, data_len),
-        220 => wire__crate__api__sync__sync_schedule_impl(port, ptr, rust_vec_len, data_len),
-        221 => wire__crate__api__sync__sync_status_impl(port, ptr, rust_vec_len, data_len),
-        222 => wire__crate__api__trackers__tracked_services_impl(port, ptr, rust_vec_len, data_len),
-        223 => wire__crate__api__trackers__tracker_apply_progress_impl(
+        208 => wire__crate__api__stats__stats_badges_impl(port, ptr, rust_vec_len, data_len),
+        209 => wire__crate__api__stats__stats_chapter_read_impl(port, ptr, rust_vec_len, data_len),
+        210 => wire__crate__api__stats__stats_import_impl(port, ptr, rust_vec_len, data_len),
+        211 => wire__crate__api__stats__stats_overall_impl(port, ptr, rust_vec_len, data_len),
+        212 => wire__crate__api__stats__stats_prefs_impl(port, ptr, rust_vec_len, data_len),
+        213 => wire__crate__api__stats__stats_recap_impl(port, ptr, rust_vec_len, data_len),
+        214 => wire__crate__api__stats__stats_record_impl(port, ptr, rust_vec_len, data_len),
+        215 => wire__crate__api__stats__stats_view_impl(port, ptr, rust_vec_len, data_len),
+        216 => wire__crate__api__stats__streak_days_impl(port, ptr, rust_vec_len, data_len),
+        217 => wire__crate__api__sync__sync_now_impl(port, ptr, rust_vec_len, data_len),
+        218 => wire__crate__api__sync__sync_off_impl(port, ptr, rust_vec_len, data_len),
+        219 => wire__crate__api__sync__sync_schedule_impl(port, ptr, rust_vec_len, data_len),
+        220 => wire__crate__api__sync__sync_status_impl(port, ptr, rust_vec_len, data_len),
+        221 => wire__crate__api__trackers__tracked_services_impl(port, ptr, rust_vec_len, data_len),
+        222 => wire__crate__api__trackers__tracker_apply_progress_impl(
             port,
             ptr,
             rust_vec_len,
             data_len,
         ),
-        224 => {
+        223 => {
             wire__crate__api__trackers__tracker_chapter_read_impl(port, ptr, rust_vec_len, data_len)
         }
-        225 => wire__crate__api__trackers__tracker_exchange_impl(port, ptr, rust_vec_len, data_len),
-        226 => wire__crate__api__trackers__tracker_link_impl(port, ptr, rust_vec_len, data_len),
-        227 => wire__crate__api__trackers__tracker_local_chapter_impl(
+        224 => wire__crate__api__trackers__tracker_exchange_impl(port, ptr, rust_vec_len, data_len),
+        225 => wire__crate__api__trackers__tracker_link_impl(port, ptr, rust_vec_len, data_len),
+        226 => wire__crate__api__trackers__tracker_local_chapter_impl(
             port,
             ptr,
             rust_vec_len,
             data_len,
         ),
-        228 => wire__crate__api__trackers__tracker_me_impl(port, ptr, rust_vec_len, data_len),
-        229 => wire__crate__api__trackers__tracker_pull_impl(port, ptr, rust_vec_len, data_len),
-        230 => wire__crate__api__trackers__tracker_refresh_impl(port, ptr, rust_vec_len, data_len),
-        231 => {
+        227 => wire__crate__api__trackers__tracker_me_impl(port, ptr, rust_vec_len, data_len),
+        228 => wire__crate__api__trackers__tracker_pull_impl(port, ptr, rust_vec_len, data_len),
+        229 => wire__crate__api__trackers__tracker_refresh_impl(port, ptr, rust_vec_len, data_len),
+        230 => {
             wire__crate__api__trackers__tracker_remote_id_impl(port, ptr, rust_vec_len, data_len)
         }
-        232 => wire__crate__api__trackers__tracker_restore_impl(port, ptr, rust_vec_len, data_len),
-        233 => wire__crate__api__trackers__tracker_search_impl(port, ptr, rust_vec_len, data_len),
-        234 => wire__crate__api__trackers__tracker_sync_impl(port, ptr, rust_vec_len, data_len),
-        235 => wire__crate__api__trackers__tracker_undo_impl(port, ptr, rust_vec_len, data_len),
-        236 => wire__crate__api__trackers__tracker_unlink_impl(port, ptr, rust_vec_len, data_len),
-        237 => wire__crate__api__trackers__tracker_update_impl(port, ptr, rust_vec_len, data_len),
-        238 => wire__crate__api__trackers__trackers_behind_impl(port, ptr, rust_vec_len, data_len),
-        239 => wire__crate__api__trackers__trackers_due_impl(port, ptr, rust_vec_len, data_len),
-        240 => wire__crate__api__trackers__trackers_flush_impl(port, ptr, rust_vec_len, data_len),
-        241 => wire__crate__api__trackers__trackers_waiting_impl(port, ptr, rust_vec_len, data_len),
-        242 => wire__crate__api__trackers__trackers_web_impl(port, ptr, rust_vec_len, data_len),
-        243 => wire__crate__api__tts__tts_cache_clear_impl(port, ptr, rust_vec_len, data_len),
-        244 => wire__crate__api__tts__tts_cache_size_impl(port, ptr, rust_vec_len, data_len),
-        245 => wire__crate__api__tts__tts_cloud_voices_impl(port, ptr, rust_vec_len, data_len),
-        252 => wire__crate__api__tts__tts_local_install_impl(port, ptr, rust_vec_len, data_len),
-        254 => wire__crate__api__tts__tts_local_remove_impl(port, ptr, rust_vec_len, data_len),
-        257 => wire__crate__api__tts__tts_play_chapter_impl(port, ptr, rust_vec_len, data_len),
-        260 => wire__crate__api__tts__tts_start_impl(port, ptr, rust_vec_len, data_len),
-        262 => wire__crate__api__library__txt_preview_impl(port, ptr, rust_vec_len, data_len),
-        263 => wire__crate__api__updates__update_book_impl(port, ptr, rust_vec_len, data_len),
-        264 => wire__crate__api__updates__update_counts_impl(port, ptr, rust_vec_len, data_len),
-        265 => wire__crate__api__library__update_mark_impl(port, ptr, rust_vec_len, data_len),
-        266 => wire__crate__api__updates__update_problems_impl(port, ptr, rust_vec_len, data_len),
-        267 => wire__crate__api__updates__update_settings_impl(port, ptr, rust_vec_len, data_len),
-        268 => wire__crate__api__updates__update_targets_impl(port, ptr, rust_vec_len, data_len),
-        269 => wire__crate__api__updates__updates_checked_impl(port, ptr, rust_vec_len, data_len),
-        270 => wire__crate__api__updates__updates_finished_impl(port, ptr, rust_vec_len, data_len),
+        231 => wire__crate__api__trackers__tracker_restore_impl(port, ptr, rust_vec_len, data_len),
+        232 => wire__crate__api__trackers__tracker_search_impl(port, ptr, rust_vec_len, data_len),
+        233 => wire__crate__api__trackers__tracker_sync_impl(port, ptr, rust_vec_len, data_len),
+        234 => wire__crate__api__trackers__tracker_undo_impl(port, ptr, rust_vec_len, data_len),
+        235 => wire__crate__api__trackers__tracker_unlink_impl(port, ptr, rust_vec_len, data_len),
+        236 => wire__crate__api__trackers__tracker_update_impl(port, ptr, rust_vec_len, data_len),
+        237 => wire__crate__api__trackers__trackers_behind_impl(port, ptr, rust_vec_len, data_len),
+        238 => wire__crate__api__trackers__trackers_due_impl(port, ptr, rust_vec_len, data_len),
+        239 => wire__crate__api__trackers__trackers_flush_impl(port, ptr, rust_vec_len, data_len),
+        240 => wire__crate__api__trackers__trackers_waiting_impl(port, ptr, rust_vec_len, data_len),
+        241 => wire__crate__api__trackers__trackers_web_impl(port, ptr, rust_vec_len, data_len),
+        242 => wire__crate__api__tts__tts_cache_clear_impl(port, ptr, rust_vec_len, data_len),
+        243 => wire__crate__api__tts__tts_cache_size_impl(port, ptr, rust_vec_len, data_len),
+        244 => wire__crate__api__tts__tts_cloud_voices_impl(port, ptr, rust_vec_len, data_len),
+        251 => wire__crate__api__tts__tts_local_install_impl(port, ptr, rust_vec_len, data_len),
+        253 => wire__crate__api__tts__tts_local_remove_impl(port, ptr, rust_vec_len, data_len),
+        256 => wire__crate__api__tts__tts_play_chapter_impl(port, ptr, rust_vec_len, data_len),
+        259 => wire__crate__api__tts__tts_start_impl(port, ptr, rust_vec_len, data_len),
+        261 => wire__crate__api__library__txt_preview_impl(port, ptr, rust_vec_len, data_len),
+        262 => wire__crate__api__updates__update_book_impl(port, ptr, rust_vec_len, data_len),
+        263 => wire__crate__api__updates__update_counts_impl(port, ptr, rust_vec_len, data_len),
+        264 => wire__crate__api__library__update_mark_impl(port, ptr, rust_vec_len, data_len),
+        265 => wire__crate__api__updates__update_problems_impl(port, ptr, rust_vec_len, data_len),
+        266 => wire__crate__api__updates__update_settings_impl(port, ptr, rust_vec_len, data_len),
+        267 => wire__crate__api__updates__update_targets_impl(port, ptr, rust_vec_len, data_len),
+        268 => wire__crate__api__updates__updates_checked_impl(port, ptr, rust_vec_len, data_len),
+        269 => wire__crate__api__updates__updates_finished_impl(port, ptr, rust_vec_len, data_len),
         _ => unreachable!(),
     }
 }
@@ -13350,51 +13192,24 @@ fn pde_ffi_dispatcher_sync_impl(
         136 => wire__crate__api__catalog__place_progress_impl(ptr, rust_vec_len, data_len),
         144 => wire__crate__api__recommend__rec_split_genres_impl(ptr, rust_vec_len, data_len),
         206 => wire__crate__api__sources__source_website_impl(ptr, rust_vec_len, data_len),
-        246 => wire__crate__api__tts__tts_end_impl(ptr, rust_vec_len, data_len),
-        247 => wire__crate__api__tts__tts_is_cloud_impl(ptr, rust_vec_len, data_len),
-        248 => wire__crate__api__tts__tts_load_impl(ptr, rust_vec_len, data_len),
-        249 => wire__crate__api__tts__tts_load_blocks_impl(ptr, rust_vec_len, data_len),
-        250 => wire__crate__api__tts__tts_local_cancel_impl(ptr, rust_vec_len, data_len),
-        251 => wire__crate__api__tts__tts_local_download_bytes_impl(ptr, rust_vec_len, data_len),
-        253 => wire__crate__api__tts__tts_local_progress_impl(ptr, rust_vec_len, data_len),
-        255 => wire__crate__api__tts__tts_local_size_impl(ptr, rust_vec_len, data_len),
-        256 => wire__crate__api__tts__tts_local_voices_impl(ptr, rust_vec_len, data_len),
-        258 => wire__crate__api__tts__tts_progress_impl(ptr, rust_vec_len, data_len),
-        259 => wire__crate__api__tts__tts_seek_impl(ptr, rust_vec_len, data_len),
-        261 => wire__crate__api__tts__tts_state_impl(ptr, rust_vec_len, data_len),
+        245 => wire__crate__api__tts__tts_end_impl(ptr, rust_vec_len, data_len),
+        246 => wire__crate__api__tts__tts_is_cloud_impl(ptr, rust_vec_len, data_len),
+        247 => wire__crate__api__tts__tts_load_impl(ptr, rust_vec_len, data_len),
+        248 => wire__crate__api__tts__tts_load_blocks_impl(ptr, rust_vec_len, data_len),
+        249 => wire__crate__api__tts__tts_local_cancel_impl(ptr, rust_vec_len, data_len),
+        250 => wire__crate__api__tts__tts_local_download_bytes_impl(ptr, rust_vec_len, data_len),
+        252 => wire__crate__api__tts__tts_local_progress_impl(ptr, rust_vec_len, data_len),
+        254 => wire__crate__api__tts__tts_local_size_impl(ptr, rust_vec_len, data_len),
+        255 => wire__crate__api__tts__tts_local_voices_impl(ptr, rust_vec_len, data_len),
+        257 => wire__crate__api__tts__tts_progress_impl(ptr, rust_vec_len, data_len),
+        258 => wire__crate__api__tts__tts_seek_impl(ptr, rust_vec_len, data_len),
+        260 => wire__crate__api__tts__tts_state_impl(ptr, rust_vec_len, data_len),
         _ => unreachable!(),
     }
 }
 
 // Section: rust2dart
 
-// Codec=Dco (DartCObject based), see doc to use other codecs
-impl flutter_rust_bridge::IntoDart for crate::api::stats::AchievementsView {
-    fn into_dart(self) -> flutter_rust_bridge::for_generated::DartAbi {
-        [
-            self.biggest_day.into_into_dart().into_dart(),
-            self.binge.into_into_dart().into_dart(),
-            self.streak_from.into_into_dart().into_dart(),
-            self.streak_to.into_into_dart().into_dart(),
-            self.best_streak.into_into_dart().into_dart(),
-            self.month.into_into_dart().into_dart(),
-            self.milestones.into_into_dart().into_dart(),
-            self.awards.into_into_dart().into_dart(),
-        ]
-        .into_dart()
-    }
-}
-impl flutter_rust_bridge::for_generated::IntoDartExceptPrimitive
-    for crate::api::stats::AchievementsView
-{
-}
-impl flutter_rust_bridge::IntoIntoDart<crate::api::stats::AchievementsView>
-    for crate::api::stats::AchievementsView
-{
-    fn into_into_dart(self) -> crate::api::stats::AchievementsView {
-        self
-    }
-}
 // Codec=Dco (DartCObject based), see doc to use other codecs
 impl flutter_rust_bridge::IntoDart for crate::api::ai::AiBookData {
     fn into_dart(self) -> flutter_rust_bridge::for_generated::DartAbi {
@@ -13528,27 +13343,6 @@ impl flutter_rust_bridge::IntoIntoDart<FrbWrapper<crate::api::ai::AiSuggestion>>
 {
     fn into_into_dart(self) -> FrbWrapper<crate::api::ai::AiSuggestion> {
         self.into()
-    }
-}
-// Codec=Dco (DartCObject based), see doc to use other codecs
-impl flutter_rust_bridge::IntoDart for crate::api::stats::AwardItem {
-    fn into_dart(self) -> flutter_rust_bridge::for_generated::DartAbi {
-        [
-            self.id.into_into_dart().into_dart(),
-            self.title.into_into_dart().into_dart(),
-            self.goal.into_into_dart().into_dart(),
-            self.progress.into_into_dart().into_dart(),
-            self.target.into_into_dart().into_dart(),
-        ]
-        .into_dart()
-    }
-}
-impl flutter_rust_bridge::for_generated::IntoDartExceptPrimitive for crate::api::stats::AwardItem {}
-impl flutter_rust_bridge::IntoIntoDart<crate::api::stats::AwardItem>
-    for crate::api::stats::AwardItem
-{
-    fn into_into_dart(self) -> crate::api::stats::AwardItem {
-        self
     }
 }
 // Codec=Dco (DartCObject based), see doc to use other codecs
@@ -14238,24 +14032,6 @@ impl flutter_rust_bridge::IntoIntoDart<crate::api::stats::GenreNovel>
     }
 }
 // Codec=Dco (DartCObject based), see doc to use other codecs
-impl flutter_rust_bridge::IntoDart for crate::api::stats::GenreShare {
-    fn into_dart(self) -> flutter_rust_bridge::for_generated::DartAbi {
-        [
-            self.name.into_into_dart().into_dart(),
-            self.seconds.into_into_dart().into_dart(),
-        ]
-        .into_dart()
-    }
-}
-impl flutter_rust_bridge::for_generated::IntoDartExceptPrimitive for crate::api::stats::GenreShare {}
-impl flutter_rust_bridge::IntoIntoDart<crate::api::stats::GenreShare>
-    for crate::api::stats::GenreShare
-{
-    fn into_into_dart(self) -> crate::api::stats::GenreShare {
-        self
-    }
-}
-// Codec=Dco (DartCObject based), see doc to use other codecs
 impl flutter_rust_bridge::IntoDart for crate::api::updates::HistoryItem {
     fn into_dart(self) -> flutter_rust_bridge::for_generated::DartAbi {
         [
@@ -14693,30 +14469,6 @@ impl flutter_rust_bridge::IntoIntoDart<crate::api::metadata::MetaSearch>
     for crate::api::metadata::MetaSearch
 {
     fn into_into_dart(self) -> crate::api::metadata::MetaSearch {
-        self
-    }
-}
-// Codec=Dco (DartCObject based), see doc to use other codecs
-impl flutter_rust_bridge::IntoDart for crate::api::stats::MilestoneItem {
-    fn into_dart(self) -> flutter_rust_bridge::for_generated::DartAbi {
-        [
-            self.novel.into_into_dart().into_dart(),
-            self.target.into_into_dart().into_dart(),
-            self.count.into_into_dart().into_dart(),
-            self.day.into_into_dart().into_dart(),
-            self.book.into_into_dart().into_dart(),
-        ]
-        .into_dart()
-    }
-}
-impl flutter_rust_bridge::for_generated::IntoDartExceptPrimitive
-    for crate::api::stats::MilestoneItem
-{
-}
-impl flutter_rust_bridge::IntoIntoDart<crate::api::stats::MilestoneItem>
-    for crate::api::stats::MilestoneItem
-{
-    fn into_into_dart(self) -> crate::api::stats::MilestoneItem {
         self
     }
 }
@@ -15769,6 +15521,7 @@ impl flutter_rust_bridge::IntoIntoDart<crate::api::stats::StatsRange>
 impl flutter_rust_bridge::IntoDart for crate::api::stats::StatsView {
     fn into_dart(self) -> flutter_rust_bridge::for_generated::DartAbi {
         [
+            self.range.into_into_dart().into_dart(),
             self.today.into_into_dart().into_dart(),
             self.from.into_into_dart().into_dart(),
             self.to.into_into_dart().into_dart(),
@@ -15786,18 +15539,9 @@ impl flutter_rust_bridge::IntoDart for crate::api::stats::StatsView {
             self.chapters.into_into_dart().into_dart(),
             self.novels.into_into_dart().into_dart(),
             self.words.into_into_dart().into_dart(),
-            self.parts_of_day.into_into_dart().into_dart(),
-            self.top_hour.into_into_dart().into_dart(),
             self.most_read.into_into_dart().into_dart(),
-            self.awards.into_into_dart().into_dart(),
-            self.genres.into_into_dart().into_dart(),
             self.days_read.into_into_dart().into_dart(),
-            self.weekdays.into_into_dart().into_dart(),
             self.listened.into_into_dart().into_dart(),
-            self.activity.into_into_dart().into_dart(),
-            self.activity_from.into_into_dart().into_dart(),
-            self.best_since.into_into_dart().into_dart(),
-            self.best_ever.into_into_dart().into_dart(),
             self.last_days.into_into_dart().into_dart(),
             self.pace_seconds.into_into_dart().into_dart(),
             self.genre_groups.into_into_dart().into_dart(),
@@ -16215,20 +15959,6 @@ impl SseEncode for String {
     }
 }
 
-impl SseEncode for crate::api::stats::AchievementsView {
-    // Codec=Sse (Serialization based), see doc to use other codecs
-    fn sse_encode(self, serializer: &mut flutter_rust_bridge::for_generated::SseSerializer) {
-        <Option<crate::api::stats::RecordDay>>::sse_encode(self.biggest_day, serializer);
-        <Option<crate::api::stats::RecordBinge>>::sse_encode(self.binge, serializer);
-        <Option<i64>>::sse_encode(self.streak_from, serializer);
-        <Option<i64>>::sse_encode(self.streak_to, serializer);
-        <u32>::sse_encode(self.best_streak, serializer);
-        <Option<crate::api::stats::RecordMonth>>::sse_encode(self.month, serializer);
-        <Vec<crate::api::stats::MilestoneItem>>::sse_encode(self.milestones, serializer);
-        <Vec<crate::api::stats::AwardItem>>::sse_encode(self.awards, serializer);
-    }
-}
-
 impl SseEncode for crate::api::ai::AiBookData {
     // Codec=Sse (Serialization based), see doc to use other codecs
     fn sse_encode(self, serializer: &mut flutter_rust_bridge::for_generated::SseSerializer) {
@@ -16293,17 +16023,6 @@ impl SseEncode for crate::api::ai::AiSuggestion {
         <String>::sse_encode(self.title, serializer);
         <String>::sse_encode(self.author, serializer);
         <String>::sse_encode(self.reason, serializer);
-    }
-}
-
-impl SseEncode for crate::api::stats::AwardItem {
-    // Codec=Sse (Serialization based), see doc to use other codecs
-    fn sse_encode(self, serializer: &mut flutter_rust_bridge::for_generated::SseSerializer) {
-        <String>::sse_encode(self.id, serializer);
-        <String>::sse_encode(self.title, serializer);
-        <String>::sse_encode(self.goal, serializer);
-        <u32>::sse_encode(self.progress, serializer);
-        <u32>::sse_encode(self.target, serializer);
     }
 }
 
@@ -16662,14 +16381,6 @@ impl SseEncode for crate::api::stats::GenreNovel {
     }
 }
 
-impl SseEncode for crate::api::stats::GenreShare {
-    // Codec=Sse (Serialization based), see doc to use other codecs
-    fn sse_encode(self, serializer: &mut flutter_rust_bridge::for_generated::SseSerializer) {
-        <String>::sse_encode(self.name, serializer);
-        <u32>::sse_encode(self.seconds, serializer);
-    }
-}
-
 impl SseEncode for crate::api::updates::HistoryItem {
     // Codec=Sse (Serialization based), see doc to use other codecs
     fn sse_encode(self, serializer: &mut flutter_rust_bridge::for_generated::SseSerializer) {
@@ -16789,16 +16500,6 @@ impl SseEncode for Vec<crate::api::ai::AiSuggestion> {
         <i32>::sse_encode(self.len() as _, serializer);
         for item in self {
             <crate::api::ai::AiSuggestion>::sse_encode(item, serializer);
-        }
-    }
-}
-
-impl SseEncode for Vec<crate::api::stats::AwardItem> {
-    // Codec=Sse (Serialization based), see doc to use other codecs
-    fn sse_encode(self, serializer: &mut flutter_rust_bridge::for_generated::SseSerializer) {
-        <i32>::sse_encode(self.len() as _, serializer);
-        for item in self {
-            <crate::api::stats::AwardItem>::sse_encode(item, serializer);
         }
     }
 }
@@ -16993,16 +16694,6 @@ impl SseEncode for Vec<crate::api::stats::GenreNovel> {
     }
 }
 
-impl SseEncode for Vec<crate::api::stats::GenreShare> {
-    // Codec=Sse (Serialization based), see doc to use other codecs
-    fn sse_encode(self, serializer: &mut flutter_rust_bridge::for_generated::SseSerializer) {
-        <i32>::sse_encode(self.len() as _, serializer);
-        for item in self {
-            <crate::api::stats::GenreShare>::sse_encode(item, serializer);
-        }
-    }
-}
-
 impl SseEncode for Vec<crate::api::updates::HistoryItem> {
     // Codec=Sse (Serialization based), see doc to use other codecs
     fn sse_encode(self, serializer: &mut flutter_rust_bridge::for_generated::SseSerializer) {
@@ -17089,16 +16780,6 @@ impl SseEncode for Vec<crate::api::metadata::MetaCandidate> {
         <i32>::sse_encode(self.len() as _, serializer);
         for item in self {
             <crate::api::metadata::MetaCandidate>::sse_encode(item, serializer);
-        }
-    }
-}
-
-impl SseEncode for Vec<crate::api::stats::MilestoneItem> {
-    // Codec=Sse (Serialization based), see doc to use other codecs
-    fn sse_encode(self, serializer: &mut flutter_rust_bridge::for_generated::SseSerializer) {
-        <i32>::sse_encode(self.len() as _, serializer);
-        for item in self {
-            <crate::api::stats::MilestoneItem>::sse_encode(item, serializer);
         }
     }
 }
@@ -17564,17 +17245,6 @@ impl SseEncode for crate::api::metadata::MetaSearch {
     fn sse_encode(self, serializer: &mut flutter_rust_bridge::for_generated::SseSerializer) {
         <Vec<crate::api::metadata::MetaCandidate>>::sse_encode(self.candidates, serializer);
         <Vec<String>>::sse_encode(self.failed, serializer);
-    }
-}
-
-impl SseEncode for crate::api::stats::MilestoneItem {
-    // Codec=Sse (Serialization based), see doc to use other codecs
-    fn sse_encode(self, serializer: &mut flutter_rust_bridge::for_generated::SseSerializer) {
-        <bool>::sse_encode(self.novel, serializer);
-        <u32>::sse_encode(self.target, serializer);
-        <u32>::sse_encode(self.count, serializer);
-        <Option<i64>>::sse_encode(self.day, serializer);
-        <Option<crate::api::library::BookItem>>::sse_encode(self.book, serializer);
     }
 }
 
@@ -18386,6 +18056,7 @@ impl SseEncode for crate::api::stats::StatsRange {
 impl SseEncode for crate::api::stats::StatsView {
     // Codec=Sse (Serialization based), see doc to use other codecs
     fn sse_encode(self, serializer: &mut flutter_rust_bridge::for_generated::SseSerializer) {
+        <crate::api::stats::StatsRange>::sse_encode(self.range, serializer);
         <i64>::sse_encode(self.today, serializer);
         <i64>::sse_encode(self.from, serializer);
         <i64>::sse_encode(self.to, serializer);
@@ -18403,18 +18074,9 @@ impl SseEncode for crate::api::stats::StatsView {
         <u32>::sse_encode(self.chapters, serializer);
         <u32>::sse_encode(self.novels, serializer);
         <u64>::sse_encode(self.words, serializer);
-        <Vec<u32>>::sse_encode(self.parts_of_day, serializer);
-        <Option<u32>>::sse_encode(self.top_hour, serializer);
         <Vec<crate::api::stats::MostRead>>::sse_encode(self.most_read, serializer);
-        <Vec<crate::api::stats::AwardItem>>::sse_encode(self.awards, serializer);
-        <Vec<crate::api::stats::GenreShare>>::sse_encode(self.genres, serializer);
         <u32>::sse_encode(self.days_read, serializer);
-        <Vec<u32>>::sse_encode(self.weekdays, serializer);
         <u32>::sse_encode(self.listened, serializer);
-        <Vec<u32>>::sse_encode(self.activity, serializer);
-        <i64>::sse_encode(self.activity_from, serializer);
-        <Option<i64>>::sse_encode(self.best_since, serializer);
-        <bool>::sse_encode(self.best_ever, serializer);
         <Vec<crate::api::stats::StreakDay>>::sse_encode(self.last_days, serializer);
         <Option<u32>>::sse_encode(self.pace_seconds, serializer);
         <Vec<crate::api::stats::GenreGroupView>>::sse_encode(self.genre_groups, serializer);

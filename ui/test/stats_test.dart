@@ -30,12 +30,12 @@ StatsView view({
   List<MostRead> mostRead = const [],
   List<StatsBar> bars = const [],
 }) => StatsView(
+  range: StatsRange.month,
   today: today, from: today - 28, to: today + 2, libraryCounts: Uint32List.fromList([212, 148, 61, 0]),
   todaySeconds: today_, goalMinutes: goal, streak: 25, bestStreak: 25, restUsed: 1,
   week: const [], bars: bars, seconds: seconds, previousSeconds: before, daysSoFar: 29,
-  chapters: chapters, novels: 14, words: BigInt.from(1100000), partsOfDay: Uint32List(4), mostRead: mostRead,
-  awards: const [], genres: const [], daysRead: 20, weekdays: Uint32List(7), listened: listened,
-  activity: Uint32List(0), activityFrom: 0, bestEver: false,
+  chapters: chapters, novels: 14, words: BigInt.from(1100000), mostRead: mostRead,
+  daysRead: 20, listened: listened,
   lastDays: [_day(6, 'rest'), for (var i = 5; i > 1; i--) _day(i, 'done'), _day(1, 'rest'), _day(0, 'open')],
   paceSeconds: pace, genreGroups: genres,
 );
