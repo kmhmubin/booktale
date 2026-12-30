@@ -1684,7 +1684,7 @@ Future<void> askAfterFirstAdd(BuildContext context) async {
     points: const [
       ('timer', 'Checks every 12 hours, only for novels in your library'),
       ('wifi-off', 'Skips checks on mobile data if you ask it to'),
-      ('settings', 'Change it any time in Settings › Updates'),
+      ('settings', 'Change it any time in Settings › New Chapters'),
     ],
     action: 'Allow in Android Settings',
   );

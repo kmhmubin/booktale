@@ -1,27 +1,28 @@
 import 'package:material_ui/material_ui.dart';
 
 import '../../l10n/l10n.dart';
+import '../../src/rust/api/library.dart' show setAppPref;
 import '../../src/rust/api/tts.dart';
 import '../../theme/components.dart';
 import '../../theme/faq.dart';
+import '../../theme/loading_cat.dart';
 import '../../theme/paper.dart';
-import '../more/settings_pages.dart' show SwitchRow;
+import '../more/settings_extras.dart' show AddProviderPage;
+import '../more/settings_parts.dart';
 import 'cloud_voices.dart';
 import 'listen.dart';
 import 'local_voice_page.dart';
 import 'voice_help.dart';
 
-/// Voice (Figma 7.53, reworked 22 Dec): what you hear now, then where voices come from — free ones first, then
-/// services that need your own key — then how it plays. Each source is one row that opens its own list, so the
-/// page stays short however many voices the phone has (HIG: a settings page summarises, detail is one tap away).
-class VoicePage extends StatefulWidget {
-  const VoicePage({super.key});
+/// Settings › Listening (Figma 7.53, redesigned 2026-12-30): the voice you hear, then how it reads.
+class ListeningPage extends StatefulWidget {
+  const ListeningPage({super.key});
 
   @override
-  State<VoicePage> createState() => _VoicePageState();
+  State<ListeningPage> createState() => _ListeningPageState();
 }
 
-class _VoicePageState extends State<VoicePage> {
+class _ListeningPageState extends State<ListeningPage> {
   ListenSettings? _s;
   List<Voice> _all = const [];
 
@@ -47,287 +48,236 @@ class _VoicePageState extends State<VoicePage> {
     await setListenSettings(settings: s);
   }
 
-  Future<void> _speedMenu(Rect anchor) async {
-    final x = await showPopover<double>(
-      context,
-      anchor: anchor,
-      width: 180,
-      items: (context) => [
-        for (final v in const [0.8, 1.0, 1.2, 1.5, 1.75, 2.0])
-          MenuRow(
-            label: speedLabel(v),
-            trailing: v == _s?.speed ? BtIcon('tick', size: 18, color: Paper.accent) : null,
-            onTap: () => Navigator.of(context).pop(v),
-          ),
-      ],
-    );
-    if (x == null) return;
-    await listening.setSpeed(x);
-    _load();
-  }
-
-  Future<void> _pitchMenu(Rect anchor) async {
-    final x = await showPopover<double>(
-      context,
-      anchor: anchor,
-      width: 180,
-      items: (context) => [
-        for (final v in const [0.7, 0.85, 1.0, 1.15, 1.3])
-          MenuRow(
-            key: Key('pitch-$v'),
-            label: _pitchLabel(v),
-            trailing: v == _s?.pitch ? BtIcon('tick', size: 18, color: Paper.accent) : null,
-            onTap: () => Navigator.of(context).pop(v),
-          ),
-      ],
-    );
-    if (x == null) return;
-    await listening.setPitch(x);
-    _load();
-  }
-
-  static String _pitchLabel(double x) => switch (x) {
-    0.7 => 'Lowest',
-    0.85 => 'Low',
-    1.0 => 'Normal',
-    1.15 => 'High',
-    1.3 => 'Highest',
-    _ => speedLabel(x),
-  };
-
-  Future<void> _open(Widget page) async {
-    await Navigator.of(context).push<void>(MaterialPageRoute(builder: (_) => page));
-    _load();
-  }
-
-  /// The language to show first in a list: the chosen voice's, else English.
-  String get _language => _all.where((v) => v.name == _s?.voice).firstOrNull?.language ?? l10n.english;
+  static const _pitches = [(0.7, 'Lowest'), (0.85, 'Low'), (1.0, 'Normal'), (1.15, 'High'), (1.3, 'Highest')];
 
   @override
   Widget build(BuildContext context) {
     final s = _s;
-    final voice = s?.voice ?? '';
-    final device = _all.where((v) => v.name == voice).firstOrNull;
-    final kind = voiceKind(voice, device);
-    String? inUse(bool yes) => yes ? 'In use' : null;
     return TitlePage(
-      key: const Key('voice-page'),
+      key: const Key('listening-page'),
       action: helpButton(context, 'About Voices', faq: voiceFaq),
       children: [
-        pageTitle(
-          l10n.voice,
-          s == null
-              ? null
-              : voice.isEmpty
-              ? 'Your device’s default voice'
-              : '${voiceName(voice, _all)} · $kind',
-        ),
-        pageHead('Free'),
-        Panel(
-          indent: 56,
-          radius: 20,
-          children: [
-            IconRow(
-              key: const Key('voice-src-device'),
-              icon: 'phone',
-              label: 'Device Voices',
-              detail: 'Built in · works offline',
-              value: inUse(!voice.contains(':') && !(device?.network ?? false)),
-              onTap: () => _open(DeviceVoicesPage(online: false, language: _language)),
+        pageTitle('Listening'),
+        if (s != null) ...[
+          card([
+            Padding(
+              padding: const EdgeInsets.all(16),
+              child: Row(
+                children: [
+                  Expanded(
+                    child: Column(
+                      crossAxisAlignment: CrossAxisAlignment.start,
+                      children: [
+                        Text(voiceTitle(s.voice, _all), key: const Key('listening-voice'), style: Txt.section),
+                        const SizedBox(height: 2),
+                        Text(
+                          '${voiceKind(s.voice, _all)} · ${voiceOffline(s.voice, _all) ? 'works offline' : 'needs internet'}',
+                          style: Txt.subhead.copyWith(color: Paper.fg2),
+                        ),
+                      ],
+                    ),
+                  ),
+                  const SizedBox(width: 12),
+                  Semantics(
+                    button: true,
+                    label: 'Play a sample',
+                    excludeSemantics: true,
+                    child: Pressable(
+                      key: const Key('listening-play'),
+                      onTap: () => listening.preview(s.voice),
+                      child: Container(
+                        width: 48,
+                        height: 48,
+                        alignment: Alignment.center,
+                        decoration: BoxDecoration(color: Paper.accent, shape: BoxShape.circle),
+                        child: BtIcon('play', size: 20, color: Paper.onInverse),
+                      ),
+                    ),
+                  ),
+                ],
+              ),
             ),
-            if (_all.any((v) => v.network))
-              IconRow(
-                key: const Key('voice-src-online'),
-                icon: 'globe',
-                label: 'Device Voices Online',
-                detail: 'Clearer · needs internet',
-                value: inUse(device?.network ?? false),
-                onTap: () => _open(DeviceVoicesPage(online: true, language: _language)),
-              ),
-            for (final m in localModels)
-              IconRow(
-                key: Key('voice-src-${m.id}'),
-                icon: 'sparkles',
-                label: m.name,
-                detail:
-                    '${m.id == 'supertonic' ? 'Natural' : 'Natural, slower'} · '
-                    '${localInstalled(m.id) ? 'downloaded' : 'one download'}',
-                value: inUse(localModelOf(voice) == m),
-                onTap: () => _open(LocalVoicePage(m)),
-              ),
-          ],
-        ),
-        pageHead('With Your Own Key'),
-        Panel(
-          indent: 56,
-          radius: 20,
-          children: [
-            for (final (id, label, detail) in cloudServices)
-              IconRow(
-                key: Key('voice-cloud-$id'),
-                icon: 'key',
-                label: label,
-                detail: hasCloudKey(id) ? 'Key saved' : cloudShort[id] ?? detail,
-                value: inUse(voice.startsWith('$id:')),
-                onTap: () => _open(CloudVoicesPage(service: id, language: _language)),
-              ),
-          ],
-        ),
-        pageHead(l10n.listening),
-        if (s != null)
-          Panel(
-            indent: 16,
-            children: [
-              Builder(
-                builder: (cx) => OptionRow(
-                  key: const Key('voice-speed'),
-                  label: l10n.speed,
-                  trailing: Row(
-                    mainAxisSize: MainAxisSize.min,
-                    children: [
-                      Text(speedLabel(s.speed), style: Txt.body.copyWith(color: Paper.fg2)),
-                      const SizedBox(width: 6),
-                      BtIcon('chev-right', size: 16, color: Paper.fg2),
-                    ],
-                  ),
-                  onTap: () => _speedMenu(rectOf(cx)),
-                ),
-              ),
-              Builder(
-                builder: (cx) => OptionRow(
-                  key: const Key('voice-pitch'),
-                  label: l10n.pitch,
-                  trailing: Row(
-                    mainAxisSize: MainAxisSize.min,
-                    children: [
-                      Text(_pitchLabel(s.pitch), style: Txt.body.copyWith(color: Paper.fg2)),
-                      const SizedBox(width: 6),
-                      BtIcon('chev-right', size: 16, color: Paper.fg2),
-                    ],
-                  ),
-                  onTap: () => _pitchMenu(rectOf(cx)),
-                ),
-              ),
-              SwitchRow(
-                key: const Key('voice-keep-playing'),
-                label: l10n.keepPlayingNextChapters,
-                on: s.keepPlaying,
-                onTap: () => _save(s.copyWith(keepPlaying: !s.keepPlaying)),
-              ),
-              SwitchRow(
-                key: const Key('voice-read-titles'),
-                label: l10n.readChapterTitles,
-                on: s.readTitles,
-                onTap: () => _save(s.copyWith(readTitles: !s.readTitles)),
-              ),
-            ],
-          ),
-        pageNote(
-          voice.contains(':') && localModelOf(voice) == null || (device?.network ?? false)
-              ? 'Offline, your device’s own voice takes over.'
-              : 'Voices that work offline never send what you read.',
-        ),
+            OptionRow(
+              key: const Key('listening-voices'),
+              label: l10n.voice,
+              trailing: rowValue(null),
+              onTap: () async {
+                await Navigator.of(context).push<void>(MaterialPageRoute(builder: (_) => const VoicePage()));
+                _load();
+              },
+            ),
+          ]),
+          cardGap,
+          card([
+            PickRow<double>(
+              key: const Key('voice-speed'),
+              label: l10n.speed,
+              options: [for (final v in const [0.8, 1.0, 1.2, 1.5, 1.75, 2.0]) (v, speedLabel(v))],
+              value: s.speed,
+              shown: speedLabel(s.speed),
+              width: 180,
+              onPick: (v) async {
+                await listening.setSpeed(v);
+                _load();
+              },
+            ),
+            PickRow<double>(
+              key: const Key('voice-pitch'),
+              label: l10n.pitch,
+              options: _pitches,
+              value: s.pitch,
+              shown: _pitches.where((p) => p.$1 == s.pitch).firstOrNull?.$2 ?? speedLabel(s.pitch),
+              keys: 'pitch',
+              width: 180,
+              onPick: (v) async {
+                await listening.setPitch(v);
+                _load();
+              },
+            ),
+          ]),
+          cardGap,
+          card([
+            SwitchRow(
+              key: const Key('voice-keep-playing'),
+              label: l10n.keepPlayingNextChapters,
+              on: s.keepPlaying,
+              onTap: () => _save(s.copyWith(keepPlaying: !s.keepPlaying)),
+            ),
+            SwitchRow(
+              key: const Key('voice-read-titles'),
+              label: l10n.readChapterTitles,
+              on: s.readTitles,
+              onTap: () => _save(s.copyWith(readTitles: !s.readTitles)),
+            ),
+          ]),
+        ],
       ],
     );
   }
 }
 
-/// "Device voice", "Device voice · online", "Supertonic", "Gemini"…
-String voiceKind(String voice, Voice? device) {
-  if (localModelOf(voice) case final m?) return m.name;
-  for (final (id, label, _) in cloudServices) {
-    if (voice.startsWith('$id:')) return label;
-  }
-  return device?.network ?? false ? 'Device voice · online' : 'Device voice';
+Voice? _device(String voice, List<Voice> all) => all.where((v) => v.name == voice).firstOrNull;
+
+/// The voice's own name; "System Voice" for whatever the device is set to.
+String voiceTitle(String voice, List<Voice> all) => voice.isEmpty ? l10n.systemVoice : voiceName(voice, all);
+
+/// Who makes [voice]: "Supertonic", "Gemini", "Device", "Device Online".
+String voiceKind(String voice, List<Voice> all) => _providerName(voiceProvider(voice, all));
+
+/// [voiceKind]'s id: a downloaded model, an online service, 'device' or 'online'.
+String voiceProvider(String voice, List<Voice> all) =>
+    localModelOf(voice)?.id ??
+    cloudServices.where((s) => voice.startsWith('${s.$1}:')).firstOrNull?.$1 ??
+    (_device(voice, all)?.network ?? false ? 'online' : 'device');
+
+bool voiceOffline(String voice, List<Voice> all) {
+  final id = voiceProvider(voice, all);
+  return id == 'device' || localModels.any((m) => m.id == id);
 }
+
+String _providerName(String id) => switch (id) {
+  'device' => 'Device',
+  'online' => 'Device Online',
+  _ =>
+    localModels.where((m) => m.id == id).firstOrNull?.name ??
+        cloudServices.where((s) => s.$1 == id).firstOrNull?.$2 ??
+        id,
+};
 
 /// One row of a voice list: name and detail, ✓ when chosen, ▷ to hear it. Tapping the row chooses it.
 class VoiceRow extends StatelessWidget {
   const VoiceRow({
     super.key,
     required this.label,
-    required this.detail,
+    this.detail = '',
     required this.chosen,
     required this.onTap,
-    this.onPreview,
+    required this.onPreview,
   });
 
   final String label, detail;
   final bool chosen;
-  final VoidCallback onTap;
-  final VoidCallback? onPreview;
+  final VoidCallback onTap, onPreview;
 
   @override
-  Widget build(BuildContext context) => Semantics(
-    button: true,
-    selected: chosen,
-    child: GestureDetector(
-      behavior: HitTestBehavior.opaque,
-      onTap: onTap,
-      child: ConstrainedBox(
-        constraints: const BoxConstraints(minHeight: 56),
-        child: Row(
-          children: [
-            SizedBox(
-              width: 44,
-              child: chosen ? Center(child: BtIcon('tick', size: 18, color: Paper.accent)) : null,
-            ),
-            Expanded(
+  Widget build(BuildContext context) => Row(
+    children: [
+      Expanded(
+        child: Semantics(
+          button: true,
+          selected: chosen,
+          child: Pressable(
+            onTap: onTap,
+            highlight: Paper.selected,
+            child: ConstrainedBox(
+              constraints: BoxConstraints(minHeight: detail.isEmpty ? 52 : 62),
               child: Padding(
-                padding: const EdgeInsets.symmetric(vertical: 9),
-                child: Column(
-                  crossAxisAlignment: CrossAxisAlignment.start,
+                padding: const EdgeInsets.fromLTRB(16, 8, 0, 8),
+                child: Row(
                   children: [
-                    Text(label, style: Txt.body),
-                    if (detail.isNotEmpty) Text(detail, style: Txt.footnote),
+                    Expanded(
+                      child: Column(
+                        mainAxisSize: MainAxisSize.min,
+                        crossAxisAlignment: CrossAxisAlignment.start,
+                        children: [
+                          Text(label, style: Txt.body),
+                          if (detail.isNotEmpty) Text(detail, style: Txt.footnote),
+                        ],
+                      ),
+                    ),
+                    if (chosen) BtIcon('tick', color: Paper.accent),
                   ],
                 ),
               ),
             ),
-            if (onPreview != null)
-              GestureDetector(
-                behavior: HitTestBehavior.opaque,
-                onTap: onPreview,
-                child: Semantics(
-                  button: true,
-                  label: 'Hear $label',
-                  child: Container(
-                    width: 52,
-                    height: 56,
-                    alignment: Alignment.center,
-                    child: Container(
-                      width: 30,
-                      height: 30,
-                      alignment: Alignment.center,
-                      decoration: BoxDecoration(color: Paper.accentTint, shape: BoxShape.circle),
-                      child: BtIcon('play', size: 14, color: Paper.accent),
-                    ),
-                  ),
-                ),
-              ),
-          ],
+          ),
         ),
       ),
-    ),
+      Semantics(
+        button: true,
+        label: 'Hear $label',
+        excludeSemantics: true,
+        child: Pressable(
+          onTap: onPreview,
+          child: SizedBox(
+            width: 60,
+            height: 52,
+            child: Center(
+              child: Container(
+                width: 32,
+                height: 32,
+                alignment: Alignment.center,
+                decoration: BoxDecoration(color: Paper.accentTint, shape: BoxShape.circle),
+                child: BtIcon('play', size: 14, color: Paper.accent),
+              ),
+            ),
+          ),
+        ),
+      ),
+    ],
   );
 }
 
-/// Android's own voices: on the phone ([online] false) or Google's clearer network versions ([online] true).
-/// One language at a time, picked at the top.
-class DeviceVoicesPage extends StatefulWidget {
-  const DeviceVoicesPage({super.key, required this.online, required this.language});
-
-  final bool online;
-  final String language;
+/// Every voice in one place, for Listening and AI: a chip for each provider you have, its voices under it. Choosing a
+/// voice chooses its provider too.
+class VoicePage extends StatefulWidget {
+  const VoicePage({super.key});
 
   @override
-  State<DeviceVoicesPage> createState() => _DeviceVoicesPageState();
+  State<VoicePage> createState() => _VoicePageState();
 }
 
-class _DeviceVoicesPageState extends State<DeviceVoicesPage> {
-  late String _lang = widget.language;
-  List<Voice> _all = const [];
-  String _voice = '';
+class _VoicePageState extends State<VoicePage> {
+  List<Voice>? _all;
+  var _voice = listening.voice;
+  String? _shown; // the provider whose voices are listed
+  String _lang = l10n.english;
+
+  /// Voices of an online service, once asked for; a String is why it didn't work.
+  final _cloud = <String, Object>{};
+  final _allOf = <String>{}; // services showing every voice
+
+  static const _first = 9;
 
   @override
   void initState() {
@@ -335,47 +285,82 @@ class _DeviceVoicesPageState extends State<DeviceVoicesPage> {
     _load();
   }
 
+  List<String> get _providers => [
+    for (final m in localModels)
+      if (localInstalled(m.id)) m.id,
+    for (final (id, _, _) in cloudServices)
+      if (hasCloudKey(id)) id,
+    'device',
+    if (_all?.any((v) => v.network) ?? false) 'online', // Google's network voices
+  ];
+
   Future<void> _load() async {
-    final all = [
-      for (final v in await listening.voices())
-        if (v.network == widget.online) v,
-    ];
+    final all = await listening.voices();
     final s = await listenSettings();
     if (!mounted) return;
     setState(() {
       _all = all;
       _voice = s.voice;
-      if (!all.any((v) => v.language == _lang) && all.isNotEmpty) {
-        _lang = all.any((v) => v.language == l10n.english) ? l10n.english : all.first.language;
-      }
+      _lang = _device(s.voice, all)?.language ?? _lang;
     });
+    final now = voiceProvider(s.voice, all);
+    _show(_providers.contains(now) ? now : _providers.first);
   }
 
-  Future<void> _choose(String name) async {
-    setState(() => _voice = name);
-    await listening.setVoice(name);
+  void _show(String id) {
+    setState(() => _shown = id);
+    if (cloudServices.any((s) => s.$1 == id) && _cloud[id] is! List) _loadCloud(id);
   }
 
-  Future<void> _pickLanguage() async {
-    final langs = {for (final v in _all) v.language}.toList()..sort();
+  Future<void> _loadCloud(String id) async {
+    setState(() => _cloud.remove(id));
+    Object got;
+    try {
+      final key = await cloudKey(id);
+      if (key == null) throw 'The saved key can’t be opened on this device. Add it again in Settings › AI.';
+      got = await ttsCloudVoices(service: id, key: key);
+    } catch (e) {
+      got = '$e';
+    }
+    if (mounted) setState(() => _cloud[id] = got);
+  }
+
+  Future<void> _choose(String id, [String? cloudName]) async {
+    setState(() => _voice = id);
+    if (cloudName != null) await setAppPref(key: 'voice.cloud.name', value: '$id\t$cloudName');
+    await listening.setVoice(id);
+  }
+
+  Future<void> _add() async {
+    final before = _providers;
+    await Navigator.of(context).push<void>(
+      MaterialPageRoute(builder: (_) => const AddProviderPage(show: 'voice')),
+    );
+    if (!mounted) return;
+    final s = await listenSettings(); // removing a provider there gives up its voice
+    if (!mounted) return;
+    setState(() => _voice = s.voice);
+    final added = _providers.where((p) => !before.contains(p)).firstOrNull;
+    if (added != null || !_providers.contains(_shown)) _show(added ?? _providers.first);
+  }
+
+  Future<void> _pickLanguage(List<Voice> voices) async {
+    final langs = {for (final v in voices) v.language}.toList()..sort();
     final picked = await Navigator.of(context).push<String>(
       MaterialPageRoute(
         builder: (context) => TitlePage(
           key: const Key('voice-languages'),
           children: [
             pageTitle(l10n.language),
-            Panel(
-              indent: 16,
-              children: [
-                for (final l in langs)
-                  OptionRow(
-                    key: Key('voice-lang-$l'),
-                    label: l,
-                    trailing: l == _lang ? BtIcon('tick', size: 18, color: Paper.accent) : const SizedBox(),
-                    onTap: () => Navigator.of(context).pop(l),
-                  ),
-              ],
-            ),
+            card([
+              for (final l in langs)
+                OptionRow(
+                  key: Key('voice-lang-$l'),
+                  label: l,
+                  trailing: l == _lang ? BtIcon('tick', color: Paper.accent) : const SizedBox(),
+                  onTap: () => Navigator.of(context).pop(l),
+                ),
+            ]),
           ],
         ),
       ),
@@ -402,74 +387,173 @@ class _DeviceVoicesPageState extends State<DeviceVoicesPage> {
     _ => r,
   };
 
-  @override
-  Widget build(BuildContext context) {
-    final shown = [
-      for (final v in _all)
-        if (v.language == _lang) v,
-    ]..sort((a, b) => '${_region(a)}${voiceName(a.name, _all)}'.compareTo('${_region(b)}${voiceName(b.name, _all)}'));
-    return TitlePage(
-      key: Key(widget.online ? 'device-voices-online' : 'device-voices'),
-      action: helpButton(context, 'About Voices', faq: voiceFaq),
-      children: [
-        pageTitle(
-          widget.online ? 'Device Voices Online' : 'Device Voices',
-          widget.online
-              ? 'Clearer versions of your device’s voices. Free, needs internet.'
-              : 'Your device’s own voices. Free, and they work offline.',
-        ),
-        Panel(
-          indent: 16,
-          children: [
+  static String _about(String id) => switch (id) {
+    'device' => 'Built in, works offline.',
+    'online' => 'Clearer, needs internet. Offline, the same voice reads on from your device.',
+    'supertonic' || 'kokoro' => 'Natural, works offline.',
+    _ => 'Natural, needs internet. Uses your key.',
+  };
+
+  VoiceRow _row(String id, String label, {String detail = '', String? cloudName}) => VoiceRow(
+    key: Key('voice-$id'),
+    label: label,
+    detail: detail,
+    chosen: _voice == id,
+    onTap: () => _choose(id, cloudName),
+    onPreview: () => listening.preview(id),
+  );
+
+  /// The voices grouped by place, headed only when there is more than one.
+  List<Widget> _grouped(List<(String place, Widget row)> rows) {
+    final places = {for (final r in rows) r.$1};
+    return [
+      for (final (i, place) in places.indexed) ...[
+        if (places.length > 1) pageHead(place, top: i == 0 ? 0 : 16),
+        card([
+          for (final r in rows)
+            if (r.$1 == place) r.$2,
+        ]),
+      ],
+    ];
+  }
+
+  List<Widget> _voices(String id) {
+    if (localModels.any((m) => m.id == id)) {
+      return _grouped([
+        for (final v in ttsLocalVoices(model: id))
+          (v.lang == 'en-GB' ? 'British English' : 'American English', _row(v.id, v.name, detail: v.detail)),
+      ]);
+    }
+    if (id == 'device' || id == 'online') {
+      final voices = [for (final v in _all ?? const <Voice>[]) if (v.network == (id == 'online')) v];
+      if (!voices.any((v) => v.language == _lang) && voices.isNotEmpty) _lang = voices.first.language;
+      final shown = [for (final v in voices) if (v.language == _lang) v]
+        ..sort((a, b) => '${_region(a)}${voiceName(a.name, _all!)}'.compareTo('${_region(b)}${voiceName(b.name, _all!)}'));
+      return [
+        if (id == 'device') ...[
+          card([
+            VoiceRow(
+              key: const Key('voice-system'),
+              label: l10n.systemVoice,
+              detail: 'Whatever your device is set to',
+              chosen: _voice.isEmpty,
+              onTap: () => _choose(''),
+              onPreview: () => listening.preview(''),
+            ),
+          ]),
+          if (voices.isNotEmpty) cardGap,
+        ],
+        if (voices.isNotEmpty) ...[
+          card([
             OptionRow(
               key: const Key('voice-language'),
               label: l10n.language,
-              trailing: Row(
-                mainAxisSize: MainAxisSize.min,
+              trailing: rowValue(_lang),
+              onTap: () => _pickLanguage(voices),
+            ),
+          ]),
+          cardGap,
+          ..._grouped([for (final v in shown) (_regionName(_region(v)), _row(v.name, voiceName(v.name, _all!)))]),
+        ],
+      ];
+    }
+    final got = _cloud[id];
+    if (got == null) return const [Padding(padding: EdgeInsets.all(24), child: Center(child: LoadingCat()))];
+    if (got is String) {
+      return [
+        Padding(
+          padding: const EdgeInsets.symmetric(horizontal: 4),
+          child: Text(got, key: const Key('cloud-error'), style: Txt.footnote.copyWith(color: Paper.danger)),
+        ),
+        const SizedBox(height: 14),
+        card([OptionRow(label: 'Try Again', color: Paper.accent, onTap: () => _loadCloud(id))]),
+      ];
+    }
+    final voices = got as List<CloudVoice>;
+    if (voices.isEmpty) return [pageNote('Your ${_providerName(id)} account has no voices yet.')];
+    // A long list opens short, with the chosen voice always in it.
+    final short = voices.length > _first + 3 && !_allOf.contains(id);
+    final shown = !short
+        ? voices
+        : [
+            ...voices.take(_first),
+            ...voices.skip(_first).where((v) => v.id == _voice),
+          ];
+    return [
+      card([
+        for (final v in shown)
+          _row(
+            v.id,
+            v.name,
+            detail: [v.lang, v.detail].where((x) => x.isNotEmpty).join(' · '),
+            cloudName: v.name,
+          ),
+        if (short)
+          OptionRow(
+            key: const Key('voice-show-all'),
+            label: 'Show All ${voices.length} Voices',
+            color: Paper.accent,
+            onTap: () => setState(() => _allOf.add(id)),
+          ),
+      ]),
+      pageNote('Listening again is free: audio is kept on this device.'),
+    ];
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final all = _all, shown = _shown;
+    return TitlePage(
+      key: const Key('voice-page'),
+      action: helpButton(context, 'About Voices', faq: voiceFaq),
+      children: [
+        pageTitle(l10n.voice, all == null ? null : '${voiceTitle(_voice, all)} · ${voiceKind(_voice, all)}'),
+        if (all != null && shown != null) ...[
+          EdgeToEdge(
+            child: SingleChildScrollView(
+              scrollDirection: Axis.horizontal,
+              padding: const EdgeInsets.symmetric(horizontal: 16),
+              child: Row(
+                spacing: 8,
                 children: [
-                  Text(_lang, style: Txt.body.copyWith(color: Paper.fg2)),
-                  const SizedBox(width: 6),
-                  BtIcon('chev-right', size: 16, color: Paper.fg2),
+                  for (final id in _providers)
+                    Semantics(
+                      button: true,
+                      selected: id == shown,
+                      child: Pressable(
+                        key: Key('voice-src-$id'),
+                        onTap: () => _show(id),
+                        child: AnimatedContainer(
+                          duration: Motion.quick,
+                          height: 44,
+                          alignment: Alignment.center,
+                          padding: const EdgeInsets.symmetric(horizontal: 16),
+                          decoration: BoxDecoration(
+                            color: id == shown ? Paper.accent : Paper.panel,
+                            borderRadius: BorderRadius.circular(22),
+                          ),
+                          child: Text(
+                            _providerName(id),
+                            style: Txt.button.copyWith(
+                              color: id == shown ? Paper.onInverse : Paper.fg,
+                              fontWeight: FontWeight.w500,
+                              fontVariations: const [FontVariation.weight(500)],
+                            ),
+                          ),
+                        ),
+                      ),
+                    ),
                 ],
               ),
-              onTap: _all.isEmpty ? null : _pickLanguage,
             ),
-          ],
-        ),
-        for (final region in {for (final v in shown) _region(v)}) ...[
-          pageHead(_regionName(region)),
-          Panel(
-            indent: 44,
-            children: [
-              for (final v in shown)
-                if (_region(v) == region)
-                  VoiceRow(
-                    key: Key('voice-${v.name}'),
-                    label: voiceName(v.name, _all),
-                    detail: '',
-                    chosen: _voice == v.name,
-                    onTap: () => _choose(v.name),
-                    onPreview: () => listening.preview(v.name),
-                  ),
-            ],
           ),
+          Padding(padding: const EdgeInsets.fromLTRB(4, 12, 4, 14), child: Text(_about(shown), style: Txt.footnote)),
+          ..._voices(shown),
+          cardGap,
+          card(icons: true, [
+            IconRow(key: const Key('voice-add'), icon: 'add', label: 'Add Provider', onTap: _add),
+          ]),
         ],
-        if (!widget.online) ...[
-          const SizedBox(height: 22),
-          Panel(
-            indent: 44,
-            children: [
-              VoiceRow(
-                key: const Key('voice-system'),
-                label: l10n.systemVoice,
-                detail: 'Whatever your device is set to',
-                chosen: _voice.isEmpty,
-                onTap: () => _choose(''),
-              ),
-            ],
-          ),
-        ],
-        if (widget.online) pageNote('Offline, the same voice reads on from your device.'),
       ],
     );
   }

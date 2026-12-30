@@ -1,7 +1,7 @@
 import 'dart:convert';
 import 'dart:io';
 
-import 'package:booktale/features/more/settings_pages.dart' show ReaderSettingsPage;
+import 'package:booktale/features/reader/reader_settings_page.dart';
 import 'package:booktale/features/listen/listen.dart';
 import 'package:booktale/features/listen/voice_page.dart';
 import 'package:booktale/features/reader/appearance.dart';
@@ -79,7 +79,7 @@ void main() {
 
       await open(
         tester,
-        s.copy(hideBloat: true, warmth: 0.7, paragraphSpacing: Spacing.loose, wordSpacing: Spacing.loose),
+        s.copy(hideBloat: true, warmth: 0.7, paragraphSpacing: 28, wordSpacing: 16),
       );
       expect(find.textContaining('Translator: Ann', findRichText: true), findsNothing);
       expect(find.textContaining('Paragraph 0.', findRichText: true), findsWidgets);
@@ -90,11 +90,11 @@ void main() {
         await tester.pumpAndSettle();
         await tester.tap(find.byKey(const Key('menu-themes')));
         await tester.pumpAndSettle();
-        await tester.ensureVisible(find.byKey(const Key('warmth')));
+        await tester.ensureVisible(find.byKey(const Key('dial-warmth')));
         await tester.pumpAndSettle();
         await shot('themes');
         final page = tester.state(find.descendant(of: find.byType(CustomScrollView).first, matching: find.byType(Scrollable)).first);
-        await tester.drag(find.byKey(const Key('warmth')), const Offset(-300, 0));
+        await tester.drag(find.byKey(const Key('dial-warmth')), const Offset(-300, 0));
         await tester.pumpAndSettle();
         expect((await readerSettings()).warmth, 0);
         expect(page.mounted, isTrue, reason: 'the page keeps its place when warmth goes off');
@@ -118,12 +118,24 @@ void main() {
   testWidgets('Settings: rotation holds and lets go, credits switch', (tester) async {
     await setReaderSettings(settings: (await readerSettings()).copy(hideBloat: false, paged: false, warmth: 0));
     await tester.pumpWidget(MaterialApp(theme: Paper.theme(), home: const ReaderSettingsPage()));
-    await tester.pumpAndSettle();
+    // pump, not settle: the picked reading mode's picture keeps moving.
+    Future<void> pump() => tester.pump(const Duration(milliseconds: 600));
+    await pump();
+    await pump();
+    await tester.scrollUntilVisible(
+      find.byKey(const Key('reader-orientation')),
+      300,
+      scrollable: find.byType(Scrollable).first,
+    );
+    await Scrollable.ensureVisible(tester.element(find.byKey(const Key('reader-hide-bloat'))), alignment: 0.5);
+    await pump();
     await tester.tap(find.byKey(const Key('reader-hide-bloat')));
     await tester.tap(find.byKey(const Key('reader-orientation')));
-    await tester.pumpAndSettle();
+    await pump();
+    await pump();
     await tester.tap(find.byKey(const Key('orientation-landscape')));
-    await tester.pumpAndSettle();
+    await pump();
+    await pump();
     await shot('reader-settings');
     final s = await readerSettings();
     expect((s.hideBloat, s.orientation), (true, 'landscape'));
@@ -151,7 +163,7 @@ void main() {
     addTearDown(listening.stop);
     await listening.setSpeed(1.2);
     expect((await listenSettings()).speed, 1.2, reason: 'reads "1.2×", not 1.2000000476837158×');
-    await tester.pumpWidget(MaterialApp(theme: Paper.theme(), home: const VoicePage()));
+    await tester.pumpWidget(MaterialApp(theme: Paper.theme(), home: const ListeningPage()));
     await tester.pumpAndSettle();
     await tester.scrollUntilVisible(find.byKey(const Key('voice-pitch')), 200, scrollable: find.byType(Scrollable).first);
     await tester.pumpAndSettle();

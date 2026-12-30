@@ -9369,13 +9369,13 @@ const _: fn() = || {
         let _: bool = ReaderSettings.night_in_dark_mode;
         let _: String = ReaderSettings.font;
         let _: f64 = ReaderSettings.text_scale;
-        let _: crate::api::library::Spacing = ReaderSettings.line_spacing;
-        let _: crate::api::library::Margins = ReaderSettings.margins;
+        let _: f64 = ReaderSettings.line_spacing;
+        let _: f64 = ReaderSettings.margins;
         let _: bool = ReaderSettings.justify;
         let _: bool = ReaderSettings.bold;
-        let _: crate::api::library::Spacing = ReaderSettings.paragraph_spacing;
-        let _: crate::api::library::Spacing = ReaderSettings.letter_spacing;
-        let _: crate::api::library::Spacing = ReaderSettings.word_spacing;
+        let _: f64 = ReaderSettings.paragraph_spacing;
+        let _: f64 = ReaderSettings.letter_spacing;
+        let _: f64 = ReaderSettings.word_spacing;
         let _: bool = ReaderSettings.keep_screen_on;
         let _: bool = ReaderSettings.volume_keys;
         let _: bool = ReaderSettings.tap_edges;
@@ -11190,19 +11190,6 @@ impl SseDecode for crate::api::ai::LoreRelation {
     }
 }
 
-impl SseDecode for crate::api::library::Margins {
-    // Codec=Sse (Serialization based), see doc to use other codecs
-    fn sse_decode(deserializer: &mut flutter_rust_bridge::for_generated::SseDeserializer) -> Self {
-        let mut inner = <i32>::sse_decode(deserializer);
-        return match inner {
-            0 => crate::api::library::Margins::Narrow,
-            1 => crate::api::library::Margins::Normal,
-            2 => crate::api::library::Margins::Wide,
-            _ => unreachable!("Invalid variant for Margins: {}", inner),
-        };
-    }
-}
-
 impl SseDecode for crate::api::library::MarkItem {
     // Codec=Sse (Serialization based), see doc to use other codecs
     fn sse_decode(deserializer: &mut flutter_rust_bridge::for_generated::SseDeserializer) -> Self {
@@ -12011,13 +11998,13 @@ impl SseDecode for crate::api::library::ReaderSettings {
         let mut var_nightInDarkMode = <bool>::sse_decode(deserializer);
         let mut var_font = <String>::sse_decode(deserializer);
         let mut var_textScale = <f64>::sse_decode(deserializer);
-        let mut var_lineSpacing = <crate::api::library::Spacing>::sse_decode(deserializer);
-        let mut var_margins = <crate::api::library::Margins>::sse_decode(deserializer);
+        let mut var_lineSpacing = <f64>::sse_decode(deserializer);
+        let mut var_margins = <f64>::sse_decode(deserializer);
         let mut var_justify = <bool>::sse_decode(deserializer);
         let mut var_bold = <bool>::sse_decode(deserializer);
-        let mut var_paragraphSpacing = <crate::api::library::Spacing>::sse_decode(deserializer);
-        let mut var_letterSpacing = <crate::api::library::Spacing>::sse_decode(deserializer);
-        let mut var_wordSpacing = <crate::api::library::Spacing>::sse_decode(deserializer);
+        let mut var_paragraphSpacing = <f64>::sse_decode(deserializer);
+        let mut var_letterSpacing = <f64>::sse_decode(deserializer);
+        let mut var_wordSpacing = <f64>::sse_decode(deserializer);
         let mut var_keepScreenOn = <bool>::sse_decode(deserializer);
         let mut var_volumeKeys = <bool>::sse_decode(deserializer);
         let mut var_tapEdges = <bool>::sse_decode(deserializer);
@@ -12370,19 +12357,6 @@ impl SseDecode for crate::api::sources::SourceProblem {
             5 => crate::api::sources::SourceProblem::Removed,
             6 => crate::api::sources::SourceProblem::SignIn,
             _ => unreachable!("Invalid variant for SourceProblem: {}", inner),
-        };
-    }
-}
-
-impl SseDecode for crate::api::library::Spacing {
-    // Codec=Sse (Serialization based), see doc to use other codecs
-    fn sse_decode(deserializer: &mut flutter_rust_bridge::for_generated::SseDeserializer) -> Self {
-        let mut inner = <i32>::sse_decode(deserializer);
-        return match inner {
-            0 => crate::api::library::Spacing::Tight,
-            1 => crate::api::library::Spacing::Normal,
-            2 => crate::api::library::Spacing::Loose,
-            _ => unreachable!("Invalid variant for Spacing: {}", inner),
         };
     }
 }
@@ -14332,28 +14306,6 @@ impl flutter_rust_bridge::IntoIntoDart<FrbWrapper<crate::api::ai::LoreRelation>>
     }
 }
 // Codec=Dco (DartCObject based), see doc to use other codecs
-impl flutter_rust_bridge::IntoDart for FrbWrapper<crate::api::library::Margins> {
-    fn into_dart(self) -> flutter_rust_bridge::for_generated::DartAbi {
-        match self.0 {
-            crate::api::library::Margins::Narrow => 0.into_dart(),
-            crate::api::library::Margins::Normal => 1.into_dart(),
-            crate::api::library::Margins::Wide => 2.into_dart(),
-            _ => unreachable!(),
-        }
-    }
-}
-impl flutter_rust_bridge::for_generated::IntoDartExceptPrimitive
-    for FrbWrapper<crate::api::library::Margins>
-{
-}
-impl flutter_rust_bridge::IntoIntoDart<FrbWrapper<crate::api::library::Margins>>
-    for crate::api::library::Margins
-{
-    fn into_into_dart(self) -> FrbWrapper<crate::api::library::Margins> {
-        self.into()
-    }
-}
-// Codec=Dco (DartCObject based), see doc to use other codecs
 impl flutter_rust_bridge::IntoDart for crate::api::library::MarkItem {
     fn into_dart(self) -> flutter_rust_bridge::for_generated::DartAbi {
         [
@@ -15433,28 +15385,6 @@ impl flutter_rust_bridge::IntoIntoDart<crate::api::sources::SourceProblem>
 {
     fn into_into_dart(self) -> crate::api::sources::SourceProblem {
         self
-    }
-}
-// Codec=Dco (DartCObject based), see doc to use other codecs
-impl flutter_rust_bridge::IntoDart for FrbWrapper<crate::api::library::Spacing> {
-    fn into_dart(self) -> flutter_rust_bridge::for_generated::DartAbi {
-        match self.0 {
-            crate::api::library::Spacing::Tight => 0.into_dart(),
-            crate::api::library::Spacing::Normal => 1.into_dart(),
-            crate::api::library::Spacing::Loose => 2.into_dart(),
-            _ => unreachable!(),
-        }
-    }
-}
-impl flutter_rust_bridge::for_generated::IntoDartExceptPrimitive
-    for FrbWrapper<crate::api::library::Spacing>
-{
-}
-impl flutter_rust_bridge::IntoIntoDart<FrbWrapper<crate::api::library::Spacing>>
-    for crate::api::library::Spacing
-{
-    fn into_into_dart(self) -> FrbWrapper<crate::api::library::Spacing> {
-        self.into()
     }
 }
 // Codec=Dco (DartCObject based), see doc to use other codecs
@@ -17175,23 +17105,6 @@ impl SseEncode for crate::api::ai::LoreRelation {
     }
 }
 
-impl SseEncode for crate::api::library::Margins {
-    // Codec=Sse (Serialization based), see doc to use other codecs
-    fn sse_encode(self, serializer: &mut flutter_rust_bridge::for_generated::SseSerializer) {
-        <i32>::sse_encode(
-            match self {
-                crate::api::library::Margins::Narrow => 0,
-                crate::api::library::Margins::Normal => 1,
-                crate::api::library::Margins::Wide => 2,
-                _ => {
-                    unimplemented!("");
-                }
-            },
-            serializer,
-        );
-    }
-}
-
 impl SseEncode for crate::api::library::MarkItem {
     // Codec=Sse (Serialization based), see doc to use other codecs
     fn sse_encode(self, serializer: &mut flutter_rust_bridge::for_generated::SseSerializer) {
@@ -17769,13 +17682,13 @@ impl SseEncode for crate::api::library::ReaderSettings {
         <bool>::sse_encode(self.night_in_dark_mode, serializer);
         <String>::sse_encode(self.font, serializer);
         <f64>::sse_encode(self.text_scale, serializer);
-        <crate::api::library::Spacing>::sse_encode(self.line_spacing, serializer);
-        <crate::api::library::Margins>::sse_encode(self.margins, serializer);
+        <f64>::sse_encode(self.line_spacing, serializer);
+        <f64>::sse_encode(self.margins, serializer);
         <bool>::sse_encode(self.justify, serializer);
         <bool>::sse_encode(self.bold, serializer);
-        <crate::api::library::Spacing>::sse_encode(self.paragraph_spacing, serializer);
-        <crate::api::library::Spacing>::sse_encode(self.letter_spacing, serializer);
-        <crate::api::library::Spacing>::sse_encode(self.word_spacing, serializer);
+        <f64>::sse_encode(self.paragraph_spacing, serializer);
+        <f64>::sse_encode(self.letter_spacing, serializer);
+        <f64>::sse_encode(self.word_spacing, serializer);
         <bool>::sse_encode(self.keep_screen_on, serializer);
         <bool>::sse_encode(self.volume_keys, serializer);
         <bool>::sse_encode(self.tap_edges, serializer);
@@ -17993,23 +17906,6 @@ impl SseEncode for crate::api::sources::SourceProblem {
                 crate::api::sources::SourceProblem::Gone => 4,
                 crate::api::sources::SourceProblem::Removed => 5,
                 crate::api::sources::SourceProblem::SignIn => 6,
-                _ => {
-                    unimplemented!("");
-                }
-            },
-            serializer,
-        );
-    }
-}
-
-impl SseEncode for crate::api::library::Spacing {
-    // Codec=Sse (Serialization based), see doc to use other codecs
-    fn sse_encode(self, serializer: &mut flutter_rust_bridge::for_generated::SseSerializer) {
-        <i32>::sse_encode(
-            match self {
-                crate::api::library::Spacing::Tight => 0,
-                crate::api::library::Spacing::Normal => 1,
-                crate::api::library::Spacing::Loose => 2,
                 _ => {
                     unimplemented!("");
                 }

@@ -28,19 +28,27 @@ import '../../src/rust/api/ai.dart'
         aiStop;
 import '../more/settings_extras.dart'
     show
-        AiProvidersPage,
+        AddProviderPage,
+        ProviderTile,
         aiActive,
         aiModel,
         aiProvider,
+        aiDoesLabel,
         aiProviders,
         aiServiceName,
+        aiServices,
+        openProvider,
         aiTextServices,
         setAiModel,
         setAiProvider;
-import '../more/settings_pages.dart' show SwitchRow;
+import '../../src/rust/api/tts.dart' show listenSettings;
+import '../listen/listen.dart' show listening;
+import '../listen/local_voice_page.dart' show localInstalled, localModels;
+import '../listen/voice_page.dart' show VoicePage, voiceKind;
+import '../more/settings_parts.dart';
 import '../reader/chapter_image.dart' show ImageViewer;
 
-/// AI helpers (Figma 2.27–2.41, 7.60). Keys live in AI Providers (settings_extras.dart); text calls go through
+/// AI helpers (Figma 2.27–2.41, 7.60). Keys live in settings_extras.dart; text calls go through
 /// Rust bt-core ai.rs, what they make is kept by lore.rs (bt-ffi api/ai.rs runs the building job), pictures come
 /// from AI Horde (horde.rs). Everything is bounded by the chapters read so far.
 
@@ -223,7 +231,7 @@ class AiProblem {
 
   final String title, body;
 
-  static const notSetUp = AiProblem('AI isn’t set up yet', 'Add a key in AI Providers to use it.');
+  static const notSetUp = AiProblem('AI isn’t set up yet', 'Add a provider in Settings › AI to use it.');
 }
 
 /// Run the building job for [bookId] (summaries, Who's Who, the story so far) and report progress until it ends.
@@ -633,7 +641,7 @@ class AiUnavailable extends StatelessWidget {
             child: SoftButton(
               key: const Key('ai-change-provider'),
               label: 'Change Provider',
-              onTap: () => Navigator.of(context).push(MaterialPageRoute<void>(builder: (_) => const AiHelpersPage())),
+              onTap: () => Navigator.of(context).push(MaterialPageRoute<void>(builder: (_) => const AiPage())),
             ),
           ),
         ],
@@ -1031,7 +1039,7 @@ Future<void> showCreateImage(BuildContext context, {required AiBook data, AiEntr
                     child: SoftButton(
                       label: 'Change Provider', // "Change Image Provider" in Figma; cut off on 360 dp phones
                       onTap: () =>
-                          Navigator.of(context).push(MaterialPageRoute<void>(builder: (_) => const AiHelpersPage())),
+                          Navigator.of(context).push(MaterialPageRoute<void>(builder: (_) => const AiPage())),
                     ),
                   ),
                   const SizedBox(width: 10),
@@ -1531,62 +1539,171 @@ class _WhosWhoPageState extends State<WhosWhoPage> {
   }
 }
 
-/// More › AI Features (Figma 7.60): helper and AI Picks switches, and which provider and model they use.
-class AiHelpersPage extends StatefulWidget {
-  const AiHelpersPage({super.key});
+Future<void> _push(BuildContext context, Widget page) =>
+    Navigator.of(context).push(MaterialPageRoute<void>(builder: (_) => page));
+
+/// Settings › AI (Figma 7.60, redesigned 2026-12-30): the features, which provider does each job, the providers.
+class AiPage extends StatefulWidget {
+  const AiPage({super.key});
 
   @override
-  State<AiHelpersPage> createState() => _AiHelpersPageState();
+  State<AiPage> createState() => _AiPageState();
 }
 
-/// More › AI (7.60): which helpers are on and what they use. Keys live in AI Providers.
-class _AiHelpersPageState extends State<AiHelpersPage> {
+class _AiPageState extends State<AiPage> {
+  String? _voice; // whose voice reads aloud
+
+  @override
+  void initState() {
+    super.initState();
+    _load();
+  }
+
+  Future<void> _load() async {
+    final voice = voiceKind((await listenSettings()).voice, await listening.voices());
+    if (mounted) setState(() => _voice = voice);
+  }
+
+  Future<void> _open(Widget page) async {
+    await _push(context, page);
+    await _load();
+  }
+
+  /// A feature that writes needs someone to write: without a text provider it isn't on, whatever was saved.
+  bool _on(String key) => appPref(key: key) == 'on' && (key == 'ai.images' || aiProvider != null);
+
   Future<void> _flip(String key) async {
-    await setAppPref(
-      key: key,
-      value: appPref(key: key) == 'on' ? 'off' : 'on',
-    );
+    final on = _on(key);
+    if (!on && key != 'ai.images' && aiProvider == null) {
+      await _open(const AddProviderPage(show: 'text'));
+      if (aiProvider == null) return;
+    }
+    await setAppPref(key: key, value: on ? 'off' : 'on');
     if (mounted) setState(() {});
   }
 
-  Future<void> _providers() async {
-    await Navigator.of(context).push(MaterialPageRoute<void>(builder: (_) => const AiProvidersPage()));
-    if (mounted) setState(() {});
-  }
-
-  Future<void> _chooseProvider() async {
-    final saved = aiTextServices.where(aiProviders().containsKey).toList();
-    final v = await showBtSheet<String>(
-      context,
-      title: 'Provider',
-      builder: (context, _) => Panel(
-        indent: 16,
-        children: [
-          for (final id in saved)
-            OptionRow(
-              key: Key('ai-use-$id'),
-              label: aiServiceName(id),
-              trailing: id == aiProvider ? BtIcon('tick', color: Paper.accent) : const SizedBox(),
-              onTap: () => Navigator.of(context).pop(id),
+  @override
+  Widget build(BuildContext context) {
+    final text = aiProvider;
+    final saved = aiProviders();
+    final added = [
+      for (final (id, name) in aiServices)
+        if (saved.containsKey(id)) (id, name),
+      for (final m in localModels)
+        if (localInstalled(m.id)) (m.id, m.name),
+    ];
+    return TitlePage(
+      key: const Key('ai-page'),
+      action: helpButton(context, 'About AI', faq: aiFaq),
+      children: [
+        pageTitle('AI', 'Optional, and never spoils what’s ahead.'),
+        pageHead('Features', top: 0),
+        card([
+          for (final (key, label, detail) in const [
+            ('ai.recap', 'Recap', 'The story so far and chapter recaps'),
+            ('ai.characters', 'Characters', 'People and places you’ve met'),
+            ('ai.picks', 'AI Picks', 'More novels on For You'),
+            ('ai.images', 'Images', 'Pictures from the story'),
+          ])
+            SwitchRow(
+              key: Key('ai-helper-${key.substring(3)}'),
+              label: label,
+              detail: detail,
+              on: _on(key),
+              onTap: () => _flip(key),
             ),
+        ]),
+        pageHead('Which AI to Use'),
+        card([
           OptionRow(
-            key: const Key('ai-use-add'),
-            label: 'Add Key in AI Providers',
-            color: Paper.accent,
-            onTap: () => Navigator.of(context).pop(''),
+            key: const Key('ai-uses-text'),
+            label: 'Text',
+            detail: 'Recap, Characters and AI Picks',
+            trailing: text == null ? rowAction('Add Provider') : rowValue(aiServiceName(text)),
+            onTap: () => _open(text == null ? const AddProviderPage(show: 'text') : const AiTextPage()),
           ),
-        ],
-      ),
+          OptionRow(
+            key: const Key('ai-uses-voice'),
+            label: 'Voice',
+            detail: 'Reads your books aloud',
+            trailing: rowValue(_voice == 'Device' ? 'Device Voice' : _voice),
+            onTap: () => _open(const VoicePage()),
+          ),
+          OptionRow(
+            key: const Key('ai-uses-images'),
+            label: 'Images',
+            detail: 'Free, can take a minute or two',
+            trailing: rowValue('AI Horde'),
+            onTap: () => _open(const AiImagesPage()),
+          ),
+        ]),
+        pageHead('AI Providers'),
+        card(icons: true, [
+          for (final (id, name) in added)
+            IconRow(
+              key: Key('ai-added-$id'),
+              icon: 'sparkles',
+              logo: ProviderTile(name),
+              label: name,
+              detail: aiDoesLabel(id),
+              onTap: () async {
+                await openProvider(context, id);
+                await _load(); // removing one gives up its voice
+              },
+            ),
+          IconRow(
+            key: const Key('ai-add-provider'),
+            icon: 'add',
+            label: 'Add Provider',
+            onTap: () => _open(const AddProviderPage()),
+          ),
+        ]),
+        cardGap,
+        card([
+          OptionRow(
+            key: const Key('ai-sent'),
+            label: 'What Gets Sent',
+            trailing: rowValue(null),
+            onTap: () => _open(const AiSentPage()),
+          ),
+        ]),
+        deleteGap,
+        card([
+          OptionRow(
+            key: const Key('ai-forget'),
+            label: 'Delete Recaps & Characters',
+            color: Paper.danger,
+            onTap: () async {
+              await aiForget();
+              if (context.mounted) Toast.show(context, 'Deleted. Characters you edited stay', icon: 'delete');
+            },
+          ),
+        ]),
+      ],
     );
-    if (v == null || !mounted) return;
-    v.isEmpty ? await _providers() : await setAiProvider(v);
+  }
+}
+
+/// AI › Text: which provider writes, and with which model.
+class AiTextPage extends StatefulWidget {
+  const AiTextPage({super.key});
+
+  @override
+  State<AiTextPage> createState() => _AiTextPageState();
+}
+
+class _AiTextPageState extends State<AiTextPage> {
+  Future<void> _add() async {
+    await _push(context, const AddProviderPage(show: 'text'));
     if (mounted) setState(() {});
   }
 
   Future<void> _chooseModel() async {
     final a = await aiActive();
     if (!mounted) return;
-    if (a == null) return _providers();
+    if (a == null) {
+      return Toast.show(context, 'The saved key can’t be opened on this device. Add it again.', icon: 'alert');
+    }
     List<String> ids;
     try {
       ids = await aiModels(service: a.service, key: a.key);
@@ -1621,91 +1738,96 @@ class _AiHelpersPageState extends State<AiHelpersPage> {
 
   @override
   Widget build(BuildContext context) {
-    final provider = aiProvider;
+    final now = aiProvider, saved = aiProviders();
     return TitlePage(
-      key: const Key('ai-helpers'),
-      action: helpButton(context, 'About AI Features', faq: aiFaq),
+      key: const Key('ai-text'),
+      action: helpButton(context, 'About AI', faq: aiFaq),
       children: [
-        pageTitle('AI Features', 'Optional extras, with no spoilers past where you’ve read.'),
-        Panel(
-          indent: 16,
-          radius: 20,
-          children: [
-            for (final (key, label, detail) in [
-              ('ai.recap', 'Recap', 'The story so far and chapter recaps'),
-              ('ai.characters', 'Characters', 'People and places you’ve met'),
-              ('ai.images', 'Images', 'Pictures from the story'),
-              ('ai.picks', 'AI Picks', 'More novels on For You'),
-            ])
-              SwitchRow(
-                key: Key('ai-helper-${key.substring(3)}'),
-                label: label,
-                detail: detail,
-                on: appPref(key: key) == 'on',
-                onTap: () => _flip(key),
-              ),
-          ],
-        ),
-        pageHead('AI Provider'),
-        Panel(
-          indent: 16,
-          radius: 20,
-          children: [
-            OptionRow(
-              key: const Key('ai-uses-provider'),
-              label: 'For Text',
-              trailing: Text(
-                provider == null ? 'Set up' : aiServiceName(provider),
-                style: Txt.body.copyWith(color: Paper.fg2),
-              ),
-              onTap: provider == null ? _providers : _chooseProvider,
-            ),
-            if (provider != null)
-              OptionRow(
-                key: const Key('ai-uses-model'),
-                label: 'Model',
-                trailing: ConstrainedBox(
-                  constraints: const BoxConstraints(maxWidth: 200),
-                  child: Text(
-                    aiModel(provider),
-                    overflow: TextOverflow.ellipsis,
-                    style: Txt.body.copyWith(color: Paper.fg2),
-                  ),
+        pageTitle('Text', 'Used by Recap, Characters and AI Picks.'),
+        card(icons: true, [
+          for (final (id, name) in aiServices)
+            if (aiTextServices.contains(id) && saved.containsKey(id))
+              Semantics(
+                selected: id == now,
+                child: IconRow(
+                  key: Key('ai-use-$id'),
+                  icon: 'sparkles',
+                  logo: ProviderTile(name),
+                  label: name,
+                  detail: id == 'ollama' ? 'On your computer' : 'Uses your key',
+                  trailing: id == now ? BtIcon('tick', color: Paper.accent) : const SizedBox(),
+                  onTap: () async {
+                    await setAiProvider(id);
+                    if (mounted) setState(() {});
+                  },
                 ),
-                onTap: _chooseModel,
               ),
+          IconRow(key: const Key('ai-use-add'), icon: 'add', label: 'Add Provider', onTap: _add),
+        ]),
+        if (now != null) ...[
+          cardGap,
+          card([
             OptionRow(
-              key: const Key('ai-uses-images'),
-              label: 'For Pictures',
-              trailing: Text('AI Horde', style: Txt.body.copyWith(color: Paper.fg2)),
+              key: const Key('ai-uses-model'),
+              label: 'Model',
+              trailing: rowValue(aiModel(now), menu: true),
+              onTap: _chooseModel,
             ),
-          ],
-        ),
-        pageNote('AI Horde is free and run by volunteers, so a picture can take a minute or two.'),
-        pageHead('Privacy'),
-        Panel(
-          indent: 16,
-          radius: 20,
-          children: [
-            OptionRow(
-              key: const Key('ai-forget'),
-              label: 'Delete Recaps & Characters',
-              color: Paper.danger,
-              onTap: () async {
-                await aiForget();
-                if (context.mounted) {
-                  Toast.show(context, 'Deleted. Characters you edited stay', icon: 'delete');
-                }
-              },
-            ),
-          ],
-        ),
-        pageNote(
-          'Recap and Characters send chapters you’ve read, never later ones. Images sends only the description you '
-          'write. AI Picks sends what’s in your library, how far you’ve read, Your Taste and the novels it chooses '
-          'from. Everything goes only to the provider above.',
-        ),
+          ]),
+        ],
       ],
     );
   }
+}
+
+/// AI › Images: who draws. Only AI Horde does so far.
+class AiImagesPage extends StatelessWidget {
+  const AiImagesPage({super.key});
+
+  @override
+  Widget build(BuildContext context) => TitlePage(
+    key: const Key('ai-images'),
+    action: helpButton(context, 'About AI', faq: aiFaq),
+    children: [
+      pageTitle('Images', 'Draws pictures from the story.'),
+      card(icons: true, [
+        IconRow(
+          icon: 'sparkles',
+          logo: const ProviderTile('AI Horde'),
+          label: 'AI Horde',
+          detail: 'Free, can take a minute or two',
+          trailing: BtIcon('tick', color: Paper.accent),
+        ),
+        IconRow(
+          key: const Key('ai-images-add'),
+          icon: 'add',
+          label: 'Add Provider',
+          onTap: () => _push(context, const AddProviderPage(show: 'images')),
+        ),
+      ]),
+      pageNote('AI Horde is run by volunteers who share their computers.'),
+    ],
+  );
+}
+
+/// AI › What Gets Sent, feature by feature.
+class AiSentPage extends StatelessWidget {
+  const AiSentPage({super.key});
+
+  @override
+  Widget build(BuildContext context) => TitlePage(
+    key: const Key('ai-sent-page'),
+    children: [
+      pageTitle('What Gets Sent', 'Straight from this device to the provider you chose.'),
+      card([
+        for (final (label, detail) in const [
+          ('Recap and Characters', 'Chapters you’ve read, never later ones'),
+          ('AI Picks', 'What’s in your library, how far you’ve read, Your Taste and the novels it chooses from'),
+          ('Images', 'Only the description you write'),
+          ('Online Voices', 'The sentences being read aloud. Voices on this device send nothing'),
+        ])
+          OptionRow(label: label, detail: detail),
+      ]),
+    ],
+  );
 }

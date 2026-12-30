@@ -601,8 +601,6 @@ class LibrarySettings {
           coverSize == other.coverSize;
 }
 
-enum Margins { narrow, normal, wide }
-
 class MarkItem {
   final PlatformInt64 id;
   final PlatformInt64 chapterId;
@@ -696,13 +694,13 @@ class ReaderSettings {
   final bool nightInDarkMode;
   final String font;
   final double textScale;
-  final Spacing lineSpacing;
-  final Margins margins;
+  final double lineSpacing;
+  final double margins;
   final bool justify;
   final bool bold;
-  final Spacing paragraphSpacing;
-  final Spacing letterSpacing;
-  final Spacing wordSpacing;
+  final double paragraphSpacing;
+  final double letterSpacing;
+  final double wordSpacing;
   final bool keepScreenOn;
   final bool volumeKeys;
   final bool tapEdges;
@@ -904,8 +902,6 @@ class ShelfItem {
           name == other.name &&
           bookCount == other.bookCount;
 }
-
-enum Spacing { tight, normal, loose }
 
 /// Text File — Find Chapters (Figma 1.52): how a TXT file splits with the chosen options.
 class TxtPreview {

@@ -4,20 +4,34 @@ use serde::{Deserialize, Serialize};
 
 use crate::storage::{Error, Store, now};
 
-#[derive(Debug, Clone, Copy, PartialEq, Eq, Default, Serialize, Deserialize)]
-pub enum Spacing {
-    Tight,
-    #[default]
-    Normal,
-    Loose,
+/// A slider's number; older versions saved one of three words, given here in the order of `words`.
+fn number<'de, D: serde::Deserializer<'de>>(d: D, words: [(&str, f64); 3]) -> Result<f64, D::Error> {
+    #[derive(Deserialize)]
+    #[serde(untagged)]
+    enum Saved {
+        Number(f64),
+        Word(String),
+    }
+    Ok(match Saved::deserialize(d)? {
+        Saved::Number(n) => n,
+        Saved::Word(w) => words.iter().find(|(name, _)| *name == w).unwrap_or(&words[1]).1,
+    })
 }
 
-#[derive(Debug, Clone, Copy, PartialEq, Eq, Default, Serialize, Deserialize)]
-pub enum Margins {
-    Narrow,
-    #[default]
-    Normal,
-    Wide,
+fn line<'de, D: serde::Deserializer<'de>>(d: D) -> Result<f64, D::Error> {
+    number(d, [("Tight", 1.45), ("Normal", 1.6), ("Loose", 1.85)])
+}
+fn margins<'de, D: serde::Deserializer<'de>>(d: D) -> Result<f64, D::Error> {
+    number(d, [("Narrow", 16.0), ("Normal", 24.0), ("Wide", 40.0)])
+}
+fn paragraph<'de, D: serde::Deserializer<'de>>(d: D) -> Result<f64, D::Error> {
+    number(d, [("Tight", 8.0), ("Normal", 16.0), ("Loose", 28.0)])
+}
+fn letter<'de, D: serde::Deserializer<'de>>(d: D) -> Result<f64, D::Error> {
+    number(d, [("Tight", -1.5), ("Normal", 0.0), ("Loose", 4.0)])
+}
+fn word<'de, D: serde::Deserializer<'de>>(d: D) -> Result<f64, D::Error> {
+    number(d, [("Tight", -6.0), ("Normal", 0.0), ("Loose", 16.0)])
 }
 
 /// Reader appearance (Figma 3.22 Themes & Text, 3.30 Customize).
@@ -32,13 +46,23 @@ pub struct ReaderSettings {
     pub font: String,
     /// Text size as a fraction of the default (1.0 = 100%).
     pub text_scale: f64,
-    pub line_spacing: Spacing,
-    pub margins: Margins,
+    /// Line height as a multiple of the text size.
+    #[serde(deserialize_with = "line")]
+    pub line_spacing: f64,
+    /// Space at the sides of the page, in dp.
+    #[serde(deserialize_with = "margins")]
+    pub margins: f64,
     pub justify: bool,
     pub bold: bool,
-    pub paragraph_spacing: Spacing,
-    pub letter_spacing: Spacing,
-    pub word_spacing: Spacing,
+    /// Space after a paragraph, in dp.
+    #[serde(deserialize_with = "paragraph")]
+    pub paragraph_spacing: f64,
+    /// Extra space between letters, in % of the text size.
+    #[serde(deserialize_with = "letter")]
+    pub letter_spacing: f64,
+    /// Extra space between words, in % of the text size.
+    #[serde(deserialize_with = "word")]
+    pub word_spacing: f64,
     /// Reading behaviour (Figma 7.52 Settings › Reader, 3.66 Customize › Reading).
     pub keep_screen_on: bool,
     pub volume_keys: bool,
@@ -66,13 +90,13 @@ impl Default for ReaderSettings {
             night_in_dark_mode: true,
             font: "Newsreader".into(),
             text_scale: 1.0,
-            line_spacing: Spacing::Normal,
-            margins: Margins::Normal,
+            line_spacing: 1.6,
+            margins: 24.0,
             justify: false,
             bold: false,
-            paragraph_spacing: Spacing::Normal,
-            letter_spacing: Spacing::Normal,
-            word_spacing: Spacing::Normal,
+            paragraph_spacing: 16.0,
+            letter_spacing: 0.0,
+            word_spacing: 0.0,
             keep_screen_on: true,
             volume_keys: false,
             tap_edges: false,
@@ -91,6 +115,11 @@ pub const THEMES: [&str; 10] =
     ["paper", "parchment", "aged-gold", "clean", "sepia", "focus", "quiet", "midnight", "night", "black"];
 pub const PAGE_TURNS: [&str; 4] = ["slide", "curl", "fade", "none"];
 pub const TEXT_SCALE: (f64, f64) = (0.7, 2.0);
+
+/// `v` inside `lo..=hi`, or `usual` when it isn't a number.
+fn within(v: f64, lo: f64, hi: f64, usual: f64) -> f64 {
+    if v.is_finite() { v.clamp(lo, hi) } else { usual }
+}
 
 impl ReaderSettings {
     /// This look with `from`'s reading behaviour.
@@ -123,6 +152,11 @@ impl ReaderSettings {
             self.orientation = "auto".into();
         }
         self.warmth = if self.warmth.is_finite() { self.warmth.clamp(0.0, 1.0) } else { 0.0 };
+        self.line_spacing = within(self.line_spacing, 1.2, 2.2, 1.6);
+        self.margins = within(self.margins, 8.0, 48.0, 24.0);
+        self.paragraph_spacing = within(self.paragraph_spacing, 0.0, 40.0, 16.0);
+        self.word_spacing = within(self.word_spacing, -10.0, 30.0, 0.0);
+        self.letter_spacing = within(self.letter_spacing, -3.0, 8.0, 0.0);
         if self.font.trim().is_empty() {
             self.font = "Newsreader".into();
         }
@@ -532,6 +566,32 @@ mod tests {
     }
 
     #[test]
+    fn reader_spacing_saves_numbers_and_reads_the_old_words() {
+        let dir = tempfile::tempdir().unwrap();
+        let store = Store::open(dir.path()).unwrap();
+        let d = ReaderSettings::default();
+        assert_eq!(
+            (d.line_spacing, d.margins, d.paragraph_spacing, d.word_spacing, d.letter_spacing),
+            (1.6, 24.0, 16.0, 0.0, 0.0)
+        );
+        // Saved by an older version.
+        let old: ReaderSettings = serde_json::from_str(
+            r#"{"theme":"sepia","line_spacing":"Loose","margins":"Narrow","paragraph_spacing":"Tight","word_spacing":"Loose","letter_spacing":"Normal"}"#,
+        )
+        .unwrap();
+        assert_eq!(old.theme, "sepia");
+        assert_eq!(
+            (old.line_spacing, old.margins, old.paragraph_spacing, old.word_spacing, old.letter_spacing),
+            (1.85, 16.0, 8.0, 16.0, 0.0)
+        );
+        // Kept inside what the sliders offer.
+        let far = ReaderSettings { line_spacing: 9.0, margins: -4.0, letter_spacing: f64::NAN, ..Default::default() };
+        let far = store.set_reader_settings(far).unwrap();
+        assert_eq!((far.line_spacing, far.margins, far.letter_spacing), (2.2, 8.0, 0.0));
+        assert_eq!(store.reader_settings().unwrap(), far);
+    }
+
+    #[test]
     fn reader_settings_default_save_and_clamp() {
         let dir = tempfile::tempdir().unwrap();
         let store = Store::open(dir.path()).unwrap();
@@ -541,7 +601,7 @@ mod tests {
             .set_reader_settings(ReaderSettings {
                 theme: "night".into(),
                 text_scale: 3.33,
-                line_spacing: Spacing::Loose,
+                line_spacing: 1.85,
                 ..Default::default()
             })
             .unwrap();

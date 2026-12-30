@@ -39,11 +39,12 @@ Future<void> kickDownloads() async {
 
 String sizeLabel(BigInt bytes) => sizeOf(bytes.toInt());
 
-String sizeOf(int b) => b < 1 << 20
-    ? '${max(1, (b / 1024).round())} KB'
-    : b < 1 << 30
-    ? '${(b / (1 << 20)).round()} MB'
-    : '${(b / (1 << 30)).toStringAsFixed(1)} GB';
+// In thousands, as Android's own Storage page counts.
+String sizeOf(int b) => b < 1000000
+    ? '${b == 0 ? 0 : max(1, (b / 1000).round())} KB'
+    : b < 1000000000
+    ? '${(b / 1000000).round()} MB'
+    : '${(b / 1000000000).toStringAsFixed(1)} GB';
 
 Future<String> _usage(List<DeviceBook> books) async {
   final used = books.fold(0, (n, b) => n + b.bytes.toInt());

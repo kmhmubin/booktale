@@ -12,8 +12,8 @@ import '../../theme/golpo.dart';
 import '../../theme/paper.dart';
 import '../../src/rust/api/ai.dart' show AiCandidate, aiDiscover, aiPicks;
 import '../../src/rust/api/recommend.dart';
-import '../ai/ai.dart' show AiProblem, AiHelpersPage;
-import '../more/settings_extras.dart' show AiProvidersPage, aiActive, aiProvider, aiServiceName;
+import '../ai/ai.dart' show AiProblem, AiTextPage;
+import '../more/settings_extras.dart' show AddProviderPage, aiActive, aiProvider, aiServiceName;
 import '../more/settings_help.dart' show hiddenFaq, tasteFaq;
 import '../more/settings_pages.dart' show SwitchRow;
 import '../library/library_page.dart' show BookCover, libraryChanged;
@@ -996,7 +996,7 @@ class ForYouViewState extends State<ForYouView> {
             ),
             const SizedBox(height: 16),
             if (provider == null)
-              PillButton(key: const Key('ai-picks-add-key'), label: 'Add a Key', onTap: () => go(const AiProvidersPage()))
+              PillButton(key: const Key('ai-picks-add-key'), label: 'Add a Key', onTap: () => go(const AddProviderPage(show: 'text')))
             else ...[
               Group(
                 children: [
@@ -1004,7 +1004,7 @@ class ForYouViewState extends State<ForYouView> {
                     key: const Key('ai-picks-provider'),
                     label: 'Provider',
                     trailing: _chevValue(aiServiceName(provider)),
-                    onTap: () => go(const AiHelpersPage()),
+                    onTap: () => go(const AiTextPage()),
                   ),
                 ],
               ),
@@ -1083,7 +1083,7 @@ class ForYouViewState extends State<ForYouView> {
   var _aiAgain = false;
 
   Future<void> _openProviders() async {
-    await Navigator.of(context).push(MaterialPageRoute<void>(builder: (_) => const AiProvidersPage()));
+    await Navigator.of(context).push(MaterialPageRoute<void>(builder: (_) => const AddProviderPage(show: 'text')));
     await _runAiPicks(force: true);
   }
 

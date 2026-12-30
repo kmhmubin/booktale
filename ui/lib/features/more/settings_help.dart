@@ -269,7 +269,7 @@ const downloadsFaq = [
   ),
   (
     q: 'Why is a download waiting?',
-    a: 'It may be waiting for Wi‑Fi. You can change that in More › Settings › Download Settings. If a chapter failed, tap Retry.',
+    a: 'It may be waiting for Wi‑Fi. You can change that in Settings › Downloads. If a chapter failed, tap Retry.',
     link: null,
     url: null,
   ),

@@ -409,7 +409,7 @@ void main() {
     await shot();
 
     // 7.60 switches
-    await tester.pumpWidget(app(const AiHelpersPage()));
+    await tester.pumpWidget(app(const AiPage()));
     await pump(tester);
     await tester.tap(find.byKey(const Key('ai-helper-images')));
     await pump(tester);

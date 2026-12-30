@@ -454,22 +454,8 @@ pub fn save_reading_position(
 }
 
 // Reader appearance settings: bt-core types, mirrored for Dart.
-pub use bt_core::settings::{Margins, ReaderSettings, Spacing};
+pub use bt_core::settings::ReaderSettings;
 use flutter_rust_bridge::frb;
-
-#[frb(mirror(Spacing))]
-pub enum _Spacing {
-    Tight,
-    Normal,
-    Loose,
-}
-
-#[frb(mirror(Margins))]
-pub enum _Margins {
-    Narrow,
-    Normal,
-    Wide,
-}
 
 #[frb(mirror(ReaderSettings))]
 pub struct _ReaderSettings {
@@ -477,13 +463,13 @@ pub struct _ReaderSettings {
     pub night_in_dark_mode: bool,
     pub font: String,
     pub text_scale: f64,
-    pub line_spacing: Spacing,
-    pub margins: Margins,
+    pub line_spacing: f64,
+    pub margins: f64,
     pub justify: bool,
     pub bold: bool,
-    pub paragraph_spacing: Spacing,
-    pub letter_spacing: Spacing,
-    pub word_spacing: Spacing,
+    pub paragraph_spacing: f64,
+    pub letter_spacing: f64,
+    pub word_spacing: f64,
     pub keep_screen_on: bool,
     pub volume_keys: bool,
     pub tap_edges: bool,

@@ -15,17 +15,21 @@ import '../../theme/components.dart';
 import '../../theme/look.dart';
 import '../../theme/paper.dart';
 import '../browse/browse.dart' show openInBrowser;
-import '../ai/ai.dart' show AiHelpersPage, aiOn;
+import '../ai/ai.dart' show AiPage, aiOn;
 import '../browse/extensions.dart';
-import '../library/hidden_shelf.dart';
 import '../listen/listen.dart';
 import '../listen/voice_page.dart';
 import '../recent/problems_page.dart' show ProblemsPage;
 import '../recent/update_settings.dart';
+import '../reader/appearance.dart' show ReaderLook;
+import '../reader/fonts.dart' show readerFamily;
+import '../reader/reader_settings_page.dart';
 import 'downloads_page.dart';
 import 'notes_page.dart';
+import 'privacy_page.dart';
 import 'settings_extras.dart';
 import 'stats_page.dart';
+import 'storage_page.dart';
 import 'whats_new.dart';
 import 'settings_pages.dart';
 
@@ -316,7 +320,7 @@ class _MorePageState extends State<MorePage> {
   }
 }
 
-/// Settings (Figma 7.42). Rows whose page isn't built yet open [SoonPage]; docs/later.md lists them.
+/// Settings (Figma 7.42, redesigned 2026-12-30): how it looks, then listening and new books, services, privacy.
 class SettingsPage extends StatefulWidget {
   const SettingsPage({super.key});
 
@@ -329,6 +333,7 @@ class _SettingsPageState extends State<SettingsPage> {
   ReaderSettings? _reader;
   ListenSettings? _listen;
   DownloadPrefs? _downloads;
+  int? _bytes;
   var _notifyAllowed = true; // by Android
 
   @override
@@ -346,8 +351,10 @@ class _SettingsPageState extends State<SettingsPage> {
     final allowed = await const MethodChannel('booktale/screen')
         .invokeMethod<bool>('notificationsOn')
         .catchError((_) => true);
+    final use = await storageUse();
     if (!mounted) return;
     setState(() {
+      _bytes = use.total;
       _notifyAllowed = allowed ?? true;
       _downloads = d;
       _updates = u;
@@ -421,169 +428,223 @@ class _SettingsPageState extends State<SettingsPage> {
   @override
   Widget build(BuildContext context) {
     final u = _updates, r = _reader, l = _listen;
-    String cap(String s) => s.isEmpty ? s : s[0].toUpperCase() + s.substring(1);
+    IconRow row(String key, String icon, String label, String? value, Widget page) => IconRow(
+      key: Key('settings-$key'),
+      icon: icon,
+      label: label,
+      value: value,
+      selected: _on(key),
+      onTap: () => _open(page, key),
+    );
     final list = TitlePage(
       key: const Key('settings-page'),
       children: [
         pageTitle(l10n.settings),
-        pageHead(l10n.general),
-        Panel(
-          indent: 56,
-          radius: 20,
+        Row(
+          spacing: 12,
           children: [
-            IconRow(
-              selected: _on('appearance'),
-              key: const Key('settings-appearance'),
-              icon: 'sun',
-              label: l10n.appearance,
-              value: '${themeNames[appLook.theme] ?? l10n.paper}${appLook.mode == 'system' || appLook.theme == 'nightink' ? '' : ' · ${cap(appLook.mode)}'}',
-              onTap: () => _open(const AppearancePage(), 'appearance'),
+            Expanded(
+              child: _LookTile(
+                key: const Key('settings-appearance'),
+                label: l10n.appearance,
+                value: themeNames[appLook.theme] ?? l10n.paper,
+                selected: _on('appearance'),
+                onTap: () => _open(const AppearancePage(), 'appearance'),
+                art: Positioned(
+                  top: 66,
+                  right: 14,
+                  child: DecoratedBox(
+                    decoration: BoxDecoration(
+                      borderRadius: BorderRadius.circular(14),
+                      boxShadow: const [BoxShadow(color: Color(0x1A000000), offset: Offset(0, 4), blurRadius: 12)],
+                    ),
+                    child: ClipRRect(
+                      borderRadius: BorderRadius.circular(14),
+                      child: ThemePreview(tokens: appLook.tokens(appLook.theme), width: 88),
+                    ),
+                  ),
+                ),
+              ),
             ),
-            IconRow(
-              selected: _on('language'),
-              key: const Key('settings-language'),
-              icon: 'globe',
-              label: l10n.language,
-              value: l10n.english,
-              onTap: () => _open(const LanguagePage(), 'language'),
-            ),
-            IconRow(
-              selected: _on('notifications'),
-              key: const Key('settings-notifications'),
-              icon: 'notify',
-              label: l10n.notifications,
-              value: u == null ? null : (_notifyAllowed && (u.notify || u.notifyProblems) ? l10n.on : l10n.off),
-              onTap: () => _open(const NotificationsPage(), 'notifications'),
+            Expanded(
+              child: _LookTile(
+                key: const Key('settings-reader'),
+                label: l10n.reader,
+                value: r?.font ?? '',
+                selected: _on('reader'),
+                onTap: () => _open(const ReaderSettingsPage(), 'reader'),
+                art: Positioned(
+                  top: 66,
+                  left: 52,
+                  right: -12,
+                  bottom: -10,
+                  child: r == null ? const SizedBox() : _MiniPage(r),
+                ),
+              ),
             ),
           ],
         ),
-        pageHead(l10n.library),
-        Panel(
-          indent: 56,
-          radius: 20,
-          children: [
-            IconRow(
-              key: const Key('settings-updates'),
-              icon: 'refresh',
-              label: l10n.updates,
-              value: u == null ? null : intervalLabel(u.intervalHours),
-              selected: _on('updates'),
-              onTap: () async {
-                if (wideTablet(context)) return _open(const UpdateSettingsPage(), 'updates');
-                await showUpdateSettings(context);
-                _load();
-              },
-            ),
-            IconRow(
-              selected: _on('download-settings'),
-              key: const Key('settings-downloads'),
-              icon: 'download',
-              label: l10n.downloadSettings,
-              value: _downloads == null ? null : (_downloads!.wifiOnly ? l10n.wiFiOnly : l10n.anyNetwork),
-              onTap: () => _open(const DownloadSettingsPage(), 'download-settings'),
-            ),
-            const RefreshDetailsRow(),
-          ],
-        ),
-        pageHead(l10n.readingListening),
-        Panel(
-          indent: 56,
-          radius: 20,
-          children: [
-            IconRow(
-              selected: _on('reader-settings'),
-              key: const Key('settings-reader'),
-              icon: 'book-open',
-              label: l10n.reader,
-              value: r == null ? null : '${cap(r.theme)} · ${r.font}',
-              onTap: () => _open(const ReaderSettingsPage(), 'reader-settings'),
-            ),
-            IconRow(
-              selected: _on('voice'),
-              key: const Key('settings-voice'),
-              icon: 'headphones',
-              label: l10n.voice,
-              value: l == null
-                  ? null
-                  : '${l.voice.isEmpty ? l10n.system : voiceName(l.voice)} · ${speedLabel(l.speed)}',
-              onTap: () => _open(const VoicePage(), 'voice'),
-            ),
-          ],
-        ),
-        pageHead(l10n.services),
-        Panel(
-          indent: 56,
-          radius: 20,
-          children: [
-            IconRow(
-              selected: _on('tracking'),
-              key: const Key('settings-tracking'),
-              icon: 'bookmark',
-              label: l10n.tracking,
-              onTap: () => _open(const TrackingPage(), 'tracking'),
-            ),
-            IconRow(
-              selected: _on('ai-helpers'),
-              key: const Key('settings-ai'),
-              icon: 'sparkles',
-              label: l10n.aiHelpers,
-              value: aiOn ? l10n.on : l10n.off,
-              onTap: () => _open(const AiHelpersPage(), 'ai-helpers'),
-            ),
-            IconRow(
-              selected: _on('ai-providers'),
-              key: const Key('settings-ai-providers'),
-              icon: 'key',
-              label: l10n.aiProviders,
-              value: aiProviders().isEmpty ? null : '${aiProviders().length}',
-              onTap: () => _open(const AiProvidersPage(), 'ai-providers'),
-            ),
-          ],
-        ),
-        pageHead(l10n.privacy),
-        Panel(
-          indent: 56,
-          radius: 20,
-          children: [
-            IconRow(
-              selected: _on('app-lock'),
-              key: const Key('settings-lock'),
-              icon: 'lock',
-              label: l10n.appLock,
-              value: appLockOn ? l10n.on : l10n.off,
-              onTap: () => _open(const AppLockPage(), 'app-lock'),
-            ),
-            IconRow(
-              selected: _on('hidden-shelf'),
-              key: const Key('settings-hidden-shelf'),
-              icon: 'eye-off',
-              label: l10n.hiddenShelf,
-              value: !hiddenShelfOn() ? l10n.off : (hiddenShelfLocked() ? l10n.locked : l10n.on),
-              onTap: () => _open(const HiddenShelfPage(), 'hidden-shelf'),
-            ),
-          ],
-        ),
-        pageHead(l10n.storage),
-        Panel(indent: 56, radius: 20, children: const [CachedPagesRow()]),
-        pageNote(l10n.pagesSavedWhileBrowsingSourcesDownloaded),
-        // Destructive and alone, last (iOS Settings: Reset sits at the end).
-        const SizedBox(height: 24),
-        Panel(
-          indent: 56,
-          radius: 20,
-          children: [
-            IconRow(
-              key: const Key('settings-erase'),
-              icon: 'delete',
-              label: l10n.eraseAllData,
-              color: Paper.danger,
-              onTap: () => showEraseAll(context),
-            ),
-          ],
-        ),
+        cardGap,
+        card(icons: true, [
+          row(
+            'listening',
+            'headphones',
+            'Listening',
+            l == null ? null : '${l.voice.isEmpty ? l10n.systemVoice : voiceName(l.voice)} · ${speedLabel(l.speed)}',
+            const ListeningPage(),
+          ),
+          row(
+            'chapters',
+            'refresh',
+            l10n.newChapters,
+            u == null ? null : intervalLabel(u.intervalHours),
+            const NewChaptersPage(),
+          ),
+          row(
+            'downloads',
+            'download',
+            'Downloads',
+            _downloads == null ? null : (_downloads!.wifiOnly ? l10n.wiFiOnly : l10n.anyNetwork),
+            const DownloadSettingsPage(),
+          ),
+          row(
+            'notifications',
+            'notify',
+            l10n.notifications,
+            u == null ? null : (_notifyAllowed && (u.notify || u.notifyProblems) ? l10n.on : l10n.off),
+            const NotificationsPage(),
+          ),
+        ]),
+        cardGap,
+        card(icons: true, [
+          row('tracking', 'bookmark', l10n.tracking, null, const TrackingPage()),
+          row(
+            'ai',
+            'sparkles',
+            'AI',
+            aiOn || appPref(key: 'ai.picks') == 'on' ? l10n.on : l10n.off,
+            const AiPage(),
+          ),
+        ]),
+        cardGap,
+        card(icons: true, [
+          row('privacy', 'lock', l10n.privacy, null, const PrivacySettingsPage()),
+          row('storage', 'folder', l10n.storage, _bytes == null ? null : sizeOf(_bytes!), const StoragePage()),
+        ]),
       ],
     );
     return wideTablet(context) ? _split(list) : list;
+  }
+}
+
+/// How the app or the reader looks, as a picture that opens its page.
+class _LookTile extends StatelessWidget {
+  const _LookTile({
+    super.key,
+    required this.label,
+    required this.value,
+    required this.art,
+    required this.onTap,
+    required this.selected,
+  });
+
+  final String label, value;
+
+  /// A [Positioned]; the tile cuts it off at its edges.
+  final Widget art;
+  final VoidCallback onTap;
+  final bool selected;
+
+  @override
+  Widget build(BuildContext context) => Semantics(
+    button: true,
+    selected: selected,
+    label: '$label, $value',
+    excludeSemantics: true,
+    onTap: onTap,
+    child: Pressable(
+      onTap: onTap,
+      child: Container(
+        height: 164,
+        clipBehavior: Clip.antiAlias,
+        decoration: BoxDecoration(
+          color: selected ? Color.alphaBlend(Paper.accentTint, Paper.panel) : Paper.panel,
+          borderRadius: BorderRadius.circular(20),
+        ),
+        child: MediaQuery.withClampedTextScaling(
+          maxScaleFactor: 1.2, // the picture starts right under the words
+          child: Stack(
+            children: [
+              art,
+              Positioned(
+                left: 16,
+                right: 12,
+                top: 13,
+                child: Column(
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  children: [
+                    Text(label, maxLines: 1, style: Txt.headline.copyWith(fontSize: 16)),
+                    Text(
+                      value,
+                      maxLines: 1,
+                      overflow: TextOverflow.ellipsis,
+                      style: Txt.subhead.copyWith(color: Paper.fg2),
+                    ),
+                  ],
+                ),
+              ),
+            ],
+          ),
+        ),
+      ),
+    ),
+  );
+}
+
+/// A corner of the reader's own page: its theme and font.
+class _MiniPage extends StatelessWidget {
+  const _MiniPage(this.settings);
+
+  final ReaderSettings settings;
+
+  @override
+  Widget build(BuildContext context) {
+    final look = ReaderLook.of(settings, Paper.t.dark ? Brightness.dark : Brightness.light);
+    final font = readerFamily(settings.font);
+    return Container(
+      padding: const EdgeInsets.fromLTRB(12, 12, 22, 0),
+      clipBehavior: Clip.antiAlias,
+      foregroundDecoration: BoxDecoration(
+        border: Border.all(color: look.fg.withValues(alpha: 0.12)),
+        borderRadius: BorderRadius.circular(12),
+      ),
+      decoration: BoxDecoration(
+        color: look.bg,
+        borderRadius: BorderRadius.circular(12),
+        boxShadow: const [BoxShadow(color: Color(0x14000000), offset: Offset(0, 4), blurRadius: 12)],
+      ),
+      child: OverflowBox(
+        alignment: Alignment.topLeft,
+        maxHeight: double.infinity,
+        child: Column(
+          crossAxisAlignment: CrossAxisAlignment.start,
+          children: [
+            Text(
+              previewTitle,
+              maxLines: 1,
+              textScaler: TextScaler.noScaling, // a picture of text, not text
+              style: Txt.novelTitleS.copyWith(fontFamily: font, fontSize: 13, height: 16 / 13, color: look.fg),
+            ),
+            const SizedBox(height: 4),
+            Text(
+              previewText.first,
+              textScaler: TextScaler.noScaling,
+              style: Txt.reading.copyWith(fontFamily: font, fontSize: 11, height: 17 / 11, color: look.fg),
+            ),
+          ],
+        ),
+      ),
+    );
   }
 }
 

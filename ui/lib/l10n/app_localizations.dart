@@ -181,13 +181,13 @@ abstract class AppLocalizations {
   /// No description provided for @wiFiOnly.
   ///
   /// In en, this message translates to:
-  /// **'Wi-Fi only'**
+  /// **'Wi-Fi Only'**
   String get wiFiOnly;
 
   /// No description provided for @anyNetwork.
   ///
   /// In en, this message translates to:
-  /// **'Any network'**
+  /// **'Any Network'**
   String get anyNetwork;
 
   /// No description provided for @notifications.

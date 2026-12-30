@@ -101,16 +101,17 @@ void main() {
     await tester.pumpAndSettle();
     await tester.tap(find.byKey(const Key('customize')));
     await tester.pumpAndSettle();
-    await tester.ensureVisible(find.text('Loose').first);
+    await tester.ensureVisible(find.byKey(const Key('dial-line')));
     await tester.pumpAndSettle();
-    await tester.tap(find.text('Loose').first); // Line Spacing
+    await tester.drag(find.byKey(const Key('dial-line')), const Offset(400, 0)); // Line Spacing, all the way up
     await tester.pumpAndSettle();
+    await eventually(() async => (await readerSettings()).lineSpacing, 2.2);
     await tester.ensureVisible(find.byKey(const Key('customize-reset')));
     await tester.pumpAndSettle();
     await tester.tap(find.byKey(const Key('customize-reset')));
     await tester.pumpAndSettle();
     await eventually(() async => (await readerSettings()).textScale, 1.0);
-    expect((await readerSettings()).lineSpacing, Spacing.normal);
+    expect((await readerSettings()).lineSpacing, 1.6);
     await tester.tapAt(const Offset(20, 80)); // outside the sheet closes it; the controls come back
     await tester.pumpAndSettle();
 
@@ -982,20 +983,20 @@ void main() {
     await tester.tap(find.text('New'));
     await tester.pumpAndSettle();
 
-    // Update Settings (Figma 4.10): a settings page; each change saves at once.
+    // New Chapters (Figma 4.10): a settings page; each change saves at once.
     await tester.tap(find.byKey(const Key('recent-more')));
     await tester.pumpAndSettle();
     await tester.tap(find.byKey(const Key('recent-settings')));
     await until(find.byKey(const Key('update-counts')));
     await tester.pumpAndSettle();
-    expect(find.textContaining('1 of 1 novel is checked'), findsOneWidget);
-    await tester.ensureVisible(find.byKey(const Key('update-notify')));
+    expect(find.textContaining('Checks 1 of your 1 novel.'), findsOneWidget);
+    await tester.ensureVisible(find.byKey(const Key('update-charging')));
     await tester.pumpAndSettle();
-    await tester.tap(find.byKey(const Key('update-notify')));
+    await tester.tap(find.byKey(const Key('update-charging')));
     await tester.pumpAndSettle();
     await tester.runAsync(() => Future<void>.delayed(const Duration(milliseconds: 400)));
     await tester.pumpAndSettle();
-    expect((await updateSettings()).notify, false);
+    expect((await updateSettings()).chargingOnly, true);
     expect((await updateSettings()).intervalHours, 12);
   });
 
@@ -1062,7 +1063,7 @@ void main() {
     await tester.tap(find.byKey(const Key('now-playing-play')));
     await tester.pump(const Duration(milliseconds: 800));
     expect((await tts.invokeMapMethod<String, Object?>('state'))?['playing'], isFalse);
-    // Voice menu › More Voices… › Voice page (7.53): Read Chapter Titles is saved.
+    // Voice menu › More Voices › Voice page (7.53).
     await tester.tap(find.byKey(const Key('now-playing-voice')));
     for (var i = 0; i < 50 && find.byKey(const Key('more-voices')).evaluate().isEmpty; i++) {
       await tester.pump(const Duration(milliseconds: 100)); // the menu waits on the voice list
@@ -1071,19 +1072,6 @@ void main() {
     await tester.tap(find.byKey(const Key('more-voices')));
     await tester.pumpAndSettle();
     await tester.pump(const Duration(seconds: 1)); // voices come from the engine
-    await tester.scrollUntilVisible(
-      find.byKey(const Key('voice-read-titles')),
-      300,
-      scrollable: find.byType(Scrollable).last,
-    );
-    await tester.pumpAndSettle();
-    await tester.tap(find.byKey(const Key('voice-read-titles')));
-    await tester.pumpAndSettle();
-    expect((await listenSettings()).readTitles, isTrue);
-    await tester.tap(find.byKey(const Key('voice-read-titles')));
-    await tester.pumpAndSettle();
-    // Device Voices is a page of its own.
-    await tester.scrollUntilVisible(find.byKey(const Key('voice-src-device')), -300, scrollable: find.byType(Scrollable).last);
     await tester.tap(find.byKey(const Key('voice-src-device')));
     await tester.pumpAndSettle();
     await tester.pump(const Duration(seconds: 1));
@@ -1107,8 +1095,6 @@ void main() {
     await tester.tap(find.byKey(const Key('voice-lang-English')));
     await tester.pumpAndSettle();
     await tester.binding.handlePopRoute();
-    await tester.pumpAndSettle();
-    await tester.binding.handlePopRoute(); // from Device Voices to Voice, then off it
     await tester.pumpAndSettle();
 
     // Chapters (3.38c) and Read Along (3.38b).
@@ -1217,26 +1203,35 @@ void main() {
     await tester.tap(find.byKey(const Key('more-incognito')));
     await eventually(historyPaused, false);
 
-    // Settings (7.42) › Voice (7.53); About (7.67).
+    // Settings (7.42) › Listening (7.53): Read Chapter Titles is saved; About (7.67).
     await tester.tap(find.byKey(const Key('more-settings')));
     await tester.pumpAndSettle();
     expect(find.byKey(const Key('settings-page')), findsOneWidget);
-    await tester.tap(find.byKey(const Key('settings-voice')));
+    await tester.tap(find.byKey(const Key('settings-listening')));
     await tester.pumpAndSettle();
-    expect(find.byKey(const Key('voice-page')), findsOneWidget);
+    expect(find.byKey(const Key('listening-page')), findsOneWidget);
+    await tester.tap(find.byKey(const Key('voice-read-titles')));
+    await eventually(() async => (await listenSettings()).readTitles, true);
+    await tester.pumpAndSettle();
+    await tester.tap(find.byKey(const Key('voice-read-titles')));
+    await eventually(() async => (await listenSettings()).readTitles, false);
     await tester.binding.handlePopRoute();
     await tester.pumpAndSettle();
     // Settings › Reader (7.52) and Notifications (7.51).
     await tester.tap(find.byKey(const Key('settings-reader')));
+    await tester.pumpAndSettle();
+    await tester.scrollUntilVisible(
+      find.byKey(const Key('reader-keep-screen-on')),
+      300,
+      scrollable: find.byType(Scrollable).first,
+    );
     await tester.pumpAndSettle();
     await tester.tap(find.byKey(const Key('reader-show-progress')));
     await eventually(() async => (await readerSettings()).showProgress, false);
     await tester.pumpAndSettle();
     await tester.tap(find.byKey(const Key('reader-show-progress')));
     await eventually(() async => (await readerSettings()).showProgress, true);
-    await tester.tap(find.byKey(const Key('reader-tap-zones')));
-    await tester.pumpAndSettle();
-    await tester.tap(find.text('Left · Right').last);
+    await tester.tap(find.byKey(const Key('reader-tap-edges')));
     await eventually(() async => (await readerSettings()).tapEdges, true);
     await tester.binding.handlePopRoute();
     await tester.pumpAndSettle();
@@ -1341,14 +1336,9 @@ void main() {
     await tester.tap(find.byKey(const Key('settings-downloads')));
     await tester.pumpAndSettle();
     expect(find.byKey(const Key('download-settings-page')), findsOneWidget);
-    expect(find.byKey(const Key('downloads-auto-shelf')), findsNothing);
     await tester.tap(find.byKey(const Key('downloads-wifi')));
     await eventually(() async => (await downloadPrefs()).wifiOnly, false);
     await tester.pumpAndSettle();
-    await tester.tap(find.byKey(const Key('downloads-auto-new')));
-    await eventually(() async => (await downloadPrefs()).autoNew, true);
-    await tester.pumpAndSettle();
-    expect(find.byKey(const Key('downloads-auto-shelf')), findsOneWidget);
     await tester.tap(find.byKey(const Key('downloads-parallel')));
     await tester.pumpAndSettle();
     await tester.tap(find.text('3'));
@@ -1357,7 +1347,20 @@ void main() {
     expect(find.text('3'), findsOneWidget);
     await tester.binding.handlePopRoute();
     await tester.pumpAndSettle();
-    expect(find.text('Any network'), findsOneWidget);
+    expect(find.text('Any Network'), findsOneWidget);
+
+    // Settings › New Chapters: Download Them slides its shelves open.
+    await tester.tap(find.byKey(const Key('settings-chapters')));
+    await tester.pumpAndSettle();
+    expect(find.byKey(const Key('update-download-shelf')), findsNothing);
+    await tester.ensureVisible(find.byKey(const Key('update-download')));
+    await tester.pumpAndSettle();
+    await tester.tap(find.byKey(const Key('update-download')));
+    await eventually(() async => (await downloadPrefs()).autoNew, true);
+    await tester.pumpAndSettle();
+    expect(find.byKey(const Key('update-download-shelf')), findsOneWidget);
+    await tester.binding.handlePopRoute();
+    await tester.pumpAndSettle();
 
     // Notifications › Finished downloads (7.51).
     await tester.tap(find.byKey(const Key('settings-notifications')));

@@ -1636,7 +1636,7 @@ class _KeepChecking extends StatelessWidget {
                   children: [
                     info('timer', 'Checks $how, only for novels in your library'),
                     const SizedBox(height: 12),
-                    info('settings', 'Change it any time in Settings › Updates'),
+                    info('settings', 'Change it any time in Settings › New Chapters'),
                   ],
                 ),
               ),

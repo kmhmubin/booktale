@@ -8,7 +8,7 @@ const voiceFaq = <Faq>[
   (
     q: 'What are the kinds of voices?',
     a:
-        'Device Voices are built into your device: free, offline, private. Device Voices Online are Google’s clearer '
+        'Device voices are built into your device: free, offline, private. Device Online voices are Google’s clearer '
         'versions of them: free, but they need internet. Supertonic and Kokoro are natural voices you download once and '
         'then use offline. Gemini and ElevenLabs are online services with the most natural voices; they need a key of '
         'your own.',
@@ -18,15 +18,15 @@ const voiceFaq = <Faq>[
   (
     q: 'Which voice should I pick?',
     a:
-        'Free and private: Supertonic, which sounds natural and keeps up on most devices, or Device Voices on the slowest ones. Clearer at no cost: '
-        'Device Voices Online. Natural narration, paid: Gemini (cheaper) or ElevenLabs (the best). You can switch any time; your place stays the same.',
+        'Free and private: Supertonic, which sounds natural and keeps up on most devices, or Device voices on the slowest ones. Clearer at no cost: '
+        'Device Online voices. Natural narration, paid: Gemini (cheaper) or ElevenLabs (the best). You can switch any time; your place stays the same.',
     link: null,
     url: null,
   ),
   (
     q: 'How much can I listen to for free?',
     a:
-        'Device Voices, Device Voices Online, Supertonic and Kokoro: as much as you like. Gemini’s free tier allows about 10 sentences a '
+        'Device voices, Device Online voices, Supertonic and Kokoro: as much as you like. Gemini’s free tier allows about 10 sentences a '
         'day. ElevenLabs’ free plan (10,000 credits) covers about half a chapter a month. Chapters '
         'you play again cost nothing.',
     link: null,
@@ -51,7 +51,7 @@ const voiceFaq = <Faq>[
   (
     q: 'What is sent, and is my key safe?',
     a:
-        'Device Voices, Supertonic and Kokoro send nothing. Online voices get only the sentences being read aloud. Your key is '
+        'Device voices, Supertonic and Kokoro send nothing. Online voices get only the sentences being read aloud. Your key is '
         'locked by your device’s secure storage and is only ever sent to its service. Backups don’t carry it: on a '
         'new device, enter it again.',
     link: null,
@@ -76,7 +76,7 @@ const voiceFaq = <Faq>[
   (
     q: 'My language isn’t in the list.',
     a:
-        'In Device Voices, pick it with Language at the top. If your device has no voice for it, add one in your '
+        'Under Device, pick it with Language at the top. If your device has no voice for it, add one in your '
         'device’s Settings › Text-to-speech. Supertonic speaks 31 languages; Kokoro speaks English only. Gemini and ElevenLabs voices speak many languages.',
     link: null,
     url: null,
@@ -164,7 +164,7 @@ final serviceHelp = <String, ServiceHelp>{
       step('Copy the key', 'It starts with “AIza”.'),
       step(
         'Paste it below',
-        'Paste the key and tap Check and Save. The same key also works for AI Features. Keys live in More › AI Providers.',
+        'Paste the key and tap Check and Save. The same key also works for Recap, Characters and AI Picks. Keys live in Settings › AI.',
       ),
     ],
     faq: [
@@ -180,7 +180,7 @@ final serviceHelp = <String, ServiceHelp>{
       faq(
         'Is what I read private?',
         'On the free tier, Google may use the text and audio to improve its products. If that matters for a book, '
-            'use Device Voices or Supertonic, or turn on billing in AI Studio: paid use isn’t used that way.',
+            'use Device voices or Supertonic, or turn on billing in AI Studio: paid use isn’t used that way.',
         link: 'Gemini API terms',
         url: 'https://aistudio.google.com/docs/terms',
       ),

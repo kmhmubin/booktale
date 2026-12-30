@@ -797,7 +797,7 @@ class _ReaderPageState extends State<ReaderPage> with SingleTickerProviderStateM
       metaData: it,
       behavior: HitTestBehavior.translucent,
       child: Padding(
-        padding: EdgeInsets.only(bottom: end < b.text.length ? 0 : (hidden ? 0 : b.heading ? 24 : readerGap(_settings!.value)) + (it.last ? 56 : 0)),
+        padding: EdgeInsets.only(bottom: end < b.text.length ? 0 : (hidden ? 0 : b.heading ? 24 : _settings!.value.paragraphSpacing) + (it.last ? 56 : 0)),
         child: !start
             ? text
             : Column(

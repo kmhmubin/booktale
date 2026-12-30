@@ -8,6 +8,7 @@ import '../../src/rust/api/library.dart';
 import '../../theme/components.dart';
 import '../../theme/loading_cat.dart';
 import '../../theme/paper.dart';
+import 'dial.dart';
 import 'fonts.dart';
 
 /// A reader theme (Figma 3.22 theme tiles): page and text colours. Custom ones (3.27) have ids `custom-<n>`.
@@ -99,6 +100,11 @@ class ReaderLook {
   }
 }
 
+/// [id] picked by hand. In dark mode with Night Theme on, nothing would change on screen: that switch goes off, so the
+/// theme asked for is the one seen.
+ReaderSettings pickTheme(ReaderSettings s, String id, Brightness system) =>
+    s.copy(theme: id, nightInDarkMode: s.nightInDarkMode && (system != Brightness.dark || id == 'night'));
+
 /// A paper theme beyond its middle and text colours: lit at the centre, darker toward the edges.
 class PaperTone {
   const PaperTone(this.inner, this.outer, this.sub, this.cap, this.border, this.edge);
@@ -122,34 +128,20 @@ double contrast(Color a, Color b) {
 /// Body and heading styles for the reader from the saved settings.
 ({TextStyle body, TextStyle heading, double side, double gap, TextAlign align}) readerText(ReaderSettings s, ReaderLook look) {
   final size = 19 * s.textScale;
-  final line = switch (s.lineSpacing) {
-    Spacing.tight => 1.45,
-    Spacing.normal => 31 / 19,
-    Spacing.loose => 1.85,
-  };
   final w = s.bold ? FontWeight.w600 : FontWeight.w400;
   final body = Txt.reading.copyWith(
     fontFamily: readerFamily(s.font),
     fontSize: size,
-    height: line,
+    height: s.lineSpacing,
     fontWeight: w,
     fontVariations: [FontVariation.weight(w.value.toDouble())],
     color: look.fg,
-    letterSpacing: size * switch (s.letterSpacing) { Spacing.tight => -0.015, Spacing.normal => 0, Spacing.loose => 0.04 },
-    wordSpacing: size * switch (s.wordSpacing) { Spacing.tight => -0.06, Spacing.normal => 0, Spacing.loose => 0.16 },
+    letterSpacing: size * s.letterSpacing / 100,
+    wordSpacing: size * s.wordSpacing / 100,
   );
   final heading = Txt.novelTitleL.copyWith(fontFamily: readerFamily(s.font), fontSize: 26 * s.textScale, color: look.fg);
-  final side = switch (s.margins) {
-    Margins.narrow => 16.0,
-    Margins.normal => 24.0,
-    Margins.wide => 40.0,
-  };
-  return (body: body, heading: heading, side: side, gap: readerGap(s), align: s.justify ? TextAlign.justify : TextAlign.start);
+  return (body: body, heading: heading, side: s.margins, gap: s.paragraphSpacing, align: s.justify ? TextAlign.justify : TextAlign.start);
 }
-
-/// Space after a paragraph.
-double readerGap(ReaderSettings s) =>
-    switch (s.paragraphSpacing) { Spacing.tight => 8, Spacing.normal => 16, Spacing.loose => 28 };
 
 /// Night Warmth over the page: multiplied in, so white paper turns amber and black stays black. Empty rather than
 /// null when off: Container drops a null one from the tree, and the page under it would lose its place.
@@ -180,6 +172,78 @@ Future<String?> pickOrientation(BuildContext context, Rect anchor, String curren
       ],
     );
 
+/// Held on a theme the reader made: Edit, Duplicate, Delete (with Undo).
+Future<void> showThemeMenu(
+  BuildContext anchor,
+  ReaderLook look, {
+  required void Function(bool copy) edit,
+  required ReaderSettings Function() settings,
+  required ValueChanged<ReaderSettings> onChanged,
+}) async {
+  final pick = await showPopover<String>(
+    anchor,
+    anchor: rectOf(anchor),
+    width: 240,
+    above: true,
+    items: (context) => [
+      MenuRow(label: 'Edit Theme', icon: 'text-font', onTap: () => Navigator.of(context).pop('edit')),
+      MenuRow(label: 'Duplicate', icon: 'layers', onTap: () => Navigator.of(context).pop('copy')),
+      const MenuGap(),
+      MenuRow(
+        key: const Key('theme-delete'),
+        label: 'Delete Theme',
+        icon: 'delete',
+        color: Paper.danger,
+        onTap: () => Navigator.of(context).pop('delete'),
+      ),
+    ],
+  );
+  if (pick == null || !anchor.mounted) return;
+  if (pick != 'delete') return edit(pick == 'copy');
+  // The tile goes with its theme, so the message needs the page around it.
+  final page = Navigator.of(anchor).context;
+  final before = ReaderLook.mine, was = settings();
+  await ReaderLook.saveMade([...before]..removeWhere((t) => t.id == look.id));
+  onChanged(was.theme == look.id ? was.copy(theme: 'paper') : was);
+  if (!page.mounted) return;
+  Toast.show(
+    page,
+    '“${look.name}” deleted',
+    icon: 'delete',
+    bottom: 28,
+    undo: () async {
+      await ReaderLook.saveMade(before);
+      if (page.mounted) onChanged(settings());
+    },
+  );
+}
+
+/// Gets [name] onto the device if it isn't there yet. False (and says so) when it couldn't be downloaded.
+Future<bool> loadFont(BuildContext context, String name) async {
+  try {
+    await Fonts.ensure(name);
+  } catch (_) {
+    if (context.mounted) {
+      Toast.show(context, 'Couldn’t download $name. Check your connection.', icon: 'wifi-off', bottom: 28);
+    }
+    return false;
+  }
+  return context.mounted;
+}
+
+/// Text size, font, spacing and the rest back to how they came.
+ReaderSettings resetText(ReaderSettings s) => s.copy(
+  textScale: 1,
+  font: readerFontList.first.name,
+  lineSpacing: 1.6,
+  margins: 24,
+  paragraphSpacing: 16,
+  wordSpacing: 0,
+  letterSpacing: 0,
+  justify: false,
+  bold: false,
+);
+
 const _screen = MethodChannel('booktale/screen');
 
 /// Give brightness back to the system when the reader closes.
@@ -187,23 +251,36 @@ void resetBrightness() => _screen.invokeMethod<void>('setBrightness', -1.0).catc
 
 /// Themes & Text sheet (Figma 3.22, 3.26) and its Customize page (3.30).
 /// Changes apply live to the reader behind it through [settings] and are saved right away.
-Future<void> showAppearanceSheet(BuildContext context, ValueNotifier<ReaderSettings> settings, {int? bookId}) {
+/// Settings › Reader opens it at one page ([start]), in the app's colours; closing that page closes the sheet.
+Future<void> showAppearanceSheet(
+  BuildContext context,
+  ValueNotifier<ReaderSettings> settings, {
+  int? bookId,
+  AppearanceStart? start,
+}) {
   Toast.hide();
   return showModalBottomSheet<void>(
     context: context,
     sheetAnimationStyle: sheetStyle,
-    routeSettings: const RouteSettings(name: Recede.live), // the text behind previews each change: it holds still
+    // In the reader the text behind previews each change: it holds still.
+    routeSettings: start == null ? const RouteSettings(name: Recede.live) : null,
     isScrollControlled: true,
     useSafeArea: true,
     backgroundColor: const Color(0x00000000),
-    barrierColor: const Color(0x00000000), // the text behind stays visible while adjusting it
+    // In the reader the text behind stays visible while adjusting it.
+    barrierColor: start == null ? const Color(0x00000000) : Paper.dim,
     elevation: 0,
-    builder: (context) => _AppearanceSheet(settings, bookId),
+    builder: (context) => _AppearanceSheet(settings, bookId, start),
   );
 }
 
+/// One page of the sheet: all the fonts, or making a theme ([edit] changes one, [copy] starts from one).
+typedef AppearanceStart = ({bool fonts, ReaderLook? edit, bool copy});
+
 class _AppearanceSheet extends StatefulWidget {
-  const _AppearanceSheet(this.settings, this.bookId);
+  const _AppearanceSheet(this.settings, this.bookId, this.start);
+
+  final AppearanceStart? start;
 
   final ValueNotifier<ReaderSettings> settings;
   final int? bookId;
@@ -238,6 +315,11 @@ class _AppearanceSheetState extends State<_AppearanceSheet> {
   void initState() {
     super.initState();
     widget.settings.addListener(_changed);
+    if (widget.start case final s?) {
+      s.fonts ? _page = _Page.fonts : _create(s.edit, copy: s.copy);
+      if (s.fonts) Fonts.loadSaved();
+      return;
+    }
     _screen.invokeMethod<double>('brightness').then((v) {
       if (mounted && v != null) setState(() => _brightness = v.clamp(0.0, 1.0));
     }, onError: (_) {}); // no channel off Android: the slider stays hidden
@@ -256,6 +338,9 @@ class _AppearanceSheetState extends State<_AppearanceSheet> {
 
   void _go(_Page page) => setState(() => _page = page);
 
+  /// Back from Fonts or Create Theme: to the themes, or out when the sheet opened there.
+  void _home() => widget.start == null ? _go(_Page.themes) : Navigator.of(context).pop();
+
   void _set(ReaderSettings s) {
     widget.settings.value = s;
     // Rust clamps the same way; the UI value is already in range. A novel with its own look keeps it.
@@ -267,8 +352,6 @@ class _AppearanceSheetState extends State<_AppearanceSheet> {
     bool? nightInDarkMode,
     String? font,
     double? textScale,
-    Spacing? lineSpacing,
-    Margins? margins,
     bool? justify,
     bool? bold,
   }) => _s.copy(
@@ -276,8 +359,6 @@ class _AppearanceSheetState extends State<_AppearanceSheet> {
     nightInDarkMode: nightInDarkMode,
     font: font,
     textScale: textScale,
-    lineSpacing: lineSpacing,
-    margins: margins,
     justify: justify,
     bold: bold,
   );
@@ -290,7 +371,7 @@ class _AppearanceSheetState extends State<_AppearanceSheet> {
   @override
   Widget build(BuildContext context) {
     final look = ReaderLook.of(_s, Paper.t.dark ? Brightness.dark : Brightness.light);
-    final p = look.palette;
+    final p = widget.start == null ? look.palette : Palette.app;
     return PaletteScope(
       palette: p,
       child: Padding(
@@ -485,7 +566,7 @@ class _AppearanceSheetState extends State<_AppearanceSheet> {
                       look: l,
                       width: w,
                       selected: l.id == look.id,
-                      onTap: () => _set(_with(theme: l.id)),
+                      onTap: () => _pickLook(l.id),
                       onLongPress: l.isCustom ? () => _themeMenu(context, l) : null,
                     ),
                   ),
@@ -502,20 +583,7 @@ class _AppearanceSheetState extends State<_AppearanceSheet> {
               onTap: () => _set(_with(nightInDarkMode: !_s.nightInDarkMode)),
               trailing: BtSwitch(on: _s.nightInDarkMode),
             ),
-            OptionRow(
-              label: 'Night Warmth',
-              trailing: SizedBox(
-                width: 140,
-                child: _slider(
-                  p,
-                  key: const Key('warmth'),
-                  value: _s.warmth,
-                  label: 'Night Warmth',
-                  onChanged: (v) => widget.settings.value = _s.copy(warmth: v),
-                  onChangeEnd: (v) => _set(_s.copy(warmth: v)),
-                ),
-              ),
-            ),
+            _dial(warmthDial),
             OptionRow(
               key: const Key('customize'),
               label: 'Customize',
@@ -553,14 +621,12 @@ class _AppearanceSheetState extends State<_AppearanceSheet> {
     ),
   );
 
-  Widget _spacingRow(String label, Spacing value, ReaderSettings Function(Spacing) change) => OptionRow(
-    label: label,
-    trailing: _Segmented(
-      key: Key('${label.toLowerCase()}-spacing'),
-      labels: const ['Tight', 'Normal', 'Loose'],
-      index: value.index,
-      onChanged: (i) => _set(change(Spacing.values[i])),
-    ),
+  Widget _dial(DialSpec d) => Dial(
+    d,
+    key: Key('dial-${d.id}'),
+    settings: _s,
+    onChanged: (v) => widget.settings.value = d.set(_s, v),
+    onDone: (v) => _set(d.set(_s, v)),
   );
 
   Widget _customizePage(Palette p) => Column(
@@ -584,16 +650,7 @@ class _AppearanceSheetState extends State<_AppearanceSheet> {
           label: 'Reset Text Settings',
           size: 40,
           iconSize: 18,
-          onTap: () => _set(
-            _with(
-              textScale: 1,
-              lineSpacing: Spacing.normal,
-              margins: Margins.normal,
-              justify: false,
-              bold: false,
-              font: readerFontList.first.name,
-            ).copy(paragraphSpacing: Spacing.normal, letterSpacing: Spacing.normal, wordSpacing: Spacing.normal),
-          ),
+          onTap: () => _set(resetText(_s)),
         ),
       ),
       const SizedBox(height: 14),
@@ -673,10 +730,7 @@ class _AppearanceSheetState extends State<_AppearanceSheet> {
       const SizedBox(height: 14),
       _Options(
         children: [
-          _spacingRow('Line', _s.lineSpacing, (v) => _s.copy(lineSpacing: v)),
-          _spacingRow('Paragraph', _s.paragraphSpacing, (v) => _s.copy(paragraphSpacing: v)),
-          _spacingRow('Word', _s.wordSpacing, (v) => _s.copy(wordSpacing: v)),
-          _spacingRow('Letter', _s.letterSpacing, (v) => _s.copy(letterSpacing: v)),
+          for (final d in spacingDials) _dial(d),
         ],
       ),
       const SizedBox(height: 14),
@@ -687,14 +741,6 @@ class _AppearanceSheetState extends State<_AppearanceSheet> {
       const SizedBox(height: 14),
       _Options(
         children: [
-          OptionRow(
-            label: 'Margins',
-            trailing: _Segmented(
-              labels: const ['Narrow', 'Normal', 'Wide'],
-              index: _s.margins.index,
-              onChanged: (i) => _set(_with(margins: Margins.values[i])),
-            ),
-          ),
           OptionRow(
             label: 'Alignment',
             trailing: _Segmented(
@@ -716,13 +762,7 @@ class _AppearanceSheetState extends State<_AppearanceSheet> {
   // --- Fonts (Figma 3.23b–d) ---
 
   Future<void> _pickFont(String name) async {
-    try {
-      await Fonts.ensure(name);
-    } catch (_) {
-      if (mounted) Toast.show(context, 'Couldn’t download $name. Check your connection.', icon: 'wifi-off', bottom: 28);
-      return;
-    }
-    if (mounted) _set(_with(font: name));
+    if (await loadFont(context, name) && mounted) _set(_with(font: name));
   }
 
   Widget _fontsPage(Palette p) {
@@ -741,7 +781,13 @@ class _AppearanceSheetState extends State<_AppearanceSheet> {
           _header(
             p,
             'Fonts',
-            leading: GlassButton(icon: 'back', label: 'Back', size: 40, iconSize: 18, onTap: () => _go(_Page.themes)),
+            leading: GlassButton(
+              icon: widget.start == null ? 'back' : 'close',
+              label: widget.start == null ? 'Back' : 'Close',
+              size: 40,
+              iconSize: 18,
+              onTap: _home,
+            ),
           ),
           const SizedBox(height: 14),
           _Capsule(
@@ -852,13 +898,20 @@ class _AppearanceSheetState extends State<_AppearanceSheet> {
 
   // --- Create Theme (Figma 3.27–3.29) ---
 
+  void _pickLook(String id) => _set(pickTheme(_s, id, Paper.t.dark ? Brightness.dark : Brightness.light));
+
   void _startCreate(ReaderLook? edit, {bool copy = false}) {
+    _create(edit, copy: copy);
+    _go(_Page.create);
+  }
+
+  void _create(ReaderLook? edit, {bool copy = false}) {
+    _page = _Page.create;
     _editing = copy ? null : edit;
     _bg = edit?.bg ?? _bgSwatches[3];
     _fg = edit?.fg ?? _fgSwatches[3];
     _name.text = edit == null ? '' : (copy ? '${edit.name} Copy' : edit.name);
     _hexForBg = null;
-    _go(_Page.create);
   }
 
   Future<void> _saveTheme() async {
@@ -875,48 +928,18 @@ class _AppearanceSheetState extends State<_AppearanceSheet> {
       list.add(ReaderLook.custom(id, name, _bg, _fg));
     }
     await ReaderLook.saveMade(list);
-    _set(_with(theme: id)); // 3.28: the new theme is picked
-    _go(_Page.themes);
+    if (!mounted) return;
+    _pickLook(id); // 3.28: the new theme is picked
+    _home();
   }
 
-  Future<void> _themeMenu(BuildContext anchor, ReaderLook look) async {
-    final pick = await showPopover<String>(
-      anchor,
-      anchor: rectOf(anchor),
-      width: 240,
-      above: true,
-      items: (context) => [
-        MenuRow(label: 'Edit Theme', icon: 'text-font', onTap: () => Navigator.of(context).pop('edit')),
-        MenuRow(label: 'Duplicate', icon: 'layers', onTap: () => Navigator.of(context).pop('copy')),
-        const MenuGap(),
-        MenuRow(
-          key: const Key('theme-delete'),
-          label: 'Delete Theme',
-          icon: 'delete',
-          color: Paper.danger,
-          onTap: () => Navigator.of(context).pop('delete'),
-        ),
-      ],
-    );
-    if (pick == 'edit') _startCreate(look);
-    if (pick == 'copy') _startCreate(look, copy: true);
-    if (pick != 'delete') return;
-    final before = ReaderLook.mine;
-    await ReaderLook.saveMade([...before]..removeWhere((t) => t.id == look.id));
-    if (_s.theme == look.id) _set(_with(theme: 'paper'));
-    setState(() {});
-    if (!mounted) return;
-    Toast.show(
-      context,
-      '“${look.name}” deleted',
-      icon: 'delete',
-      bottom: 28,
-      undo: () async {
-        await ReaderLook.saveMade(before);
-        if (mounted) setState(() {});
-      },
-    );
-  }
+  Future<void> _themeMenu(BuildContext anchor, ReaderLook look) => showThemeMenu(
+    anchor,
+    look,
+    edit: (copy) => _startCreate(look, copy: copy),
+    settings: () => _s,
+    onChanged: (s) => s == _s ? setState(() {}) : _set(s),
+  );
 
   Widget _swatches(Palette p, List<Color> colours, Color on, bool bg) {
     final custom = !colours.contains(on);
@@ -991,7 +1014,7 @@ class _AppearanceSheetState extends State<_AppearanceSheet> {
         _header(
           p,
           _editing == null ? 'New Theme' : 'Edit Theme',
-          leading: GlassButton(icon: 'close', label: 'Cancel', size: 40, iconSize: 18, onTap: () => _go(_Page.themes)),
+          leading: GlassButton(icon: 'close', label: 'Cancel', size: 40, iconSize: 18, onTap: _home),
           trailing: Semantics(
             button: true,
             label: 'Save Theme',
@@ -1109,7 +1132,7 @@ class _NewThemeTile extends StatelessWidget {
         key: const Key('theme-new'),
         onTap: onTap,
         child: CustomPaint(
-          painter: _Dashed(p.sep),
+          painter: DashedBorder(p.sep),
           child: SizedBox(
             width: width,
             height: 76,
@@ -1128,14 +1151,16 @@ class _NewThemeTile extends StatelessWidget {
   }
 }
 
-class _Dashed extends CustomPainter {
-  _Dashed(this.colour);
+/// A dashed rounded frame: something to add goes here.
+class DashedBorder extends CustomPainter {
+  const DashedBorder(this.colour, {this.radius = 16});
 
   final Color colour;
+  final double radius;
 
   @override
   void paint(Canvas canvas, Size size) {
-    final path = Path()..addRRect(RRect.fromRectAndRadius(Offset.zero & size, const Radius.circular(16)));
+    final path = Path()..addRRect(RRect.fromRectAndRadius(Offset.zero & size, Radius.circular(radius)));
     final paint = Paint()
       ..color = colour
       ..style = PaintingStyle.stroke
@@ -1148,7 +1173,7 @@ class _Dashed extends CustomPainter {
   }
 
   @override
-  bool shouldRepaint(_Dashed old) => old.colour != colour;
+  bool shouldRepaint(DashedBorder old) => old.colour != colour;
 }
 
 /// 44-high rounded fill (Figma "Text size", "Font menu", "Brightness").
@@ -1326,8 +1351,8 @@ extension ReaderSettingsCopy on ReaderSettings {
     bool? nightInDarkMode,
     String? font,
     double? textScale,
-    Spacing? lineSpacing,
-    Margins? margins,
+    double? lineSpacing,
+    double? margins,
     bool? justify,
     bool? bold,
     bool? keepScreenOn,
@@ -1337,9 +1362,9 @@ extension ReaderSettingsCopy on ReaderSettings {
     bool? hideStatusBar,
     bool? paged,
     String? pageTurn,
-    Spacing? paragraphSpacing,
-    Spacing? letterSpacing,
-    Spacing? wordSpacing,
+    double? paragraphSpacing,
+    double? letterSpacing,
+    double? wordSpacing,
     double? warmth,
     String? orientation,
     bool? hideBloat,

@@ -27,8 +27,7 @@ import '../library/library_page.dart' show libraryChanged;
 import '../reader/appearance.dart' show ReaderSettingsCopy;
 import '../trackers/tracking_sheet.dart' show connectTracker;
 import '../trackers/trackers.dart';
-import 'downloads_page.dart' show sizeOf;
-import 'settings_pages.dart' show SwitchRow;
+import 'settings_parts.dart';
 import 'settings_help.dart';
 import '../listen/local_voice_page.dart';
 import '../listen/listen.dart' show listening;
@@ -87,63 +86,9 @@ Widget _buttons(BuildContext context, (String, Key, VoidCallback) left, (String,
 Future<T?> showPlainSheet<T>(BuildContext context, Widget Function(BuildContext, StateSetter) builder) =>
     showBtSheet<T>(context, title: '', header: (_, _) => const SizedBox.shrink(), builder: builder);
 
-// ── Storage (7.42, 7.43) ──────────────────────────────────────────────
-
-/// Settings › Storage › Cached Pages: size and Clear (Figma 7.42, 7.43).
-class CachedPagesRow extends StatefulWidget {
-  const CachedPagesRow({super.key});
-
-  @override
-  State<CachedPagesRow> createState() => _CachedPagesRowState();
-}
-
-class _CachedPagesRowState extends State<CachedPagesRow> {
-  int? _bytes;
-
-  @override
-  void initState() {
-    super.initState();
-    cachedBytes().then((b) {
-      if (mounted) setState(() => _bytes = b.toInt());
-    });
-  }
-
-  Future<void> _clear() async {
-    final freed = (await clearCached()).toInt();
-    final tmp = await getTemporaryDirectory();
-    for (final f in tmp.listSync()) {
-      try {
-        f.deleteSync(recursive: true);
-      } catch (_) {}
-    }
-    if (!mounted) return;
-    setState(() => _bytes = 0);
-    Toast.show(context, 'Cleared ${sizeOf(freed)}', icon: 'delete');
-  }
-
-  @override
-  Widget build(BuildContext context) => IconRow(
-    key: const Key('settings-cache'),
-    icon: 'folder',
-    label: 'Saved Pages',
-    trailing: Row(
-      mainAxisSize: MainAxisSize.min,
-      children: [
-        Text(_bytes == null ? '' : sizeOf(_bytes!), style: Txt.body.copyWith(color: Paper.fg2)),
-        const SizedBox(width: 12),
-        GestureDetector(
-          key: const Key('settings-cache-clear'),
-          onTap: (_bytes ?? 0) == 0 ? null : _clear,
-          child: Text('Clear', style: Txt.body.copyWith(color: (_bytes ?? 0) == 0 ? Paper.fg2 : Paper.accent)),
-        ),
-      ],
-    ),
-  );
-}
-
 // ── Refresh Novel Details ─────────────────────────────────────────────
 
-/// Settings › Library › Refresh Novel Details: every library novel's title, cover, tags and synopsis from its source
+/// Settings › New Chapters › Refresh Novel Details: every library novel's title, cover, tags and synopsis from its source
 /// again, including those update checks skip. Goes on when the page closes; tap again to stop.
 class RefreshDetailsRow extends StatelessWidget {
   const RefreshDetailsRow({super.key});
@@ -211,12 +156,11 @@ class RefreshDetailsRow extends StatelessWidget {
   @override
   Widget build(BuildContext context) => ValueListenableBuilder(
     valueListenable: _progress,
-    builder: (context, p, _) => IconRow(
+    builder: (context, p, _) => OptionRow(
       key: const Key('settings-refresh-details'),
-      icon: 'book',
       label: l10n.refreshNovelDetails,
-      value: p == null ? null : '${p.$1} of ${p.$2}',
-      trailing: p == null ? null : Text('Stop', style: Txt.body.copyWith(color: Paper.accent)),
+      detail: p == null ? 'Get the latest covers and descriptions' : '${p.$1} of ${p.$2}',
+      trailing: p == null ? const SizedBox() : rowAction('Stop'),
       onTap: () => _tap(context),
     ),
   );
@@ -369,81 +313,6 @@ bool get appLockOn => appPref(key: 'lock.on') == 'on';
 /// Seconds in the background before the app locks again.
 int get appLockAfter => int.tryParse(appPref(key: 'lock.after') ?? '') ?? 0;
 
-String _afterLabel(int s) => switch (s) {
-  0 => 'Immediately',
-  60 => 'After 1 Minute',
-  _ => 'After ${s ~/ 60} Minutes',
-};
-
-/// App Lock (Figma 7.65, 7.66 Lock After).
-class AppLockPage extends StatefulWidget {
-  const AppLockPage({super.key});
-
-  @override
-  State<AppLockPage> createState() => _AppLockPageState();
-}
-
-class _AppLockPageState extends State<AppLockPage> {
-  Future<void> _toggle() async {
-    if (!appLockOn && await _screen.invokeMethod<bool>('canUnlock').catchError((_) => false) != true) {
-      if (mounted) Toast.show(context, 'Set a screen lock in Android Settings first.');
-      return;
-    }
-    AppLockGate.prompting = true;
-    final ok = await _screen.invokeMethod<bool>('unlock', 'App Lock').catchError((_) => false) == true;
-    AppLockGate.prompting = false;
-    if (!ok) return;
-    await setAppPref(key: 'lock.on', value: appLockOn ? 'off' : 'on');
-    if (mounted) setState(() {});
-  }
-
-  Future<void> _after(Rect anchor) async {
-    final pick = await showPopover<int>(
-      context,
-      anchor: anchor,
-      width: 250,
-      dim: true,
-      items: (context) => [
-        for (final s in const [0, 60, 300, 900])
-          MenuRow(
-            key: Key('lock-after-$s'),
-            label: _afterLabel(s),
-            trailing: s == appLockAfter ? BtIcon('tick', size: 20, color: Paper.accent) : null,
-            onTap: () => Navigator.of(context).pop(s),
-          ),
-      ],
-    );
-    if (pick == null) return;
-    await setAppPref(key: 'lock.after', value: '$pick');
-    if (mounted) setState(() {});
-  }
-
-  @override
-  Widget build(BuildContext context) => TitlePage(
-    key: const Key('app-lock-page'),
-    children: [
-      pageTitle('App Lock'),
-      Panel(
-        indent: 16,
-        radius: 14,
-        children: [
-          SwitchRow(key: const Key('lock-require'), label: 'Require Unlock', on: appLockOn, onTap: _toggle),
-          if (appLockOn)
-            Builder(
-              builder: (cx) => _valueRow(
-                'Lock After',
-                _afterLabel(appLockAfter),
-                key: const Key('lock-after'),
-                onTap: () => _after(rectOf(cx)),
-              ),
-            ),
-        ],
-      ),
-      pageNote('Uses your device’s fingerprint, face or screen lock.'),
-    ],
-  );
-}
-
 /// Covers the app until the phone's lock says it's you: at start, and on return after "Lock After".
 class AppLockGate extends StatefulWidget {
   const AppLockGate({super.key, required this.child});
@@ -534,11 +403,14 @@ class SvgPictureAppIcon extends StatelessWidget {
 
 // ── Tracking (7.55–7.59) ──────────────────────────────────────────────
 
-const _trackPrefs = [
+const _whileReading = [
   ('track.each', 'Update After Each Chapter', null, true),
+  ('track.ask', 'Ask Before Updating', null, false),
   ('track.toast', 'Show Undo After Updates', null, true),
   ('track.complete', 'Mark Completed at the End', null, true),
-  ('track.ask', 'Ask Before Updating', null, false),
+];
+
+const _inLibrary = [
   ('track.marked', 'Count Chapters I Mark Read', null, true),
   ('track.pull', 'Get Progress from Your Lists', 'If you also read somewhere else', true),
   ('track.library', 'Sync with Chapter Updates', null, true),
@@ -593,86 +465,55 @@ class _TrackingPageState extends State<TrackingPage> {
     if (mounted) Toast.show(context, 'Disconnected ${t.name}', icon: 'tick');
   }
 
+  Widget _switches(List<(String, String, String?, bool)> rows) => card([
+    for (final (key, label, detail, def) in rows)
+      SwitchRow(
+        key: Key(key),
+        label: label,
+        detail: detail,
+        on: _pref(key, def),
+        onTap: () async {
+          await setAppPref(key: key, value: _pref(key, def) ? 'off' : 'on');
+          if (mounted) setState(() {});
+        },
+      ),
+  ]);
+
   @override
   Widget build(BuildContext context) => TitlePage(
     key: const Key('tracking-page'),
     action: helpButton(context, 'About Tracking', faq: trackingFaq),
     children: [
-      pageTitle(
-        'Tracking',
-        'Updates your lists on other sites as you read.',
-      ),
-      pageHead('Services'),
-      Panel(
-        indent: 16,
-        radius: 20,
-        children: [
-          for (final tr in trackers)
-            Builder(
-              builder: (context) {
-                final l = Trackers.login(tr.id);
-                return GestureDetector(
-                  key: Key('tracker-${tr.id}'),
-                  behavior: HitTestBehavior.opaque,
-                  onTap: () => _tap(tr),
-                  child: Padding(
-                    padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 14),
-                    child: Row(
-                      children: [
-                        TrackerLogo(tr, size: 32),
-                        const SizedBox(width: 14),
-                        Expanded(
-                          child: Column(
-                            crossAxisAlignment: CrossAxisAlignment.start,
-                            children: [
-                              Text(tr.name, style: Txt.body),
-                              Text(
-                                l == null
-                                    ? tr.detail
-                                    : l.expired
-                                    ? 'Sign-in expired'
-                                    : 'Connected as ${l.name}',
-                                style: Txt.footnote.copyWith(color: l != null && l.expired ? Paper.danger : null),
-                              ),
-                            ],
-                          ),
-                        ),
-                        // The action, in words; a connected service has none here (tap to disconnect).
-                        if (l == null || l.expired)
-                          Text(
-                            l == null ? 'Connect' : 'Reconnect',
-                            key: Key('tracker-action-${tr.id}'),
-                            style: Txt.button.copyWith(color: Paper.accent, fontWeight: FontWeight.w500, fontVariations: const [FontVariation.weight(500)]),
-                          ),
-                      ],
-                    ),
-                  ),
-                );
-              },
-            ),
-        ],
-      ),
-      pageHead('While You Read'),
-      Panel(
-        indent: 16,
-        radius: 20,
-        children: [
-          for (final (key, label, detail, def) in _trackPrefs)
-            SwitchRow(
-              key: Key(key),
-              label: label,
-              detail: detail,
-              on: _pref(key, def),
-              onTap: () async {
-                await setAppPref(key: key, value: _pref(key, def) ? 'off' : 'on');
-                setState(() {});
-              },
-            ),
-        ],
-      ),
-      pageNote(
-        'Only status, chapter, score and dates are sent, never in Incognito.',
-      ),
+      pageTitle('Tracking', 'Updates your lists on other sites as you read.'),
+      card(icons: true, [
+        for (final tr in trackers)
+          Builder(
+            builder: (context) {
+              final l = Trackers.login(tr.id);
+              return IconRow(
+                key: Key('tracker-${tr.id}'),
+                icon: 'bookmark',
+                logo: TrackerLogo(tr, size: 30),
+                label: tr.name,
+                detail: l != null && l.expired ? 'Sign-in expired' : null,
+                detailColor: Paper.danger,
+                value: 'Connected',
+                trailing: l != null && !l.expired
+                    ? null
+                    : rowAction(l == null ? 'Connect' : 'Reconnect', key: Key('tracker-action-${tr.id}')),
+                onTap: () => _tap(tr),
+              );
+            },
+          ),
+      ]),
+      // How tracking behaves only matters once there is somewhere to track.
+      if (trackers.any((t) => Trackers.login(t.id) != null)) ...[
+        pageHead('As You Read'),
+        _switches(_whileReading),
+        pageHead('Your Library'),
+        _switches(_inLibrary),
+      ],
+      pageNote('Sends only status, chapter, score and dates. Nothing is sent in Incognito.'),
     ],
   );
 }
@@ -715,31 +556,42 @@ Future<void> removeAiKey(String service) async {
   if (appPref(key: 'ai.provider') == service) await setAppPref(key: 'ai.provider', value: '');
 }
 
+/// Every online or self-hosted service with a key or address of its own: id, name.
 const aiServices = [
-  ('gemini', 'Gemini', 'Free key from Google AI Studio'),
-  ('openrouter', 'OpenRouter', 'Free models with a free key'),
-  ('openai', 'OpenAI', 'Your own key'),
-  ('claude', 'Claude', 'Your own key'),
-  ('ollama', 'Ollama', 'Runs on your own computer, no key'),
-  ('other', 'Other', 'Any OpenAI-compatible service'),
-  ('eleven', 'ElevenLabs', 'Natural voices · your own key'),
+  ('gemini', 'Gemini'),
+  ('openai', 'OpenAI'),
+  ('openrouter', 'OpenRouter'),
+  ('claude', 'Claude'),
+  ('eleven', 'ElevenLabs'),
+  ('other', 'Other'),
+  ('ollama', 'Ollama'),
 ];
 
-/// What each key turns on.
-const aiUnlocks = {
-  'gemini': 'Text and voices',
-  'openrouter': 'Text',
-  'openai': 'Text',
-  'claude': 'Text',
-  'ollama': 'Text',
-  'other': 'OpenAI-compatible',
-  'eleven': 'Voices only',
+/// What Booktale can use each provider for, in the order they are named.
+// Only what the app really does with them: a service may offer more.
+const aiDoes = <String, List<String>>{
+  'gemini': ['text', 'voice'],
+  'openai': ['text'],
+  'openrouter': ['text'],
+  'claude': ['text'],
+  'eleven': ['voice'],
+  'horde': ['images'],
+  'other': ['text'],
+  'supertonic': ['voice'],
+  'kokoro': ['voice'],
+  'ollama': ['text'],
 };
+
+/// "Text, voice".
+String aiDoesLabel(String id) {
+  final s = aiDoes[id]!.join(', ');
+  return '${s[0].toUpperCase()}${s.substring(1)}';
+}
 
 /// Services that answer text (the AI helpers and AI Picks).
 const aiTextServices = ['gemini', 'openrouter', 'openai', 'claude', 'ollama', 'other'];
 
-String aiServiceName(String id) => aiServices.firstWhere((s) => s.$1 == id, orElse: () => (id, id, '')).$2;
+String aiServiceName(String id) => aiServices.firstWhere((s) => s.$1 == id, orElse: () => (id, id)).$2;
 
 /// The text provider the helpers use: the chosen one, else the first saved.
 String? get aiProvider {
@@ -786,118 +638,106 @@ Future<List<String>> _listFor(String service, String key) async => service == 'e
 /// Ask the service what this key can use. Returns how many it lists; throws a sentence to show.
 Future<int> checkAiKey(String service, String key) async => (await _listFor(service, key)).length;
 
-/// When [service] has no key: says so, and offers its key form in AI Providers (7.61). True when a key exists
-/// afterwards. [feature] reads in the title: "ElevenLabs voices need your ElevenLabs key".
-Future<bool> needKey(BuildContext context, String service, String feature) async {
-  if (aiProviders().containsKey(service)) return true;
-  final name = aiServiceName(service);
-  final go = await showBtSheet<bool>(
-    context,
-    title: '',
-    builder: (context, _) => Column(
-      key: const Key('need-key'),
-      crossAxisAlignment: CrossAxisAlignment.stretch,
-      mainAxisSize: MainAxisSize.min,
-      children: [
-        Text('$name $feature need your $name key', style: Txt.section, textAlign: TextAlign.center),
-        const SizedBox(height: 8),
-        Text(
-          'Keys live in AI Providers, so you add each one once.',
-          style: Txt.subhead.copyWith(color: Paper.fg2),
-          textAlign: TextAlign.center,
-        ),
-        const SizedBox(height: 20),
-        PillButton(
-          key: const Key('need-key-add'),
-          label: 'Add Key in AI Providers',
-          onTap: () => Navigator.of(context).pop(true),
-        ),
-      ],
-    ),
-  );
-  if (go != true || !context.mounted) return false;
-  final done = await Navigator.of(context)
-      .push(MaterialPageRoute<String>(builder: (_) => AddProviderPage(service: service)));
-  if (done != null && context.mounted) Toast.show(context, done, icon: 'check-circle', done: true);
-  return aiProviders().containsKey(service);
-}
+/// A provider's initial on a tile, where a row would have its icon.
+class ProviderTile extends StatelessWidget {
+  const ProviderTile(this.name, {super.key});
 
-/// AI Providers: every key the app can use, and what each turns on. Features only choose among these.
-class AiProvidersPage extends StatefulWidget {
-  const AiProvidersPage({super.key});
+  final String name;
 
   @override
-  State<AiProvidersPage> createState() => _AiProvidersPageState();
+  Widget build(BuildContext context) => Container(
+    width: 30,
+    height: 30,
+    alignment: Alignment.center,
+    decoration: BoxDecoration(color: Paper.accentTint, borderRadius: BorderRadius.circular(9)),
+    child: ExcludeSemantics(
+      child: Text(
+        name == 'OpenRouter' ? 'OR' : (name == 'Ollama' ? 'OL' : name[0]),
+        textScaler: TextScaler.noScaling, // a mark, not text
+        style: Txt.button.copyWith(fontSize: 14, height: 1, color: Paper.accent),
+      ),
+    ),
+  );
 }
 
-class _AiProvidersPageState extends State<AiProvidersPage> {
-  Future<void> _open(String service) async {
-    final done = await Navigator.of(context)
-        .push(MaterialPageRoute<String>(builder: (_) => AddProviderPage(service: service)));
-    if (!mounted) return;
-    setState(() {});
-    if (done != null) Toast.show(context, done, icon: 'check-circle', done: true);
+/// Opens [service]'s key form, then says what came of it.
+Future<void> openProvider(BuildContext context, String service) async {
+  final local = localModels.where((m) => m.id == service).firstOrNull;
+  final done = await Navigator.of(context).push(
+    MaterialPageRoute<String>(builder: (_) => local != null ? LocalVoicePage(local) : ProviderKeyPage(service)),
+  );
+  if (done != null && context.mounted) Toast.show(context, done, icon: 'check-circle', done: true);
+}
+
+/// Everything that can be added, by where it runs. [show] opens it on one use: text, voice or images.
+class AddProviderPage extends StatefulWidget {
+  const AddProviderPage({super.key, this.show = 'all'});
+
+  final String show;
+
+  @override
+  State<AddProviderPage> createState() => _AddProviderPageState();
+}
+
+class _AddProviderPageState extends State<AddProviderPage> {
+  static const _uses = ['all', 'text', 'voice', 'images'];
+  late var _show = widget.show;
+
+  static const _groups = [
+    ('Online', ['gemini', 'openai', 'openrouter', 'claude', 'eleven', 'horde', 'other']),
+    ('On Your Devices', ['supertonic', 'kokoro', 'ollama']),
+  ];
+
+  Widget _row(String id, Set<String> saved) {
+    final local = localModels.where((m) => m.id == id).firstOrNull;
+    final added = saved.contains(id) || (local != null && localInstalled(id));
+    final name = local?.name ?? (id == 'horde' ? 'AI Horde' : aiServiceName(id));
+    final about = switch (id) {
+      'horde' => 'free',
+      'other' => 'OpenAI-compatible',
+      'ollama' => 'on your computer',
+      _ => local == null ? null : megabytes(ttsLocalDownloadBytes(model: id)),
+    };
+    return IconRow(
+      key: Key('ai-provider-$id'),
+      icon: 'sparkles',
+      logo: ProviderTile(name),
+      label: name,
+      detail: [aiDoesLabel(id), ?about].join(' · '),
+      value: 'Added',
+      trailing: id == 'horde'
+          ? Text('Included', style: Txt.button.copyWith(color: Paper.fg2, fontWeight: FontWeight.w400, fontVariations: const [FontVariation.weight(400)]))
+          : added
+          ? null
+          : rowAction(local != null ? 'Download' : (id == 'ollama' ? 'Set Up' : 'Add Key')),
+      onTap: id == 'horde'
+          ? null
+          : () async {
+              await openProvider(context, id);
+              if (mounted) setState(() {});
+            },
+    );
   }
 
   @override
   Widget build(BuildContext context) {
-    final saved = aiProviders();
+    final saved = aiProviders().keys.toSet();
     return TitlePage(
       key: const Key('ai-providers'),
-      action: helpButton(context, 'AI Providers', steps: aiSteps['gemini']!, faq: aiFaq),
+      action: helpButton(context, 'Add Provider', steps: aiSteps['gemini']!, faq: aiFaq),
       children: [
-        pageTitle('AI Providers'),
-        pageHead('With Your Own Key'),
-        Panel(
-          indent: 56,
-          radius: 20,
-          children: [
-            for (final (id, label, _) in aiServices)
-              IconRow(
-                key: Key('ai-provider-$id'),
-                icon: 'key',
-                label: label,
-                detail: aiUnlocks[id] == 'Text' ? null : aiUnlocks[id], // what every key is for
-                value: id == 'ollama'
-                    ? (saved.containsKey(id) ? 'Connected' : 'Set up')
-                    : (saved.containsKey(id) ? 'Key saved' : 'Add key'),
-                onTap: () => _open(id),
-              ),
-          ],
+        pageTitle('Add Provider'),
+        Segments(
+          labels: const ['All', 'Text', 'Voice', 'Images'],
+          index: _uses.indexOf(_show),
+          onChanged: (i) => setState(() => _show = _uses[i]),
         ),
-        pageHead('Voices on This Device'),
-        Panel(
-          indent: 56,
-          radius: 20,
-          children: [
-            for (final m in localModels)
-              IconRow(
-                key: Key('ai-provider-${m.id}'),
-                icon: 'sparkles',
-                label: m.name,
-                detail: 'Free, works offline',
-                value: localInstalled(m.id) ? 'Downloaded' : 'Download',
-                onTap: () async {
-                  await Navigator.of(context).push(MaterialPageRoute<void>(builder: (_) => LocalVoicePage(m)));
-                  if (mounted) setState(() {});
-                },
-              ),
+        for (final (place, ids) in _groups)
+          if ([for (final id in ids) if (_show == 'all' || aiDoes[id]!.contains(_show)) id] case final shown
+              when shown.isNotEmpty) ...[
+            pageHead(place),
+            card(icons: true, [for (final id in shown) _row(id, saved)]),
           ],
-        ),
-        pageHead('Pictures'),
-        Panel(
-          indent: 56,
-          radius: 20,
-          children: [
-            IconRow(
-              key: const Key('ai-provider-horde'),
-              icon: 'image',
-              label: 'AI Horde',
-              detail: 'Free, no key needed',
-              trailing: const SizedBox(),
-            ),
-          ],
-        ),
         pageNote('Keys are encrypted on this device and sent only to their own service.'),
       ],
     );
@@ -905,18 +745,17 @@ class _AiProvidersPageState extends State<AiProvidersPage> {
 }
 
 /// One provider's key (Figma 7.61, 7.62 checking, 7.64 key not working). Returns a toast line when saved.
-/// Without [service] the reader picks the service first.
-class AddProviderPage extends StatefulWidget {
-  const AddProviderPage({super.key, this.service});
+class ProviderKeyPage extends StatefulWidget {
+  const ProviderKeyPage(this.service, {super.key});
 
-  final String? service;
+  final String service;
 
   @override
-  State<AddProviderPage> createState() => _AddProviderPageState();
+  State<ProviderKeyPage> createState() => _ProviderKeyPageState();
 }
 
-class _AddProviderPageState extends State<AddProviderPage> {
-  late var _service = widget.service ?? 'gemini';
+class _ProviderKeyPageState extends State<ProviderKeyPage> {
+  String get _service => widget.service;
   final _key = TextEditingController();
   final _base = TextEditingController(); // Other: the API address
   var _checking = false;
@@ -974,57 +813,7 @@ class _AddProviderPageState extends State<AddProviderPage> {
       key: const Key('add-provider'),
       action: helpButton(context, name, steps: _steps, faq: aiFaq),
       children: [
-        pageTitle(
-          widget.service == null ? 'Add a Provider' : name,
-          widget.service == null ? null : aiUnlocks[_service],
-        ),
-        if (widget.service == null) ...[
-          pageHead('Service'),
-          Panel(
-            indent: 16,
-            radius: 20,
-            children: [
-              for (final (id, label, detail) in aiServices)
-                GestureDetector(
-                  key: Key('provider-$id'),
-                  behavior: HitTestBehavior.opaque,
-                  onTap: () => setState(() {
-                    _service = id;
-                    _error = null;
-                  }),
-                  child: Padding(
-                    padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 11),
-                    child: Row(
-                      children: [
-                        Container(
-                          width: 20,
-                          height: 20,
-                          decoration: BoxDecoration(
-                            shape: BoxShape.circle,
-                            color: _service == id ? Paper.accent : null,
-                            border: _service == id ? null : Border.all(color: Paper.sep, width: 1.5),
-                          ),
-                          child: _service == id
-                              ? Center(child: BtIcon('tick', size: 12, color: Paper.onInverse))
-                              : null,
-                        ),
-                        const SizedBox(width: 12),
-                        Expanded(
-                          child: Column(
-                            crossAxisAlignment: CrossAxisAlignment.start,
-                            children: [
-                              Text(label, style: Txt.body),
-                              Text(detail, style: Txt.footnote),
-                            ],
-                          ),
-                        ),
-                      ],
-                    ),
-                  ),
-                ),
-            ],
-          ),
-        ],
+        pageTitle(name, _other ? 'Any OpenAI-compatible service' : aiDoesLabel(_service)),
         if (_other) ...[
           pageHead('Address'),
           Container(
@@ -1119,27 +908,23 @@ class _AddProviderPageState extends State<AddProviderPage> {
                   LoadingCat.small(color: Paper.onInverse),
                   const SizedBox(width: 8),
                 ],
-                Text(_checking ? 'Checking…' : 'Check and Save', style: Txt.button.copyWith(color: Paper.onInverse)),
+                Text(_checking ? 'Checking' : 'Check and Save', style: Txt.button.copyWith(color: Paper.onInverse)),
               ],
             ),
           ),
         ),
+        pageNote(_ollama ? 'Chapters go only to the computer at that address.' : 'Your key is sent only to $name.'),
         if (saved) ...[
-          const SizedBox(height: 20),
-          Panel(
-            indent: 16,
-            children: [
-              OptionRow(key: const Key('provider-remove'), label: 'Remove Key', color: Paper.danger, onTap: _remove),
-            ],
-          ),
+          deleteGap,
+          card([
+            OptionRow(
+              key: const Key('provider-remove'),
+              label: _ollama ? 'Remove Ollama' : 'Remove Key',
+              color: Paper.danger,
+              onTap: _remove,
+            ),
+          ]),
         ],
-        const SizedBox(height: 20),
-        Text(
-          _ollama
-              ? 'Chapters go only to the computer at that address.'
-              : 'Your key is sent only to $name.',
-          style: Txt.footnote,
-        ),
       ],
     );
   }
@@ -1236,7 +1021,7 @@ class PrivacyPage extends StatelessWidget {
         children: [
           for (final (icon, title, text) in const [
             ('user', 'No account', 'You never sign up or sign in to use Booktale.'),
-            ('folder', 'Your library stays on this device', 'It’s sent only to services you turn on, like Sync, Tracking or AI Features.'),
+            ('folder', 'Your library stays on this device', 'It’s sent only to services you turn on, like Sync, Tracking or AI.'),
             ('refresh', 'Backups are yours', 'Backups are saved on this device, or where you choose to save them.'),
             ('extension', 'Sources talk to their websites', 'Novel sources only contact the sites they read from. Catalogues only contact your own server.'),
           ])

@@ -52,10 +52,10 @@ class AppLocalizationsEn extends AppLocalizations {
   String get updates => 'Updates';
 
   @override
-  String get wiFiOnly => 'Wi-Fi only';
+  String get wiFiOnly => 'Wi-Fi Only';
 
   @override
-  String get anyNetwork => 'Any network';
+  String get anyNetwork => 'Any Network';
 
   @override
   String get notifications => 'Notifications';

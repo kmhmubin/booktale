@@ -11017,12 +11017,6 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
   }
 
   @protected
-  Margins dco_decode_margins(dynamic raw) {
-    // Codec=Dco (DartCObject based), see doc to use other codecs
-    return Margins.values[raw as int];
-  }
-
-  @protected
   MarkItem dco_decode_mark_item(dynamic raw) {
     // Codec=Dco (DartCObject based), see doc to use other codecs
     final arr = raw as List<dynamic>;
@@ -11607,13 +11601,13 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
       nightInDarkMode: dco_decode_bool(arr[1]),
       font: dco_decode_String(arr[2]),
       textScale: dco_decode_f_64(arr[3]),
-      lineSpacing: dco_decode_spacing(arr[4]),
-      margins: dco_decode_margins(arr[5]),
+      lineSpacing: dco_decode_f_64(arr[4]),
+      margins: dco_decode_f_64(arr[5]),
       justify: dco_decode_bool(arr[6]),
       bold: dco_decode_bool(arr[7]),
-      paragraphSpacing: dco_decode_spacing(arr[8]),
-      letterSpacing: dco_decode_spacing(arr[9]),
-      wordSpacing: dco_decode_spacing(arr[10]),
+      paragraphSpacing: dco_decode_f_64(arr[8]),
+      letterSpacing: dco_decode_f_64(arr[9]),
+      wordSpacing: dco_decode_f_64(arr[10]),
       keepScreenOn: dco_decode_bool(arr[11]),
       volumeKeys: dco_decode_bool(arr[12]),
       tapEdges: dco_decode_bool(arr[13]),
@@ -11889,12 +11883,6 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
   SourceProblem dco_decode_source_problem(dynamic raw) {
     // Codec=Dco (DartCObject based), see doc to use other codecs
     return SourceProblem.values[raw as int];
-  }
-
-  @protected
-  Spacing dco_decode_spacing(dynamic raw) {
-    // Codec=Dco (DartCObject based), see doc to use other codecs
-    return Spacing.values[raw as int];
   }
 
   @protected
@@ -14106,13 +14094,6 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
   }
 
   @protected
-  Margins sse_decode_margins(SseDeserializer deserializer) {
-    // Codec=Sse (Serialization based), see doc to use other codecs
-    var inner = sse_decode_i_32(deserializer);
-    return Margins.values[inner];
-  }
-
-  @protected
   MarkItem sse_decode_mark_item(SseDeserializer deserializer) {
     // Codec=Sse (Serialization based), see doc to use other codecs
     var var_id = sse_decode_i_64(deserializer);
@@ -14858,13 +14839,13 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
     var var_nightInDarkMode = sse_decode_bool(deserializer);
     var var_font = sse_decode_String(deserializer);
     var var_textScale = sse_decode_f_64(deserializer);
-    var var_lineSpacing = sse_decode_spacing(deserializer);
-    var var_margins = sse_decode_margins(deserializer);
+    var var_lineSpacing = sse_decode_f_64(deserializer);
+    var var_margins = sse_decode_f_64(deserializer);
     var var_justify = sse_decode_bool(deserializer);
     var var_bold = sse_decode_bool(deserializer);
-    var var_paragraphSpacing = sse_decode_spacing(deserializer);
-    var var_letterSpacing = sse_decode_spacing(deserializer);
-    var var_wordSpacing = sse_decode_spacing(deserializer);
+    var var_paragraphSpacing = sse_decode_f_64(deserializer);
+    var var_letterSpacing = sse_decode_f_64(deserializer);
+    var var_wordSpacing = sse_decode_f_64(deserializer);
     var var_keepScreenOn = sse_decode_bool(deserializer);
     var var_volumeKeys = sse_decode_bool(deserializer);
     var var_tapEdges = sse_decode_bool(deserializer);
@@ -15178,13 +15159,6 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
     // Codec=Sse (Serialization based), see doc to use other codecs
     var inner = sse_decode_i_32(deserializer);
     return SourceProblem.values[inner];
-  }
-
-  @protected
-  Spacing sse_decode_spacing(SseDeserializer deserializer) {
-    // Codec=Sse (Serialization based), see doc to use other codecs
-    var inner = sse_decode_i_32(deserializer);
-    return Spacing.values[inner];
   }
 
   @protected
@@ -17221,12 +17195,6 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
   }
 
   @protected
-  void sse_encode_margins(Margins self, SseSerializer serializer) {
-    // Codec=Sse (Serialization based), see doc to use other codecs
-    sse_encode_i_32(self.index, serializer);
-  }
-
-  @protected
   void sse_encode_mark_item(MarkItem self, SseSerializer serializer) {
     // Codec=Sse (Serialization based), see doc to use other codecs
     sse_encode_i_64(self.id, serializer);
@@ -17823,13 +17791,13 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
     sse_encode_bool(self.nightInDarkMode, serializer);
     sse_encode_String(self.font, serializer);
     sse_encode_f_64(self.textScale, serializer);
-    sse_encode_spacing(self.lineSpacing, serializer);
-    sse_encode_margins(self.margins, serializer);
+    sse_encode_f_64(self.lineSpacing, serializer);
+    sse_encode_f_64(self.margins, serializer);
     sse_encode_bool(self.justify, serializer);
     sse_encode_bool(self.bold, serializer);
-    sse_encode_spacing(self.paragraphSpacing, serializer);
-    sse_encode_spacing(self.letterSpacing, serializer);
-    sse_encode_spacing(self.wordSpacing, serializer);
+    sse_encode_f_64(self.paragraphSpacing, serializer);
+    sse_encode_f_64(self.letterSpacing, serializer);
+    sse_encode_f_64(self.wordSpacing, serializer);
     sse_encode_bool(self.keepScreenOn, serializer);
     sse_encode_bool(self.volumeKeys, serializer);
     sse_encode_bool(self.tapEdges, serializer);
@@ -18027,12 +17995,6 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
 
   @protected
   void sse_encode_source_problem(SourceProblem self, SseSerializer serializer) {
-    // Codec=Sse (Serialization based), see doc to use other codecs
-    sse_encode_i_32(self.index, serializer);
-  }
-
-  @protected
-  void sse_encode_spacing(Spacing self, SseSerializer serializer) {
     // Codec=Sse (Serialization based), see doc to use other codecs
     sse_encode_i_32(self.index, serializer);
   }

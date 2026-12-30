@@ -137,7 +137,9 @@ class MainActivity : FlutterFragmentActivity() {
         engine = android.speech.tts.TextToSpeech(this) { status ->
             val e = engine ?: return@TextToSpeech
             if (status != android.speech.tts.TextToSpeech.SUCCESS) return@TextToSpeech
-            val v = e.voices.orEmpty().firstOrNull { it.name == name } ?: return@TextToSpeech
+            // No name: the device's own choice.
+            val v = (if (name.isEmpty()) e.defaultVoice else e.voices.orEmpty().firstOrNull { it.name == name })
+                ?: return@TextToSpeech
             e.voice = v
             e.speak(previewLine(v.locale.language), android.speech.tts.TextToSpeech.QUEUE_FLUSH, null, "preview")
         }

@@ -19,6 +19,12 @@ import 'sites.dart';
 /// For You (Figma 5.1–5.21). Picks load live from two sites.
 void main() {
   IntegrationTestWidgetsFlutterBinding.ensureInitialized();
+  if (Platform.isLinux) {
+    // A phone's size, whatever the desktop makes the window.
+    TestWidgetsFlutterBinding.instance.platformDispatcher.implicitView!
+      ..devicePixelRatio = 1
+      ..physicalSize = const Size(412, 915);
+  }
   setUpAll(() async {
     Golpo.animate = false; // the screens below settle; Golpo's idle loop never would
     await RustLib.init();

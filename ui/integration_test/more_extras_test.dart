@@ -4,15 +4,17 @@ import 'dart:typed_data' show BytesBuilder;
 import 'dart:ui' as ui;
 
 import 'package:booktale/features/browse/extensions.dart' show ExtensionDetailPage;
+import 'package:booktale/features/more/privacy_page.dart';
 import 'package:booktale/features/more/backup_page.dart';
 import 'package:booktale/features/more/booktale_folder.dart' show folderWhere;
 import 'package:booktale/features/more/import_backup.dart';
 import 'package:booktale/features/more/more_page.dart';
 import 'package:booktale/features/more/notes_page.dart';
-import 'package:booktale/features/ai/ai.dart' show AiHelpersPage;
+import 'package:booktale/features/ai/ai.dart' show AiPage, aiHelperOn;
 import 'package:booktale/features/more/settings_extras.dart';
 import 'package:booktale/features/more/settings_pages.dart';
 import 'package:booktale/features/more/stats_extras.dart';
+import 'package:booktale/features/more/storage_page.dart';
 import 'package:booktale/src/rust/api/downloads.dart' show contentDir;
 import 'package:booktale/src/rust/api/library.dart';
 import 'package:booktale/src/rust/api/sources.dart' show setSourceWebsite, sourceWebsite;
@@ -206,16 +208,10 @@ void main() {
   });
 
   testWidgets('Settings: storage, erase sheet, language, lock, tracking, AI key, icon, e-ink', (tester) async {
-    await tester.pumpWidget(app(const SettingsPage()));
-    await until(tester, find.byKey(const Key('settings-page')));
+    await tester.pumpWidget(app(const StoragePage()));
+    await until(tester, find.byKey(const Key('storage-total')));
     await pump(tester, 500);
-    await tester.scrollUntilVisible(
-      find.byKey(const Key('settings-cache')),
-      200,
-      scrollable: find.byType(Scrollable).first,
-    );
-    await pump(tester);
-    expect(find.text('Clearing doesn’t remove downloaded chapters.'), findsOneWidget);
+    expect(find.text('Clearing Saved Pages keeps your downloaded chapters.'), findsOneWidget);
     await shot();
 
     // Erase All Data sits alone at the bottom, after Storage.
@@ -223,7 +219,7 @@ void main() {
     await pump(tester);
     expect(
       tester.getTopLeft(find.byKey(const Key('settings-erase'))).dy,
-      greaterThan(tester.getTopLeft(find.byKey(const Key('settings-cache'))).dy),
+      greaterThan(tester.getTopLeft(find.byKey(const Key('storage-saved'))).dy),
       reason: 'Erase All Data is last',
     );
     await tester.tap(find.byKey(const Key('settings-erase')));
@@ -234,11 +230,10 @@ void main() {
     await pump(tester, 500);
     expect(await libraryBooks(hidden: false, shelfId: null), isNotEmpty, reason: 'Cancel erases nothing');
 
-    await tester.ensureVisible(find.byKey(const Key('settings-lock')));
+    await tester.pumpWidget(app(const PrivacySettingsPage()));
     await pump(tester);
-    await tester.tap(find.byKey(const Key('settings-lock')));
-    await until(tester, find.byKey(const Key('app-lock-page')));
-    expect(find.text('Require Unlock'), findsOneWidget);
+    expect(find.byKey(const Key('lock-require')), findsOneWidget);
+    expect(find.byKey(const Key('lock-after')), findsNothing, reason: 'only once the lock is on');
     await shot();
 
     await tester.pumpWidget(app(const LanguagePage()));
@@ -254,10 +249,10 @@ void main() {
     await shot();
 
     // 7.61 → 7.64 with a key Google rejects
-    await tester.pumpWidget(app(const AddProviderPage()));
+    await tester.pumpWidget(app(const ProviderKeyPage('gemini')));
     await pump(tester);
     await tester.enterText(find.byKey(const Key('provider-key')), 'not-a-real-key');
-    // Seven services push Save below the fold; the keyboard can drop it from the lazy list, so close it first.
+    // The keyboard can drop Save from the lazy list, so close it first.
     FocusManager.instance.primaryFocus?.unfocus();
     await pump(tester, 600);
     await reveal(tester, find.byKey(const Key('provider-save')));
@@ -271,18 +266,31 @@ void main() {
     expect(await aiKey('ollama'), '10.0.0.5:11434');
     await setAppPref(key: 'ai.providers', value: '{}');
 
-    // AI Providers: every key in one place, with what each turns on.
-    await tester.pumpWidget(app(const AiProvidersPage()));
+    // Add Provider: everything in one place, with what each is for; one use shows only what can do it.
+    await tester.pumpWidget(app(const AddProviderPage()));
     await pump(tester);
-    expect(find.text('Text and voices'), findsOneWidget);
+    expect(find.text('Text, voice'), findsOneWidget);
     expect(find.text('OpenRouter'), findsOneWidget);
     expect(find.byKey(const Key('ai-provider-other')), findsOneWidget, reason: 'any OpenAI-compatible service');
     // Seven keyed services push On This Phone and Free below the fold of the lazy list.
     await tester.scrollUntilVisible(find.byKey(const Key('ai-provider-horde')), 200, scrollable: find.byType(Scrollable).first);
-    expect(find.byKey(const Key('ai-provider-kokoro')), findsOneWidget, reason: 'Kokoro downloads from AI Providers');
-    await tester.pumpWidget(app(const AiHelpersPage()));
+    await tester.tap(find.byKey(const Key('segment-images')));
     await pump(tester);
-    expect(find.text('AI Features'), findsOneWidget);
+    expect(find.byKey(const Key('ai-provider-horde')), findsOneWidget);
+    expect(find.byKey(const Key('ai-provider-gemini')), findsNothing);
+    expect(find.text('On Your Devices'), findsNothing, reason: 'none of those draws');
+    await tester.tap(find.byKey(const Key('segment-voice')));
+    await pump(tester);
+    expect(find.byKey(const Key('ai-provider-kokoro')), findsOneWidget);
+    await tester.pumpWidget(app(const AiPage()));
+    await pump(tester);
+    // Without a provider a text feature first asks for one, and stays off when none is added.
+    await tester.tap(find.byKey(const Key('ai-helper-recap')));
+    await pump(tester, 600);
+    expect(find.byKey(const Key('ai-providers')), findsOneWidget);
+    await tester.binding.handlePopRoute();
+    await pump(tester, 600);
+    expect(aiHelperOn('recap'), isFalse);
     // A key sealed on another phone reads as not set up, not a crash.
     await setAppPref(key: 'ai.providers', value: jsonEncode({'gemini': 'ks1:garbage'}));
     expect(await aiActive(), isNull);
@@ -379,31 +387,29 @@ void main() {
     await until(tester, find.byKey(const Key('notify-backup')));
     await tap('notify-backup');
     expect((await NotifyPrefs.load()).backup, isFalse);
-    expect(find.text('Every day at 9 PM'), findsOneWidget);
+    expect(find.text('9 PM'), findsOneWidget);
     await tap('notify-reminder-time');
     await tap('time-${20 * 60}');
     expect((await NotifyPrefs.load()).reminder, 20 * 60);
-    expect(find.text('Every day at 8 PM'), findsOneWidget);
+    expect(find.text('8 PM'), findsOneWidget);
     await shot();
     await tap('notify-quiet');
-    await until(tester, find.byKey(const Key('quiet-on')));
-    await tap('quiet-on');
+    await until(tester, find.byKey(const Key('quiet-to')));
     await tap('quiet-to');
     await tap('time-${8 * 60}');
     expect((await NotifyPrefs.load()).quietFrom, 22 * 60);
     expect((await NotifyPrefs.load()).quietTo, 8 * 60);
     await shot();
-    await tester.binding.handlePopRoute();
-    await pump(tester, 600);
-    expect(find.text('10 PM – 8 AM'), findsOneWidget);
+    expect(find.text('10 PM'), findsOneWidget);
+    expect(find.text('8 AM'), findsOneWidget);
     await tap('notify-reminder');
     await tap('notify-backup');
     await const NotifyPrefs().save();
 
-    // Downloads › Save to: this test phone has no SD card, so the card row says so and stays put. The row isn't
+    // Storage › Save Downloads To: this test phone has no SD card, so the card row says so and stays put. The row isn't
     // there once the reader picked a Booktale folder.
     if (await folderWhere() == null) {
-      await tester.pumpWidget(app(const DownloadSettingsPage()));
+      await tester.pumpWidget(app(const StoragePage()));
       await until(tester, find.byKey(const Key('downloads-save-to')));
       await tap('downloads-save-to');
       expect(find.text('No SD card in this device'), findsOneWidget);

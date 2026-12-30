@@ -523,9 +523,6 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
   LoreRelation dco_decode_lore_relation(dynamic raw);
 
   @protected
-  Margins dco_decode_margins(dynamic raw);
-
-  @protected
   MarkItem dco_decode_mark_item(dynamic raw);
 
   @protected
@@ -743,9 +740,6 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
 
   @protected
   SourceProblem dco_decode_source_problem(dynamic raw);
-
-  @protected
-  Spacing dco_decode_spacing(dynamic raw);
 
   @protected
   StatsBar dco_decode_stats_bar(dynamic raw);
@@ -1351,9 +1345,6 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
   LoreRelation sse_decode_lore_relation(SseDeserializer deserializer);
 
   @protected
-  Margins sse_decode_margins(SseDeserializer deserializer);
-
-  @protected
   MarkItem sse_decode_mark_item(SseDeserializer deserializer);
 
   @protected
@@ -1597,9 +1588,6 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
 
   @protected
   SourceProblem sse_decode_source_problem(SseDeserializer deserializer);
-
-  @protected
-  Spacing sse_decode_spacing(SseDeserializer deserializer);
 
   @protected
   StatsBar sse_decode_stats_bar(SseDeserializer deserializer);
@@ -2426,9 +2414,6 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
   void sse_encode_lore_relation(LoreRelation self, SseSerializer serializer);
 
   @protected
-  void sse_encode_margins(Margins self, SseSerializer serializer);
-
-  @protected
   void sse_encode_mark_item(MarkItem self, SseSerializer serializer);
 
   @protected
@@ -2715,9 +2700,6 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
 
   @protected
   void sse_encode_source_problem(SourceProblem self, SseSerializer serializer);
-
-  @protected
-  void sse_encode_spacing(Spacing self, SseSerializer serializer);
 
   @protected
   void sse_encode_stats_bar(StatsBar self, SseSerializer serializer);

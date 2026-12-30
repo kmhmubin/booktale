@@ -855,11 +855,19 @@ class MenuRow extends StatelessWidget {
 }
 
 /// Thick gap between menu groups.
-/// Settings row (Figma "Option row"): 52 tall, label left, [trailing] (switch, value ›) right.
+/// Settings row: label (+ one line under it) left, [trailing] (switch, [rowValue]) right. 52 tall, 62 with [detail].
 class OptionRow extends StatelessWidget {
-  const OptionRow({super.key, required this.label, this.trailing = const SizedBox(), this.onTap, this.color});
+  const OptionRow({
+    super.key,
+    required this.label,
+    this.detail,
+    this.trailing = const SizedBox(),
+    this.onTap,
+    this.color,
+  });
 
   final String label;
+  final String? detail;
   final Widget trailing;
 
   /// Label colour for action rows (Figma 5.29 "Uninstall Extension" danger, 5.30 "Clear Cookies" accent).
@@ -867,32 +875,85 @@ class OptionRow extends StatelessWidget {
   final VoidCallback? onTap;
 
   @override
-  Widget build(BuildContext context) => Semantics(
-    button: onTap != null,
-    child: Pressable(
-      onTap: onTap,
-      highlight: Palette.of(context).fill,
-      child: Container(
-        height: 52,
-        padding: const EdgeInsets.symmetric(horizontal: 16),
-        child: Row(
-          children: [
-            Expanded(
-              child: Text(
-                label,
-                maxLines: 1,
-                overflow: TextOverflow.ellipsis,
-                style: Txt.body.copyWith(color: color ?? Palette.of(context).fg),
-              ),
+  Widget build(BuildContext context) {
+    final p = Palette.of(context);
+    return Semantics(
+      button: onTap != null,
+      child: Pressable(
+        onTap: onTap,
+        highlight: p.fill,
+        child: ConstrainedBox(
+          constraints: BoxConstraints(minHeight: detail == null ? 52 : 62), // taller with large text
+          child: Padding(
+            padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 8),
+            child: Row(
+              children: [
+                Expanded(
+                  child: Column(
+                    mainAxisSize: MainAxisSize.min,
+                    crossAxisAlignment: CrossAxisAlignment.start,
+                    children: [
+                      Text(
+                        label,
+                        maxLines: 2,
+                        overflow: TextOverflow.ellipsis,
+                        style: Txt.body.copyWith(color: color ?? p.fg),
+                      ),
+                      if (detail != null) Text(detail!, style: Txt.footnote.copyWith(color: p.fg2)),
+                    ],
+                  ),
+                ),
+                const SizedBox(width: 8),
+                trailing,
+              ],
             ),
-            const SizedBox(width: 12),
-            trailing,
-          ],
+          ),
         ),
       ),
-    ),
-  );
+    );
+  }
 }
+
+/// A row's right side: its value and how it opens, a page (›) or, with [menu], a menu in place.
+Widget rowValue(String? value, {bool menu = false}) => Builder(
+  builder: (context) {
+    final c = Palette.of(context).fg2;
+    return Row(
+      mainAxisSize: MainAxisSize.min,
+      children: [
+        if (value != null) ...[
+          ConstrainedBox(
+            // Narrower as text grows, so the row's own name keeps its room.
+            constraints: BoxConstraints(maxWidth: 170 * 14 / MediaQuery.textScalerOf(context).scale(14)),
+            child: Text(
+              value,
+              maxLines: 1,
+              overflow: TextOverflow.ellipsis,
+              style: Txt.button.copyWith(
+                color: c,
+                fontWeight: FontWeight.w400,
+                fontVariations: const [FontVariation.weight(400)],
+              ),
+            ),
+          ),
+          const SizedBox(width: 8),
+        ],
+        BtIcon(menu ? 'chev-up-down' : 'chev-right', size: menu ? 16 : 15, color: c),
+      ],
+    );
+  },
+);
+
+/// What a row does, in words, where a chevron would be ("Connect", "Add Key").
+Widget rowAction(String text, {Key? key}) => Text(
+  text,
+  key: key,
+  style: Txt.button.copyWith(
+    color: Paper.accent,
+    fontWeight: FontWeight.w500,
+    fontVariations: const [FontVariation.weight(500)],
+  ),
+);
 
 /// Figma "Switch": 51×31, accent when on. The row it sits in handles the tap.
 class BtSwitch extends StatefulWidget {
@@ -1237,7 +1298,8 @@ bool wideTablet(BuildContext context) => isTablet(context) && MediaQuery.sizeOf(
 /// The detail side of a tablet split view (Figma T7.42 Settings). A [TitlePage] at its root drops the back button
 /// and shows its title as a section title; pages pushed inside it keep ‹ Back.
 class SplitDetail extends InheritedWidget {
-  const SplitDetail({super.key, required super.child});
+  // Its own group for screen readers: the routes inside hide whatever was drawn before them, here the list beside it.
+  SplitDetail({super.key, required Widget child}) : super(child: Semantics(container: true, child: child));
 
   /// Whether [context] is in a split view's detail side: narrow, so tablet-wide layouts use the phone's.
   static bool inside(BuildContext context) => context.dependOnInheritedWidgetOfExactType<SplitDetail>() != null;
@@ -2235,7 +2297,8 @@ class AccentGlow extends StatelessWidget {
     return DecoratedBox(
       decoration: BoxDecoration(
         gradient: RadialGradient(
-          center: const Alignment(-0.56, -1),
+          // Beside a list it starts from the right, so it has faded before the line between them.
+          center: Alignment(SplitDetail.inside(context) ? 0.7 : -0.56, -1),
           radius: 1,
           colors: [for (final a in [1, 0.62, 0.22, 0]) Paper.accent.withValues(alpha: top * a)],
           stops: const [0, 0.32, 0.66, 1],
@@ -2291,7 +2354,7 @@ Widget pageHead(String text, {double top = 16}) => Container(
 
 Widget pageNote(String text) => Padding(
   padding: const EdgeInsets.fromLTRB(4, 8, 4, 0),
-  child: Text(text, style: Txt.caption.copyWith(fontWeight: FontWeight.w400, fontVariations: const [FontVariation.weight(400)])),
+  child: Text(text, style: Txt.footnote),
 );
 
 /// Hub row (Figma 7.1 More, 7.42 Settings): accent-tint icon tile, label (+ detail), value or badge, chevron.
@@ -2339,9 +2402,9 @@ class IconRow extends StatelessWidget {
       highlight: Paper.selected,
       child: Container(
         color: selected ? Paper.accentTint : null,
-        height: detail == null ? 52 : 60,
+        constraints: BoxConstraints(minHeight: detail == null ? 52 : 62),
         child: Padding(
-          padding: const EdgeInsets.symmetric(horizontal: 14),
+          padding: const EdgeInsets.fromLTRB(14, 8, 16, 8),
           child: Row(
             children: [
               logo ??
@@ -2349,35 +2412,31 @@ class IconRow extends StatelessWidget {
                     width: 30,
                     height: 30,
                     alignment: Alignment.center,
-                    decoration: BoxDecoration(color: Paper.accentTint, borderRadius: BorderRadius.circular(8)),
+                    decoration: BoxDecoration(color: Paper.accentTint, borderRadius: BorderRadius.circular(9)),
                     child: BtIcon(icon, size: 17, color: color ?? Paper.accent),
                   ),
               const SizedBox(width: 12),
               Expanded(
                 child: Column(
-                  mainAxisAlignment: MainAxisAlignment.center,
+                  mainAxisSize: MainAxisSize.min,
                   crossAxisAlignment: CrossAxisAlignment.start,
                   children: [
                     Text(
                       label,
-                      maxLines: 1,
+                      maxLines: 2,
                       overflow: TextOverflow.ellipsis,
                       style: Txt.body.copyWith(color: color),
                     ),
                     if (detail != null)
                       Text(
                         detail!,
-                        maxLines: 1,
+                        maxLines: 2,
                         overflow: TextOverflow.ellipsis,
-                        style: Txt.caption.copyWith(color: detailColor),
+                        style: Txt.footnote.copyWith(color: detailColor),
                       ),
                   ],
                 ),
               ),
-              if (value != null) ...[
-                const SizedBox(width: 8),
-                Text(value!, style: Txt.subhead.copyWith(color: Paper.fg2)),
-              ],
               if (badge case final n? when n > 0) ...[
                 const SizedBox(width: 8),
                 Container(
@@ -2389,7 +2448,7 @@ class IconRow extends StatelessWidget {
                 ),
               ],
               const SizedBox(width: 8),
-              trailing ?? BtIcon('chev-right', size: 15, color: Paper.fg2),
+              trailing ?? rowValue(value),
             ],
           ),
         ),

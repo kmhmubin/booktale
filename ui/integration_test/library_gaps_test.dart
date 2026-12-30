@@ -6,6 +6,7 @@ import 'package:booktale/features/browse/move_options.dart';
 import 'package:booktale/features/browse/move_source.dart';
 import 'package:booktale/features/library/find_chapters.dart';
 import 'package:booktale/features/library/hidden_shelf.dart';
+import 'package:booktale/features/more/privacy_page.dart';
 import 'package:booktale/features/more/more_page.dart' show appVersion;
 import 'package:booktale/main.dart';
 import 'package:booktale/src/rust/api/library.dart';
@@ -120,13 +121,13 @@ void main() {
     final id = await importBook(fileName: 'Hidden Tale.txt', bytes: utf8.encode(twoChapters));
     await setHidden(bookIds: Int64List.fromList([id]), hidden: true);
     await tester.pumpWidget(
-      host((c) => Navigator.of(c).push(MaterialPageRoute<void>(builder: (_) => const HiddenShelfPage()))),
+      host((c) => Navigator.of(c).push(MaterialPageRoute<void>(builder: (_) => const PrivacySettingsPage()))),
     );
     await pump(tester);
     await tester.tap(find.byKey(const Key('open')));
     await pump(tester);
-    expect(find.text('Use Hidden Shelf'), findsOneWidget);
-    expect(find.text('Require Unlock'), findsOneWidget);
+    expect(find.byKey(const Key('hidden-use')), findsOneWidget);
+    expect(find.byKey(const Key('hidden-require-unlock')), findsOneWidget);
     expect(hiddenShelfOn(), isTrue);
     await shot();
 
@@ -136,7 +137,7 @@ void main() {
     await tester.tap(find.byKey(const Key('hidden-off-confirm')));
     await pump(tester);
     expect(hiddenShelfOn(), isFalse);
-    expect(find.text('Require Unlock'), findsNothing);
+    expect(find.byKey(const Key('hidden-require-unlock')), findsNothing);
     expect(await hiddenCount(), 0);
 
     await tester.tap(find.byKey(const Key('hidden-use')));
@@ -210,9 +211,9 @@ void main() {
     await shot();
   });
 
-  testWidgets('Require Unlock opens Android’s unlock sheet (Figma 1.38)', (tester) async {
+  testWidgets('Lock Hidden Shelf opens Android’s unlock sheet (Figma 1.38)', (tester) async {
     await tester.pumpWidget(
-      host((c) => Navigator.of(c).push(MaterialPageRoute<void>(builder: (_) => const HiddenShelfPage()))),
+      host((c) => Navigator.of(c).push(MaterialPageRoute<void>(builder: (_) => const PrivacySettingsPage()))),
     );
     await pump(tester);
     await tester.tap(find.byKey(const Key('open')));

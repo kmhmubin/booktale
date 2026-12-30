@@ -7,11 +7,11 @@ import '../../src/rust/api/tts.dart';
 import '../../theme/components.dart';
 import '../../theme/faq.dart';
 import '../../theme/paper.dart';
+import '../more/settings_parts.dart';
 import 'listen.dart';
 import 'voice_help.dart';
-import 'voice_page.dart' show VoiceRow;
 
-String _mb(BigInt bytes) => '${(bytes.toDouble() / 1e6).round()} MB';
+String megabytes(BigInt bytes) => '${(bytes.toDouble() / 1e6).round()} MB';
 
 /// The neural voices that run on this device: ttsLocal…'s model id, name and what the page says about it.
 typedef LocalModel = ({String id, String name, String about, String speaks, String needs, List<Faq> faq});
@@ -20,7 +20,7 @@ const localModels = <LocalModel>[
   (
     id: 'supertonic',
     name: 'Supertonic',
-    about: 'Natural voices that run on this device, in 31 languages. Free and private.',
+    about: 'Natural voices in 31 languages. Free and private.',
     speaks: '31 languages',
     needs: 'Needs about 280 MB while it installs, then 145 MB.',
     faq: supertonicFaq,
@@ -28,7 +28,7 @@ const localModels = <LocalModel>[
   (
     id: 'kokoro',
     name: 'Kokoro',
-    about: 'Natural English voices for faster devices. Free and private.',
+    about: 'Natural English voices. Free and private.',
     speaks: 'English',
     needs: 'Needs about 750 MB while it installs, then 375 MB.',
     faq: kokoroFaq,
@@ -118,7 +118,7 @@ class _LocalVoicePageState extends State<LocalVoicePage> {
       animationStyle: einkStyle,
       builder: (context) => BtAlert(
         title: 'Remove ${_m.name}?',
-        message: 'Frees ${_mb(ttsLocalSize(model: _m.id))}. You can download it again any time.',
+        message: 'Frees ${megabytes(ttsLocalSize(model: _m.id))}. You can download it again any time.',
         action: 'Remove',
         actionKey: Key('${_m.id}-remove-confirm'),
         destructive: true,
@@ -131,32 +131,6 @@ class _LocalVoicePageState extends State<LocalVoicePage> {
     await setAppPref(key: '${_m.id}.speed', value: '');
     if (mounted) setState(() {});
   }
-
-  Future<void> _qualityMenu(Rect anchor) async {
-    final q = await showPopover<String>(
-      context,
-      anchor: anchor,
-      width: 200,
-      items: (context) => [
-        for (final v in const ['', 'best', 'fast'])
-          MenuRow(
-            key: Key('quality-${v.isEmpty ? 'auto' : v}'),
-            label: _qualityLabel(v),
-            trailing: v == _quality ? BtIcon('tick', size: 18, color: Paper.accent) : null,
-            onTap: () => Navigator.of(context).pop(v),
-          ),
-      ],
-    );
-    if (q == null) return;
-    await setAppPref(key: 'supertonic.quality', value: q);
-    if (mounted) setState(() {});
-  }
-
-  static String _qualityLabel(String q) => switch (q) {
-    'best' => 'Best',
-    'fast' => 'Fast',
-    _ => 'Automatic',
-  };
 
   /// Whether this device keeps up, for the quality in use.
   Widget _speedNote() {
@@ -183,7 +157,7 @@ class _LocalVoicePageState extends State<LocalVoicePage> {
             ? 'Automatic is smoother.'
             : _m.id == 'kokoro'
             ? 'Supertonic is faster.'
-            : 'Device Voices are smoother.'}',
+            : 'Your device’s own voices are smoother.'}',
         style: Txt.footnote.copyWith(color: Paper.danger),
       ),
     );
@@ -194,66 +168,24 @@ class _LocalVoicePageState extends State<LocalVoicePage> {
   @override
   Widget build(BuildContext context) {
     final p = ttsLocalProgress(model: _m.id);
-    final voices = ttsLocalVoices(model: _m.id);
     return TitlePage(
       key: Key('${_m.id}-page'),
       action: helpButton(context, 'About ${_m.name}', faq: _m.faq),
       children: [
         pageTitle(_m.name, _m.about),
         if (!_installed) ...[
-          Panel(
-            indent: 56,
-            radius: 20,
-            children: [
-              if (!p.busy)
-                IconRow(
-                  key: Key('${_m.id}-download'),
-                  icon: 'cloud-download',
-                  label: 'Download ${_m.name}',
-                  color: Paper.accent,
-                  detail: '${_mb(ttsLocalDownloadBytes(model: _m.id))} · ${_m.speaks} · best on Wi-Fi',
-                  trailing: const SizedBox(),
-                  onTap: _download,
-                )
-              else
-                Padding(
-                  key: Key('${_m.id}-progress'),
-                  padding: const EdgeInsets.fromLTRB(16, 12, 16, 14),
-                  child: Column(
-                    crossAxisAlignment: CrossAxisAlignment.start,
-                    children: [
-                      Row(
-                        children: [
-                          Expanded(
-                            child: Text(
-                              p.done >= p.total && p.total > BigInt.zero ? 'Unpacking…' : 'Downloading…',
-                              style: Txt.body,
-                            ),
-                          ),
-                          GestureDetector(
-                            key: Key('${_m.id}-cancel'),
-                            onTap: ttsLocalCancel,
-                            child: Text('Cancel', style: Txt.body.copyWith(color: Paper.accent)),
-                          ),
-                        ],
-                      ),
-                      const SizedBox(height: 10),
-                      ClipRRect(
-                        borderRadius: BorderRadius.circular(2),
-                        child: LinearProgressIndicator(
-                          value: p.total > BigInt.zero ? p.done.toDouble() / p.total.toDouble() : null,
-                          minHeight: 4,
-                          color: Paper.accent,
-                          backgroundColor: Paper.accentTint,
-                        ),
-                      ),
-                      const SizedBox(height: 6),
-                      Text('${_mb(p.done)} of ${_mb(p.total)}', style: Txt.footnote),
-                    ],
-                  ),
-                ),
-            ],
-          ),
+          if (!p.busy)
+            card([
+              OptionRow(
+                key: Key('${_m.id}-download'),
+                label: 'Download ${_m.name}',
+                detail: '${megabytes(ttsLocalDownloadBytes(model: _m.id))} · ${_m.speaks} · best on Wi-Fi',
+                color: Paper.accent,
+                onTap: _download,
+              ),
+            ])
+          else
+            card([_progress(p.done, p.total)]),
           if (_error != null)
             Padding(
               padding: const EdgeInsets.fromLTRB(4, 8, 4, 0),
@@ -264,72 +196,83 @@ class _LocalVoicePageState extends State<LocalVoicePage> {
               ),
             )
           else
-            pageNote('${_m.needs} Resumes if the connection drops.'),
-          pageHead('Voices You’ll Get'),
+            pageNote('${_m.needs} Continues where it stopped if the connection drops.'),
         ] else ...[
           if (_m.id == 'supertonic')
-            Panel(
-              indent: 16,
-              children: [
-                Builder(
-                  builder: (cx) => OptionRow(
-                    key: const Key('voice-quality'),
-                    label: 'Quality',
-                    trailing: Row(
-                      mainAxisSize: MainAxisSize.min,
-                      children: [
-                        Text(_qualityLabel(_quality), style: Txt.body.copyWith(color: Paper.fg2)),
-                        const SizedBox(width: 6),
-                        BtIcon('chev-right', size: 16, color: Paper.fg2),
-                      ],
-                    ),
-                    onTap: () => _qualityMenu(rectOf(cx)),
-                  ),
-                ),
-              ],
-            ),
+            card([
+              PickRow<String>(
+                key: const Key('voice-quality'),
+                label: 'Quality',
+                options: const [('', 'Automatic'), ('best', 'Best'), ('fast', 'Fast')],
+                value: _quality,
+                width: 200,
+                onPick: (q) async {
+                  await setAppPref(key: 'supertonic.quality', value: q);
+                  if (mounted) setState(() {});
+                },
+              ),
+            ]),
           _speedNote(),
+          pageNote('These voices are AI-generated.'),
+          deleteGap,
+          card([
+            OptionRow(
+              key: Key('${_m.id}-remove'),
+              label: 'Remove Download',
+              color: Paper.danger,
+              trailing: Text(
+                megabytes(ttsLocalSize(model: _m.id)),
+                style: Txt.button.copyWith(color: Paper.fg2, fontWeight: FontWeight.w400, fontVariations: const [FontVariation.weight(400)]),
+              ),
+              onTap: _remove,
+            ),
+          ]),
         ],
-        for (final lang in {for (final v in voices) v.lang}) ...[
-          if (lang == 'en-GB')
-            pageHead('British English')
-          else if (_installed)
-            pageHead(lang.isEmpty ? 'Voices' : 'American English'),
-          Panel(
-            indent: 44,
+      ],
+    );
+  }
+
+  Widget _progress(BigInt done, BigInt total) {
+    final part = total > BigInt.zero ? done.toDouble() / total.toDouble() : null;
+    return Padding(
+      key: Key('${_m.id}-progress'),
+      padding: const EdgeInsets.fromLTRB(16, 10, 16, 16),
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          Row(
             children: [
-              for (final v in voices.where((v) => v.lang == lang))
-                VoiceRow(
-                  key: Key('voice-${v.id}'),
-                  label: v.name,
-                  detail: v.detail,
-                  chosen: _voice == v.id,
-                  onTap: _installed ? () => _choose(v.id) : _download,
-                  onPreview: _installed ? () => listening.preview(v.id) : null,
+              Expanded(
+                child: Column(
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  children: [
+                    Text(part != null && part >= 1 ? 'Unpacking' : 'Downloading', style: Txt.body),
+                    Text('${((part ?? 0) * 100).floor()}% of ${megabytes(total)}', style: Txt.footnote),
+                  ],
                 ),
-            ],
-          ),
-        ],
-        pageNote('These voices are AI-generated.'),
-        if (_installed) ...[
-          const SizedBox(height: 22),
-          Panel(
-            indent: 16,
-            children: [
-              OptionRow(
-                key: Key('${_m.id}-remove'),
-                label: 'Remove Download',
-                color: Paper.danger,
-                trailing: Text(
-                  _mb(ttsLocalSize(model: _m.id)),
-                  style: Txt.body.copyWith(color: Paper.fg2),
+              ),
+              Pressable(
+                key: Key('${_m.id}-cancel'),
+                onTap: ttsLocalCancel,
+                child: Padding(
+                  padding: const EdgeInsets.fromLTRB(12, 12, 0, 12),
+                  child: rowAction('Cancel'),
                 ),
-                onTap: _remove,
               ),
             ],
           ),
+          const SizedBox(height: 10),
+          ClipRRect(
+            borderRadius: BorderRadius.circular(3),
+            child: LinearProgressIndicator(
+              value: part,
+              minHeight: 6,
+              color: Paper.accent,
+              backgroundColor: Paper.accentTint,
+            ),
+          ),
         ],
-      ],
+      ),
     );
   }
 }
