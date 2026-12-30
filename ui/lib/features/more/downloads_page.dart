@@ -14,8 +14,9 @@ import '../../theme/components.dart';
 import '../../theme/faq.dart';
 import '../../theme/golpo.dart';
 import '../../theme/paper.dart';
-import '../library/library_page.dart' show BookCover, libraryChanged;
+import '../library/library_page.dart' show BookCover, libraryChanged, openBook;
 import 'settings_help.dart' show downloadsFaq;
+import 'settings_pages.dart' show DownloadSettingsPage;
 
 const _screen = MethodChannel('booktale/screen');
 
@@ -52,7 +53,8 @@ Future<String> _usage(List<DeviceBook> books) async {
   return free == null ? 'Using ${sizeOf(used)}.' : 'Using ${sizeOf(used)} of ${sizeOf(free)} available.';
 }
 
-/// Downloads (Figma 7.16 queue, 7.17 paused, 7.18 retrying, 7.20 Edit, 7.21 deleted).
+/// Downloads (Figma 7.16 queue, 7.17 paused, 7.18 retrying, 7.21 deleted). Novels are picked as everywhere else:
+/// ••• › Select, or touch and hold one; swipe deletes one.
 class DownloadsPage extends StatefulWidget {
   const DownloadsPage({super.key});
 
@@ -62,10 +64,9 @@ class DownloadsPage extends StatefulWidget {
 
 class _DownloadsPageState extends State<DownloadsPage> {
   List<QueueRow> _queue = const [];
-  List<DeviceBook> _books = const [];
+  List<DeviceBook>? _books; // null until read
   String _usageText = '';
-  bool _editing = false;
-  final _picked = <int>{};
+  Set<int>? _sel; // picked novels; null = not selecting
   Timer? _poll;
 
   @override
@@ -91,18 +92,24 @@ class _DownloadsPageState extends State<DownloadsPage> {
       _queue = q;
       _books = b;
       _usageText = u;
-      _picked.retainWhere((id) => b.any((x) => x.bookId == id));
+      _sel?.retainWhere((id) => b.any((x) => x.bookId == id));
+      if (b.isEmpty) _sel = null;
     });
   }
 
-  Future<void> _deletePicked() async {
-    final ids = _picked.toList();
+  void _select(Set<int>? picked) {
+    Toast.hide();
+    setState(() => _sel = picked);
+  }
+
+  Future<void> _delete(List<DeviceBook> books) async {
+    final one = books.length == 1;
     final ok = await showDialog<bool>(
       context: context,
       animationStyle: einkStyle,
       barrierColor: Paper.dim,
       builder: (context) => BtAlert(
-        title: 'Delete ${ids.length} Novel${ids.length == 1 ? '' : 's'}’ Downloads?',
+        title: one ? 'Delete This Novel’s Downloads?' : 'Delete Downloads of ${books.length} Novels?',
         message: l10n.theChaptersDownloadAgainWhenYou,
         action: l10n.delete,
         destructive: true,
@@ -112,73 +119,226 @@ class _DownloadsPageState extends State<DownloadsPage> {
     );
     if (ok != true) return;
     var freed = 0;
-    for (final id in ids) {
-      final chapters = await bookDownloads(bookId: id);
+    for (final b in books) {
+      final chapters = await bookDownloads(bookId: b.bookId);
       freed += chapters.fold(0, (n, c) => n + c.bytes.toInt());
       await deleteChapterDownloads(chapterIds: Int64List.fromList([for (final c in chapters) c.chapterId]));
     }
     libraryChanged.value++;
     if (!mounted) return;
-    setState(() {
-      _editing = false;
-      _picked.clear();
-    });
+    setState(() => _sel = null);
     await _load();
     // Figma 7.21. ponytail: no Undo; the files are gone, and the confirm alert above is the guard.
     if (mounted) {
-      Toast.show(
-        context,
-        'Deleted ${ids.length} novel${ids.length == 1 ? '' : 's'} · ${sizeOf(freed)} freed',
-        icon: 'delete',
-      );
+      Toast.show(context, 'Deleted ${books.length} novel${one ? '' : 's'} · ${sizeOf(freed)} freed', icon: 'delete');
     }
+  }
+
+  Future<void> _open(Widget page) async {
+    await Navigator.of(context).push(MaterialPageRoute<void>(builder: (_) => page));
+    _load();
+  }
+
+  Future<void> _more(Rect anchor, {required Rect from}) async {
+    final pick = await showPopover<String>(
+      context,
+      anchor: anchor,
+      from: from,
+      width: 250,
+      dim: true,
+      items: (context) => [
+        if (_books?.isNotEmpty ?? false)
+          MenuRow(
+            key: const Key('downloads-select'),
+            label: 'Select',
+            icon: 'check-circle',
+            onTap: () => Navigator.of(context).pop('select'),
+          ),
+        MenuRow(
+          key: const Key('downloads-settings'),
+          label: 'Download Settings',
+          icon: 'settings',
+          onTap: () => Navigator.of(context).pop('settings'),
+        ),
+      ],
+    );
+    if (!mounted) return;
+    if (pick == 'select') _select({});
+    if (pick == 'settings') await _open(const DownloadSettingsPage());
+  }
+
+  /// Touch and hold a novel: its menu, the row lifted over the dimmed page.
+  Future<void> _hold(DeviceBook b, Rect anchor, Widget row) async {
+    final pick = await showPopover<String>(
+      context,
+      anchor: anchor,
+      width: 250,
+      dim: true,
+      lifted: Container(
+        decoration: BoxDecoration(
+          color: Paper.panel,
+          borderRadius: BorderRadius.circular(20),
+          boxShadow: Paper.glassShadow,
+        ),
+        child: Material(type: MaterialType.transparency, child: row),
+      ),
+      items: (context) => [
+        MenuRow(
+          key: const Key('downloads-menu-open'),
+          label: 'Open Novel',
+          icon: 'book',
+          onTap: () => Navigator.of(context).pop('open'),
+        ),
+        MenuRow(
+          key: const Key('downloads-menu-select'),
+          label: 'Select',
+          icon: 'check-circle',
+          onTap: () => Navigator.of(context).pop('select'),
+        ),
+        const MenuGap(),
+        MenuRow(
+          key: const Key('downloads-menu-delete'),
+          label: 'Delete Downloads',
+          icon: 'delete',
+          color: Paper.danger,
+          onTap: () => Navigator.of(context).pop('delete'),
+        ),
+      ],
+    );
+    if (!mounted) return;
+    switch (pick) {
+      case 'open':
+        final book = await bookItem(bookId: b.bookId);
+        if (!mounted || book == null) return;
+        await openBook(context, book);
+        _load();
+      case 'select':
+        _select({b.bookId});
+      case 'delete':
+        await _delete([b]);
+    }
+  }
+
+  Widget _row(DeviceBook b) {
+    _BookRow row(Widget trailing, {VoidCallback? onTap, VoidCallback? onHold}) => _BookRow(
+      key: onTap == null ? null : Key('downloads-book-${b.bookId}'),
+      title: b.title,
+      coverPath: b.coverPath,
+      coverUrl: b.coverUrl,
+      sub: '${b.chapters} chapter${b.chapters == 1 ? '' : 's'} · ${sizeLabel(b.bytes)}',
+      trailing: trailing,
+      onTap: onTap,
+      onLongPress: onHold,
+    );
+    final chevron = BtIcon('chev-right', size: 15, color: Paper.fg2);
+    final sel = _sel;
+    return Swipe(
+      id: 'download-${b.bookId}',
+      end: SwipeAction(l10n.delete, 'delete', () => _delete([b]), danger: true),
+      child: Builder(
+        builder: (cx) => Semantics(
+          selected: sel?.contains(b.bookId),
+          child: ColoredBox(
+            color: Paper.panel,
+            child: row(
+              // The circle takes the arrow's place, so nothing in the row moves.
+              AnimatedSwitcher(
+                duration: Motion.quick,
+                child: sel == null ? chevron : _Check(key: ValueKey(sel.contains(b.bookId)), on: sel.contains(b.bookId)),
+              ),
+              onTap: () => sel == null
+                  ? _open(NovelDownloadsPage(book: b))
+                  : setState(() => sel.remove(b.bookId) || sel.add(b.bookId)),
+              onHold: sel != null ? null : () => _hold(b, rectOf(cx), row(chevron)),
+            ),
+          ),
+        ),
+      ),
+    );
   }
 
   @override
   Widget build(BuildContext context) {
     final allPaused = _queue.isNotEmpty && _queue.every((r) => r.paused);
-    final page = TitlePage(
-      key: const Key('downloads-page'),
-      action: Row(
-        mainAxisSize: MainAxisSize.min,
+    final books = _books ?? const <DeviceBook>[];
+    final empty = _books != null && _queue.isEmpty && books.isEmpty;
+    final sel = _sel;
+    final picked = [
+      if (sel != null)
+        for (final b in books)
+          if (sel.contains(b.bookId)) b,
+    ];
+    final all = picked.length == books.length;
+    Widget link(String key, String label, VoidCallback onTap) => Container(
+      height: 44,
+      padding: const EdgeInsets.symmetric(horizontal: 4), // in line with the title
+      child: Center(child: LinkButton(key: Key(key), label: label, onTap: onTap)),
+    );
+    return PopScope(
+      canPop: sel == null,
+      onPopInvokedWithResult: (didPop, _) {
+        if (!didPop) _select(null);
+      },
+      child: TitlePage(
+        key: const Key('downloads-page'),
+        leading: sel == null
+            ? null
+            : link(
+                'downloads-select-all',
+                all ? 'Deselect All' : l10n.selectAll,
+                () => setState(() => all ? sel.clear() : sel.addAll(books.map((b) => b.bookId))),
+              ),
+        action: sel != null
+            ? link('downloads-select-done', l10n.done, () => _select(null))
+            : _queue.isEmpty && books.isEmpty
+            ? helpButton(context, 'About Downloads', faq: downloadsFaq)
+            : GlassPair(
+                GlassPairButton(
+                  key: const Key('downloads-more'),
+                  icon: 'more',
+                  label: 'More',
+                  onTap: (b) => _more(GlassPair.rectAround(b), from: rectOf(b)),
+                ),
+                GlassPairButton(
+                  key: const Key('help'),
+                  icon: 'help',
+                  label: 'Help',
+                  onTap: (_) => showHelp(context, 'About Downloads', faq: downloadsFaq),
+                ),
+              ),
+        bottom: sel == null
+            ? null
+            : SelectBar(
+                count: sel.length,
+                onAction: (_) => _delete(picked),
+                onMore: (_) {},
+                items: [('delete', l10n.delete, 'delete', true, Paper.danger)],
+              ),
         children: [
-          if (_books.isNotEmpty) ...[
-            LinkButton(
-              key: const Key('downloads-edit'),
-              label: _editing ? l10n.done : l10n.edit,
-              onTap: () => setState(() {
-                _editing = !_editing;
-                _picked.clear();
-              }),
-            ),
-            const SizedBox(width: 14),
-          ],
-          helpButton(context, 'About Downloads', faq: downloadsFaq),
-        ],
-      ),
-      children: [
-        pageTitle(l10n.downloads),
-        if (_queue.isEmpty && _books.isEmpty)
-          Padding(
-            padding: const EdgeInsets.only(top: 120),
-            child: StateView(
-              key: const Key('downloads-empty'),
-              art: const Golpo('Offline'),
-              title: l10n.noDownloads,
-              text: l10n.downloadChaptersFromANovelsPage,
-            ),
+          pageTitle(
+            sel == null ? l10n.downloads : '${sel.length} Selected',
+            empty || _books == null
+                ? null
+                : sel == null
+                ? _usageText
+                : sel.isEmpty
+                ? 'Tap the novels to delete.'
+                : '${sizeOf(picked.fold(0, (n, b) => n + b.bytes.toInt()))} will be freed.',
           ),
-        if (_queue.isNotEmpty) ...[
-          pageLabel(l10n.downloading),
-          Panel(
-            indent: 16,
-            children: [for (final r in _queue) _QueueRowView(row: r, onChanged: _load)],
-          ),
-          Padding(
-            padding: const EdgeInsets.fromLTRB(4, 10, 4, 0),
-            child: Align(
-              alignment: Alignment.centerLeft,
-              child: GestureDetector(
+          if (empty)
+            Padding(
+              padding: const EdgeInsets.only(top: 120),
+              child: StateView(
+                key: const Key('downloads-empty'),
+                art: const Golpo('Offline'),
+                title: l10n.noDownloads,
+                text: l10n.downloadChaptersFromANovelsPage,
+              ),
+            ),
+          if (_queue.isNotEmpty) ...[
+            pageLabel(
+              l10n.downloading,
+              trailing: Pressable(
                 key: const Key('downloads-pause-all'),
                 onTap: () async {
                   await downloadsPause(paused: !allPaused);
@@ -191,99 +351,35 @@ class _DownloadsPageState extends State<DownloadsPage> {
                 ),
               ),
             ),
-          ),
-        ],
-        if (_books.isNotEmpty) ...[
-          pageLabel(l10n.onThisDevice),
-          Panel(
-            indent: 16,
-            children: [
-              for (final b in _books)
-                _BookRow(
-                  key: Key('downloads-book-${b.bookId}'),
-                  title: b.title,
-                  coverPath: b.coverPath,
-                  coverUrl: b.coverUrl,
-                  sub: '${b.chapters} chapter${b.chapters == 1 ? '' : 's'} · ${sizeLabel(b.bytes)}',
-                  trailing: _editing
-                      ? _Check(on: _picked.contains(b.bookId))
-                      : BtIcon('chev-right', size: 15, color: Paper.fg2),
-                  onTap: () async {
-                    if (_editing) {
-                      setState(() => _picked.contains(b.bookId) ? _picked.remove(b.bookId) : _picked.add(b.bookId));
-                      return;
-                    }
-                    await Navigator.of(context)
-                        .push(MaterialPageRoute<void>(builder: (_) => NovelDownloadsPage(book: b)));
-                    _load();
-                  },
-                ),
-            ],
-          ),
-          pageNote(_usageText),
-        ],
-        if (_editing) const SizedBox(height: 90),
-      ],
-    );
-    if (!_editing) return page;
-    return Material(
-      type: MaterialType.transparency,
-      child: Stack(
-        children: [
-          page,
-          Positioned(
-            left: 16,
-            right: 16,
-            bottom: barBottom(context),
-            child: Glass(
-              radius: 30,
-              color: Paper.raised,
-              child: SizedBox(
-                height: 60,
-                child: Row(
-                  children: [
-                    const SizedBox(width: 22),
-                    GestureDetector(
-                      key: const Key('downloads-select-all'),
-                      onTap: () => setState(() => _picked.addAll(_books.map((b) => b.bookId))),
-                      child: Text(l10n.selectAll, style: Txt.body.copyWith(color: Paper.accent)),
-                    ),
-                    const Spacer(),
-                    GestureDetector(
-                      key: const Key('downloads-delete'),
-                      onTap: _picked.isEmpty ? null : _deletePicked,
-                      child: Text(
-                        _picked.isEmpty
-                            ? l10n.delete
-                            : 'Delete ${_picked.length} Novel${_picked.length == 1 ? '' : 's'}',
-                        style: Txt.body.copyWith(color: _picked.isEmpty ? Paper.fg2 : Paper.danger),
-                      ),
-                    ),
-                    const SizedBox(width: 22),
-                  ],
-                ),
-              ),
+            Panel(
+              indent: 16,
+              children: [for (final r in _queue) _QueueRowView(row: r, onChanged: _load)],
             ),
-          ),
+          ],
+          if (books.isNotEmpty) ...[
+            pageLabel(l10n.onThisDevice),
+            Panel(indent: 16, children: [for (final b in books) _row(b)]),
+          ],
         ],
       ),
     );
   }
 }
 
+/// Select mode's circle, as on Recent.
 class _Check extends StatelessWidget {
-  const _Check({required this.on});
+  const _Check({super.key, required this.on});
 
   final bool on;
 
   @override
   Widget build(BuildContext context) => Container(
-    width: 24,
-    height: 24,
+    width: 22,
+    height: 22,
     decoration: BoxDecoration(
       shape: BoxShape.circle,
       color: on ? Paper.accent : null,
-      border: on ? null : Border.all(color: Paper.sep, width: 1.5),
+      border: on ? null : Border.all(color: Paper.fg2, width: 1.5),
     ),
     child: on ? Center(child: BtIcon('tick', size: 14, color: Paper.onInverse)) : null,
   );
@@ -300,6 +396,7 @@ class _BookRow extends StatelessWidget {
     this.subColor,
     this.progress,
     this.onTap,
+    this.onLongPress,
   });
 
   final String title, sub;
@@ -307,12 +404,13 @@ class _BookRow extends StatelessWidget {
   final Color? subColor;
   final Widget trailing;
   final Widget? progress;
-  final VoidCallback? onTap;
+  final VoidCallback? onTap, onLongPress;
 
   @override
   Widget build(BuildContext context) => GestureDetector(
     behavior: HitTestBehavior.opaque,
     onTap: onTap,
+    onLongPress: onLongPress,
     child: Padding(
       padding: const EdgeInsets.fromLTRB(14, 10, 16, 10),
       child: Row(
@@ -325,6 +423,7 @@ class _BookRow extends StatelessWidget {
           const SizedBox(width: 12),
           Expanded(
             child: Column(
+              mainAxisSize: MainAxisSize.min, // centred when lifted
               crossAxisAlignment: CrossAxisAlignment.start,
               children: [
                 Text(title, style: Txt.novelTitleS, maxLines: 1, overflow: TextOverflow.ellipsis),
@@ -340,7 +439,10 @@ class _BookRow extends StatelessWidget {
             ),
           ),
           const SizedBox(width: 10),
-          trailing,
+          ConstrainedBox(
+            constraints: const BoxConstraints(minWidth: 22),
+            child: Align(alignment: Alignment.centerRight, widthFactor: 1, child: trailing),
+          ),
         ],
       ),
     ),

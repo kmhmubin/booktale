@@ -275,7 +275,7 @@ const downloadsFaq = [
   ),
   (
     q: 'How do I free up space?',
-    a: 'Tap Edit, pick the novels, then Delete. Your place and notes stay, and you can download the chapters again.',
+    a: 'Swipe a novel left to delete its downloads. For more than one, tap ⋯, then Select. Your place and notes stay, and you can download the chapters again.',
     link: null,
     url: null,
   ),

@@ -2200,10 +2200,21 @@ NotificationListenerCallback<ScrollNotification> watchScroll(ValueNotifier<bool>
 /// Big screen title with the back button above it (Figma 5.27, 5.30, 5.55). Scrolled, the [pageTitle] among
 /// [children] moves into a [ScrollEdge] (7.6).
 class TitlePage extends StatefulWidget {
-  const TitlePage({super.key, required this.children, this.action, this.bottom, this.top = 60, this.glow = false});
+  const TitlePage({
+    super.key,
+    required this.children,
+    this.action,
+    this.leading,
+    this.bottom,
+    this.top = 60,
+    this.glow = false,
+  });
 
   final List<Widget> children;
   final Widget? action;
+
+  /// In place of the back button (Select All, while selecting).
+  final Widget? leading;
 
   /// Primary action pinned in thumb reach; content scrolls under it behind a fade.
   final Widget? bottom;
@@ -2257,11 +2268,13 @@ class _TitlePageState extends State<TitlePage> {
             ),
           ),
           ScrollEdge(shown: _edge, title: title?.text),
-          if (!detailRoot)
+          if (widget.leading != null || !detailRoot)
             Positioned(
               top: pad.top + 6,
               left: 16,
-              child: GlassButton(icon: 'back', label: 'Back', onTap: () => Navigator.of(context).maybePop()),
+              child:
+                  widget.leading ??
+                  GlassButton(icon: 'back', label: 'Back', onTap: () => Navigator.of(context).maybePop()),
             ),
           if (action != null) Positioned(top: pad.top + 6, right: 16, child: action),
           if (bottom != null)
