@@ -9628,12 +9628,14 @@ impl SseDecode for crate::api::stats::BadgeItem {
         let mut var_target = <u32>::sse_decode(deserializer);
         let mut var_earned = <bool>::sse_decode(deserializer);
         let mut var_day = <Option<i64>>::sse_decode(deserializer);
+        let mut var_times = <u32>::sse_decode(deserializer);
         return crate::api::stats::BadgeItem {
             id: var_id,
             progress: var_progress,
             target: var_target,
             earned: var_earned,
             day: var_day,
+            times: var_times,
         };
     }
 }
@@ -13396,6 +13398,7 @@ impl flutter_rust_bridge::IntoDart for crate::api::stats::BadgeItem {
             self.target.into_into_dart().into_dart(),
             self.earned.into_into_dart().into_dart(),
             self.day.into_into_dart().into_dart(),
+            self.times.into_into_dart().into_dart(),
         ]
         .into_dart()
     }
@@ -16050,6 +16053,7 @@ impl SseEncode for crate::api::stats::BadgeItem {
         <u32>::sse_encode(self.target, serializer);
         <bool>::sse_encode(self.earned, serializer);
         <Option<i64>>::sse_encode(self.day, serializer);
+        <u32>::sse_encode(self.times, serializer);
     }
 }
 

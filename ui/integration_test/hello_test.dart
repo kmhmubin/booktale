@@ -1485,7 +1485,10 @@ void main() {
     expect(find.text('About Badges'), findsOneWidget);
     await tester.binding.handlePopRoute();
     await tester.pumpAndSettle();
-    expect(find.byKey(const Key('badge-bookworm')), findsOneWidget);
+    expect(find.byKey(const Key('badge-nights')), findsNothing);
+    await tester.tap(find.byKey(const Key('badges-more-Streaks')));
+    await tester.pumpAndSettle();
+    expect(find.byKey(const Key('badge-nights')), findsOneWidget);
     await tester.binding.handlePopRoute();
     await tester.pumpAndSettle();
 

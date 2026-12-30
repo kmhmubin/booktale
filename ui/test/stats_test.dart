@@ -1,12 +1,16 @@
 import 'dart:io';
+import 'dart:math' show min;
 import 'dart:typed_data';
 
+import 'package:booktale/features/browse/browse.dart' show NovelCell;
 import 'package:booktale/features/more/badges.dart';
 import 'package:booktale/features/more/settings_pages.dart' show SwitchRow;
 import 'package:booktale/features/more/stats_cards.dart';
 import 'package:booktale/features/more/stats_charts.dart';
 import 'package:booktale/features/more/stats_extras.dart';
+import 'package:booktale/features/more/stats_page.dart' show Meter;
 import 'package:booktale/src/rust/api/library.dart' show BookItem;
+import 'package:booktale/src/rust/api/sources.dart' show NovelCard;
 import 'package:booktale/src/rust/api/stats.dart';
 import 'package:booktale/theme/paper.dart';
 import 'package:flutter/rendering.dart';
@@ -14,8 +18,8 @@ import 'package:flutter/services.dart' show FontLoader;
 import 'package:flutter_test/flutter_test.dart';
 import 'package:material_ui/material_ui.dart';
 
-BadgeItem badge(String id, int have, int need, {bool earned = false, int? day}) =>
-    BadgeItem(id: id, progress: have, target: need, earned: earned, day: day);
+BadgeItem badge(String id, int have, int need, {bool earned = false, int? day, int? times}) =>
+    BadgeItem(id: id, progress: have, target: need, earned: earned, day: day, times: times ?? (earned ? 1 : 0));
 
 final today = DateTime.utc(2026, 12, 29).difference(DateTime.utc(1970)).inDays; // a Tuesday
 
@@ -129,9 +133,20 @@ Widget host(Widget child, {double width = 390, double text = 1}) => MaterialApp(
 void main() {
   group('badges', () {
     test('every badge has its words and its drawing', () {
-      expect(badgeCatalog.map((b) => b.id).toSet().length, 30);
+      // The core's list, in its order: an id it sends that has no words here would break the page.
+      final core = File('../crates/bt-core/src/badges.rs').readAsStringSync();
+      final firsts = RegExp(r'^    \("([\w-]+)", "SELECT', multiLine: true).allMatches(core).map((m) => m[1]!).toList();
+      final list = core.substring(core.indexOf('// Getting Started'), core.indexOf('#[cfg(test)]'));
+      final ids = RegExp(
+        r'^            \(?(?:FIRSTS\[(\d)\]|\(?\s*"([\w-]+)"),?',
+        multiLine: true,
+      ).allMatches(list).map((m) => m[2] ?? firsts[int.parse(m[1]!)]);
+      expect(badgeCatalog.map((b) => b.id), ids);
+      expect(badgeCatalog.length, 54);
       for (final b in badgeCatalog) {
-        expect(File('assets/badges/${b.id}.svg').existsSync(), isTrue, reason: b.id);
+        for (final part in ['', if (b.family == 'Secrets') '-secret']) {
+          expect(File('assets/badges/${b.id}$part.svg').existsSync(), isTrue, reason: b.id);
+        }
       }
     });
 
@@ -156,6 +171,9 @@ void main() {
       expect(progressWords(badge('big-appetite', 2300, 6000)), '38 of 100 hours');
       expect(progressWords(badge('top-cat', 2799, 3125)), '46 of 53 hours');
       expect(progressWords(badge('library', 420, 1000)), '420 of 1,000');
+      expect(progressWords(badge('fat-cat', 999999, 1000000)), '999k of 1M');
+      expect(progressWords(badge('chonky-cat', 3290000, 5000000)), '3.2M of 5M');
+      expect(progressWords(badge('mega-chonk', 9999999, 10000000)), '9.9M of 10M');
       expect(toGo(badge('fat-cat', 1, 1000000)), '999,999 more words to Fat Cat');
     });
 
@@ -182,7 +200,7 @@ void main() {
     });
 
     testWidgets('every stamp draws, earned and locked, in light and dark', (t) async {
-      t.view.physicalSize = const Size(800, 2400);
+      t.view.physicalSize = const Size(800, 4000);
       t.view.devicePixelRatio = 1;
       addTearDown(t.view.reset);
       for (final theme in [Tokens.paper, Tokens.midnight]) {
@@ -201,6 +219,218 @@ void main() {
         }
       }
       Paper.t = Tokens.paper;
+    });
+
+    testWidgets('every badge is the same size on a small phone', (t) async {
+      final data = File('assets/fonts/Inter.ttf').readAsBytesSync();
+      await t.runAsync(() => (FontLoader('Inter')..addFont(Future.value(ByteData.sublistView(data)))).load());
+      await t.runAsync(() => Future<void>.delayed(const Duration(milliseconds: 50)));
+      await t.pump(); // the font asks for a frame of its own
+      t.view.physicalSize = const Size(360, 5000);
+      t.view.devicePixelRatio = 1;
+      addTearDown(t.view.reset);
+      // Every state in one row, each with the widest number it can show.
+      BadgeItem locked(BadgeInfo b) => switch (b) {
+        _ when b.one.isEmpty => badge(b.id, 0, 1),
+        _ when b.one == 'word' => badge(b.id, 9999999, 25000000),
+        _ when b.hours => badge(b.id, 239 * 60, 240 * 60),
+        _ => badge(b.id, 9999, 10000),
+      };
+      for (final earned in [null, 0, 1, 2]) {
+        final all = [
+          for (final (i, b) in badgeCatalog.indexed)
+            i % 3 == earned ? badge(b.id, 1, 1, earned: true, day: today) : locked(b),
+        ];
+        await t.pumpWidget(host(BadgeGrid(all), width: 360));
+        final line = t.getSize(find.text('100 chapters')).height;
+        for (final b in badgeCatalog) {
+          final words = find.text(b.caption);
+          if (words.evaluate().isEmpty) {
+            expect(b.family, 'Secrets', reason: '"${b.caption}" is missing');
+            continue;
+          }
+          expect(t.getSize(words).height, 16, reason: '"${b.caption}" wraps');
+        }
+        expect(line, 16);
+        final cells = {for (final b in badgeCatalog) t.getSize(find.byKey(Key('badge-${b.id}')))};
+        expect(cells.map((c) => c.height).toSet().length, 1, reason: 'one height for all: $cells');
+      }
+      // Two cards side by side on an upright tablet are narrower than a phone.
+      for (final width in [301.0, 313.0]) {
+        await t.pumpWidget(
+          host(
+            BadgeFamily(key: ValueKey(width), 'Badges', [for (final b in badgeCatalog) locked(b)]),
+            width: width + 32,
+          ),
+        );
+        await t.tap(find.text('Show All'));
+        await t.pumpAndSettle();
+        for (final b in badgeCatalog.where((b) => b.family != 'Secrets')) {
+          expect(
+            t.getSize(find.text(b.caption)).height,
+            lessThanOrEqualTo(16),
+            reason: '"${b.caption}" wraps at $width',
+          );
+        }
+      }
+      // Larger text wraps, and still nothing in a row sits off its neighbours.
+      await t.pumpWidget(host(BadgeGrid([for (final b in badgeCatalog) locked(b)]), width: 360, text: 1.5));
+      expect(t.takeException(), isNull);
+      for (var i = 0; i < badgeCatalog.length; i += 3) {
+        final tops = {
+          for (final b in badgeCatalog.sublist(i, i + 3))
+            if (b.one.isNotEmpty)
+              t.getTopLeft(find.descendant(of: find.byKey(Key('badge-${b.id}')), matching: find.byType(Meter))).dy,
+        };
+        expect(tops.length, lessThan(2), reason: '${badgeCatalog[i].family}: $tops');
+      }
+    });
+
+    test('a card shows the two you earned last, then the closest', () {
+      List<String> ids(List<BadgeItem> all) => [for (final b in firstThree(all)) b.id];
+      BadgeItem streak(String id, int need) =>
+          badge(id, min(62, need), need, earned: need <= 62, day: need <= 62 ? need : null);
+      final streaks = [
+        streak('first-page', 3), streak('first-week', 7), streak('page-turner', 14), streak('month', 30), //
+        streak('plot-twist', 50), streak('slow-burn', 75), streak('hundred-days', 100), streak('nights', 1001),
+      ];
+      expect(ids(streaks), ['month', 'plot-twist', 'slow-burn']);
+      expect(waiting(streaks), {'hundred-days'});
+      expect(
+        ids([badge('tiny-nibble', 0, 9), badge('snack-cat', 0, 99), badge('bookworm', 0, 9), badge('finisher', 1, 9)]),
+        ['finisher', 'tiny-nibble', 'bookworm'],
+        reason: 'the second step waits for the first',
+      );
+      expect(ids([for (final b in badgeCatalog.take(5)) badge(b.id, 1, 1, earned: true, day: 9)]).length, 3);
+      expect(
+        ids([
+          for (var i = 0; i < 5; i++)
+            badge(badgeCatalog[i].id, i < 4 ? 1 : 0, 1, earned: i < 4, day: i < 4 ? 9 - i : null),
+        ]),
+        ['first-find', 'once-upon-a-time', 'first-mark'],
+      );
+    });
+
+    testWidgets('Show All opens a card and Show Less closes it', (t) async {
+      final streaks = [
+        for (final (i, b) in badgeCatalog.where((b) => b.family == 'Streaks').indexed)
+          i < 2 ? badge(b.id, 7, 7, earned: true, day: today) : badge(b.id, 7, 14 + i),
+      ];
+      t.view.physicalSize = const Size(400, 700);
+      t.view.devicePixelRatio = 1;
+      addTearDown(t.view.reset);
+      final card = BadgeFamily('Streaks', streaks);
+      await t.pumpWidget(
+        MaterialApp(
+          home: Scaffold(body: ListView(children: [const SizedBox(height: 300), card, const SizedBox(height: 900)])),
+        ),
+      );
+      expect(find.text('2 of 12'), findsOneWidget);
+      expect(find.byType(BadgeStamp), findsNWidgets(3));
+      double height() => t.getSize(find.byType(BadgeFamily)).height;
+      final closed = height();
+      await t.tap(find.text('Show All'));
+      final heights = <double>[];
+      for (var i = 0; i < 25; i++) {
+        await t.pump(const Duration(milliseconds: 16));
+        heights.add(height());
+      }
+      await t.pumpAndSettle();
+      expect(
+        heights.where((h) => h > closed && h < height()).length,
+        greaterThan(8),
+        reason: 'it grows, it does not jump',
+      );
+      expect(find.byType(BadgeStamp), findsNWidgets(12));
+      expect(find.byType(Meter), findsOneWidget, reason: 'one bar a ladder: the next step');
+      await t.drag(find.byType(ListView), const Offset(0, -500));
+      await t.pumpAndSettle();
+      expect(t.getTopLeft(find.byType(BadgeFamily)).dy, lessThan(0));
+      await t.tap(find.text('Show Less'));
+      await t.pump();
+      await t.pump(const Duration(milliseconds: 100));
+      expect(find.byType(BadgeStamp), findsNWidgets(15), reason: 'the old badges fade, they do not vanish');
+      final fading = t.widget<Stack>(find.ancestor(of: find.byType(BadgeGrid), matching: find.byType(Stack)).first);
+      expect(fading.clipBehavior, Clip.none, reason: 'cut to the short grid they would vanish anyway');
+      await t.pumpAndSettle();
+      expect(t.getTopLeft(find.byType(BadgeFamily)).dy, 60, reason: 'its title is back, below the header');
+      expect(find.byType(BadgeStamp), findsNWidgets(3));
+      expect(t.takeException(), isNull);
+    });
+
+    testWidgets('secrets give nothing away, and a badge earned again says so', (t) async {
+      final secrets = [
+        badge('zoomies', 1, 1, earned: true, day: today),
+        badge('cat-loaf', 200, 360),
+        badge('touched-grass', 2, 3),
+      ];
+      await t.pumpWidget(host(BadgeFamily('Secrets', secrets)));
+      expect(find.text('???'), findsNWidgets(2));
+      expect(find.text('Read at 3 am'), findsOneWidget);
+      expect(find.text('6 hours in a day'), findsNothing);
+      expect(find.bySemanticsLabel(RegExp('Loaf|Grass')), findsNothing);
+      expect(find.byType(Meter), findsNothing);
+      expect(find.text('Show All'), findsNothing);
+      expect(showcase(secrets).map((b) => b.id), ['zoomies']);
+      expect(nextBadge(secrets), isNull);
+      await t.pumpWidget(
+        host(BadgeGrid([badge('top-cat', 1, 1, earned: true, times: 2), badge('marathon', 1, 1, earned: true)])),
+      );
+      expect(find.text('×2'), findsOneWidget);
+      expect(find.textContaining('×'), findsOneWidget);
+    });
+
+    testWidgets('records are four tiles of one height, however long a title', (t) async {
+      final novel = book(1, 'The Extraordinarily Long Title of a Novel Nobody Can Say in One Breath');
+      await t.pumpWidget(
+        host(
+          RecordsCard(
+            v: BadgesView(
+              badges: const [],
+              bestStreak: 25,
+              streakFrom: today - 25,
+              streakTo: today,
+              biggestDay: RecordDay(day: today, seconds: 37320, chapters: 120, books: [novel]),
+              binge: RecordBinge(book: novel, chapters: 120, day: today),
+              month: RecordMonth(year: 2026, month: 9, novels: 12, books: [novel]),
+            ),
+          ),
+          width: 360,
+        ),
+      );
+      final tiles = find.byWidgetPredicate(
+        (w) => w is Container && (w.decoration as BoxDecoration?)?.color == Paper.accentTint,
+      );
+      expect(tiles, findsNWidgets(4));
+      expect({for (var i = 0; i < 4; i++) t.getSize(tiles.at(i)).height.round()}.length, 1);
+    });
+
+    testWidgets('cover grids leave room for two title lines at any text size', (t) async {
+      for (final (text, source) in [(1.0, null), (1.5, null), (1.5, 'Royal Road'), (2.0, null)]) {
+        await t.pumpWidget(
+          host(
+            Builder(
+              builder: (context) => UnconstrainedBox(
+                child: SizedBox(
+                  width: 100,
+                  height: NovelCell.heightFor(context, 100, source: source != null),
+                  child: NovelCell(
+                    novel: const NovelCard(
+                      title: 'A Long Title That Always Takes Two Lines',
+                      url: '',
+                      inLibrary: false,
+                    ),
+                    source: source,
+                    onTap: () {},
+                  ),
+                ),
+              ),
+            ),
+            text: text,
+          ),
+        );
+        expect(t.takeException(), isNull, reason: 'text x$text');
+      }
     });
 
     testWidgets('the card says what is next', (t) async {

@@ -94,12 +94,16 @@ class BadgeItem {
   /// The day it was earned, when known.
   final PlatformInt64? day;
 
+  /// How often it was earned: more than once only for Top Cat.
+  final int times;
+
   const BadgeItem({
     required this.id,
     required this.progress,
     required this.target,
     required this.earned,
     this.day,
+    required this.times,
   });
 
   @override
@@ -108,7 +112,8 @@ class BadgeItem {
       progress.hashCode ^
       target.hashCode ^
       earned.hashCode ^
-      day.hashCode;
+      day.hashCode ^
+      times.hashCode;
 
   @override
   bool operator ==(Object other) =>
@@ -119,10 +124,11 @@ class BadgeItem {
           progress == other.progress &&
           target == other.target &&
           earned == other.earned &&
-          day == other.day;
+          day == other.day &&
+          times == other.times;
 }
 
-/// The Badges page: 30 badges and your records.
+/// The Badges page: 54 badges and your records.
 class BadgesView {
   final List<BadgeItem> badges;
   final RecordDay? biggestDay;

@@ -116,9 +116,11 @@ pub struct BadgeItem {
     pub earned: bool,
     /// The day it was earned, when known.
     pub day: Option<i64>,
+    /// How often it was earned: more than once only for Top Cat.
+    pub times: u32,
 }
 
-/// The Badges page: 30 badges and your records.
+/// The Badges page: 54 badges and your records.
 pub struct BadgesView {
     pub badges: Vec<BadgeItem>,
     pub biggest_day: Option<RecordDay>,
@@ -145,9 +147,16 @@ pub fn stats_badges(offset_minutes: i32) -> Result<BadgesView, String> {
     let today = local(bt_core::storage::now(), offset_minutes).0;
     let r = with(|s| s.records(today))?;
     Ok(BadgesView {
-        badges: with(|s| s.badges(today))?
+        badges: with(|s| s.badges(today, offset_minutes))?
             .into_iter()
-            .map(|b| BadgeItem { id: b.id.into(), progress: b.progress, target: b.target, earned: b.earned, day: b.day })
+            .map(|b| BadgeItem {
+                id: b.id.into(),
+                progress: b.progress,
+                target: b.target,
+                earned: b.earned,
+                day: b.day,
+                times: b.times,
+            })
             .collect(),
         biggest_day: match r.biggest_day {
             Some((day, seconds, chapters, ids)) => Some(RecordDay { day, seconds, chapters, books: books(ids)? }),

@@ -281,10 +281,10 @@ class MostReadRow extends StatelessWidget {
   }
 }
 
-/// Most Read rows with 68-inset separators.
+/// Most Read rows; the separators start where the titles do.
 List<Widget> mostReadRows(List<MostRead> list) => [
   for (final (i, m) in list.indexed) ...[
-    if (i > 0) Padding(padding: const EdgeInsets.only(left: 68), child: hairline()),
+    if (i > 0) Padding(padding: const EdgeInsets.only(left: 90), child: hairline()),
     MostReadRow(rank: i + 1, item: m, top: list.first.seconds),
   ],
 ];

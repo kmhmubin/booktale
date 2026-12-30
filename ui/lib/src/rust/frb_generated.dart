@@ -9761,14 +9761,15 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
   BadgeItem dco_decode_badge_item(dynamic raw) {
     // Codec=Dco (DartCObject based), see doc to use other codecs
     final arr = raw as List<dynamic>;
-    if (arr.length != 5)
-      throw Exception('unexpected arr length: expect 5 but see ${arr.length}');
+    if (arr.length != 6)
+      throw Exception('unexpected arr length: expect 6 but see ${arr.length}');
     return BadgeItem(
       id: dco_decode_String(arr[0]),
       progress: dco_decode_u_32(arr[1]),
       target: dco_decode_u_32(arr[2]),
       earned: dco_decode_bool(arr[3]),
       day: dco_decode_opt_box_autoadd_i_64(arr[4]),
+      times: dco_decode_u_32(arr[5]),
     );
   }
 
@@ -12390,12 +12391,14 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
     var var_target = sse_decode_u_32(deserializer);
     var var_earned = sse_decode_bool(deserializer);
     var var_day = sse_decode_opt_box_autoadd_i_64(deserializer);
+    var var_times = sse_decode_u_32(deserializer);
     return BadgeItem(
       id: var_id,
       progress: var_progress,
       target: var_target,
       earned: var_earned,
       day: var_day,
+      times: var_times,
     );
   }
 
@@ -15691,6 +15694,7 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
     sse_encode_u_32(self.target, serializer);
     sse_encode_bool(self.earned, serializer);
     sse_encode_opt_box_autoadd_i_64(self.day, serializer);
+    sse_encode_u_32(self.times, serializer);
   }
 
   @protected

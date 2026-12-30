@@ -1,4 +1,4 @@
-"""Booktale badge stamps: 30 hand-drawn scenes, flat SVG paths only (no filters, no live text).
+"""Booktale badge stamps: 54 hand-drawn scenes, flat SVG paths only (no filters, no live text).
 
 Writes ui/assets/badges/<id>.svg. Needs fonttools (pip install fonttools). Run from the repo root:
 python3 ui/tool/badge_stamps.py
@@ -132,7 +132,7 @@ def finisher():
     o=bg('rust')+rays(60,48,30,44,26,'ochre',1.5)
     for m in(-1,1):
         o+=L([(60+m*8,86),(60+m*28,76),(60+m*34,54),(60+m*28,34)],1.8,'cream')
-        for i,(x,y,a) in enumerate(((20,82,20),(28,75,-5),(33,66,-30),(35,56,-60),(34,46,-75),(31,36,-100))): 
+        for i,(x,y,a) in enumerate(((20,82,20),(28,75,-5),(33,66,-30),(35,56,-60),(34,46,-75),(31,36,-100))):
             for z in(-1,1): t=math.radians(a+z*38); o+=M(60+m*x,y,60+m*(x+9*math.cos(t)),y+9*math.sin(t),3,'cream')
     o+=P([(42,24),(76,24),(76,72),(42,72)],'ink')+P([(45,72),(78,72),(78,68),(76,67),(46,67)],'cream')+P([(76,26),(78.5,28),(78.5,72),(76,70)],'ink')+M(46.5,26,46.5,66,1,'teal')+P([(52,31),(71,31),(71,55),(52,55)],'ochre')+star(61.5,43,8.5,'cream')+P([(63,66),(69,66),(69,86),(66,82),(63,86)],'ochre')
     return o+T('Finisher',60,103,13,'cream',-46)
@@ -361,11 +361,235 @@ def sloth_():
     o+=S([(55.6,55),(60,53.4),(64.4,55),(62.6,58.4),(60,59.2),(57.4,58.4)],'browd')+E(58.6,55.4,1.3,.7,'white')+L([(52,60.6),(55.6,63.8),(60,64.8),(64.4,63.8),(68,60.6)],1.6,'browd')
     o+=openb(60,83.6,.98,cover='rust')+two(lambda k:E(60+k*19.6,86.4,6.4,5.2,'slothd')+E(60+k*19.4,85.8,5.6,4.4,'sloth')+''.join(L([(60+k*(16+i*2.6),86),(60+k*(14.6+i*2.6),89.4)],1.5,'cream') for i in range(2)))
     return o+S([(0,87),(30,92.4),(60,95),(90,92.4),(120,87),(120,122),(0,122)],'forest')+T('No Rush',60,106,12.6,'cream',-46)
+def swap(m,fn):  # draw with other colours for a moment
+    old={k:COL[k] for k in m}; COL.update({k:COL.get(v,v) for k,v in m.items()})
+    try: return fn()
+    finally: COL.update(old)
+def g(t,s): return f'<g transform="{t}">{s}</g>'
+def band(f,y=93): return P([(0,y),(120,y),(120,120),(0,120)],f)
+def tail(p,w=6.4): return L(p,w,'catd')+L([(x-.5,y-.8) for x,y in p],w-1.8,'cat')+L([(x-.5,y-.8) for x,y in p[-2:]],w-1.8,'cream')
+def scarf(x,y,s=1): return L([(x-11*s,y-3*s),(x,y),(x+11*s,y-3*s)],3.4*s,'rust')+E(x,y+.6*s,2.8*s,2.8*s,'ochre',.1)
+def flame(x,y,s):
+    q=lambda p:[(x+a*s,y+b*s) for a,b in p]
+    return S(q([(0,-24),(6,-13),(13,-9),(14,3),(8,11),(0,12),(-8,11),(-14,3),(-11,-8),(-5,-10)]),'rust')+S(q([(1,-13),(5,-5),(9,1),(6,9),(0,11),(-6,9),(-9,2),(-4,-3)]),'ochre')+S(q([(0,-3),(4,4),(2,9),(-2,9),(-4,4)]),'cream')
+
+# ---- Getting Started
+def once():
+    o=bg('plum')+E(60,46,37,37,'plumd')+''.join(star(x,y,r,'ochre') for x,y,r in((28,30,3.4),(93,27,3),(20,52,2.4),(101,50,2.8),(44,15,2.4),(77,14,2.6)))
+    o+=S([(36,76),(24,48),(34,26),(60,18),(86,26),(96,48),(84,76)],'ochre')+S([(40,76),(32,50),(41,32),(60,25),(79,32),(88,50),(80,76)],'cream')
+    for x,w,t in((46,9,46),(74,9,46),(60,13,36)): o+=P([(x-w/2,t),(x+w/2,t),(x+w/2,74),(x-w/2,74)],'teal',.15)+P([(x-w/2-1.6,t+.4),(x,t-w*1.15),(x+w/2+1.6,t+.4)],'rust',.15)
+    o+=P([(40,58),(80,58),(80,75),(40,75)],'teal',.2)+S([(55,75),(55,65),(60,60.5),(65,65),(65,75)],'night')+''.join(P([(x-1.4,y),(x+1.4,y),(x+1.4,y+4.4),(x-1.4,y+4.4)],'ochre',.1) for x,y in((46,51),(74,51),(60,43)))
+    o+=L([(60,21),(60,14)],1.1,'brown')+P([(60,13.6),(68,16),(60,18.6)],'rust',.1)
+    return o+openb(60,80,1.85)+band('night',94)+T('Once Upon a Time',60,103.6,9.6,'cream')
+def new_shelf():
+    o=bg('sage')+E(60,44,38,36,'cream')
+    o+=P([(26,70),(33,70),(33,82),(30,82)],'browd')+P([(87,70),(94,70),(90,82),(87,82)],'browd')+P([(14,65),(106,65),(106,72),(14,72)],'brown')+M(18,68,102,68,.8,'capl')
+    for x,w,h,f in((27,9,30,'rust'),(37,7,25,'teal'),(45,10,34,'ochre')): o+=P([(x,65-h),(x+w,65-h),(x+w,65),(x,65)],f,.2)+P([(x,65-h+5),(x+w,65-h+5),(x+w,65-h+7.6),(x,65-h+7.6)],'cream',.1)+M(x+w/2,65-h+12,x+w/2,60,.7,'cream')
+    o+=g('rotate(17 60 65)',P([(57,37),(65,37),(65,65),(57,65)],'plum',.2)+P([(57,42),(65,42),(65,44.4),(57,44.4)],'cream',.1))
+    o+=P([(78,53),(94,53),(91.6,65),(80.4,65)],'rose',.2)+P([(76.6,50.6),(95.4,50.6),(95.4,54.4),(76.6,54.4)],'rust',.2)
+    o+=L([(86,51),(85,40),(87,30)],1.8,'forest')+S([(86,41),(76,40),(71,32),(81,33)],'forest')+S([(86.4,37),(95,35),(101,27),(91,28)],'forest')+S([(87,31),(82,24),(85,16),(91,23)],'forest')+M(74,34,84,40,.6,'sage')+M(98,29,88,36,.6,'sage')+M(85.4,19,86.6,29,.6,'sage')
+    return o+band('forest',90)+T('New Shelf',60,103.4,12.2,'cream')
+def first_find():
+    o=bg('teal')+rays(55,45,36,62,26,'sage',1.6)
+    o+=L([(78,66),(97,84)],10,'browd')+L([(78,66),(96.4,83)],7,'brown')+M(82,68,93,78.6,.9,'capl')
+    o+=E(55,45,32,32,'browd')+E(54.6,44.6,30.4,30.4,'ochre')+E(55,45,25.4,25.4,'cream')
+    o+=S([(31,51),(43,48),(55,51),(67,48),(79,51),(74,62),(64,68.6),(55,70),(45,68.6),(36,62)],'sage')
+    o+=openb(55,53,.98)+star(55,33,8.4,'ochre')+star(41,37,2.8,'rust')+star(69,37,2.8,'rust')
+    o+=L([(34.6,38),(39,29),(47,24)],2.6,'white')
+    return o+band('night',89)+T('First Find',60,101.4,10.8,'cream')
+def first_mark():
+    o=bg('rose')+E(60,48,40,38,'blush')
+    o+=g('rotate(-7 56 50)',P([(27,17),(84,17),(84,96),(27,96)],'sand')+P([(25,15),(82,15),(82,94),(25,94)],'white')+''.join(M(32,y,75-(y%3)*5,y,1,'sand') for y in(25,33,41,65,73,81))+P([(30,45.6),(67,45.6),(67,57.4),(30,57.4)],'ochre',.5)+M(33,49.4,64,49.4,1.1,'brown')+M(33,54,58,54,1.1,'brown'))
+    o+=g('rotate(38 68 50)',P([(64.8,46),(71.2,46),(70.6,51.6),(65.4,54)],'ochre',.1)+P([(62,36),(74,36),(71.6,46.4),(64.4,46.4)],'cream',.15)+P([(60,3),(76,3),(76,37),(60,37)],'forest',.2)+P([(60,3),(65,3),(65,37),(60,37)],'sage',.15)+P([(60,9),(76,9),(76,13),(60,13)],'ford',.1))
+    return o+band('plum',91)+T('First Mark',60,102.6,11.2,'cream')
+def first_listen():
+    o=bg('ochre')+rays(60,48,38,62,28,'cream',1.4)+E(60,49,37,37,'cream')
+    o+=L([(28,56),(29,34),(42,19),(60,14.6),(78,19),(91,34),(92,56)],8,'night')+L([(29,54),(30,34.6),(42.6,20.4),(60,16),(77.4,20.4),(90,34.6)],2,'cat')
+    o+=openb(60,66,1.36,cover='teal')
+    o+=two(lambda k:lit([(60+k*24,46),(60+k*36,44),(60+k*41,56),(60+k*36,69),(60+k*24,67)],'rust','foxd',.94)+S([(60+k*21,48),(60+k*26,46.6),(60+k*26,66.6),(60+k*21,65)],'night'))
+    o+=L([(52,47),(52,33),(65,30),(65,44)],2.2,'plum')+L([(52,35.6),(65,32.6)],2.2,'plum')+E(49.4,47.4,3.7,2.9,'plum',.1)+E(62.4,44.4,3.7,2.9,'plum',.1)
+    return o+band('teal',90)+T('Good Ears',60,103.6,11.8,'cream')
+def the_end():
+    o=bg('rust')+rays(60,60,26,70,26,'ochre',2.2,180,360)+E(60,60,24,24,'ochre')+E(60,60,19,19,'cream')
+    o+=S([(0,58),(30,56),(60,59),(90,56),(120,58),(120,122),(0,122)],'plum')+''.join(L([(60-w,y),(60,y+1),(60+w,y)],1.7,'ochre') for w,y in((22,63),(15,68)))
+    o+=lit([(34,67),(60,64.6),(88,67),(88,86),(60,87.4),(34,86)],'teal','night',.96)+P([(38,84),(87,84.4),(87,88.4),(38,88)],'cream',.2)+M(41,86.2,86,86.4,.5,'sand')+star(61,77,6.4,'ochre')+P([(75,67),(80,67),(80,96),(77.5,92.6),(75,96)],'rust',.15)
+    o+=L([(27,34),(31,30.6),(34,34),(37,30.6),(41,34)],1.5,'cream')+L([(82,25),(85.6,22),(88,25),(90.6,22),(94,25)],1.5,'cream')
+    return o+S([(0,95),(60,91.4),(120,95),(120,122),(0,122)],'night')+T('The End',60,104.4,12.4,'cream',-60)
+
+# ---- Streaks
+def first_page():
+    o=bg('sky')+E(60,46,35,35,'cream')+rays(60,40,28,37,22,'ochre',1.3)
+    o+=S([(22,78),(40,70),(62,74),(86,69),(100,77),(98,88),(60,92),(24,90)],'sand')+S([(24,76),(41,68),(62,72),(85,67),(98,75),(93,86),(60,89),(27,87)],'white')+''.join(M(35+i*2,77+i*4,86-i*3,75.6+i*4,.8,'sand') for i in range(3))
+    o+=E(60,75,10,3.4,'brown')+L([(60,75),(59,60),(61,46)],3,'forest')
+    o+=lit([(61,50),(70,34),(88,30),(84,45),(73,52)],'forest','ford',.95)+lit([(60,58),(50,42),(32,39),(37,54),(48,61)],'sage','forest',.94)+M(64,48,82,34,.9,'sage')+M(56,57,37,43,.9,'white')
+    o+=S([(61,46),(56,37),(60,27),(66,36)],'sage')+M(61,31,61,43,.7,'forest')
+    return o+S([(0,92),(60,89),(120,92),(120,122),(0,122)],'forest')+T('First Page',60,104,12,'cream',-50)
+def page_turner():
+    o=bg('teal')+''.join(L([(6,y),(24,y-4),(38,y+1),(48,y-6),(43,y-12),(37,y-7)],1.9,'sage') for y in(40,58))+L([(74,20),(90,15),(103,20),(108,12)],1.9,'sage')
+    for x,y,a,s in((36,25,-24,.9),(63,17,10,.75),(88,34,28,1),(66,42,-9,1.1)):
+        q=lambda p:[(u*s,v*s) for u,v in p]
+        o+=g(f'translate({x} {y}) rotate({a})',S(q([(-9,-11),(0,-13),(10,-10),(11,3),(8,12),(-1,10),(-10,12),(-8,1)]),'sand')+S(q([(-9.6,-12),(0,-13.6),(9,-11),(10,2),(7,11),(-2,9),(-10.6,11),(-9,0)]),'white')+''.join(M(-6*s,v*s,6*s,v*s,.8*s,'sand') for v in(-7,-3,1,5)))
+    o+=openb(60,76,2.05)+S([(60,66),(66,52),(82,48),(94,54),(80,56),(70,66),(61,78)],'white')+M(66,60,82,51.6,.8,'sand')+M(65,66,76,56.6,.8,'sand')
+    return o+band('night',93)+T('Page Turner',60,102.6,9.7,'cream')
+def plot_twist():
+    o=bg('ochre')+E(88,26,10,10,'cream')+S([(0,50),(24,40),(50,47),(78,38),(120,48),(120,122),(0,122)],'sage')+S([(0,66),(30,58),(70,64),(120,56),(120,122),(0,122)],'forest')
+    r=[(52,100),(56,84),(76,76),(90,62),(80,47),(60,45),(43,55),(48,70),(68,72),(78,60),(70,42),(58,34),(62,22)]
+    r=[(38,99),(44,82),(66,74),(88,70),(93,54),(78,45),(59,51),(50,67),(33,69),(24,56),(33,44),(52,40),(66,33),(70,20)]
+    o+=L(r,14,'night')+L(r,11.4,'cat')
+    o+=f'<path d="{curve(r,False)}" fill="none" stroke="{C("cream")}" stroke-width="1.7" stroke-linecap="round" stroke-dasharray="4.4 5.2"></path>'
+    o+=pine(100,90,17,'ford')+pine(18,90,14,'ford')+pine(82,91,10,'sage')
+    return o+band('plum',92)+T('Plot Twist',60,104,12.2,'cream')
+def slow_burn():
+    o=bg('brown')+''.join(P([(x+(8 if r%2 else 0),r*9),(x+14+(8 if r%2 else 0),r*9),(x+14+(8 if r%2 else 0),r*9+7),(x+(8 if r%2 else 0),r*9+7)],'browd' if (x//16+r)%3 else 'capd',.25) for r in range(1,11) for x in range(-8,120,16))
+    o+=P([(14,26),(106,26),(106,34),(14,34)],'cream')+P([(17,34),(103,34),(103,38),(17,38)],'sand')
+    o+=S([(28,92),(28,58),(38,46),(60,42),(82,46),(92,58),(92,92)],'night')+E(60,74,25,20,'foxd')
+    o+=L([(42,82),(78,87)],6.4,'browd')+L([(42,87),(78,82)],6.4,'capd')+E(78,82,3,3,'capl',.1)+E(42,82,3,3,'capl',.1)+flame(60,69,1.16)+flame(45,76,.52)+flame(75.6,76,.5)
+    o+=book(39,22.6,20,5,'teal')+book(40,17.8,16,4.6,'rust')+P([(64,18.6),(71,18.6),(70.4,26),(64.6,26)],'cream',.15)+S([(67.5,10.6),(70,15),(67.5,18.6),(65,15)],'ochre')+P([(82,19.6),(92,19.6),(90.6,26),(83.4,26)],'rust',.15)+S([(87,20),(81,16),(82,11),(87,14),(92,12.4),(92,17)],'sage')
+    return o+band('night',92)+T('Slow Burn',60,104.6,12.2,'cream')
+def cliffhanger():
+    o=bg('sky')+E(24,66,8,8,'cream')+S([(74,74),(82,68),(92,71),(101,67),(110,74),(94,78)],'white')+S([(0,92),(24,87),(50,92),(76,86),(120,92),(120,122),(0,122)],'teal')+pine(26,95,9,'ford')+pine(36,96,7,'ford')+pine(96,95,9,'ford')
+    o+=lit([(-6,30),(60,30),(98,31),(104,37),(96,44),(70,46),(44,45),(30,50),(24,60),(12,64),(-6,66)],'brown','browd',.98)+M(6,50,22,47,1.2,'browd')+M(60,41,84,40,1.1,'browd')+M(30,40,48,42,1.1,'browd')
+    o+=S([(-6,34),(-6,22),(22,21),(50,24),(80,22),(102,27),(106,34),(98,38),(90,34),(80,38),(68,34),(56,38),(44,34),(30,38),(16,34)],'forest')+M(20,26,36,27,1,'sage')+M(74,27,92,29,1,'sage')
+    o+=tail([(70,82),(80,86),(88,80),(86,71)],5.4)
+    o+=lit([(49,66),(71,66),(74,78),(70,86),(60,88),(50,86),(46,78)],'cat','catd',.95)+S([(53,68),(67,68),(68,79),(60,84),(52,79)],'cream')+E(51,88.4,4.4,4.2,'cat')+E(69,88.4,4.4,4.2,'cat')+E(51,90,4,2.9,'cream',.2)+E(69,90,4,2.9,'cream',.2)
+    o+=two(lambda k:L([(60+k*13,68),(60+k*27,54),(60+k*25,35)],7.4,'catd')+L([(60+k*13-.4,67),(60+k*27-.5,53.4),(60+k*25-.4,35)],5.8,'cat'))
+    o+=cat(60,56,.86,'wide',0,0)+two(lambda k:E(60+k*25,32.6,5.4,4.2,'cream',.2)+M(60+k*25-1.7,32,60+k*25-1.7,36,.6,'sand')+M(60+k*25+1.7,32,60+k*25+1.7,36,.6,'sand'))
+    o+=''.join(P([(x-1.6,y),(x+1,y-1.4),(x+1.6,y+1.4)],'brown',.2) for x,y in((28,72),(33,79),(99,54),(103,61)))
+    return o+band('night',95)+T('Cliffhanger',60,105.6,12,'cream')
+def second_volume():
+    o=bg('plum')+rays(60,54,34,66,26,'rose',1.8,180,360)+E(60,55,37,37,'ochre')
+    def tome(x,w,f,d,n,h=56):
+        s=P([(x,32),(x+w,32),(x+w,32+h),(x,32+h)],d,.25)+P([(x+1,32),(x+w-2.4,32),(x+w-2.4,31+h),(x+1,31+h)],f,.25)
+        for y in(37,79): s+=P([(x+1,y),(x+w-2.4,y),(x+w-2.4,y+3),(x+1,y+3)],'ochre',.1)
+        return s+E(x+w/2-.6,59,w*.35,w*.35,'cream')+''.join(P([(x+w/2-.6+i-1.4,52.6),(x+w/2-.6+i+1.4,52.6),(x+w/2-.6+i+1.4,65.4),(x+w/2-.6+i-1.4,65.4)],d,.1) for i in n)+P([(x+w/2-.6-6,51.4),(x+w/2-.6+6,51.4),(x+w/2-.6+6,53.4),(x+w/2-.6-6,53.4)],d,.1)+P([(x+w/2-.6-6,64.6),(x+w/2-.6+6,64.6),(x+w/2-.6+6,66.6),(x+w/2-.6-6,66.6)],d,.1)
+    o+=tome(32,28,'teal','night',(0,))+tome(60,30,'rust','foxd',(-3,3))
+    o+=star(60,21,4.6,'cream')+star(43,26,2.6,'cream')+star(77,26,2.6,'cream')
+    return o+band('night',88)+T('Second Volume',60,101,10.2,'cream')
+def full_circle():
+    q=['blush','sage','ochre','sky']; o=bg('cream')
+    for i,f in enumerate(q):
+        a=math.pi/2*i-math.pi/2; o+=path(f'M60 54L{60+90*math.cos(a):.1f} {54+90*math.sin(a):.1f}L{60+127*math.cos(a+math.pi/4):.1f} {54+127*math.sin(a+math.pi/4):.1f}L{60+90*math.cos(a+math.pi/2):.1f} {54+90*math.sin(a+math.pi/2):.1f}Z',f)
+    fl=lambda x,y,r=3.4: ''.join(E(x+r*math.cos(t*2*math.pi/5-1.57),y+r*math.sin(t*2*math.pi/5-1.57),r*.72,r*.72,'white',.1) for t in range(5))+E(x,y,r*.5,r*.5,'rust',.05)
+    o+=L([(66,20),(80,26),(100,24)],2.2,'brown')+fl(78,21,4)+fl(92,30,3.6)+fl(91,16,3)
+    o+=E(91,75,8,8,'ochre')+rays(91,75,10,15,12,'ochre',1.6)
+    leaf=lambda x,y,a,s,f:g(f'translate({x} {y}) rotate({a}) scale({s})',S([(0,-9),(4,-4),(6,2),(0,9),(-6,2),(-4,-4)],f)+M(0,-6,0,12,.8,'browd'))
+    o+=leaf(24,68,-24,1,'rust')+leaf(38,80,30,.86,'foxd')+leaf(20,84,60,.7,'rust')
+    sn=lambda x,y,r:''.join(L([(x-r*math.cos(t),y-r*math.sin(t)),(x+r*math.cos(t),y+r*math.sin(t))],1.5,'white') for t in(0,math.pi/3,2*math.pi/3))
+    o+=sn(29,25,7)+sn(43,18,4)+sn(19,40,4.4)
+    o+=E(60,54,25,25,'white')+E(60,54,22.4,22.4,'teal')+openb(60,55,.86)
+    o+=L([(60+29*math.cos(t/10),54+29*math.sin(t/10)) for t in range(-12,44,4)],2.6,'night')+P([(26.4,49),(36.4,48),(30.4,39)],'night',.1)
+    return o+S([(0,96),(60,93),(120,96),(120,122),(0,122)],'night')+T('Full Circle',60,105,11,'cream',-60)
+def living_legend():
+    o=bg('forest')+rays(60,45,30,64,30,'sage',1.6)+E(60,45,32,32,'sage')
+    st=dict(cat='#D9A547',catd='#A8742B',cream='#F3D48C',rose='#A8742B',ochre='#FFFAEE',night='#6B4430',white='#F6E8CC',blush='#A8742B')
+    def body():
+        return lit([(42,76),(43,60),(50,53),(70,53),(77,60),(78,76)],'cat','catd',.965)+S([(51,76),(52,63),(60,58),(68,63),(69,76)],'cream')+cat(60,38,.86,'flat')
+    o+=swap(st,body)+openb(60,70,.86,'cream','rust')+swap(st,lambda:paw(42.6,70,.9)+paw(77.4,70,.9))
+    o+=two(lambda k:L([(60+k*20,81),(60+k*33,72),(60+k*37,56),(60+k*32,38)],1.8,'ochre')+''.join(g(f'translate({60+k*x} {y}) rotate({k*a})',S([(0,0),(3.4,-5),(0,-11),(-3.4,-5)],'ochre')) for x,y,a in((28,77,95),(34.6,69,70),(37.6,59,45),(36.6,49,20),(32.6,40,-5),(29,72,20),(32,62,-10),(32,52,-35))))
+    o+=P([(38,76),(82,76),(82,81),(38,81)],'white')+P([(42,81),(78,81),(78,93),(42,93)],'cream')+star(60,87,4.2,'rust')
+    return o+band('night',92)+T('Living Legend',60,101.8,9,'cream')
+def nights():
+    o=bg('night')+E(60,40,36,36,'ink')+E(60,30,14,14,'cream')+E(66,26.6,12.4,12.4,'ink')+''.join(star(x,y,r,'ochre') for x,y,r in((26,28,3),(95,30,3.4),(18,50,2.2),(103,52,2.4),(42,14,2.4),(82,13,2.4),(33,42,1.8),(88,44,1.8)))
+    dome=lambda x,y,w,f,b:P([(x-w*.42,y),(x+w*.42,y),(x+w*.42,90),(x-w*.42,90)],b,.15)+S([(x,y-w*1.12),(x+w*.12,y-w*.86),(x+w*.52,y-w*.5),(x+w*.5,y-w*.12),(x+w*.36,y+.6),(x-w*.36,y+.6),(x-w*.5,y-w*.12),(x-w*.52,y-w*.5),(x-w*.12,y-w*.86)],f)+L([(x,y-w*1.1),(x,y-w*1.4)],1.2,'ochre')
+    win=lambda x,y,s=1:S([(x-2.4*s,y+7*s),(x-2.4*s,y+1*s),(x,y-2.6*s),(x+2.4*s,y+1*s),(x+2.4*s,y+7*s)],'ochre')
+    o+=dome(28,66,13,'rose','plum')+dome(92,66,13,'rose','plum')+dome(44,62,15,'teal','cat')+dome(76,62,15,'teal','cat')+dome(60,60,24,'rust','plum')+win(60,68,1.4)+win(44,70)+win(76,70)+win(28,72,.8)+win(92,72,.8)
+    o+=S([(0,84),(30,80),(60,85),(92,80),(120,84),(120,122),(0,122)],'sand')
+    o+=L([(77,82),(84,76),(87,84),(79,87)],2,'corgd')+S([(35,81),(46,83),(52,80),(68,80),(77,83),(74,90),(62,93.4),(54,92),(45,87)],'ochre')+S([(52,80),(56,76),(64,76),(68,80)],'corgd')+E(60,75,1.7,1.7,'ochre',.1)+M(52,86,70,86,1,'cream')+L([(34,80),(28,75),(33,70),(27,64)],2.2,'sky')
+    return o+S([(0,96),(60,93.4),(120,96),(120,122),(0,122)],'night')+T('1,001 Nights',60,105.6,11.8,'cream')
+
+# ---- The cat that eats words
+def crumbs(p): return ''.join(P([(x-1.6,y-1.2),(x+1.4,y-1.6),(x+1.8,y+1),(x-1,y+1.5)],'cream',.2) for x,y in p)
+def tiny_nibble():
+    o=bg('blush')+E(60,54,38,36,'cream')
+    o+=tail([(72,82),(84,82),(88,73),(83,67)],4.6)
+    o+=lit([(47,86),(47,73),(53,67),(67,67),(73,73),(73,86)],'cat','catd',.95)+S([(54,86),(55,76),(60,73),(65,76),(66,86)],'cream')+scarf(60,69,.62)+cat(60,56,.66,'wide',0,0)
+    o+=P([(39,77),(54,73.6),(56,75.6),(53.4,78),(56,80.4),(53,83),(55,86),(40,88.6)],'rust',.15)+P([(42,79),(52,76.8),(51,78.4),(53,81),(50.4,83),(52,85),(42.6,86.6)],'white',.1)+paw(48.6,87,.64)+paw(69,87,.64)
+    o+=crumbs([(33,86),(78,88),(61,83),(29,80),(84,86)])+M(45,40,40,34,1,'rust')+M(60,34,60,27,1,'rust')+M(75,40,80,34,1,'rust')
+    return o+S([(0,92),(60,88.6),(120,92),(120,122),(0,122)],'rust')+T('Tiny Nibble',60,104,11.2,'cream',-50)
+def snack_cat():
+    o=bg('ochre')+''.join(E(x,y,1.9,1.9,'cream',.1) for x in range(8,120,13) for y in range(10,70,13))
+    o+=tail([(82,86),(97,85),(101,72),(94,64)],6)
+    o+=lit([(35,90),(35,70),(44,59),(76,59),(85,70),(85,90)],'cat','catd',.96)+S([(47,90),(49,73),(60,67),(71,73),(73,90)],'cream')+scarf(60,62.6,.9)+cat(60,43,.92,'flat')
+    # a sandwich of pages
+    o+=S([(39,76),(60,70),(81,76),(80,80),(40,80)],'capl')+P([(39,79.6),(81,79.6),(80,82),(40,82)],'forest',.5)+P([(40,82),(80,82),(80,86),(40,86)],'white',.3)+M(43,84,77,84,.7,'sand')+P([(39.6,86),(80.4,86),(80,88),(40,88)],'rose',.4)+S([(39,88),(81,88),(79,93),(41,93)],'capl')+paw(39,83,.95)+paw(81,83,.95)+''.join(E(x,y,.8,.5,'cream',0) for x,y in((52,75.4),(60,73.4),(68,75.4)))
+    return o+band('teal',92)+T('Snack Cat',60,104.4,11.8,'cream')
+def chonky():
+    o=bg('rose')+rays(60,56,44,66,26,'blush',1.7,170,370)
+    o+=book(60,89,74,5.4,'teal',a=-1)+book(59,84,70,5.6,'ink',a=1)
+    o+=lit([(13,64),(18,46),(36,35),(60,32),(84,35),(102,46),(107,64),(98,77),(82,82),(60,83),(38,82),(22,77)],'cat','catd',.97)+S([(28,68),(38,52),(60,47),(82,52),(92,68),(80,79),(60,81.6),(40,79)],'cream')
+    o+=''.join(M(60+k*(43-i*1.4),52+i*7,60+k*(35-i*1.4),53.4+i*7,1.2,'catd') for k in(-1,1) for i in range(3))+L([(45,71),(60,74),(75,71)],1.5,'sand')
+    o+=scarf(60,49.6,.98)+cat(60,32.6,.84,'flat')+paw(37,79.6,1.1)+paw(83,79.6,1.1)
+    return o+band('night',92)+T('Chonky Cat',60,102.2,9.8,'cream')
+def mega():
+    o=bg('ochre')+rays(60,44,40,80,30,'cream',1.8,180,360)
+    o+=book(60,91.4,92,4.6,'rust',a=1.2)+book(60,87,88,4.6,'teal',a=-1.2)
+    o+=lit([(12,66),(12,48),(23,32),(44,24),(60,23),(76,24),(97,32),(108,48),(108,66),(102,79),(84,85),(60,86),(36,85),(18,79)],'cat','catd',.98)+S([(22,68),(30,46),(48,38),(60,37),(72,38),(90,46),(98,68),(88,81),(60,84.6),(32,81)],'cream')
+    o+=''.join(M(60+k*(46+min(i,1)),42+i*9,60+k*(38+min(i,1)),44+i*9,1.4,'catd') for k in(-1,1) for i in range(3))+L([(37,57),(60,62),(83,57)],1.7,'sand')+L([(34,70),(60,75.6),(86,70)],1.7,'sand')
+    o+=scarf(60,40.6,.86)+cat(60,27,.68,'flat')+paw(27,82,1.2)+paw(93,82,1.2)
+    return o+band('plum',94)+T('Mega Chonk',60,105.4,11.2,'cream')
+def unit():
+    o=bg('night')+''.join(star(x,y,r,'ochre') for x,y,r in((20,24,3),(100,22,3.4),(14,80,2.2),(33,12,2),(88,10,2.2),(108,44,2)))+''.join(E(x,y,1,1,'cream',0) for x,y in((27,38),(95,34),(50,8),(72,7),(110,74),(12,52)))
+    def bk(t,f,s=1):
+        x,y=60+55*math.cos(t),58+14*math.sin(t); return g(f'translate({x:.1f} {y:.1f}) rotate({math.degrees(t)*.4+12:.0f}) scale({s})',P([(-6,-4),(6,-4),(6,4),(-6,4)],f,.1)+P([(-4,-2.6),(6.6,-2.6),(6.6,2.6),(-4,2.6)],'cream',.1))
+    ring=lambda a,b,w,f:L([(60+53*math.cos(math.radians(t)),58+14*math.sin(math.radians(t))) for t in range(a,b+1,10)],w,f)
+    tilt=lambda s:g('rotate(-12 60 54)',s)
+    o+=tilt(ring(180,360,6.4,'plum')+ring(180,360,2,'rose')+bk(4.4,'teal',.8))
+    o+=E(60,57,36,34,'catd')+E(59.2,56,34.4,32.4,'cat')+S([(33,70),(43,58),(60,54),(77,58),(87,70),(78,82),(60,88),(42,82)],'cream')+''.join(M(60+k*(33-i*.6),56+i*7,60+k*(25-i*.6),57+i*7,1.2,'catd') for k in(-1,1) for i in range(2))
+    o+=cat(60,41,1.08,'flat')
+    o+=tilt(ring(0,180,7,'plum')+ring(0,180,2.2,'rose')+bk(.5,'rust',1.1)+bk(1.35,'teal',1.15)+bk(2.3,'ochre',1.1))
+    return o+S([(0,97),(60,93),(120,97),(120,122),(0,122)],'plum')+T('Absolute Unit',60,104.6,9.8,'cream',-54)
+
+# ---- Adventures
+def long_road():
+    o=bg('sky')+E(60,38,15,15,'ochre')+E(60,38,11.6,11.6,'cream')
+    o+=P([(0,62),(20,36),(33,50),(46,33),(62,56),(78,31),(94,50),(106,38),(120,56),(120,122),(0,122)],'teal')+P([(20,36),(26,43),(20,42),(15,43)],'white',.2)+P([(46,33),(53,43),(46,41),(40,42)],'white',.2)+P([(78,31),(85,40),(78,39),(71,41)],'white',.2)
+    o+=S([(0,60),(30,54),(60,57),(90,53),(120,59),(120,122),(0,122)],'sage')+S([(0,76),(36,68),(80,74),(120,68),(120,122),(0,122)],'forest')
+    o+=path(curve([(61,55),(66,55),(76,60),(66,66),(58,71),(68,80),(84,95),(40,95),(38,82),(36,72),(52,64),(66,60)]),'cream')
+    o+=''.join(M(x,y,x2,y2,w,'sand') for x,y,x2,y2,w in((66,57,71,59.6,.7),(64,64,55,67,.9),(49,72,51,78,1.3),(55,82,60,91,1.7)))
+    o+=pine(16,82,20,'ford')+pine(28,90,16,'ford')+pine(104,84,22,'ford')+pine(93,70,11,'ford')+pine(30,64,9,'ford')
+    o+=S([(82,93),(82,80),(89,75),(96,80),(96,93)],'white')+star(89,84.6,4.6,'rust')
+    return o+band('rust',91)+T('Long Road',60,103,11.4,'cream')
+
+# ---- Secrets
+def zoomies():
+    o=bg('ink')+E(86,26,11,11,'cream')+E(90.6,23,9.8,9.8,'ink')+''.join(star(x,y,r,'ochre') for x,y,r in((22,20,3),(47,13,2.2),(66,24,1.8),(103,46,2.2)))
+    o+=''.join(L([(x,y),(x+w,y)],2.2,f) for x,y,w,f in((12,58,12,'sky'),(10,66,18,'teal'),(12,73,10,'sky')))
+    o+=S([(0,88),(120,86),(120,122),(0,122)],'plum')+tail([(38,60),(27,53),(25,43),(17,38)],6.4)
+    o+=L([(41,68),(30,78),(18,80)],7.4,'catd')+L([(41,67),(30,77),(20,79)],5.6,'cat')+L([(48,72),(40,84),(30,87)],7.4,'catd')+L([(48,71),(40,83),(31,86)],5.6,'cat')
+    o+=L([(76,68),(92,78),(103,76)],7.4,'catd')+L([(76,67),(92,77),(102,75)],5.6,'cat')+L([(70,72),(82,85),(94,86)],7.4,'catd')+L([(70,71),(82,84),(93,85)],5.6,'cat')
+    o+=lit([(33,62),(44,50),(62,48),(80,52),(84,66),(72,76),(52,77),(38,74)],'cat','catd',.96)+''.join(M(x,50.6,x-2.4,58,1.2,'catd') for x in(46,53,60))+E(18,80,4.2,3.2,'cream',.2)+E(29,87,4.2,3.2,'cream',.2)+E(104,75.4,4.2,3.2,'cream',.2)+E(95.6,86,4.2,3.2,'cream',.2)
+    o+=L([(66,66),(74,71),(84,69)],3,'rust')+cat(80,54,.84,'wide',-6,1.2)
+    return o+band('night',93)+T('3 am Zoomies',60,105,10.8,'cream')
+def loaf():
+    o=bg('sky')+P([(0,10),(120,10),(120,13),(0,13)],'skyd',.2)+''.join(P([(x,0),(x+1.6,0),(x+1.6,92),(x,92)],'skyd',.1) for x in(18,49,80,111))+P([(0,42),(120,42),(120,44),(0,44)],'skyd',.2)
+    o+=E(60,90,48,5,'browd')+P([(10,84),(110,84),(108,91),(12,91)],'capd')+M(16,87.4,104,87.4,.8,'capl')
+    n=len(o); o+=lit([(20,83),(17,62),(26,50),(48,45),(74,45),(95,50),(103,62),(100,83),(60,85)],'cat','catd',.97)+S([(24,83),(30,75),(60,72),(90,75),(96,83),(60,85)],'cream')+''.join(M(x,49,x+3,60,1.7,'catd') for x in(78,86,94))
+    o+=cat(48,49,.98,'shut',-2)+''.join(L([(x,y),(x+3,y-5),(x-1,y-10),(x+2,y-15)],2,'white') for x,y in((78,37),(90,40),(102,37)))
+    o+=lit([(82,83),(80,72),(86,66),(100,66),(107,72),(105,83)],'corgi','capd',.94)+S([(86,82),(85,73),(90,69.4),(98,69.4),(102,73),(101,82)],'cream')
+    o=o[:n]+g('translate(59 85) scale(.9) translate(-60 -85)',o[n:])
+    return o+band('rust',91)+T('Cat Loaf',60,103.8,12.2,'cream')
+def grass():
+    o=bg('sky')+E(28,24,11,11,'ochre')+rays(28,24,13,20,14,'ochre',1.5)+S([(70,24),(78,17),(88,20),(98,16),(107,24),(90,28)],'white')
+    o+=S([(0,62),(34,54),(76,60),(120,53),(120,122),(0,122)],'sage')
+    o+=lit([(35,94),(37,76),(47,67),(73,67),(83,76),(85,94)],'cat','catd',.965)+S([(49,94),(51,79),(60,74),(69,79),(71,94)],'cream')+scarf(60,71)+cat(60,52,1.02,'wide',0,0)
+    R.seed('blades')
+    for i in range(25):
+        x=2+i*5; h=R.uniform(14,25); s=R.uniform(-5,5); o+=P([(x-2.4,97),(x+s,97-h),(x+2.4,97)],('forest','ford','sage')[i%3] if i%3!=2 else 'forest',.1)
+    o+=''.join(E(x+2.6*math.cos(t*1.257),y+2.6*math.sin(t*1.257),1.9,1.9,'white',0) for x,y in((19,80),(100,78)) for t in range(5))+E(19,80,1.6,1.6,'ochre',0)+E(100,78,1.6,1.6,'ochre',0)
+    o+=g('translate(60 29) rotate(14)',S([(0,0),(-9,-8),(-11,0),(-5,3)],'rust')+S([(0,0),(9,-8),(11,0),(5,3)],'rust')+S([(0,1),(-6,5),(-3,9)],'ochre')+S([(0,1),(6,5),(3,9)],'ochre')+L([(0,-3),(0,6)],1.5,'night'))
+    return o+band('ford',93)+T('Touched Grass',60,104.8,10.8,'cream')
+def secret(): return bg('teal')+E(60,60,39,39,'sage')+T('?',60,84,68,'cream')
 ART={'First Week':(first_week,'arch'),'Month Strong':(month_strong,'home'),'Hundred Days':(hundred,'scallop'),'Bookworm':(bookworm,'squircle'),'Library Card':(library,'tall'),'Deep Reader':(deep,'round'),
 'Finisher':(finisher,'scallop'),'Explorer':(explorer,'squircle'),'Grand Shelf':(shelf,'octa'),'Night Owl':(owl,'round'),'Early Bird':(early,'arch'),'Weekender':(weekender,'home'),
 'Comeback':(comeback,'tall'),'Marathon':(marathon,'octa'),'Binge':(binge,'round'),'World Hopper':(hopper,'squircle'),'True Fan':(fan,'scallop'),'Good Listener':(listener,'arch'),
 'Cat Nap':(cat_nap,'round'),'Curious Cat':(curious,'squircle'),'Lap Cat':(lap_cat,'arch'),'Fat Cat':(fat_cat,'octa'),'Nine Lives':(nine_lives,'home'),'Top Cat':(top_cat,'tall'),
 'Slow Sunday':(capybara,'arch'),'Big Appetite':(panda,'squircle'),'Loyal Friend':(corgi,'octa'),'Speedy Bunny':(bunny,'home'),'Fresh Start':(penguin,'tall'),'No Rush':(sloth_,'round')}
+ART|={'Once Upon a Time':(once,'arch'),'New Shelf':(new_shelf,'squircle'),'First Find':(first_find,'round'),'First Mark':(first_mark,'home'),'Good Ears':(first_listen,'tall'),'The End':(the_end,'scallop'),
+'First Page':(first_page,'round'),'Page Turner':(page_turner,'octa'),'Plot Twist':(plot_twist,'squircle'),'Slow Burn':(slow_burn,'arch'),'Cliffhanger':(cliffhanger,'tall'),'Second Volume':(second_volume,'home'),'Full Circle':(full_circle,'scallop'),'Living Legend':(living_legend,'octa'),'1,001 Nights':(nights,'arch'),
+'Tiny Nibble':(tiny_nibble,'round'),'Snack Cat':(snack_cat,'squircle'),'Chonky Cat':(chonky,'octa'),'Mega Chonk':(mega,'tall'),'Absolute Unit':(unit,'scallop'),
+'Long Road':(long_road,'home'),'3 am Zoomies':(zoomies,'tall'),'Cat Loaf':(loaf,'squircle'),'Touched Grass':(grass,'arch')}
+# A secret badge before it is earned: its own shape, nothing else.
+ART|={f'{n} Secret':(secret,ART[n][1]) for n in('3 am Zoomies','Cat Loaf','Touched Grass')}
 N=[0]
 def stamp(name,size,locked=None):
     """locked: None when earned, else the theme name."""
@@ -374,7 +598,7 @@ def stamp(name,size,locked=None):
     MODE[0]=None; return o
 
 # Stamp name -> badge id (crates/bt-core/src/badges.rs).
-IDS={**{n:n.lower().replace(' ','-') for n in ART},'Month Strong':'month','Library Card':'library'}
+IDS={**{n:n.lower().replace(' ','-') for n in ART},'Month Strong':'month','Library Card':'library','1,001 Nights':'nights','3 am Zoomies':'zoomies','3 am Zoomies Secret':'zoomies-secret'}
 if __name__=='__main__':
     import os,re
     os.makedirs('ui/assets/badges',exist_ok=True)

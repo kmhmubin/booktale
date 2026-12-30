@@ -31,42 +31,100 @@ class BadgeInfo {
 }
 
 // dart format off
-/// In the core's order, which is the page's order.
+/// In the core's order, which is the page's order. A caption fits one line of a third of a small phone's card
+/// (`stats_test.dart` measures it); the sheet has the full rule.
 const badgeCatalog = [
-  BadgeInfo('first-week', 'Streaks', 'First Week', '7 days in a row', 'Meet your goal 7 days in a row. Rest days keep it going.', 'day', 'days'),
-  BadgeInfo('month', 'Streaks', 'Month Strong', '30 days in a row', 'Meet your goal 30 days in a row. Rest days keep it going.', 'day', 'days'),
-  BadgeInfo('hundred-days', 'Streaks', 'Hundred Days', '100 days in a row', 'Meet your goal 100 days in a row. Rest days keep it going.', 'day', 'days'),
-  BadgeInfo('bookworm', 'Chapters', 'Bookworm', '100 chapters', 'Read 100 chapters of any novels.', 'chapter', 'chapters'),
-  BadgeInfo('library', 'Chapters', 'Library Card', '1,000 chapters', 'Read 1,000 chapters of any novels.', 'chapter', 'chapters'),
-  BadgeInfo('deep-reader', 'Chapters', 'Deep Reader', '10,000 chapters', 'Read 10,000 chapters of any novels.', 'chapter', 'chapters'),
-  BadgeInfo('finisher', 'Novels', 'Finisher', 'Finish 10 novels', 'Finish 10 novels. Short ones count too.', 'novel', 'novels'),
-  BadgeInfo('explorer', 'Novels', 'Explorer', 'Start 25 novels', 'Read at least one chapter of 25 novels.', 'novel', 'novels'),
-  BadgeInfo('grand-shelf', 'Novels', 'Grand Shelf', 'Start 100 novels', 'Read at least one chapter of 100 novels.', 'novel', 'novels'),
+  BadgeInfo('once-upon-a-time', 'Getting Started', 'Once Upon a Time', 'First chapter', 'Read your first chapter.'),
+  BadgeInfo('first-find', 'Getting Started', 'First Find', 'Add a novel', 'Add a novel from one of your sources.'),
+  BadgeInfo('new-shelf', 'Getting Started', 'New Shelf', 'First shelf', 'Make a shelf of your own.'),
+  BadgeInfo('the-end', 'Getting Started', 'The End', 'Finish a novel', 'Finish your first novel.'),
+  BadgeInfo('first-mark', 'Getting Started', 'First Mark', 'First highlight', 'Highlight a line you like.'),
+  BadgeInfo('good-ears', 'Getting Started', 'Good Ears', 'Listen 10 min', 'Listen to novels for 10 minutes on this device.', 'minute', 'minutes'),
+  BadgeInfo('first-page', 'Streaks', 'First Page', '3-day streak', 'Meet your goal 3 days in a row. Rest days keep it going.', 'day', 'days'),
+  BadgeInfo('first-week', 'Streaks', 'First Week', '7-day streak', 'Meet your goal 7 days in a row. Rest days keep it going.', 'day', 'days'),
+  BadgeInfo('page-turner', 'Streaks', 'Page Turner', '14-day streak', 'Meet your goal 14 days in a row. Rest days keep it going.', 'day', 'days'),
+  BadgeInfo('month', 'Streaks', 'Month Strong', '30-day streak', 'Meet your goal 30 days in a row. Rest days keep it going.', 'day', 'days'),
+  BadgeInfo('plot-twist', 'Streaks', 'Plot Twist', '50-day streak', 'Meet your goal 50 days in a row. Rest days keep it going.', 'day', 'days'),
+  BadgeInfo('slow-burn', 'Streaks', 'Slow Burn', '75-day streak', 'Meet your goal 75 days in a row. Rest days keep it going.', 'day', 'days'),
+  BadgeInfo('hundred-days', 'Streaks', 'Hundred Days', '100-day streak', 'Meet your goal 100 days in a row. Rest days keep it going.', 'day', 'days'),
+  BadgeInfo('cliffhanger', 'Streaks', 'Cliffhanger', '150-day streak', 'Meet your goal 150 days in a row. Rest days keep it going.', 'day', 'days'),
+  BadgeInfo('second-volume', 'Streaks', 'Second Volume', '200-day streak', 'Meet your goal 200 days in a row. Rest days keep it going.', 'day', 'days'),
+  BadgeInfo('full-circle', 'Streaks', 'Full Circle', '365-day streak', 'Meet your goal 365 days in a row. Rest days keep it going.', 'day', 'days'),
+  BadgeInfo('living-legend', 'Streaks', 'Living Legend', '500-day streak', 'Meet your goal 500 days in a row. Rest days keep it going.', 'day', 'days'),
+  BadgeInfo('nights', 'Streaks', '1,001 Nights', '1,001-day streak', 'Meet your goal 1,001 days in a row. Rest days keep it going.', 'day', 'days'),
+  BadgeInfo('tiny-nibble', 'Milestones', 'Tiny Nibble', '10k words', 'Read 10,000 words.', 'word', 'words'),
+  BadgeInfo('snack-cat', 'Milestones', 'Snack Cat', '100k words', 'Read 100,000 words.', 'word', 'words'),
+  BadgeInfo('fat-cat', 'Milestones', 'Fat Cat', '1 million words', 'Read 1 million words.', 'word', 'words'),
+  BadgeInfo('chonky-cat', 'Milestones', 'Chonky Cat', '5 million words', 'Read 5 million words.', 'word', 'words'),
+  BadgeInfo('mega-chonk', 'Milestones', 'Mega Chonk', '10 million words', 'Read 10 million words.', 'word', 'words'),
+  BadgeInfo('absolute-unit', 'Milestones', 'Absolute Unit', '25 million words', 'Read 25 million words.', 'word', 'words'),
+  BadgeInfo('bookworm', 'Milestones', 'Bookworm', '100 chapters', 'Read 100 chapters of any novels.', 'chapter', 'chapters'),
+  BadgeInfo('library', 'Milestones', 'Library Card', '1,000 chapters', 'Read 1,000 chapters of any novels.', 'chapter', 'chapters'),
+  BadgeInfo('deep-reader', 'Milestones', 'Deep Reader', '10,000 chapters', 'Read 10,000 chapters of any novels.', 'chapter', 'chapters'),
+  BadgeInfo('finisher', 'Milestones', 'Finisher', 'Finish 10 novels', 'Finish 10 novels. Short ones count too.', 'novel', 'novels'),
+  BadgeInfo('explorer', 'Milestones', 'Explorer', 'Start 25 novels', 'Read at least one chapter of 25 novels.', 'novel', 'novels'),
+  BadgeInfo('grand-shelf', 'Milestones', 'Grand Shelf', 'Start 100 novels', 'Read at least one chapter of 100 novels.', 'novel', 'novels'),
   BadgeInfo('night-owl', 'Habits', 'Night Owl', '20 nights', 'Read after 11 pm on 20 nights.', 'night', 'nights'),
   BadgeInfo('early-bird', 'Habits', 'Early Bird', '20 mornings', 'Read between 4 and 7 am on 20 mornings.', 'morning', 'mornings'),
   BadgeInfo('weekender', 'Habits', 'Weekender', '8 full weekends', 'Read on both Saturday and Sunday, 8 times.', 'weekend', 'weekends'),
-  BadgeInfo('comeback', 'Feats', 'Comeback', '60 days away', 'Come back to reading after 60 days away.'),
-  BadgeInfo.hours('marathon', 'Feats', 'Marathon', '3 hours in a day', 'Read for 3 hours in one day.'),
-  BadgeInfo('binge', 'Feats', 'Binge', '50 in one day', 'Read 50 chapters in one day.', 'chapter', 'chapters'),
-  BadgeInfo('world-hopper', 'Tastes', 'World Hopper', 'Read 5 genres', 'Read novels from 5 different genres.', 'genre', 'genres'),
-  BadgeInfo.hours('true-fan', 'Tastes', 'True Fan', '100h in one genre', 'Spend 100 hours in one genre.'),
-  BadgeInfo.hours('good-listener', 'Tastes', 'Good Listener', 'Listen 10 hours', 'Listen to novels for 10 hours on this device.'),
-  BadgeInfo('cat-nap', 'Cats', 'Cat Nap', '10 afternoons', 'Read between 12 and 5 pm on 10 days.', 'afternoon', 'afternoons'),
-  BadgeInfo('curious-cat', 'Cats', 'Curious Cat', 'Start 5 in a week', 'Start 5 novels in one week, Monday to Sunday.', 'novel', 'novels'),
-  BadgeInfo('fat-cat', 'Cats', 'Fat Cat', '1 million words', 'Read 1 million words.', 'word', 'words'),
-  BadgeInfo('lap-cat', 'Cats', 'Lap Cat', 'One novel, 7 days', 'Read the same novel 7 days in a row.', 'day', 'days'),
-  BadgeInfo('nine-lives', 'Cats', 'Nine Lives', 'Resume 9 novels', 'Go back to 9 novels you left for 30 days or more.', 'novel', 'novels'),
-  BadgeInfo.hours('top-cat', 'Cats', 'Top Cat', 'Best month yet', 'Read more in a month than in any month before it.'),
-  BadgeInfo.hours('big-appetite', 'Animals', 'Big Appetite', 'Read 100 hours', 'Read for 100 hours in all.'),
-  BadgeInfo('speedy-bunny', 'Animals', 'Speedy Bunny', 'Finish in a week', 'Finish a novel of 10 or more chapters within 7 days.'),
-  BadgeInfo('fresh-start', 'Animals', 'Fresh Start', 'Read on January\u00a01', 'Read on the first day of a year.'),
-  BadgeInfo('slow-sunday', 'Animals', 'Slow Sunday', '10 Sundays', 'Read on 10 Sundays.', 'Sunday', 'Sundays'),
-  BadgeInfo('loyal-friend', 'Animals', 'Loyal Friend', '500 chapters of one novel', 'Read 500 chapters of the same novel.', 'chapter', 'chapters'),
-  BadgeInfo('no-rush', 'Animals', 'No Rush', '90 days with one novel', 'Read the same novel on 90 different days.', 'day', 'days'),
+  BadgeInfo('cat-nap', 'Habits', 'Cat Nap', '10 afternoons', 'Read between 12 and 5 pm on 10 days.', 'afternoon', 'afternoons'),
+  BadgeInfo('slow-sunday', 'Habits', 'Slow Sunday', '10 Sundays', 'Read on 10 Sundays.', 'Sunday', 'Sundays'),
+  BadgeInfo('lap-cat', 'Habits', 'Lap Cat', '7 days, 1 novel', 'Read the same novel 7 days in a row.', 'day', 'days'),
+  BadgeInfo('no-rush', 'Habits', 'No Rush', '90 days, 1 novel', 'Read the same novel on 90 different days.', 'day', 'days'),
+  BadgeInfo('fresh-start', 'Habits', 'Fresh Start', 'Read on Jan 1', 'Read on the first day of a year.'),
+  BadgeInfo('comeback', 'Habits', 'Comeback', '60 days away', 'Come back to reading after 60 days away.'),
+  BadgeInfo.hours('marathon', 'Adventures', 'Marathon', '3 hours in a day', 'Read for 3 hours in one day.'),
+  BadgeInfo('binge', 'Adventures', 'Binge', '50 in one day', 'Read 50 chapters in one day.', 'chapter', 'chapters'),
+  BadgeInfo('world-hopper', 'Adventures', 'World Hopper', 'Read 5 genres', 'Read novels from 5 different genres.', 'genre', 'genres'),
+  BadgeInfo.hours('true-fan', 'Adventures', 'True Fan', '100h, 1 genre', 'Spend 100 hours in one genre.'),
+  BadgeInfo.hours('good-listener', 'Adventures', 'Good Listener', 'Listen 10 hours', 'Listen to novels for 10 hours on this device.'),
+  BadgeInfo('curious-cat', 'Adventures', 'Curious Cat', '5 new in a week', 'Start 5 novels in one week, Monday to Sunday.', 'novel', 'novels'),
+  BadgeInfo('nine-lives', 'Adventures', 'Nine Lives', 'Revive 9 novels', 'Go back to 9 novels you left for 30 days or more.', 'novel', 'novels'),
+  BadgeInfo.hours('top-cat', 'Adventures', 'Top Cat', 'Best month yet', 'Read more in a month than in any month before it.'),
+  BadgeInfo.hours('big-appetite', 'Adventures', 'Big Appetite', 'Read 100 hours', 'Read for 100 hours in all.'),
+  BadgeInfo('speedy-bunny', 'Adventures', 'Speedy Bunny', 'Finish in a week', 'Finish a novel of 10 or more chapters within 7 days.'),
+  BadgeInfo('loyal-friend', 'Adventures', 'Loyal Friend', '500 in 1 novel', 'Read 500 chapters of the same novel.', 'chapter', 'chapters'),
+  BadgeInfo('long-road', 'Adventures', 'Long Road', 'Finish 1,000 ch.', 'Finish a novel of 1,000 chapters or more.'),
+  BadgeInfo('zoomies', 'Secrets', '3 am Zoomies', 'Read at 3 am', 'Read between 3 and 4 in the morning.'),
+  BadgeInfo('cat-loaf', 'Secrets', 'Cat Loaf', '6 hours in a day', 'Read for 6 hours in one day.'),
+  BadgeInfo('touched-grass', 'Secrets', 'Touched Grass', '3 days off', 'Take 3 days off from reading, then come back.'),
 ];
 // dart format on
 
 final _info = {for (final b in badgeCatalog) b.id: b};
+
+/// What a streak badge says when you open it.
+const _lines = {
+  'first-page': 'Every story starts here.',
+  'first-week': 'A whole week of reading.',
+  'page-turner': 'You can’t stop now.',
+  'month': 'A whole month of reading.',
+  'plot-twist': 'Nobody saw this coming.',
+  'slow-burn': 'Worth every day.',
+  'hundred-days': 'Three numbers long.',
+  'cliffhanger': 'Hold on tight.',
+  'second-volume': 'One book wasn’t enough.',
+  'full-circle': 'A year of stories.',
+  'living-legend': 'They tell stories about you.',
+  'nights': 'The greatest reader of all.',
+};
+
+/// Badges that count the same thing, one after the other: only the next step shows a bar.
+const _ladders = [
+  [
+    'first-page', 'first-week', 'page-turner', 'month', 'plot-twist', 'slow-burn', //
+    'hundred-days', 'cliffhanger', 'second-volume', 'full-circle', 'living-legend', 'nights',
+  ],
+  ['tiny-nibble', 'snack-cat', 'fat-cat', 'chonky-cat', 'mega-chonk', 'absolute-unit'],
+  ['bookworm', 'library', 'deep-reader'],
+  ['explorer', 'grand-shelf'],
+];
+
+/// Badge id -> the step before it.
+final _before = {
+  for (final l in _ladders)
+    for (var i = 1; i < l.length; i++) l[i]: l[i - 1],
+};
 
 extension on BadgeItem {
   BadgeInfo get info => _info[id]!;
@@ -74,6 +132,9 @@ extension on BadgeItem {
 
   /// Comeback and one-step badges show no bar: there is no half of them.
   bool get counts => !earned && info.one.isNotEmpty;
+
+  /// Shown as a question mark until you find it.
+  bool get secret => !earned && info.family == 'Secrets';
 
   /// Worth pointing at. Streaks and Top Cat run on their own clock.
   bool get canBeNext => counts && progress > 0 && progress < target && info.family != 'Streaks' && id != 'top-cat';
@@ -91,9 +152,35 @@ List<BadgeItem> showcase(List<BadgeItem> all) {
   final order = {for (final (i, b) in all.indexed) b.id: i}; // List.sort isn't stable
   int by(BadgeItem a, BadgeItem b, num x, num y) => y != x ? y.compareTo(x) : order[a.id]!.compareTo(order[b.id]!);
   final earned = all.where((b) => b.earned).toList()..sort((a, b) => by(a, b, a.day ?? -1, b.day ?? -1));
-  final close = all.where((b) => !b.earned).toList()
+  final close = all.where((b) => !b.earned && !b.secret).toList()
     ..sort((a, b) => by(a, b, a.canBeNext ? a.share : -1, b.canBeNext ? b.share : -1));
   return [...earned, ...close].take(3).toList();
+}
+
+/// Three for a card on the Badges page: the two you earned last, then the closest one.
+List<BadgeItem> firstThree(List<BadgeItem> all) {
+  if (all.length <= 3) return all;
+  final order = {for (final (i, b) in all.indexed) b.id: i};
+  final earned = all.where((b) => b.earned).toList()
+    ..sort(
+      (a, b) =>
+          (b.day ?? -1) != (a.day ?? -1) ? (b.day ?? -1).compareTo(a.day ?? -1) : order[b.id]!.compareTo(order[a.id]!),
+    );
+  final later = waiting(all);
+  double near(BadgeItem b) => later.contains(b.id) ? -1 : (b.counts ? b.share : 0);
+  final close = all.where((b) => !b.earned).toList()
+    ..sort((a, b) => near(b) != near(a) ? near(b).compareTo(near(a)) : order[a.id]!.compareTo(order[b.id]!));
+  final won = earned.take(max(2, 3 - close.length)).toList();
+  return [...won.reversed, ...close.take(3 - won.length)];
+}
+
+/// Steps of a ladder that wait for the step before them.
+Set<String> waiting(List<BadgeItem> all) {
+  final open = {
+    for (final b in all)
+      if (!b.earned) b.id,
+  };
+  return open.where((id) => open.contains(_before[id])).toSet();
 }
 
 /// "3 more weekends to Weekender".
@@ -103,8 +190,17 @@ String toGo(BadgeItem b) {
   return '${_grouped(n)} more ${n == 1 ? b.info.one : b.info.many} to ${b.info.title}';
 }
 
-/// "5 of 8", "38 of 100 hours".
-String progressWords(BadgeItem b) => b.info.hours
+/// "850", "450k", "3.2M": rounded down, so a goal never looks reached early.
+String _short(int n) => switch (n) {
+  >= 1000000 => '${n ~/ 1000000}${n ~/ 100000 % 10 == 0 ? '' : '.${n ~/ 100000 % 10}'}M',
+  >= 1000 => '${n ~/ 1000}k',
+  _ => '$n',
+};
+
+/// "5 of 8", "38 of 100 hours", "3.2M of 5M".
+String progressWords(BadgeItem b) => b.target >= 100000
+    ? '${_short(b.progress)} of ${_short(b.target)}'
+    : b.info.hours
     ? '${_grouped(b.progress ~/ 60)} of ${_grouped((b.target / 60).ceil())} hours'
     : '${_grouped(b.progress)} of ${_grouped(b.target)}';
 
@@ -131,12 +227,14 @@ class BadgeStamp extends StatelessWidget {
   final double size;
   final bool earned;
 
+  bool get _secret => !earned && _info[id]!.family == 'Secrets';
+
   @override
   Widget build(BuildContext context) => Semantics(
     image: true,
-    label: '${_info[id]!.title} badge${earned ? '' : ', not earned yet'}',
+    label: '${_secret ? 'Secret' : _info[id]!.title} badge${earned ? '' : ', not earned yet'}',
     child: SvgPicture.asset(
-      'assets/badges/$id.svg',
+      'assets/badges/$id${_secret ? '-secret' : ''}.svg',
       width: size,
       height: size,
       excludeFromSemantics: true,
@@ -227,17 +325,29 @@ Future<void> showBadgeSheet(BuildContext context, BadgeItem b) {
         const SizedBox(height: 6),
         BadgeStamp(b.id, size: 160, earned: b.earned),
         const SizedBox(height: 14),
-        Text(b.info.title, style: Txt.largeTitle.copyWith(fontSize: 24, height: 1.2)),
-        const SizedBox(height: 8),
         Text(
-          b.info.how,
+          b.secret ? 'Secret Badge' : b.info.title,
+          textAlign: TextAlign.center,
+          style: Txt.largeTitle.copyWith(fontSize: 24, height: 1.2),
+        ),
+        const SizedBox(height: 8),
+        if (_lines[b.id] case final line?) ...[
+          Text(line, textAlign: TextAlign.center, style: weight(Txt.body, 500).copyWith(fontSize: 15)),
+          const SizedBox(height: 4),
+        ],
+        Text(
+          b.secret ? 'Keep reading to find out what it is.' : b.info.how,
           textAlign: TextAlign.center,
           style: Txt.body.copyWith(fontSize: 15, color: Paper.fg2),
         ),
         const SizedBox(height: 12),
         if (b.earned)
           Text(
-            date == null ? 'Earned' : 'Earned ${date.day} ${months[date.month - 1]} ${date.year}',
+            [
+              date == null ? 'Earned' : 'Earned ${date.day} ${months[date.month - 1]} ${date.year}',
+              if (b.times > 1) '${b.times} times',
+            ].join(' · '),
+            textAlign: TextAlign.center,
             style: weight(Txt.footnote, 500).copyWith(color: Paper.accent),
           )
         else if (b.counts) ...[
@@ -310,8 +420,7 @@ class _BadgesPageState extends State<BadgesPage> {
                 crossAxisAlignment: CrossAxisAlignment.start,
                 children: [
                   Expanded(child: cards[i]),
-                  const SizedBox(width: 18),
-                  Expanded(child: i + 1 < cards.length ? cards[i + 1] : const SizedBox()),
+                  if (i + 1 < cards.length) ...[const SizedBox(width: 18), Expanded(child: cards[i + 1])],
                 ],
               ),
             )
@@ -322,63 +431,209 @@ class _BadgesPageState extends State<BadgesPage> {
   }
 }
 
-/// One family: stamps three to a row, each with its goal and how far along it is.
-class BadgeFamily extends StatelessWidget {
+/// One family: how many you have, three badges, and Show All for the rest.
+class BadgeFamily extends StatefulWidget {
   const BadgeFamily(this.name, this.badges, {super.key});
 
   final String name;
   final List<BadgeItem> badges;
 
   @override
-  Widget build(BuildContext context) => StatCard(
-    child: Column(
-      crossAxisAlignment: CrossAxisAlignment.start,
-      children: [
-        CardHead(name),
-        for (var i = 0; i < badges.length; i += 3) ...[
-          SizedBox(height: i == 0 ? 14 : 18),
-          Row(
-            crossAxisAlignment: CrossAxisAlignment.start,
-            children: [
-              for (var j = i; j < i + 3; j++) ...[
-                if (j > i) const SizedBox(width: 8),
-                Expanded(child: j < badges.length ? _cell(context, badges[j]) : const SizedBox()),
-              ],
-            ],
-          ),
-        ],
-      ],
-    ),
-  );
+  State<BadgeFamily> createState() => _BadgeFamilyState();
+}
 
-  Widget _cell(BuildContext context, BadgeItem b) => Semantics(
-    button: true,
-    child: Pressable(
-      key: Key('badge-${b.id}'),
-      onTap: () => showBadgeSheet(context, b),
+class _BadgeFamilyState extends State<BadgeFamily> with AutomaticKeepAliveClientMixin {
+  var _open = false;
+
+  /// An opened card stays open when you scroll away and back.
+  @override
+  bool get wantKeepAlive => _open;
+
+  void _toggle() {
+    setState(() => _open = !_open);
+    updateKeepAlive();
+    if (_open) return;
+    // Show Less sits at the bottom of a tall card: bring the card's top back, or you land in the middle of the next ones.
+    final top = (context.findRenderObject()! as RenderBox).localToGlobal(Offset.zero).dy;
+    final header = MediaQuery.paddingOf(context).top + 60;
+    final page = Scrollable.maybeOf(context)?.position;
+    if (page == null || top >= header) return;
+    final to = max(0.0, page.pixels + top - header);
+    MediaQuery.disableAnimationsOf(context)
+        ? page.jumpTo(to)
+        : page.animateTo(to, duration: Motion.page, curve: Motion.curve);
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    super.build(context);
+    final all = widget.badges;
+    final time = MediaQuery.disableAnimationsOf(context) ? Duration.zero : Motion.page;
+    return LayoutBuilder(
+      builder: (context, c) => _card(all, time, c.maxWidth < 326 ? 12 : 18), // two on an upright tablet are narrow
+    );
+  }
+
+  Widget _card(List<BadgeItem> all, Duration time, double side) {
+    return StatCard(
+      padding: EdgeInsets.fromLTRB(side, 16, side, all.length > 3 ? 4 : 18), // Show All brings its own space
       child: Column(
+        crossAxisAlignment: CrossAxisAlignment.stretch,
         children: [
-          LayoutBuilder(
-            builder: (context, c) => BadgeStamp(b.id, size: min(102, c.maxWidth), earned: b.earned),
+          CardHead(widget.name, note: '${all.where((b) => b.earned).length} of ${all.length}'),
+          const SizedBox(height: 14),
+          ClipRect(
+            child: animatedSize(
+              duration: time,
+              alignment: Alignment.topCenter,
+              child: AnimatedSwitcher(
+                duration: time,
+                switchInCurve: const Threshold(0), // the new badges stand; the old ones fade off them
+                switchOutCurve: const Interval(0.5, 1), // in half the time, or their words overlap for long
+                layoutBuilder: (now, old) => Stack(
+                  clipBehavior: Clip.none, // the ClipRect cuts them as the card closes, not the shorter grid
+                  children: [
+                    ?now,
+                    for (final o in old) Positioned(top: 0, left: 0, right: 0, child: ExcludeSemantics(child: o)),
+                  ],
+                ),
+                child: BadgeGrid(_open ? all : firstThree(all), key: ValueKey(_open), later: waiting(all)),
+              ),
+            ),
           ),
-          const SizedBox(height: 8),
-          Text(
-            b.info.caption,
-            textAlign: TextAlign.center,
-            style: Txt.caption.copyWith(color: b.earned ? Paper.fg : Paper.fg2, height: 16 / 12),
-          ),
-          if (b.counts) ...[
-            const SizedBox(height: 8),
-            Meter(value: b.share, width: 64),
-            const SizedBox(height: 4),
-            Text(
-              progressWords(b),
-              textAlign: TextAlign.center,
-              style: Txt.caption.copyWith(height: 16 / 12),
+          if (all.length > 3) ...[
+            const SizedBox(height: 14),
+            hairline(),
+            Semantics(
+              button: true,
+              expanded: _open,
+              child: Pressable(
+                key: Key('badges-more-${widget.name}'),
+                onTap: _toggle,
+                child: SizedBox(
+                  height: 48,
+                  child: Row(
+                    mainAxisAlignment: MainAxisAlignment.center,
+                    children: [
+                      Text(_open ? 'Show Less' : 'Show All', style: StatTxt.link),
+                      const SizedBox(width: 4),
+                      BtIcon(_open ? 'chev-up' : 'chev-down', size: 16, color: Paper.accent),
+                    ],
+                  ),
+                ),
+              ),
             ),
           ],
         ],
       ),
+    );
+  }
+}
+
+/// Stamps three to a row, each with its goal and how far along it is.
+/// Every badge has the same lines, and a line that wraps moves its whole row, so nothing in a row sits off its neighbours.
+class BadgeGrid extends StatelessWidget {
+  const BadgeGrid(this.badges, {super.key, this.later = const {}});
+
+  static const _gap = 4.0;
+
+  final List<BadgeItem> badges;
+
+  /// Badges that wait for the one before them: no bar yet.
+  final Set<String> later;
+
+  @override
+  Widget build(BuildContext context) => LayoutBuilder(
+    builder: (context, c) {
+      final stamp = min(102.0, (c.maxWidth - 16) / 3);
+      final font = c.maxWidth < 290 ? 11.0 : 12.0; // or half the captions in a narrow card wrap
+      return Column(
+        children: [
+          for (var i = 0; i < badges.length; i += 3) ...[
+            if (i > 0) const SizedBox(height: 18),
+            IntrinsicHeight(
+              child: Row(
+                crossAxisAlignment: CrossAxisAlignment.stretch,
+                children: [
+                  for (var j = i; j < i + 3; j++) ...[
+                    if (j > i) const SizedBox(width: _gap),
+                    Expanded(child: j < badges.length ? _cell(context, badges[j], stamp, font) : const SizedBox()),
+                  ],
+                ],
+              ),
+            ),
+          ],
+        ],
+      );
+    },
+  );
+
+  Widget _cell(BuildContext context, BadgeItem b, double stamp, double font) {
+    final bar = b.counts && !later.contains(b.id);
+    return Semantics(
+      button: true,
+      child: Pressable(
+        key: Key('badge-${b.id}'),
+        onTap: () => showBadgeSheet(context, b),
+        child: Column(
+          children: [
+            Stack(
+              clipBehavior: Clip.none,
+              children: [
+                BadgeStamp(b.id, size: stamp, earned: b.earned),
+                if (b.times > 1) Positioned(top: 0, right: -4, child: _Times(b.times)),
+              ],
+            ),
+            const SizedBox(height: 8),
+            Expanded(
+              child: Text(
+                b.secret ? '???' : b.info.caption,
+                textAlign: TextAlign.center,
+                style: Txt.caption.copyWith(fontSize: font, color: b.earned ? Paper.fg : Paper.fg2),
+              ),
+            ),
+            const SizedBox(height: 2),
+            Text(
+              b.earned
+                  ? (b.day == null ? 'Earned' : shortDay(b.day!, year: true))
+                  : bar
+                  ? progressWords(b).replaceFirst(' hours', 'h')
+                  : b.secret
+                  ? 'Keep reading'
+                  : 'Not yet',
+              textAlign: TextAlign.center,
+              style: weight(Txt.caption, 400).copyWith(fontSize: font),
+            ),
+            const SizedBox(height: 8),
+            // Its space stays when there is no bar, so every card is the same height.
+            bar
+                ? Meter(value: b.share, width: 64, minFill: b.progress > 0 ? 4 : 0) // a dot, not a sliver
+                : const SizedBox(height: 4),
+          ],
+        ),
+      ),
+    );
+  }
+}
+
+/// "×2" on a badge you earned again.
+class _Times extends StatelessWidget {
+  const _Times(this.times);
+
+  final int times;
+
+  @override
+  Widget build(BuildContext context) => Container(
+    padding: const EdgeInsets.symmetric(horizontal: 6, vertical: 1),
+    decoration: BoxDecoration(
+      color: Paper.accent,
+      borderRadius: BorderRadius.circular(11),
+      border: Border.all(color: Paper.panel, width: 2),
+    ),
+    child: Text(
+      '×$times',
+      semanticsLabel: '$times times',
+      style: weight(Txt.caption, 700).copyWith(color: Paper.panel),
     ),
   );
 }
@@ -402,7 +657,13 @@ class RecordsCard extends StatelessWidget {
             const SizedBox(height: 3),
             Text(value ?? '–', style: StatTxt.head),
             const SizedBox(height: 3),
-            Text(sub, style: StatTxt.small),
+            // One line, so a long title doesn't make its row taller than the other.
+            Text(
+              sub,
+              style: StatTxt.small.copyWith(height: 16 / 12), // a cut line clips its tails at 1.2
+              maxLines: 1,
+              overflow: TextOverflow.ellipsis,
+            ),
             if (books.isNotEmpty) ...[
               const SizedBox(height: 9),
               Row(
@@ -437,7 +698,7 @@ class RecordsCard extends StatelessWidget {
             tile(
               'Biggest day',
               day == null ? null : shortDay(day.day),
-              day == null ? 'Nothing read yet' : '${hoursMinutes(day.seconds)} · ${count(day.chapters, 'chapter')}',
+              day == null ? 'Nothing read yet' : '${hoursMinutes(day.seconds)} · ${day.chapters} ch',
               day?.books ?? const [],
             ),
             tile(

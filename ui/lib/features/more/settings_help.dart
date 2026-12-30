@@ -322,6 +322,12 @@ const badgesFaq = [
     url: null,
   ),
   (
+    q: 'What are the badges with a question mark?',
+    a: 'Secrets. You find out what they are when you earn them.',
+    link: null,
+    url: null,
+  ),
+  (
     q: 'Can I lose a badge?',
     a: 'No. Once you earn a badge, you keep it.',
     link: null,
