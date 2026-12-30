@@ -285,9 +285,6 @@ class AppLocalizationsEn extends AppLocalizations {
   String get theme => 'Theme';
 
   @override
-  String get lightOrDark => 'Light or Dark';
-
-  @override
   String get nightInkIsAlwaysDark => 'Night Ink is always dark.';
 
   @override

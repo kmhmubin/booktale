@@ -180,6 +180,50 @@ ui.Image? softPage(BuildContext context) {
   return soft;
 }
 
+/// Call right before the theme changes: the screen as it was lies over the new one and fades. One picture, so the app is
+/// rebuilt once and not on every frame.
+void fadeLook(BuildContext context) {
+  final page = liquidPage.currentContext?.findRenderObject();
+  if (page is! RenderRepaintBoundary || Motion.page == Duration.zero || MediaQuery.disableAnimationsOf(context)) return;
+  final overlay = Overlay.of(context, rootOverlay: true);
+  final old = page.toImageSync(pixelRatio: MediaQuery.devicePixelRatioOf(context));
+  late final OverlayEntry entry;
+  entry = OverlayEntry(
+    builder: (_) => _LookFade(old: old, onEnd: () => entry.remove()),
+  );
+  overlay.insert(entry);
+}
+
+class _LookFade extends StatefulWidget {
+  const _LookFade({required this.old, required this.onEnd});
+
+  final ui.Image old;
+  final VoidCallback onEnd;
+
+  @override
+  State<_LookFade> createState() => _LookFadeState();
+}
+
+class _LookFadeState extends State<_LookFade> with SingleTickerProviderStateMixin {
+  late final _fade = AnimationController(vsync: this, duration: Motion.page, value: 1)
+    ..reverse().whenComplete(widget.onEnd);
+
+  @override
+  void dispose() {
+    _fade.dispose();
+    widget.old.dispose();
+    super.dispose();
+  }
+
+  @override
+  Widget build(BuildContext context) => Positioned.fill(
+    key: const Key('look-fade'),
+    child: IgnorePointer(
+      child: RawImage(image: widget.old, fit: BoxFit.fill, opacity: _fade),
+    ),
+  );
+}
+
 FragmentProgram? _program;
 
 /// Loads the shader; where the renderer can't run it, glass stays as it was.

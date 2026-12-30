@@ -83,12 +83,19 @@ class AppLook with WidgetsBindingObserver {
     if (mode == 'system') _apply();
   }
 
+  /// Whether [mode] comes out dark right now. A theme with no light version is dark either way.
+  bool get dark =>
+      mode == 'dark' ||
+      mode == 'system' && WidgetsBinding.instance.platformDispatcher.platformBrightness == Brightness.dark;
+
+  /// The colours theme [id] has with the choices as they are.
+  Tokens tokens(String id) {
+    final (light, night) = Tokens.themes[id] ?? Tokens.themes['paper']!;
+    return dark ? (pureBlack ? night.black : night) : light;
+  }
+
   void _apply({bool force = false}) {
-    final pair = Tokens.themes[theme] ?? Tokens.themes['paper']!;
-    final dark =
-        mode == 'dark' ||
-        mode == 'system' && WidgetsBinding.instance.platformDispatcher.platformBrightness == Brightness.dark;
-    final next = dark ? (pureBlack ? pair.$2.black : pair.$2) : pair.$1;
+    final next = tokens(theme);
     if (!force && identical(next, Paper.t)) return;
     Paper.t = next;
     SystemChrome.setSystemUIOverlayStyle(barStyle);

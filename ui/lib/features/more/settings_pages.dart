@@ -10,6 +10,7 @@ import '../../src/rust/api/stats.dart' show statsView, StatsRange;
 import 'stats_page.dart' show tzOffset;
 import '../../src/rust/api/updates.dart';
 import '../../theme/components.dart';
+import '../../theme/liquid.dart';
 import '../../theme/look.dart';
 import '../../theme/paper.dart';
 import 'settings_extras.dart' show AppIconArt, appIcon, appIcons, einkOn, pickAppIcon, showEinkSheet;
@@ -33,15 +34,15 @@ class SwitchRow extends StatelessWidget {
     child: GestureDetector(
       behavior: HitTestBehavior.opaque,
       onTap: onTap,
-      child: SizedBox(
-        height: detail == null ? 52 : 66,
+      child: ConstrainedBox(
+        constraints: BoxConstraints(minHeight: detail == null ? 52 : 66), // taller with large text
         child: Padding(
-          padding: const EdgeInsets.symmetric(horizontal: 16),
+          padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 8),
           child: Row(
             children: [
               Expanded(
                 child: Column(
-                  mainAxisAlignment: MainAxisAlignment.center,
+                  mainAxisSize: MainAxisSize.min,
                   crossAxisAlignment: CrossAxisAlignment.start,
                   children: [
                     Text(label, style: Txt.body),
@@ -801,8 +802,8 @@ Map<String, String> get themeNames => {
   'golden': 'Golden Pages',
 };
 
-/// Settings › Appearance (Figma 7.45): light or dark, theme, app icon, novel pages, accessibility. Every choice is in
-/// view, nothing scrolls sideways.
+/// Settings › Appearance (Figma 7.45): theme with light or dark, app icon, novel pages, accessibility. Every choice is
+/// in view; only a theme row with earned themes in it scrolls sideways.
 class AppearancePage extends StatefulWidget {
   const AppearancePage({super.key});
 
@@ -812,6 +813,8 @@ class AppearancePage extends StatefulWidget {
 
 class _AppearancePageState extends State<AppearancePage> {
   int _best = 0; // best streak: earned themes show (Figma 7.14)
+  final _row = ScrollController();
+  final _themes = {for (final id in themeNames.keys) id: GlobalKey()};
 
   @override
   void initState() {
@@ -820,12 +823,30 @@ class _AppearancePageState extends State<AppearancePage> {
         .then((v) {
           if (mounted) setState(() => _best = v.bestStreak);
         })
-        .catchError((_) {});
+        .catchError((_) {})
+        .whenComplete(() => WidgetsBinding.instance.addPostFrameCallback((_) => _show(Duration.zero)));
+  }
+
+  @override
+  void dispose() {
+    _row.dispose();
+    super.dispose();
+  }
+
+  /// The chosen theme into the middle of its row; the page itself stays where it is.
+  void _show(Duration duration) {
+    final theme = _themes[appLook.theme]?.currentContext?.findRenderObject();
+    if (!mounted || !_row.hasClients || theme == null) return;
+    _row.position.ensureVisible(theme, alignment: 0.5, duration: duration, curve: Motion.curve);
   }
 
   Future<void> _set({String? theme, String? mode}) async {
-    await appLook.set(theme: theme, mode: mode);
-    if (mounted) setState(() {});
+    if (theme == appLook.theme || mode == appLook.mode) return;
+    fadeLook(context);
+    final saved = appLook.set(theme: theme, mode: mode);
+    setState(() {});
+    if (theme != null) _show(Motion.drop);
+    await saved;
   }
 
   /// Novel page (Figma 7.45): Tint from cover, Show Similar tab; both off for a calmer page.
@@ -848,37 +869,62 @@ class _AppearancePageState extends State<AppearancePage> {
         if (_best >= (Tokens.rewards[id] ?? 0) || appLook.theme == id) (id, name),
     ];
     final (light, dark) = Tokens.themes[appLook.theme] ?? Tokens.themes['paper']!;
+    final alwaysDark = light == dark;
+    final modes = [('system', l10n.matchSystem), ('light', l10n.light), ('dark', l10n.dark)];
+    // With earned themes in it the row is wider than a phone: larger pictures, the next one peeking in.
+    final width = themes.length > 4 ? 80.0 : 68.0; // four fill a 360 wide phone exactly
     return TitlePage(
       key: const Key('appearance-page'),
+      glow: true,
       children: [
         pageTitle(l10n.appearance),
-        pageHead(l10n.lightOrDark),
+        pageHead(l10n.theme),
         Panel(
           indent: 16,
           radius: 20,
+          color: Paper.panel.withValues(alpha: 0.86), // the glow reaches into it
           children: [
-            _Grid(
-              columns: 3,
-              children: [
-                for (final (mode, label) in [('system', l10n.matchSystem), ('light', l10n.light), ('dark', l10n.dark)])
-                  _Pick(
-                    key: Key('mode-$mode'),
-                    label: label,
-                    on: appLook.mode == mode,
-                    radius: 16,
-                    onTap: () => _set(mode: mode),
-                    child: switch (mode) {
-                      'light' => _ModePreview(tokens: light),
-                      'dark' => _ModePreview(tokens: dark),
-                      _ => Stack(
-                        children: [
-                          _ModePreview(tokens: light),
-                          ClipRect(clipper: _RightHalf(), child: _ModePreview(tokens: dark)),
-                        ],
-                      ),
-                    },
+            LayoutBuilder(
+              builder: (context, box) => SingleChildScrollView(
+                controller: _row,
+                scrollDirection: Axis.horizontal,
+                padding: const EdgeInsets.fromLTRB(8, 14, 8, 13),
+                child: ConstrainedBox(
+                  constraints: BoxConstraints(minWidth: box.maxWidth - 16),
+                  child: Row(
+                    mainAxisAlignment: MainAxisAlignment.spaceEvenly,
+                    spacing: themes.length > 4 ? 8 : 0,
+                    children: [
+                      for (final (id, name) in themes)
+                        KeyedSubtree(
+                          key: _themes[id],
+                          child: _Pick(
+                            key: Key('theme-$id'),
+                            label: name,
+                            on: appLook.theme == id,
+                            radius: 14,
+                            onTap: () => _set(theme: id),
+                            child: _ThemePreview(tokens: appLook.tokens(id), width: width),
+                          ),
+                        ),
+                    ],
                   ),
-              ],
+                ),
+              ),
+            ),
+            Padding(
+              padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 12), // in line with the themes' rings
+              child: IgnorePointer(
+                ignoring: alwaysDark,
+                child: Opacity(
+                  opacity: alwaysDark ? 0.42 : 1,
+                  child: Segments(
+                    labels: [for (final (_, label) in modes) label],
+                    index: alwaysDark ? 2 : modes.indexWhere((m) => m.$1 == appLook.mode),
+                    onChanged: (i) => _set(mode: modes[i].$1),
+                  ),
+                ),
+              ),
             ),
             SwitchRow(
               key: const Key('appearance-pure-black'),
@@ -886,39 +932,19 @@ class _AppearancePageState extends State<AppearancePage> {
               detail: l10n.savesBatteryOnOledScreens,
               on: appLook.pureBlack,
               onTap: () async {
+                if (Paper.t.dark) fadeLook(context);
                 await appLook.setPureBlack(!appLook.pureBlack);
                 if (mounted) setState(() {});
               },
             ),
           ],
         ),
-        if (light == dark) pageNote(l10n.nightInkIsAlwaysDark),
-        pageHead(l10n.theme),
-        Panel(
-          radius: 20,
-          children: [
-            _Grid(
-              columns: 4,
-              children: [
-                for (final (id, name) in themes)
-                  _Pick(
-                    key: Key('theme-$id'),
-                    label: name,
-                    on: appLook.theme == id,
-                    radius: 26,
-                    onTap: () => _set(theme: id),
-                    child: _ThemeDot(tokens: Paper.t.dark ? Tokens.themes[id]!.$2 : Tokens.themes[id]!.$1),
-                  ),
-              ],
-            ),
-          ],
-        ),
+        if (alwaysDark) pageNote(l10n.nightInkIsAlwaysDark),
         pageHead(l10n.appIcon),
         Panel(
           radius: 20,
           children: [
             _Grid(
-              columns: 3,
               children: [
                 for (final (icon, label, file) in appIcons)
                   _Pick(
@@ -1003,9 +1029,9 @@ class _AppearancePageState extends State<AppearancePage> {
 
 /// Choices in even columns, inside a [Panel]; a short last row stays lined up with the ones above.
 class _Grid extends StatelessWidget {
-  const _Grid({required this.columns, required this.children});
+  const _Grid({required this.children});
 
-  final int columns;
+  static const columns = 3;
   final List<Widget> children;
 
   @override
@@ -1027,7 +1053,7 @@ class _Grid extends StatelessWidget {
   );
 }
 
-/// One choice in a [_Grid]: the picture with a ring when picked, its name under it.
+/// One choice, a theme or an app icon: its picture, ringed and ticked when picked, and its name under it.
 class _Pick extends StatelessWidget {
   const _Pick({
     super.key,
@@ -1055,16 +1081,40 @@ class _Pick extends StatelessWidget {
       onTap: onTap,
       child: Column(
         children: [
-          AnimatedContainer(
-            duration: Motion.quick,
-            padding: const EdgeInsets.all(4),
-            decoration: BoxDecoration(
-              borderRadius: BorderRadius.circular(radius + 4),
-              border: Border.all(color: on ? Paper.fg : Colors.transparent, width: 2),
-            ),
-            child: ClipRRect(borderRadius: BorderRadius.circular(radius), child: child),
+          Stack(
+            clipBehavior: Clip.none,
+            children: [
+              AnimatedContainer(
+                duration: Motion.quick,
+                padding: const EdgeInsets.all(3),
+                decoration: BoxDecoration(
+                  borderRadius: BorderRadius.circular(radius + 4),
+                  border: Border.all(color: Paper.accent.withValues(alpha: on ? 1 : 0), width: 2),
+                ),
+                child: ClipRRect(borderRadius: BorderRadius.circular(radius), child: child),
+              ),
+              Positioned(
+                top: -3,
+                right: -3,
+                child: AnimatedOpacity(
+                  opacity: on ? 1 : 0,
+                  duration: Motion.quick,
+                  child: Container(
+                    width: 22,
+                    height: 22,
+                    alignment: Alignment.center,
+                    decoration: BoxDecoration(
+                      color: Paper.accent,
+                      shape: BoxShape.circle,
+                      border: Border.all(color: Paper.panel, width: 2),
+                    ),
+                    child: BtIcon('tick', size: 14, color: Paper.onInverse),
+                  ),
+                ),
+              ),
+            ],
           ),
-          const SizedBox(height: 6),
+          const SizedBox(height: 7),
           Text(
             label,
             maxLines: 1,
@@ -1079,72 +1129,88 @@ class _Pick extends StatelessWidget {
   );
 }
 
-/// Light or dark as a small page in the picked theme's own colours.
-class _ModePreview extends StatelessWidget {
-  const _ModePreview({required this.tokens});
+/// The app in small, in a theme's own colours: title, covers, a novel's name, the tab bar.
+class _ThemePreview extends StatelessWidget {
+  const _ThemePreview({required this.tokens, required this.width});
 
   final Tokens tokens;
+  final double width;
 
   @override
   Widget build(BuildContext context) {
     final t = tokens;
-    Widget bar(double w, Color c) => Container(
+    Widget bar(double w, Color c, [double h = 4]) => Container(
       width: w,
-      height: 4,
-      margin: const EdgeInsets.only(top: 5),
-      decoration: BoxDecoration(color: c, borderRadius: BorderRadius.circular(2)),
+      height: h,
+      decoration: BoxDecoration(color: c, borderRadius: BorderRadius.circular(h / 2)),
     );
+    final inner = width - 16;
     return Container(
-      width: 76,
-      height: 92,
-      padding: const EdgeInsets.all(12),
+      width: width,
+      height: width + 56,
+      foregroundDecoration: BoxDecoration(
+        border: Border.all(color: t.fg.withValues(alpha: 0.14)),
+        borderRadius: BorderRadius.circular(14),
+      ),
       decoration: BoxDecoration(
         color: t.bg,
-        border: Border.all(color: t.sep.withValues(alpha: 0.6)),
-        borderRadius: BorderRadius.circular(16),
+        gradient: LinearGradient(
+          begin: Alignment.topCenter,
+          end: Alignment.bottomCenter,
+          colors: [Color.alphaBlend(t.textAccent.withValues(alpha: t.dark ? 0.30 : 0.24), t.bg), t.bg],
+          stops: const [0, 0.5],
+        ),
       ),
+      padding: const EdgeInsets.fromLTRB(8, 10, 8, 7),
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.start,
         children: [
-          Text('Aa', style: Txt.novelTitleL.copyWith(color: t.accent, height: 1)),
+          SizedBox(
+            height: 20,
+            child: Text(
+              'Aa',
+              textScaler: TextScaler.noScaling, // a picture of text, not text
+              style: Txt.novelTitleM.copyWith(fontSize: 19, height: 20 / 19, color: t.fg),
+            ),
+          ),
+          const SizedBox(height: 8),
+          Row(
+            spacing: 4,
+            children: [
+              for (final a in [1.0, 0.6, 0.32])
+                Container(
+                  width: (inner - 8) / 3,
+                  height: (inner - 8) / 2,
+                  decoration: BoxDecoration(
+                    color: t.textAccent.withValues(alpha: a),
+                    borderRadius: BorderRadius.circular(3),
+                  ),
+                ),
+            ],
+          ),
+          const SizedBox(height: 9),
+          bar(inner * 0.82, t.fg.withValues(alpha: 0.7)),
+          const SizedBox(height: 4),
+          bar(inner * 0.54, t.fg2.withValues(alpha: 0.55)),
           const Spacer(),
-          bar(50, t.fg.withValues(alpha: 0.55)),
-          bar(38, t.fg2.withValues(alpha: 0.4)),
-          bar(44, t.fg2.withValues(alpha: 0.4)),
+          Container(
+            height: 16,
+            padding: const EdgeInsets.symmetric(horizontal: 6),
+            decoration: BoxDecoration(
+              color: t.raised,
+              borderRadius: BorderRadius.circular(8),
+              boxShadow: const [BoxShadow(color: Color(0x24000000), offset: Offset(0, 1), blurRadius: 3)],
+            ),
+            child: Row(
+              mainAxisAlignment: MainAxisAlignment.spaceAround,
+              children: [
+                bar(11, t.textAccent, 5),
+                for (var i = 0; i < 3; i++) bar(5, t.fg2.withValues(alpha: 0.6), 5),
+              ],
+            ),
+          ),
         ],
       ),
     );
   }
-}
-
-class _RightHalf extends CustomClipper<Rect> {
-  @override
-  Rect getClip(Size size) => Rect.fromLTRB(size.width / 2, 0, size.width, size.height);
-
-  @override
-  bool shouldReclip(_RightHalf old) => false;
-}
-
-/// A theme as a dot: its page colour around its accent.
-class _ThemeDot extends StatelessWidget {
-  const _ThemeDot({required this.tokens});
-
-  final Tokens tokens;
-
-  @override
-  Widget build(BuildContext context) => Container(
-    width: 52,
-    height: 52,
-    alignment: Alignment.center,
-    decoration: BoxDecoration(
-      color: tokens.bg,
-      shape: BoxShape.circle,
-      border: Border.all(color: Paper.fg.withValues(alpha: 0.12)),
-    ),
-    child: Container(
-      width: 28,
-      height: 28,
-      decoration: BoxDecoration(color: tokens.accent, shape: BoxShape.circle),
-    ),
-  );
 }

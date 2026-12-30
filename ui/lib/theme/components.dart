@@ -669,10 +669,16 @@ class Segments extends StatelessWidget {
                       mainAxisSize: MainAxisSize.min,
                       children: [
                         Flexible(
-                          child: Text(
-                            labels[i],
-                            maxLines: 1,
-                            style: (style ?? Txt.subhead).copyWith(color: i == index ? p.fg : p.fg2),
+                          child: Padding(
+                            padding: const EdgeInsets.symmetric(horizontal: 6),
+                            child: FittedBox(
+                              fit: BoxFit.scaleDown, // a long label at a large text size
+                              child: Text(
+                                labels[i],
+                                maxLines: 1,
+                                style: (style ?? Txt.subhead).copyWith(color: i == index ? p.fg : p.fg2),
+                              ),
+                            ),
                           ),
                         ),
                         if (dot case (final at, final news) when at == i)
@@ -681,7 +687,6 @@ class Segments extends StatelessWidget {
                             child: Container(
                               width: 7,
                               height: 7,
-                              margin: const EdgeInsets.only(left: 6),
                               decoration: BoxDecoration(color: Paper.accent, shape: BoxShape.circle),
                             ),
                           ),
@@ -1198,7 +1203,11 @@ class NavFade extends StatelessWidget {
                 return AnimatedOpacity(
                   opacity: NavFadeObserver.overlays.value > 0 ? 0 : 1,
                   duration: Motion.quick,
-                  child: DecoratedBox(
+                  child: AnimatedContainer(
+                    // A new theme fades over the page (fadeLook), and here with it. The reader's paper is there at once.
+                    duration: navFadeColor.value == null && !MediaQuery.disableAnimationsOf(context)
+                        ? Motion.page
+                        : Duration.zero,
                     decoration: BoxDecoration(
                       gradient: LinearGradient(
                         begin: Alignment.topCenter,
@@ -2129,7 +2138,7 @@ NotificationListenerCallback<ScrollNotification> watchScroll(ValueNotifier<bool>
 /// Big screen title with the back button above it (Figma 5.27, 5.30, 5.55). Scrolled, the [pageTitle] among
 /// [children] moves into a [ScrollEdge] (7.6).
 class TitlePage extends StatefulWidget {
-  const TitlePage({super.key, required this.children, this.action, this.bottom, this.top = 60});
+  const TitlePage({super.key, required this.children, this.action, this.bottom, this.top = 60, this.glow = false});
 
   final List<Widget> children;
   final Widget? action;
@@ -2140,16 +2149,21 @@ class TitlePage extends StatefulWidget {
   /// Where [children] start, below the status bar.
   final double top;
 
+  /// The theme's accent, softly, behind the title; it scrolls away with it.
+  final bool glow;
+
   @override
   State<TitlePage> createState() => _TitlePageState();
 }
 
 class _TitlePageState extends State<TitlePage> {
   final _edge = ValueNotifier(false);
+  final _scrolled = ValueNotifier(0.0);
 
   @override
   void dispose() {
     _edge.dispose();
+    _scrolled.dispose();
     super.dispose();
   }
 
@@ -2159,12 +2173,22 @@ class _TitlePageState extends State<TitlePage> {
     final (children, action, bottom) = (widget.children, widget.action, widget.bottom);
     final detailRoot = SplitDetail.rootOf(context);
     final title = children.whereType<PageTitle>().firstOrNull;
+    final watchEdge = watchScroll(_edge, after: title?.gone ?? 38);
     return Scaffold(
       backgroundColor: Paper.bg,
       body: Stack(
         children: [
+          if (widget.glow && !Paper.eink)
+            ValueListenableBuilder(
+              valueListenable: _scrolled,
+              builder: (context, y, glow) => Positioned(top: -y, left: 0, right: 0, height: 400, child: glow!),
+              child: const AccentGlow(),
+            ),
           NotificationListener<ScrollNotification>(
-            onNotification: watchScroll(_edge, after: title?.gone ?? 38),
+            onNotification: (n) {
+              if (n.depth == 0) _scrolled.value = n.metrics.pixels;
+              return watchEdge(n);
+            },
             child: ListView(
               padding: EdgeInsets.fromLTRB(16, pad.top + widget.top, 16, pad.bottom + (bottom == null ? 32 : 96)),
               children: children,
@@ -2196,6 +2220,26 @@ class _TitlePageState extends State<TitlePage> {
               ),
             ),
         ],
+      ),
+    );
+  }
+}
+
+/// Light in the theme's accent, brightest near the top left and gone before its edges.
+class AccentGlow extends StatelessWidget {
+  const AccentGlow({super.key});
+
+  @override
+  Widget build(BuildContext context) {
+    final top = Paper.t.dark ? 0.30 : 0.24;
+    return DecoratedBox(
+      decoration: BoxDecoration(
+        gradient: RadialGradient(
+          center: const Alignment(-0.56, -1),
+          radius: 1,
+          colors: [for (final a in [1, 0.62, 0.22, 0]) Paper.accent.withValues(alpha: top * a)],
+          stops: const [0, 0.32, 0.66, 1],
+        ),
       ),
     );
   }

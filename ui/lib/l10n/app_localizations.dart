@@ -634,12 +634,6 @@ abstract class AppLocalizations {
   /// **'Theme'**
   String get theme;
 
-  /// No description provided for @lightOrDark.
-  ///
-  /// In en, this message translates to:
-  /// **'Light or Dark'**
-  String get lightOrDark;
-
   /// No description provided for @nightInkIsAlwaysDark.
   ///
   /// In en, this message translates to:
