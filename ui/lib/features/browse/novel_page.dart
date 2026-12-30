@@ -1376,7 +1376,7 @@ class _NovelPageState extends State<NovelPage> {
             crossAxisCount: cols,
             crossAxisSpacing: 12,
             mainAxisSpacing: 20,
-            mainAxisExtent: cell * 1.5 + 66,
+            mainAxisExtent: NovelCell.heightFor(context, cell, source: true),
           ),
           itemCount: similar.length,
           itemBuilder: (context, i) => NovelCell(

@@ -1477,7 +1477,7 @@ class _Row extends StatelessWidget {
       ),
       const SizedBox(height: 12),
       SizedBox(
-        height: named ? 236 : 217,
+        height: NovelCell.heightFor(context, 110, source: named),
         child: ListView.separated(
           scrollDirection: Axis.horizontal,
           clipBehavior: Clip.none,
@@ -1601,7 +1601,7 @@ class _GridPage extends StatelessWidget {
                   gridDelegate: FeedGrid(
                     count: picks.length,
                     crossAxisCount: cols,
-                    mainAxisExtent: cell * 1.5 + 50,
+                    mainAxisExtent: NovelCell.heightFor(context, cell),
                   ),
                   itemCount: picks.length,
                   itemBuilder: (context, i) => NovelCell(

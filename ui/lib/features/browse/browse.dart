@@ -858,7 +858,7 @@ class _SourcePageState extends State<SourcePage> {
     final grid = FeedGrid(
       count: _novels.length,
       crossAxisCount: cols,
-      mainAxisExtent: cell * 1.5 + 50,
+      mainAxisExtent: NovelCell.heightFor(context, cell),
     );
     return Scaffold(
       backgroundColor: Paper.bg,
@@ -1491,6 +1491,10 @@ class NovelCell extends StatelessWidget {
 
   /// Touch and hold, with the cell's place on screen for the menu.
   final ValueChanged<Rect>? onHold;
+
+  /// The height of a cell this wide: the cover and two title lines (and the source), at the phone's text size.
+  static double heightFor(BuildContext context, double width, {bool source = false}) =>
+      width * 1.5 + (source ? 12 : 14) + MediaQuery.textScalerOf(context).scale(source ? 54 : 36);
 
   @override
   Widget build(BuildContext context) => GestureDetector(

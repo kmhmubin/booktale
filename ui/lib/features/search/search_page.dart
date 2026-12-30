@@ -723,7 +723,7 @@ class _SearchPageState extends State<SearchPage> {
         ),
       ),
       SizedBox(
-        height: 220,
+        height: NovelCell.heightFor(context, 112),
         child: ListView.separated(
           scrollDirection: Axis.horizontal,
           clipBehavior: Clip.none,
