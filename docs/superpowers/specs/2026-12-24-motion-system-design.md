@@ -3,6 +3,40 @@
 24 Dec 2026. Built from Apple HIG *Motion* (rev. 9 Sep 2025) and Hui Wang, *iOS 26 Motion Design Guide* (Medium,
 Jun 2025). Code: `ui/lib/theme/paper.dart` (`Motion`, `fadeIn`, `fadeScale`, `_Calm`).
 
+**1 Jan 2027: iOS 27 behaviour.** The user dropped the custom tab transitions (fade-through, cross-fade, soft
+travel) and the phone Motion Tuner for what iOS itself does (Apple HIG *Motion*: motion with purpose, none on what
+people do all day, brief and precise, cancellable, optional):
+- **Main tabs switch at once**; only the glass lens under the tab glides to it on a spring with a touch of bounce
+  (`SlidingDrop`, `Motion.pop`, 400 ms), as the iOS 26/27 tab bar does. The tablet sidebar and rail switch at once.
+- **Tablet detail side changes at once**, as an iPad split view does (More, Recent's picked novel).
+- **Pages**: iOS's own push (Cupertino: from the right, old page 1/3 behind with a shadow, edge swipe back). Unchanged.
+- **Sheets, Now Playing**: iOS sheet curve, page behind recedes. Now Playing grows out of the mini player (below).
+- **Menus** grow out of their button from 90% on the `pop` spring (360 ms in, 180 out, easing in), as iOS menus
+  emerge from their glass button.
+- **Curves are springs** (`Spring` in `paper.dart`): `Motion.curve` is SwiftUI's `.smooth` (no bounce),
+  `Motion.pop` bounce 0.22 (about 2% over). Both settled at the animation's end.
+- Reduce Motion: pages fade through (iOS cross-dissolves); everything else stays as below.
+Checked on the test phone 1 Jan: tab content in one frame, lens over about 12 frames; pushes 28 frames, none over 10%.
+
+**1 Jan 2027, later the same day: the user's three choices on top of iOS.**
+- **Main tabs dissolve in 200 ms** (`FadeStack`, `Motion.tabFade`): the old tab is gone by half way, the new one fades
+  in from a quarter on. Both at full at once doubled the titles into a jumble. Glass in a fading tab is drawn solid.
+- **Opening a novel: fade + scale** (`ZoomRoute` + `zoomIn`, 500 ms open / 380 back): paper covers the page under it in
+  the first quarter, then the novel page fades in and grows from 94%. Closing: the novel page fades first, then the
+  paper lifts. The page under holds still (`canTransitionFrom` false): the push's 1/3 slide left showed a dark gap.
+  Edge swipe back still works and shrinks it with the finger. All 8 places that open a novel use `ZoomRoute`.
+- **Now Playing cover morph** (Hero `now-playing-cover`, mini player ↔ big cover): the cover grows out of the mini
+  player and shrinks back into it, also when dragged down. Both covers fly at their own laid-out size, scaled
+  (`nowPlayingShuttle`): a cover decodes at its width, so one resized every frame flew as a blank square. Its path is
+  timed to the sheet's glide (`nowPlayingRect`), not Hero's own curve, which left it lying over the chapter title.
+  Reduce Motion: no flight (`HeroMode`).
+- **Now Playing opens out of the mini player** (Apple Music, `growFrom` in liquid.dart): the page is a card that
+  starts as the bar (`NowPlayingPage.from`, set by the bar's tap), widens to the edges in the first 35% and rises
+  with the glide, rounded until it fills the screen. The page shows in it from 10% to 45%, laid out at full size and
+  pinned to the card's top. Closing and dragging down run it backwards; the card is gone by 6%, so no pale card
+  hangs over the bar in the glide's slow end. Opened without a bar rect, it slides up as before. Reduce Motion: fade.
+Checked frame by frame on the test phone, Reduce Motion on and off.
+
 **Principle: less motion.** Too much transition makes the app tiring and slow to use. Motion only answers "where
 did this come from / where did it go". Everything picks from **3 transitions, 1 curve, 2 lengths**. Nothing
 bounces, nothing flies, nothing loops except loading.
@@ -41,16 +75,45 @@ navigation bar icons turn light over the dark edge.
 |---|---|---|
 | `Motion.tap` | 120 ms | press-down on a control (`Pressable` only) |
 | `Motion.quick` | 180 ms | in-place changes, menus, toasts, switches, segments, small fades, page-turn snap-back |
-| `Motion.drop` | 260 ms | the raised piece under a tab or segment sliding to the next (`SlidingDrop`) |
+| `Motion.drop` | 400 ms | the glass lens under a tab or segment gliding to the next (`SlidingDrop`, `Motion.pop`) |
+| `Motion.menu` | 360 ms | a menu growing out of its button |
 | `Motion.page` | 300 ms | full-screen fades, viewers, scroll jumps, page turn (slide/fade), toolbars rising (`RiseIn`) |
 | `Motion.slide` / `slideBack` | 500 / 380 ms | what crosses the screen: pages, sheets, Now Playing (28 Dec 2026: 300 was over in four frames and read as a jump) |
-| `Motion.curve` | `easeOutCubic` | every entrance and every move |
+| `Motion.curve` | `Spring()` (`.smooth`) | every entrance and every move |
+| `Motion.pop` | `Spring(bounce: 0.22)` | glass that moves: menus' scale, the tab lens |
 | `Motion.exitCurve` | `easeInCubic` | leaving (reverse of fades) |
-| `Motion.glide` / `glideBack` | cubic(0.32, 0.72, 0, 1) | sheets, Now Playing, the page behind them (`sheetStyle`), `SlidingDrop` |
+| `Motion.glide` / `glideBack` | cubic(0.32, 0.72, 0, 1) | sheets, Now Playing, the page behind them (`sheetStyle`) |
 
 Exceptions, on purpose: page **curl** 560 ms (paper physics, `pages.dart`); Golpo's own timing (`golpo.dart`);
 page-turn shaping curves that follow the finger (`pages.dart`). E-ink: every token is 0. Reduce Motion
 (phone or app): pages, menus and sheets cross-fade; loops hold still.
+
+## Motion tuner canvas (31 Dec 2026)
+
+Every value above can be tried on the **Booktale motion tuner** canvas (claude.ai artifact
+`699ceef1-bb35-4387-840b-2a9df8ea8f19`): its Tweaks panel holds one knob per `Motion` token, and its phone, tablet
+and micro demos replay with them. "Apply the motion tuner" = read the canvas's values and set the matching `Motion`
+tokens. Only knobs the app honours are there: the page push keeps Flutter's iOS curve and 1/3 parallax (they live
+inside `CupertinoPageTransitionsBuilder`, with the edge swipe back).
+
+Superseded 1 Jan 2027 (see the top): tab and tablet-detail transitions (`FadeStack`, `Arrive`) and their tokens
+are gone; the canvas's tab knobs no longer apply.
+
+| Token | Value | Use |
+|---|---|---|
+| `Motion.pressScale`, `menuFrom` | 0.97, 0.9 | press shrink; menus and popovers grow from |
+| `Motion.recedeScale`, `recedeRadius` | 0.94, 28 | the page under a sheet or Now Playing |
+
+Page pushes under Reduce Motion fade through (`arriveIn`: paper over the old page, then the new one) (first 60% of
+the slide time); the old cross-fade showed both pages at once and flashed the glass. Stagger (§5) is not built.
+
+Checked on the test phone 31 Dec, both Reduce Motion on and off: page pushes and sheets under 10% per frame.
+
+Select mode, leaving as it came: the select bar sinks back down (`Leaving` in `liquid.dart`, Library, Recent, Novel
+page), the title fades through (`fadeSwap` in `components.dart`, keyed by mode so the count changes in place) and
+Library's Select All row grows and shrinks (`animatedSize`) so the grid slides. A bar slot after a conditional
+sibling needs a key, or Flutter reuses the sibling's element and the bar vanishes. Not done: Update Problems and
+Downloads bars still vanish (other layouts). Exit measured 18 frames, biggest 16% (was 71%).
 
 ## Smooth on slow phones (28 Dec 2026)
 

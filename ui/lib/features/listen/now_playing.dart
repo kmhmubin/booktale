@@ -8,6 +8,7 @@ import 'package:material_ui/material_ui.dart';
 import '../../src/rust/api/library.dart';
 import '../../src/rust/api/tts.dart';
 import '../../theme/components.dart';
+import '../../theme/liquid.dart' show growFrom;
 import '../../theme/paper.dart';
 import '../library/library_page.dart' show BookCover;
 import 'listen.dart';
@@ -17,7 +18,10 @@ import 'voice_page.dart';
 /// the route's own animation, so the page tracks it and the reader behind grows back with it ([Recede]). It doesn't
 /// also push the reader sideways (a page route below would slide left).
 class _UpRoute extends PageRoute<void> {
-  _UpRoute() : super(settings: const RouteSettings(name: Recede.name)); // the reader shrinks back under it
+  _UpRoute(this.from) : super(settings: const RouteSettings(name: Recede.name)); // the reader shrinks back under it
+
+  /// The mini player it grows out of and shrinks back into; null slides up from the bottom.
+  final Rect? from;
 
   /// Tracking a finger: the slide follows it 1:1 (linear), then settles the same way.
   var _dragging = false;
@@ -61,13 +65,14 @@ class _UpRoute extends PageRoute<void> {
     context,
     animation,
     child,
-    () => SlideTransition(
-      position: (_dragging
-              ? animation
-              : CurvedAnimation(parent: animation, curve: Motion.glide, reverseCurve: Motion.glideBack))
-          .drive(Tween(begin: const Offset(0, 1), end: Offset.zero)),
-      child: child,
-    ),
+    () {
+      final a = _dragging
+          ? animation
+          : CurvedAnimation(parent: animation, curve: Motion.glide, reverseCurve: Motion.glideBack);
+      return from != null
+          ? growFrom(context, from!, a, child)
+          : SlideTransition(position: a.drive(Tween(begin: const Offset(0, 1), end: Offset.zero)), child: child);
+    },
   );
 
   /// Let go, it carries on at the finger's speed and settles without a bounce.
@@ -120,11 +125,54 @@ class _UpRoute extends PageRoute<void> {
   }
 }
 
+/// The cover shared by the mini player and Now Playing: it grows from one into the other and shrinks back.
+const nowPlayingCover = 'now-playing-cover';
+
+/// The cover's path in step with the sheet: Hero times its flight with fastOutSlowIn, the sheet glides, and the
+/// cover trailed behind over the chapter title. Undoes Hero's curve, then applies the sheet's (both ways: going back
+/// both are the same curves flipped).
+RectTween nowPlayingRect(Rect? begin, Rect? end) => _AlongSheet(begin: begin, end: end);
+
+class _AlongSheet extends RectTween {
+  _AlongSheet({super.begin, super.end});
+
+  @override
+  Rect? lerp(double t) {
+    var lo = 0.0, hi = 1.0; // u with fastOutSlowIn(u) = t
+    for (var i = 0; i < 18; i++) {
+      final mid = (lo + hi) / 2;
+      Curves.fastOutSlowIn.transform(mid) < t ? lo = mid : hi = mid;
+    }
+    return super.lerp(Motion.glide.transform((lo + hi) / 2));
+  }
+}
+
+/// What flies: both covers, each laid out at its own size and scaled, the big one over the small one. A cover decodes
+/// at its laid-out width, so one resized every frame never finished decoding and flew as a blank square. The small one
+/// is decoded already and shows at once; the big one fades in over it (and is ready at once on the way back).
+Widget nowPlayingShuttle(BuildContext _, Animation<double> _, HeroFlightDirection dir, BuildContext from, BuildContext to) {
+  final push = dir == HeroFlightDirection.push;
+  Widget fixed(BuildContext c) {
+    final size = c.findRenderObject() is RenderBox ? (c.findRenderObject() as RenderBox).size : Size.zero;
+    if (size.isEmpty) return const SizedBox.shrink();
+    return FittedBox(child: SizedBox.fromSize(size: size, child: (c.widget as Hero).child));
+  }
+
+  return Stack(fit: StackFit.expand, children: [fixed(push ? from : to), fixed(push ? to : from)]);
+}
+
 /// Now Playing (Figma 3.38): cover, chapter, progress, controls, Speed / Voice / Sleep Timer / Chapters.
 class NowPlayingPage extends StatefulWidget {
   const NowPlayingPage({super.key});
 
-  static Future<void> open(BuildContext context) => Navigator.of(context).push(_UpRoute());
+  static Future<void> open(BuildContext context) {
+    final at = from;
+    from = null;
+    return Navigator.of(context).push(_UpRoute(at));
+  }
+
+  /// Where the mini player tapped to open it is, set just before [open].
+  static Rect? from;
 
   @override
   State<NowPlayingPage> createState() => _NowPlayingPageState();
@@ -442,16 +490,24 @@ class _NowPlayingPageState extends State<NowPlayingPage> {
                 ] else ...[
                   const Spacer(flex: 2),
                   Center(
-                    child: Container(
-                      width: min(284.0, w - 128),
-                      height: min(284.0, w - 128),
-                      decoration: BoxDecoration(
-                        borderRadius: BorderRadius.circular(14),
-                        boxShadow: const [
-                          BoxShadow(color: Color(0x381F1A14), blurRadius: 40, spreadRadius: -6, offset: Offset(0, 18)),
-                        ],
+                    child: SizedBox.square(
+                      dimension: min(284.0, w - 128),
+                      child: Hero(
+                        // Reduce Motion: no flight, the page fades (HeroMode in the mini player).
+                        tag: nowPlayingCover,
+                        transitionOnUserGestures: true,
+                        createRectTween: nowPlayingRect,
+                        flightShuttleBuilder: nowPlayingShuttle,
+                        child: Container(
+                          decoration: BoxDecoration(
+                            borderRadius: BorderRadius.circular(14),
+                            boxShadow: const [
+                              BoxShadow(color: Color(0x381F1A14), blurRadius: 40, spreadRadius: -6, offset: Offset(0, 18)),
+                            ],
+                          ),
+                          child: BookCover(title: book.title, path: book.coverPath, url: book.coverUrl, radius: 14),
+                        ),
                       ),
-                      child: BookCover(title: book.title, path: book.coverPath, url: book.coverUrl, radius: 14),
                     ),
                   ),
                   const Spacer(flex: 2),

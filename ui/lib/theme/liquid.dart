@@ -146,6 +146,80 @@ class _RiseInState extends State<RiseIn> with SingleTickerProviderStateMixin {
   }
 }
 
+/// Holds a bar that went away (child turned null) long enough to sink back down the way [RiseIn] brought it up.
+/// The tree keeps one shape, shown or leaving, so the bar is not rebuilt (and does not rise again) as it goes.
+class Leaving extends StatefulWidget {
+  const Leaving({super.key, required this.child});
+
+  final Widget? child;
+
+  @override
+  State<Leaving> createState() => _LeavingState();
+}
+
+class _LeavingState extends State<Leaving> with SingleTickerProviderStateMixin {
+  late final _a = AnimationController(vsync: this);
+  Widget? _last;
+  var _n = 0; // a new key each time it comes back, so it rises again
+
+  @override
+  void didUpdateWidget(Leaving old) {
+    super.didUpdateWidget(old);
+    if (widget.child == null && old.child != null) {
+      _last = old.child;
+      _a.duration = Motion.quick;
+      if (_a.duration == Duration.zero || MediaQuery.disableAnimationsOf(context)) {
+        _last = null;
+        return;
+      }
+      _a.forward(from: 0).whenCompleteOrCancel(() {
+        if (mounted && widget.child == null) setState(() => _last = null);
+      });
+    } else if (widget.child != null && old.child == null) {
+      _a.value = 0;
+      _last = null;
+      _n++;
+    }
+  }
+
+  @override
+  void dispose() {
+    _a.dispose();
+    super.dispose();
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final bar = widget.child ?? _last;
+    if (bar == null) return const SizedBox.shrink();
+    final scope = LiquidScope._of(context);
+    return IgnorePointer(
+      ignoring: widget.child == null,
+      child: AnimatedBuilder(
+        animation: _a,
+        builder: (context, child) => Transform.translate(
+          offset: Offset(0, (Motion.exitCurve.transform(_a.value) * (barBottom(context) + 72)).roundToDouble()),
+          child: child,
+        ),
+        // Glass is told of the motion in the same frame, or its rim trails behind.
+        child: KeyedSubtree(
+          key: ValueKey(_n),
+          child: scope == null
+              ? bar
+              : LiquidScope(
+                  on: scope.on,
+                  bars: scope.bars,
+                  moves: Listenable.merge([scope.moves, _a]),
+                  fade: scope.fade,
+                  back: scope.back,
+                  child: bar,
+                ),
+        ),
+      ),
+    );
+  }
+}
+
 /// The [RepaintBoundary] round the whole app: what a menu lies on.
 final liquidPage = GlobalKey();
 
@@ -391,4 +465,246 @@ class RenderLiquid extends RenderProxyBox {
     _shader.dispose();
     super.dispose();
   }
+}
+
+/// The main tabs, as an [IndexedStack] that dissolves in [Motion.tabFade]: the old tab is gone by half way, the new one
+/// fades in from a quarter on. Both at full at once doubled the titles into a jumble. Glass is drawn solid while its
+/// tab fades (glass under an opacity flashes). Every tab stays built, and its widgets keep one shape, so nothing reloads.
+class FadeStack extends StatefulWidget {
+  const FadeStack({super.key, required this.index, required this.children});
+
+  final int index;
+  final List<Widget> children;
+
+  @override
+  State<FadeStack> createState() => _FadeStackState();
+}
+
+class _FadeStackState extends State<FadeStack> with SingleTickerProviderStateMixin {
+  late final _a = AnimationController(vsync: this, value: 1);
+  int? _from;
+
+  @override
+  void didUpdateWidget(FadeStack old) {
+    super.didUpdateWidget(old);
+    if (old.index == widget.index) return;
+    if (Motion.tabFade == Duration.zero) {
+      _from = null;
+      return;
+    }
+    _from = old.index;
+    _a.duration = Motion.tabFade;
+    _a.forward(from: 0).whenComplete(() {
+      if (mounted) setState(() => _from = null);
+    });
+  }
+
+  @override
+  void dispose() {
+    _a.dispose();
+    super.dispose();
+  }
+
+  static const _out = Interval(0, 0.5, curve: Curves.easeOutCubic), _in = Interval(0.25, 1, curve: Curves.easeOutCubic);
+
+  /// How seen tab [i] is now.
+  double _seen(int i) {
+    if (_from == null) return 1;
+    if (i == _from) return 1 - _out.transform(_a.value);
+    return i == widget.index ? _in.transform(_a.value) : 1;
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final scope = LiquidScope._of(context);
+    Widget tab(int i) {
+      final shown = i == widget.index, leaving = i == _from;
+      final c = widget.children[i];
+      return Visibility.maintain(
+        key: ValueKey(i),
+        visible: shown || leaving,
+        child: IgnorePointer(
+          ignoring: !shown,
+          child: AnimatedBuilder(
+            animation: _a,
+            builder: (_, c) => Opacity(opacity: _seen(i), child: c),
+            child: scope == null
+                ? c
+                : AnimatedBuilder(
+                    animation: _a,
+                    child: c,
+                    builder: (_, c) => LiquidScope(
+                    on: scope.on && _seen(i) >= 1,
+                    bars: scope.bars,
+                    moves: scope.moves,
+                    fade: scope.fade,
+                    back: scope.back,
+                    child: c!,
+                  ),
+                  ),
+          ),
+        ),
+      );
+    }
+
+    final n = widget.children.length, from = _from;
+    return Stack(
+      fit: StackFit.expand,
+      children: [
+        for (var i = 0; i < n; i++)
+          if (i != widget.index && i != from) tab(i),
+        tab(widget.index),
+        if (from != null && from < n) tab(from), // on top, fading out
+      ],
+    );
+  }
+}
+
+/// Opening a novel: paper covers the page under it in the first quarter, while the novel page fades in a little later
+/// and grows from [Motion.zoomFrom]; closing plays it back. Two dense pages seen through each other read as a ghost, so
+/// they barely overlap. The page's glass is solid until fully seen (glass under an opacity flashes) and turns live
+/// mid-motion, where the change can't be seen.
+Widget zoomIn(BuildContext context, Animation<double> a, Widget child) {
+  // Closing, the novel page fades first (0.9 to 0.5), then the paper lifts (0.5 to 0.25).
+  final paper = CurvedAnimation(parent: a, curve: const Interval(0, 0.25), reverseCurve: const Interval(0.25, 0.5));
+  final fade = CurvedAnimation(
+    parent: a,
+    curve: const Interval(0.1, 0.5, curve: Curves.easeOut),
+    reverseCurve: const Interval(0.5, 0.9, curve: Curves.easeIn),
+  );
+  final grow = CurvedAnimation(parent: a, curve: Motion.curve, reverseCurve: Motion.exitCurve);
+  final scope = LiquidScope._of(context);
+  return Stack(
+    fit: StackFit.expand,
+    children: [
+      FadeTransition(opacity: paper, child: ColoredBox(color: Paper.bg)),
+      AnimatedBuilder(
+        animation: a,
+        builder: (_, c) => Opacity(
+          opacity: fade.value,
+          child: Transform.scale(scale: Motion.zoomFrom + (1 - Motion.zoomFrom) * grow.value, child: c),
+        ),
+        child: scope == null
+            ? child
+            : AnimatedBuilder(
+                animation: fade,
+                child: child,
+                builder: (_, c) => LiquidScope(
+                  on: scope.on && fade.value >= 1,
+                  bars: scope.bars,
+                  moves: Listenable.merge([scope.moves, a]),
+                  fade: scope.fade,
+                  back: scope.back,
+                  child: c!,
+                ),
+              ),
+      ),
+    ],
+  );
+}
+
+/// Apple Music's player: the page grows out of the mini player at [from]. The card widens to the screen's edges early
+/// and rises with [a]; the page shows in it once it's out of the bar, laid out at full size and pinned to the card's
+/// top. Going back (or pulled down) it shrinks into the bar the same way, and is gone before the slow end of the
+/// glide, so no pale card hangs over the bar. Rounded like a sheet until it fills the
+/// screen. The glass inside is drawn solid while the page fades, as under any opacity.
+Widget growFrom(BuildContext context, Rect from, Animation<double> a, Widget child) {
+  const wide = Interval(0, 0.35, curve: Curves.easeOut), fill = Interval(0.06, 0.25), show = Interval(0.1, 0.45);
+  const square = Interval(0.8, 1);
+  final scope = LiquidScope._of(context);
+  return AnimatedBuilder(
+    animation: a,
+    child: scope == null
+        ? child
+        : AnimatedBuilder(
+            animation: a,
+            child: child,
+            builder: (_, c) => LiquidScope(
+              on: scope.on && a.value >= 1,
+              bars: scope.bars,
+              moves: Listenable.merge([scope.moves, a]),
+              fade: scope.fade,
+              back: scope.back,
+              child: c!,
+            ),
+          ),
+    builder: (context, c) {
+      final t = a.value.clamp(0.0, 1.0), w = wide.transform(t);
+      final size = MediaQuery.sizeOf(context);
+      double to(double x, double y, double by) => x + (y - x) * by;
+      final card = Rect.fromLTRB(
+        to(from.left, 0, w),
+        to(from.top, 0, t),
+        to(from.right, size.width, w),
+        to(from.bottom, size.height, w),
+      );
+      return Stack(
+        children: [
+          Positioned.fromRect(
+            rect: card,
+            child: ClipRRect(
+              borderRadius: BorderRadius.circular(from.shortestSide / 2 * (1 - square.transform(t))),
+              child: ColoredBox(
+                color: Paper.bg.withValues(alpha: fill.transform(t)),
+                child: OverflowBox(
+                  alignment: Alignment.topCenter,
+                  minWidth: size.width,
+                  maxWidth: size.width,
+                  minHeight: size.height,
+                  maxHeight: size.height,
+                  child: Opacity(opacity: show.transform(t), child: c),
+                ),
+              ),
+            ),
+          ),
+        ],
+      );
+    },
+  );
+}
+
+/// Reduce Motion's page change (iOS cross-dissolves there): the page under it fades out to the paper, then this one
+/// fades in; going back plays it in reverse. A paper cover, not opacity, so glass never flashes, and never two pages
+/// seen at once. The page under must still be drawn.
+Widget arriveIn(BuildContext context, Animation<double> a, Widget child) {
+  const split = 0.35;
+  double cover() {
+    final v = a.value;
+    if (v >= 1) return 0;
+    if (v < split) return v / split; // linear: an ease-in put most of it in the last frame
+    return 1 - Motion.curve.transform((v - split) / (1 - split));
+  }
+
+  final scope = LiquidScope._of(context);
+  return Stack(
+    children: [
+      AnimatedBuilder(
+        animation: a,
+        // Not painted while the page under it shows (both ways); 0 or 1 only, so glass never fades.
+        builder: (_, c) => Opacity(opacity: a.value < split ? 0 : 1, child: c),
+        // Glass is told of the motion in the same frame, or its rim trails behind.
+        child: scope == null
+            ? child
+            : LiquidScope(
+                on: scope.on,
+                bars: scope.bars,
+                moves: Listenable.merge([scope.moves, a]),
+                fade: scope.fade,
+                back: scope.back,
+                child: child,
+              ),
+      ),
+      Positioned.fill(
+        child: IgnorePointer(
+          child: AnimatedBuilder(
+            animation: a,
+            builder: (_, _) {
+              final k = cover();
+              return k <= 0 ? const SizedBox.shrink() : ColoredBox(color: Paper.bg.withValues(alpha: k));
+            },
+          ),
+        ),
+      ),
+    ],
+  );
 }

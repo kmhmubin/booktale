@@ -774,7 +774,7 @@ class _SourcePageState extends State<SourcePage> {
 
   Future<void> _openNovel(NovelCard n) async {
     final inLibrary = await Navigator.of(context).push<bool>(
-      MaterialPageRoute(
+      ZoomRoute(
         builder: (_) => NovelPage(source: widget.source, url: n.url, title: n.title, cover: n.cover),
       ),
     );

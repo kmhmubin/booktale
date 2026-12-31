@@ -236,7 +236,7 @@ Future<bool> checkAlreadyInLibrary(
       final from = (await sourcesList()).where((s) => s.id == match.sourceId).firstOrNull;
       if (from != null && context.mounted) {
         await Navigator.of(context).push<void>(
-          MaterialPageRoute(
+          ZoomRoute(
             builder: (_) => NovelPage(source: from, url: match.url, title: title),
           ),
         );

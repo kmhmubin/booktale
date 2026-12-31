@@ -765,7 +765,7 @@ class ForYouViewState extends State<ForYouView> {
 
   Future<void> _open(Pick p) async {
     final inLibrary = await Navigator.of(context).push<bool>(
-      MaterialPageRoute(
+      ZoomRoute(
         builder: (_) => NovelPage(source: p.source, url: p.card.url, title: p.card.title, cover: p.card.cover),
       ),
     );
@@ -1608,7 +1608,7 @@ class _GridPage extends StatelessWidget {
                     key: Key('pick-$i'),
                     novel: picks[i].card,
                     onTap: () => Navigator.of(context).push(
-                      MaterialPageRoute<bool>(
+                      ZoomRoute<bool>(
                         builder: (_) => NovelPage(
                           source: picks[i].source,
                           url: picks[i].card.url,

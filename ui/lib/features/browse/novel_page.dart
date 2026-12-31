@@ -12,6 +12,7 @@ import '../../src/rust/api/library.dart';
 import '../../src/rust/api/sources.dart';
 import '../../src/rust/api/updates.dart'
     show ChapterPattern, NovelSettings, chapterPattern, novelSettings, setNovelNotify;
+import '../../theme/liquid.dart' show Leaving;
 import '../../theme/components.dart';
 import '../../theme/loading_cat.dart';
 import '../../theme/paper.dart';
@@ -1175,7 +1176,7 @@ class _NovelPageState extends State<NovelPage> {
   Future<void> _openSimilar(NovelCard n) async {
     Toast.hide();
     await Navigator.of(context).push<bool>(
-      MaterialPageRoute(
+      ZoomRoute(
         builder: (_) => NovelPage(source: widget.source, url: n.url, title: n.title, cover: n.cover),
       ),
     );
@@ -1295,7 +1296,7 @@ class _NovelPageState extends State<NovelPage> {
     if (to == null || !mounted) return;
     final (source, url) = to;
     Navigator.of(context).pushReplacement(
-      MaterialPageRoute<bool>(
+      ZoomRoute<bool>(
         builder: (_) => NovelPage(source: source, url: url, title: _info?.title ?? widget.title),
       ),
     );
@@ -1517,7 +1518,9 @@ class _NovelPageState extends State<NovelPage> {
         if (_tab == 0) ...[
           SizedBox(
             height: 44,
-            child: _sel != null
+            child: fadeSwap(
+              _sel != null ? 'select' : _query != null ? 'search' : 'tools',
+              _sel != null
                 ? Row(
                     children: [
                       LinkButton(
@@ -1608,6 +1611,7 @@ class _NovelPageState extends State<NovelPage> {
                       ),
                     ],
                   ),
+            ),
           ),
           if (_pattern case final p? when _query == null)
             GestureDetector(
@@ -1944,13 +1948,14 @@ class _NovelPageState extends State<NovelPage> {
                   onMore: _selectMore,
                 ),
               )
-            else if (_sel != null)
+            else
               Positioned(
+                key: const Key('select-bar-slot'),
                 // Tablet: under the chapters panel (Figma T2.1).
                 left: tablet ? 24 + pad.left + 400 + 24 + 12 : 16,
                 right: tablet ? 24 + pad.right + 12 : 16,
                 bottom: barBottom(context),
-                child: SelectBar(
+                child: Leaving(child: _sel == null ? null : SelectBar(
                   count: _sel!.length,
                   onAction: _act,
                   onMore: _selectMore,
@@ -1960,7 +1965,7 @@ class _NovelPageState extends State<NovelPage> {
                     ('unread', 'Mark as Unread', 'check-circle', true, null),
                     ('more', 'More', 'more', true, null),
                   ],
-                ),
+                )),
               ),
             if (_bookId != null && aiOn)
               Positioned(

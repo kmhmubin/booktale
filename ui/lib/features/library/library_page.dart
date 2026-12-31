@@ -12,6 +12,7 @@ import 'package:material_ui/material_ui.dart';
 import '../../spike/spikes_page.dart';
 import '../../src/rust/api/library.dart';
 import '../../src/rust/api/net.dart' show fetchImage;
+import '../../theme/liquid.dart' show Leaving;
 import '../../theme/components.dart';
 import '../../theme/loading_cat.dart';
 import '../../theme/golpo.dart';
@@ -784,10 +785,13 @@ class _LibraryPageState extends State<LibraryPage> {
                             child: Column(
                               crossAxisAlignment: CrossAxisAlignment.start,
                               children: [
-                                Text(
-                                  _sel == null ? 'Library' : '${_sel!.length} Selected',
-                                  key: const Key('library-title'),
-                                  style: Txt.largeTitle,
+                                fadeSwap(
+                                  _sel == null,
+                                  Text(
+                                    _sel == null ? 'Library' : '${_sel!.length} Selected',
+                                    key: const Key('library-title'),
+                                    style: Txt.largeTitle,
+                                  ),
                                 ),
                                 // Figma 1.12: the active Show filter under the title, with a way back.
                                 if (filtered && _sel == null && books?.isEmpty != true) // empty: the page says it
@@ -815,9 +819,14 @@ class _LibraryPageState extends State<LibraryPage> {
                   ),
                 ),
                 if (showChips) SliverToBoxAdapter(child: _chips()),
-                if (_sel != null && books != null)
-                  SliverToBoxAdapter(
-                    child: Padding(
+                // Always there, so the grid slides when Select All comes and goes instead of jumping.
+                SliverToBoxAdapter(
+                  child: animatedSize(
+                    duration: Motion.quick,
+                    alignment: Alignment.topCenter,
+                    child: _sel == null || books == null
+                        ? const SizedBox(width: double.infinity)
+                        : Padding(
                       padding: EdgeInsets.fromLTRB(_side, 12, _side, 0),
                       child: Align(
                         alignment: Alignment.centerLeft,
@@ -839,6 +848,7 @@ class _LibraryPageState extends State<LibraryPage> {
                       ),
                     ),
                   ),
+                ),
                 if (books == null)
                   const SliverFillRemaining(child: SizedBox())
                 else if (books.isEmpty)
@@ -898,12 +908,12 @@ class _LibraryPageState extends State<LibraryPage> {
             ),
           ),
           if (_sel != null) Positioned(left: 0, right: 0, bottom: 0, height: 150 + bottom, child: const BottomFade()),
-          if (_sel != null)
-            Positioned(
+          Positioned(
+              key: const Key('select-bar-slot'), // keyed: the BottomFade before it comes and goes
               left: 16,
               right: 16,
               bottom: barBottom(context),
-              child: SelectBar(
+              child: Leaving(child: _sel == null ? null : SelectBar(
                 count: _sel!.length,
                 onAction: _act,
                 onMore: _selectMore,
@@ -915,7 +925,7 @@ class _LibraryPageState extends State<LibraryPage> {
                   ('remove', 'Remove', 'delete', true, Paper.danger),
                   ('more', 'More', 'more', true, null),
                 ],
-              ),
+              )),
             ),
           if (!_hidden && _sel == null && _broken.isNotEmpty)
             Positioned(
@@ -1345,7 +1355,7 @@ Future<void> openBook(BuildContext context, BookItem book, {bool reader = false}
   }
   if (!context.mounted) return;
   await Navigator.of(context).push(
-    MaterialPageRoute<void>(
+    ZoomRoute<void>(
       builder: (_) => source != null && url != null
           ? NovelPage(source: source, url: url, title: book.title, cover: book.coverUrl, book: book)
           // ponytail: a novel whose source was uninstalled still opens in the reader with its saved chapters.

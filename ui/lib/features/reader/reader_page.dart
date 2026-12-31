@@ -2658,10 +2658,16 @@ class NowPlayingBar extends StatelessWidget {
     final p = Palette.of(context);
     return GestureDetector(
       key: const Key('now-playing'),
-      onTap: onOpen,
+      onTap: () => _open(context),
       onLongPress: onHold == null ? null : () => onHold!(rectOf(context)),
       child: _bar(context, p),
     );
+  }
+
+  /// Now Playing grows out of the bar ([NowPlayingPage.from]).
+  void _open(BuildContext context) {
+    NowPlayingPage.from = rectOf(context);
+    onOpen();
   }
 
   Widget _bar(BuildContext context, Palette p) {
@@ -2677,7 +2683,17 @@ class NowPlayingBar extends StatelessWidget {
             children: [
               SizedBox.square(
                 dimension: 40,
-                child: BookCover(title: book.title, path: book.coverPath, url: book.coverUrl, radius: 10),
+                // Grows into Now Playing's cover and shrinks back into here (iOS's player).
+                child: HeroMode(
+                  enabled: !MediaQuery.disableAnimationsOf(context), // Reduce Motion: the cover doesn't fly
+                  child: Hero(
+                  tag: nowPlayingCover,
+                  transitionOnUserGestures: true,
+                  createRectTween: nowPlayingRect,
+                  flightShuttleBuilder: nowPlayingShuttle,
+                  child: BookCover(title: book.title, path: book.coverPath, url: book.coverUrl, radius: 10),
+                ),
+                ),
               ),
               const SizedBox(width: 12),
               Expanded(
@@ -2708,7 +2724,7 @@ class NowPlayingBar extends StatelessWidget {
                 icon: 'chev-right',
                 size: 22,
                 label: l10n.nowPlaying,
-                onTap: onOpen,
+                onTap: () => _open(context),
               ),
             ],
           ),

@@ -174,7 +174,10 @@ class _ProblemsPageState extends State<ProblemsPage> {
               children: [
                 Padding(
                   padding: const EdgeInsets.only(left: 2),
-                  child: Text(_sel == null ? 'Update Problems' : '${_sel!.length} Selected', style: Txt.largeTitle),
+                  child: fadeSwap(
+                    _sel == null,
+                    Text(_sel == null ? 'Update Problems' : '${_sel!.length} Selected', style: Txt.largeTitle),
+                  ),
                 ),
                 const SizedBox(height: 6),
                 Padding(

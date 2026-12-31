@@ -11,6 +11,7 @@ import '../../theme/loading_cat.dart';
 import '../../theme/golpo.dart';
 import '../more/downloads_page.dart' show startDownloads;
 import '../../src/rust/api/downloads.dart' show downloadQueue, QueueRow;
+import '../../theme/liquid.dart' show Leaving;
 import '../../theme/paper.dart';
 import '../../src/rust/api/sources.dart' show SourceFailure, SourceProblem;
 import '../library/library_page.dart' show BookCover, libraryChanged, openBook;
@@ -690,7 +691,7 @@ class RecentPageState extends State<RecentPage> {
           children: [
             Padding(
               padding: const EdgeInsets.only(left: 4, right: 56),
-              child: Text(_sel == null ? 'Recent' : '${_sel!.length} Selected', style: Txt.largeTitle),
+              child: fadeSwap(_sel == null, Text(_sel == null ? 'Recent' : '${_sel!.length} Selected', style: Txt.largeTitle)),
             ),
             const SizedBox(height: 2),
             if (_new == null || _subtitle.isNotEmpty) // not read yet: keeps its place
@@ -862,24 +863,28 @@ class RecentPageState extends State<RecentPage> {
               bottom: barBottom(context) + barHeight + 8,
               child: _PausedNotice(onFix: _keepChecking),
             ),
-          if (_sel != null) ...[
+          if (_sel != null)
             Positioned(left: 0, right: 0, bottom: 0, height: 150 + pad.bottom, child: const BottomFade()),
-            Positioned(
-              left: 16,
-              right: 16,
-              bottom: barBottom(context),
-              child: SelectBar(
-                count: _sel!.length,
-                onAction: _selectAct,
-                onMore: (_) {},
-                items: [
-                  ('download', 'Download', 'download', _selected.any((c) => !c.downloaded), null),
-                  ('read', 'Mark as Read', 'tick', true, null),
-                  ('bookmark', 'Bookmark', 'bookmark', true, null),
-                ],
-              ),
+          Positioned(
+            key: const Key('select-bar-slot'), // keyed: the BottomFade before it comes and goes
+            left: 16,
+            right: 16,
+            bottom: barBottom(context),
+            child: Leaving(
+              child: _sel == null
+                  ? null
+                  : SelectBar(
+                      count: _sel!.length,
+                      onAction: _selectAct,
+                      onMore: (_) {},
+                      items: [
+                        ('download', 'Download', 'download', _selected.any((c) => !c.downloaded), null),
+                        ('read', 'Mark as Read', 'tick', true, null),
+                        ('bookmark', 'Bookmark', 'bookmark', true, null),
+                      ],
+                    ),
             ),
-          ],
+          ),
         ],
       ),
     );

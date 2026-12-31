@@ -224,7 +224,7 @@ class _HomeShellState extends State<HomeShell> with WidgetsBindingObserver {
             padding: EdgeInsets.only(bottom: mini == null ? 0 : _miniSpace),
             child: NotificationListener<ScrollUpdateNotification>(
               onNotification: _watchBar,
-              child: IndexedStack(
+              child: FadeStack(
               index: _tab,
               children: [
                 LibraryPage(hiddenShelf: _hiddenShelf, selecting: _selecting),
@@ -471,7 +471,7 @@ class _HomeShellState extends State<HomeShell> with WidgetsBindingObserver {
                 child: MediaQuery.removePadding(
                   context: context,
                   removeLeft: true,
-                  child: IndexedStack(
+                  child: FadeStack(
                     index: _tab,
                     children: [
                       LibraryPage(hiddenShelf: _hiddenShelf, selecting: _selecting),

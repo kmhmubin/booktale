@@ -1,4 +1,4 @@
-import 'dart:math' show min;
+import 'dart:math' show cos, exp, min, sin, sqrt;
 
 import 'package:cupertino_ui/cupertino_ui.dart' show CupertinoPageTransitionsBuilder;
 import 'package:flutter/foundation.dart' show TargetPlatform, ValueListenable, defaultTargetPlatform;
@@ -6,7 +6,7 @@ import 'package:flutter/rendering.dart' show RenderProxyBox;
 import 'package:flutter/services.dart' show SystemUiOverlayStyle;
 import 'package:material_ui/material_ui.dart';
 
-import 'liquid.dart' show LiquidPage;
+import 'liquid.dart' show LiquidPage, arriveIn, zoomIn;
 import 'look.dart' show barStyle;
 
 /// Backdrop blur (frosted glass) only on iOS. On Android, blurred bars over scrolling content dropped a quarter of
@@ -333,23 +333,62 @@ abstract final class Motion {
   /// In-place changes, menus, toasts, small fades.
   static Duration get quick => motion(180);
 
-  /// The raised piece under a tab or segment, sliding to the next.
-  static Duration get drop => motion(260);
+  /// The glass piece under the chosen tab or segment, gliding to the next (the iOS 26 tab bar's lens).
+  static Duration get drop => motion(400);
 
   /// Full-screen views that fade, scroll jumps.
   static Duration get page => motion(300);
 
-  /// What crosses the screen: pages from the right, sheets and Now Playing from below. Their curves cover most of the
-  /// way at once, so in 300 a slide was over in four frames and read as a jump. Closing is quicker.
+  /// What crosses the screen: pages from the right (iOS's own push, Cupertino), sheets and Now Playing from below.
+  /// Closing is quicker.
   static Duration get slide => motion(500);
   static Duration get slideBack => motion(380);
 
-  static const curve = Curves.easeOutCubic;
+  /// A menu growing out of its button, on a [pop] spring.
+  static Duration get menu => motion(360);
+
+  /// Main tabs dissolve, quick as an in-page change (the user's 200 ms); the lens glides meanwhile. The tablet's
+  /// detail side changes at once, as in an iPad split view.
+  static Duration get tabFade => motion(200);
+
+  /// Opening a novel (a full page of many parts): it grows from this and fades in, over [slide] (the user's 300-500).
+  static const zoomFrom = 0.94;
+
+  /// A pressed control shrinks to this; a menu grows from this; the page under a sheet shrinks to [recedeScale].
+  static const pressScale = 0.97;
+  static const menuFrom = 0.9;
+  static const recedeScale = 0.94;
+  static const recedeRadius = 28.0;
+
+  /// SwiftUI's `.smooth`: a spring with no bounce. Everything in place.
+  static const curve = Spring();
   static const exitCurve = Curves.easeInCubic;
+
+  /// SwiftUI's `.snappy`-to-`.bouncy` range: a touch of bounce, for glass that moves (menus, the tab lens).
+  static const pop = Spring(bounce: 0.22);
 
   /// Sheets: off at once, a long soft landing (the iOS sheet's). [glideBack] is the same going down.
   static const glide = Cubic(0.32, 0.72, 0, 1);
   static final glideBack = glide.flipped;
+}
+
+/// An Apple spring (SwiftUI's bounce, from rest) as a curve over the animation's whole length, settled at its end.
+/// bounce 0 is critically damped; 0.22 overshoots about 2%.
+class Spring extends Curve {
+  const Spring({this.bounce = 0});
+
+  final double bounce;
+
+  @override
+  double transformInternal(double t) {
+    final z = 1 - bounce; // damping ratio
+    if (z >= 1) {
+      const w = 9.23; // (1 + w)e^-w = 0.1% left at the end
+      return 1 - (1 + w * t) * exp(-w * t);
+    }
+    final zw = 7.6, wd = zw / z * sqrt(1 - z * z); // envelope down to 0.05% at the end
+    return 1 - exp(-zw * t) * (cos(wd * t) + zw / wd * sin(wd * t));
+  }
 }
 
 /// Pages, sheets and menus come and go in even steps. A new page takes a slow phone 60 to 200 ms to build and draw, and
@@ -408,13 +447,18 @@ Widget fadeIn(Animation<double> a, Widget child) => FadeTransition(
 
 /// Transition 2, fade + scale: for what comes from a spot or takes focus (menus grow from their button, the note
 /// editor, the chapter overview). [from] above 1 zooms out into place.
-Widget fadeScale(Animation<double> a, Widget child, {Alignment alignment = Alignment.center, double from = 0.95}) {
+Widget fadeScale(
+  Animation<double> a,
+  Widget child, {
+  Alignment alignment = Alignment.center,
+  double from = Motion.menuFrom,
+}) {
   final c = CurvedAnimation(parent: a, curve: Motion.curve, reverseCurve: Motion.exitCurve);
   return FadeTransition(
     opacity: c,
     child: ScaleTransition(
       alignment: alignment,
-      scale: Tween(begin: from, end: 1.0).animate(c),
+      scale: Tween(begin: from, end: 1.0).animate(CurvedAnimation(parent: a, curve: Motion.pop, reverseCurve: Motion.exitCurve)),
       child: child,
     ),
   );
@@ -550,9 +594,9 @@ class _RecedingState extends State<_Receding> {
             child: ColoredBox(
               color: t > 0 ? const Color(0xFF000000) : const Color(0x00000000),
               child: Transform.scale(
-                scale: 1 - 0.06 * t,
+                scale: 1 - (1 - Motion.recedeScale) * t,
                 child: ClipRRect(
-                  borderRadius: BorderRadius.circular(28 * t),
+                  borderRadius: BorderRadius.circular(Motion.recedeRadius * t),
                   clipBehavior: t > 0 ? Clip.antiAlias : Clip.none,
                   child: child,
                 ),
@@ -594,6 +638,18 @@ class NoFlingPhysics extends ClampingScrollPhysics {
       super.createBallisticSimulation(position, 0);
 }
 
+/// Route settings for a page that opens with fade + scale instead of the slide (the novel page).
+const zoomed = RouteSettings(name: 'zoom');
+
+/// A page that grows and fades in over the one under it (the novel page). The page under holds still: the push's 1/3
+/// slide left would show a dark gap beside the page fading in.
+class ZoomRoute<T> extends MaterialPageRoute<T> {
+  ZoomRoute({required super.builder}) : super(settings: zoomed);
+
+  @override
+  bool canTransitionFrom(TransitionRoute<dynamic> previousRoute) => false;
+}
+
 /// A route's own transition under the motion settings: Reduce Motion (phone or app) cross-fades instead of
 /// [full]; on E-ink the route has no length (see [motion]), so nothing moves at all.
 Widget calm(BuildContext context, Animation<double> a, Widget child, Widget Function() full) =>
@@ -617,8 +673,22 @@ class _Calm extends PageTransitionsBuilder {
     Animation<double> animation,
     Animation<double> secondaryAnimation,
     Widget child,
-  ) => MediaQuery.disableAnimationsOf(context)
-      ? FadeTransition(opacity: animation, child: LiquidPage(child: child))
+  ) => route.settings.name == zoomed.name && !MediaQuery.disableAnimationsOf(context)
+      // Opening a novel: fade + scale (zoomIn). Cupertino still runs for the page leaving under the next one, and for
+      // the edge swipe back, which now shrinks and fades it with the finger.
+      ? _Receding(
+          route: route,
+          child: const CupertinoPageTransitionsBuilder().buildTransitions(
+            route,
+            context,
+            kAlwaysCompleteAnimation,
+            secondaryAnimation,
+            LiquidPage(coming: animation, leaving: secondaryAnimation, child: Builder(builder: (c) => zoomIn(c, animation, child))),
+          ),
+        )
+      : MediaQuery.disableAnimationsOf(context)
+      // Reduce Motion: fade-through, done in the first 60% (about 300 ms); a cross-fade showed both pages at once.
+      ? arriveIn(context, CurvedAnimation(parent: animation, curve: const Interval(0, 0.6), reverseCurve: const Interval(0.4, 1)), LiquidPage(child: child))
       : _Receding(
           route: route,
           child: const CupertinoPageTransitionsBuilder().buildTransitions(

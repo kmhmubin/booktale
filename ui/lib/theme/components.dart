@@ -97,7 +97,7 @@ class _PressableState extends State<Pressable> {
       onTapCancel: live ? () => _hold(false) : null,
       child: fill == null
           ? AnimatedScale(
-              scale: _down && !still ? (widget.glass ? 0.94 : 0.97) : 1,
+              scale: _down && !still ? (widget.glass ? 0.94 : Motion.pressScale) : 1,
               duration: d,
               curve: Motion.curve,
               child: AnimatedOpacity(opacity: _down && !widget.glass ? 0.7 : 1, duration: d, curve: Motion.curve, child: widget.child),
@@ -150,6 +150,19 @@ Widget animatedSize({required Duration duration, required Widget child, Alignmen
     duration == Duration.zero
     ? child
     : AnimatedSize(duration: duration, curve: Motion.curve, alignment: alignment, child: child);
+
+/// Swaps [child] with a quick fade when [mode] changes, such as a title going to "3 Selected" and back.
+/// Keyed by the mode, not the text, so a count changes in place. Text only: a fade over glass flashes it.
+Widget fadeSwap(Object mode, Widget child, {AlignmentGeometry alignment = AlignmentDirectional.centerStart}) =>
+    AnimatedSwitcher(
+      duration: Motion.quick,
+      // Fade-through: the old text is gone by half way, the new one comes in after it; a cross-fade ghosted.
+      switchInCurve: const Interval(0.35, 1, curve: Motion.curve),
+      switchOutCurve: const Interval(0.5, 1),
+      layoutBuilder: (current, previous) =>
+          Stack(alignment: alignment, children: [...previous, ?current]),
+      child: KeyedSubtree(key: ValueKey(mode), child: child),
+    );
 
 /// Shadows round a shape but not under it, where clear glass would show them.
 class _OuterShadow extends CustomPainter {
@@ -714,7 +727,7 @@ class SlidingDrop extends StatelessWidget {
   @override
   Widget build(BuildContext context) => AnimatedAlign(
     duration: MediaQuery.disableAnimationsOf(context) ? Duration.zero : Motion.drop,
-    curve: Motion.glide,
+    curve: Motion.pop,
     alignment: AlignmentDirectional(count < 2 ? 0 : index / (count - 1) * 2 - 1, 0),
     child: FractionallySizedBox(
       widthFactor: 1 / count,
@@ -1067,7 +1080,7 @@ Future<T?> showPopover<T>(
       opaque: false,
       barrierDismissible: true,
       barrierColor: dim ? palette.dim : const Color(0x00000000),
-      transitionDuration: Motion.quick,
+      transitionDuration: Motion.menu,
       reverseTransitionDuration: Motion.quick,
       pageBuilder: (context, a, _) => PaletteScope(
         palette: palette,
@@ -1174,7 +1187,8 @@ Widget _menuMotion(BuildContext context, Animation<double>? a, ui.Image? back, A
   final c = CurvedAnimation(parent: a, curve: Motion.curve, reverseCurve: Motion.exitCurve);
   return ScaleTransition(
     alignment: origin,
-    scale: Tween(begin: still ? 1.0 : 0.95, end: 1.0).animate(c),
+    scale: Tween(begin: still ? 1.0 : Motion.menuFrom, end: 1.0)
+        .animate(CurvedAnimation(parent: a, curve: Motion.pop, reverseCurve: Motion.exitCurve)),
     child: LiquidScope(on: true, fade: c, back: back, child: child),
   );
 }
