@@ -683,6 +683,10 @@ void main() {
         await tester.pump(const Duration(milliseconds: 100));
       }
     }
+    // Frames here run the clock slower than they say: going back into the cover takes more of them.
+    for (var f = 0; f < 60 && find.byType(NovelPage).evaluate().isNotEmpty; f++) {
+      await tester.pump(const Duration(milliseconds: 100));
+    }
     expect(find.byType(NovelPage), findsNothing);
     // Browse scrolled down shrinks the tab bar (Figma 1.2); a tap opens it again.
     if (find.byKey(const Key('tab-mini')).evaluate().isNotEmpty) {
@@ -959,7 +963,7 @@ void main() {
     expect(await updatesChecked(), isNotNull);
     await tester.tap(find.text('History'));
     await tester.pumpAndSettle();
-    expect(find.descendant(of: find.byType(ListView).first, matching: find.text(title)), findsOneWidget);
+    expect(find.descendant(of: find.byKey(Key('history-$id')), matching: find.text(title)), findsOneWidget);
     expect(find.text('Today'), findsOneWidget);
 
     // History actions (Figma 4.20–4.25): pause shows the banner, Resume ends it; hold a row, Remove, Undo.

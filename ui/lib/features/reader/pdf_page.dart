@@ -647,7 +647,7 @@ class _PdfReaderPageState extends State<PdfReaderPage> {
       );
     }
     final ground = _ground;
-    if (navFadeColor.value != ground) {
+    if (!ZoomRoute.lifting(context, ground) && navFadeColor.value != ground) {
       WidgetsBinding.instance.addPostFrameCallback((_) {
         if (mounted) navFadeColor.value = ground;
       });

@@ -640,7 +640,8 @@ class RecentPageState extends State<RecentPage> {
   Future<void> _read(BookItem book, [int? chapter]) async {
     Toast.hide();
     await Navigator.of(context).push(
-      MaterialPageRoute<void>(
+      ZoomRoute<void>(
+        book: book.title,
         builder: (_) => readerFor(book, startChapter: chapter),
       ),
     );

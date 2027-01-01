@@ -15,6 +15,7 @@ import '../../src/rust/api/updates.dart'
 import '../../theme/liquid.dart' show Leaving;
 import '../../theme/components.dart';
 import '../../theme/loading_cat.dart';
+import '../../theme/cover_zoom.dart';
 import '../../theme/paper.dart';
 import '../../theme/swipe_tabs.dart';
 import '../library/library_page.dart' show BookCover, libraryChanged;
@@ -100,19 +101,25 @@ class _NovelPageState extends State<NovelPage> {
 
   /// The page's slide in. Data that lands while it runs (the saved copy, chapters, settings: two or three loads)
   /// changes the fields at once but rebuilds once the slide ends: those mid-slide rebuilds cost the open a frame.
+  /// Opening out of its cover, it rebuilds while the details are still covered, so they come in whole.
   Animation<double>? _slide;
+  var _covered = false;
   var _held = false;
 
   @override
   void didChangeDependencies() {
     super.didChangeDependencies();
-    _slide = ModalRoute.of(context)?.animation;
+    final route = ModalRoute.of(context);
+    _slide = route?.animation;
+    _covered = route is ZoomRoute && route.lift != null;
   }
 
   @override
   void setState(VoidCallback fn) {
     final a = _slide;
-    if (a == null || a.isCompleted || a.isDismissed) return super.setState(fn);
+    if (a == null || a.isCompleted || a.isDismissed || (_covered && a.isForwardOrCompleted && a.value < CoverZoom.covered)) {
+      return super.setState(fn);
+    }
     fn();
     if (_held) return;
     _held = true;
@@ -1189,6 +1196,7 @@ class _NovelPageState extends State<NovelPage> {
     Toast.hide();
     await Navigator.of(context).push<bool>(
       ZoomRoute(
+        book: n.title,
         builder: (_) => NovelPage(source: widget.source, url: n.url, title: n.title, cover: n.cover),
       ),
     );

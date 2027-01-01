@@ -712,6 +712,7 @@ class _SearchPageState extends State<SearchPage> {
                 onHold: (r) => showCoverMenu(context, s, n, r, _markResult),
                 onTap: () => Navigator.of(context).push(
                   ZoomRoute<void>(
+                    book: n.title,
                     builder: (_) => NovelPage(source: s, url: n.url, title: n.title, cover: n.cover),
                   ),
                 ),

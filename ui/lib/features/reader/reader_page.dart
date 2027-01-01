@@ -361,14 +361,14 @@ class _ReaderPageState extends State<ReaderPage> with SingleTickerProviderStateM
     }
     // Figma 3.2: say where reading resumed, with a way back to the chapter start.
     if (mounted && _ready && start == null && pos != null && pos.paragraphIndex > 0) {
-      Toast.show(
+      _afterSlide(() => Toast.show(
         context,
         'Resumed at ${(pos.fraction * 100).round()}%',
         icon: 'history',
         action: l10n.startOfChapter,
         undo: () => _open(c, 0),
         bottom: 28,
-      );
+      ));
     }
   }
 
@@ -1832,7 +1832,7 @@ class _ReaderPageState extends State<ReaderPage> with SingleTickerProviderStateM
         : look.paper == null
         ? look.bg
         : Color.alphaBlend(look.paper!.edge.withValues(alpha: look.paper!.edge.a / 2), look.bg);
-    if (navFadeColor.value != foot) {
+    if (!ZoomRoute.lifting(context, foot) && navFadeColor.value != foot) {
       WidgetsBinding.instance.addPostFrameCallback((_) {
         if (mounted) navFadeColor.value = foot;
       });
@@ -1842,6 +1842,12 @@ class _ReaderPageState extends State<ReaderPage> with SingleTickerProviderStateM
       // Closing the book (✕ or back) shows this sitting's card first (words, time, speed, focus).
       canPop: _leaving || !_session.worthShowing,
       onPopInvokedWithResult: (didPop, _) async {
+        if (didPop) {
+          // Its button works in here only. And the bars come back while the page still covers the one under it, which
+          // moves down for them: once closed, that was a hop.
+          Toast.hide();
+          SystemChrome.setEnabledSystemUIMode(SystemUiMode.edgeToEdge);
+        }
         if (didPop || _leaving) return;
         _leaving = true;
         await showSessionCard(context, _session);

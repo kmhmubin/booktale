@@ -603,6 +603,24 @@ Widget zoomIn(BuildContext context, Animation<double> a, Widget child) {
   );
 }
 
+/// [child] with its glass drawn solid until [live]: glass under an opacity or a moving clip flashes.
+Widget glassWhen(BuildContext context, Listenable by, bool Function() live, Widget child) {
+  final scope = LiquidScope._of(context);
+  if (scope == null) return child;
+  return AnimatedBuilder(
+    animation: by,
+    child: child,
+    builder: (_, c) => LiquidScope(
+      on: scope.on && live(),
+      bars: scope.bars,
+      moves: scope.moves,
+      fade: scope.fade,
+      back: scope.back,
+      child: c!,
+    ),
+  );
+}
+
 /// Apple Music's player: the page grows out of the mini player at [from]. The card widens to the screen's edges early
 /// and rises with [a]; the page shows in it once it's out of the bar, laid out at full size and pinned to the card's
 /// top. Going back (or pulled down) it shrinks into the bar the same way, and is gone before the slow end of the

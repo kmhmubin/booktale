@@ -25,6 +25,13 @@ Checked on the test phone 1 Jan: tab content in one frame, lens over about 12 fr
   the first quarter, then the novel page fades in and grows from 94%. Closing: the novel page fades first, then the
   paper lifts. The page under holds still (`canTransitionFrom` false): the push's 1/3 slide left showed a dark gap.
   Edge swipe back still works and shrinks it with the finger. All 8 places that open a novel use `ZoomRoute`.
+- **Opening a book grows out of its cover** (`CoverZoom`, later on 1 Jan, from a reference the user sent; replaces the
+  fade + scale wherever the tapped cover is on screen): the page is a card that starts as the cover and grows on the
+  `curve` spring (`lift` 800 ms, `liftBack` 650). The cover fills the card, fades to blank paper, and the page comes in
+  on that, the same for a book page and the reader (a first version flew the cover to its place on the book page; the
+  user found it off beside the reader's). Closing plays it back,
+  into the cover's place now. `BookCover` registers itself and `ZoomRoute(book:)` finds the one tapped; with none in
+  sight the fade + scale stays. Same on desktop. Reduce Motion: fade.
 - **Now Playing cover morph** (Hero `now-playing-cover`, mini player ↔ big cover): the cover grows out of the mini
   player and shrinks back into it, also when dragged down. Both covers fly at their own laid-out size, scaled
   (`nowPlayingShuttle`): a cover decodes at its width, so one resized every frame flew as a blank square. Its path is

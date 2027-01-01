@@ -6,6 +6,7 @@ import 'package:flutter/rendering.dart' show RenderProxyBox;
 import 'package:flutter/services.dart' show SystemUiOverlayStyle;
 import 'package:material_ui/material_ui.dart';
 
+import 'cover_zoom.dart';
 import 'liquid.dart' show LiquidPage, arriveIn, zoomIn;
 import 'look.dart' show barStyle;
 
@@ -349,6 +350,11 @@ abstract final class Motion {
   static Duration get slide => motion(500);
   static Duration get slideBack => motion(380);
 
+  /// A book opening out of its cover ([CoverZoom]): [curve] is nine tenths there by 40% of this, the rest is the
+  /// soft landing the user picked.
+  static Duration get lift => motion(800);
+  static Duration get liftBack => motion(650);
+
   /// A menu growing out of its button, on a [pop] spring.
   static Duration get menu => motion(360);
 
@@ -649,7 +655,31 @@ const zoomed = RouteSettings(name: 'zoom');
 /// A page that grows and fades in over the one under it (the novel page). The page under holds still: the push's 1/3
 /// slide left would show a dark gap beside the page fading in.
 class ZoomRoute<T> extends MaterialPageRoute<T> {
-  ZoomRoute({required super.builder}) : super(settings: zoomed);
+  /// Opens out of [book]'s cover where it was tapped, when that is on screen ([CoverZoom]); else it grows in place.
+  ZoomRoute({String? book, required super.builder})
+    : lift = book == null || Paper.eink ? null : CoverLift.of(book),
+      super(settings: zoomed);
+
+  final CoverLift? lift;
+
+  /// The colour of the page inside, when it isn't [Paper.bg] (the reader's paper).
+  Color? paper;
+
+  /// Tells the route [context]'s page is on its [paper]. True while it is still opening or closing out of a cover.
+  static bool lifting(BuildContext context, Color paper) {
+    final route = ModalRoute.of(context);
+    if (route is! ZoomRoute || !route._lifts) return false;
+    route.paper = paper;
+    return route.animation!.isAnimating;
+  }
+
+  bool get _lifts => lift != null && !MediaQuery.disableAnimationsOf(navigator!.context);
+
+  @override
+  Duration get transitionDuration => _lifts ? Motion.lift : super.transitionDuration;
+
+  @override
+  Duration get reverseTransitionDuration => _lifts ? Motion.liftBack : super.reverseTransitionDuration;
 
   @override
   bool canTransitionFrom(TransitionRoute<dynamic> previousRoute) => false;
@@ -688,7 +718,14 @@ class _Calm extends PageTransitionsBuilder {
             context,
             kAlwaysCompleteAnimation,
             secondaryAnimation,
-            LiquidPage(coming: animation, leaving: secondaryAnimation, child: Builder(builder: (c) => zoomIn(c, animation, child))),
+            LiquidPage(
+              coming: animation,
+              leaving: secondaryAnimation,
+              child: switch (route) {
+                ZoomRoute(:final lift?) => CoverZoom(route: route, lift: lift, child: child),
+                _ => Builder(builder: (c) => zoomIn(c, animation, child)),
+              },
+            ),
           ),
         )
       : MediaQuery.disableAnimationsOf(context)

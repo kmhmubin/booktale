@@ -16,6 +16,7 @@ import '../../theme/liquid.dart' show Leaving;
 import '../../theme/components.dart';
 import '../../theme/loading_cat.dart';
 import '../../theme/golpo.dart';
+import '../../theme/cover_zoom.dart';
 import '../../theme/paper.dart';
 import '../../src/rust/api/sources.dart';
 import '../../src/rust/api/updates.dart' show UpdateProblemItem, updateProblems;
@@ -1246,11 +1247,19 @@ class BookCover extends StatelessWidget {
   final double radius;
 
   @override
-  Widget build(BuildContext context) {
+  Widget build(BuildContext context) =>
+      ZoomCover(
+        title: title,
+        radius: radius,
+        picture: Builder(builder: (c) => _cover(c, 0)),
+        child: Builder(builder: (c) => _cover(c, radius)),
+      );
+
+  Widget _cover(BuildContext context, double radius) {
     final path = this.path;
     final r = BorderRadius.circular(radius);
     return DecoratedBox(
-      decoration: BoxDecoration(borderRadius: r, boxShadow: Paper.coverShadow),
+      decoration: BoxDecoration(borderRadius: r, boxShadow: radius == 0 ? null : Paper.coverShadow),
       child: ClipRRect(
         borderRadius: r,
         child: LayoutBuilder(
@@ -1353,14 +1362,16 @@ Future<void> openBook(BuildContext context, BookItem book, {bool reader = false}
     source == null ? source = find(await fresh) : fresh.ignore();
   }
   if (!context.mounted) return;
-  await Navigator.of(context).push(
-    ZoomRoute<void>(
+  final route = ZoomRoute<void>(
+      book: book.title,
       builder: (_) => source != null && url != null
           ? NovelPage(source: source, url: url, title: book.title, cover: book.coverUrl, book: book)
           // ponytail: a novel whose source was uninstalled still opens in the reader with its saved chapters.
           : readerFor(book),
-    ),
   );
+  Navigator.of(context).push(route).ignore();
+  // Not before it is back in its cover: callers reload their list, which could move it.
+  await route.completed;
 }
 
 /// Columns from the width: as many cells of at most [maxCell] as fit, cover [aspect] tall plus [below] for the
