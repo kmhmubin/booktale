@@ -1297,8 +1297,10 @@ void main() {
     expect(find.text('Lantern Road'), findsWidgets);
     await tester.tap(find.byKey(const Key('search-clear')));
     await tester.pump(const Duration(milliseconds: 500));
-    // Swipe a recent search away (6.2).
-    await tester.drag(find.byKey(const Key('search-recent-lantern')), const Offset(-500, 0));
+    // Touch and hold a recent search to delete it (6.2).
+    await tester.longPress(find.byKey(const Key('search-recent-lantern')));
+    await tester.pumpAndSettle();
+    await tester.tap(find.byKey(const Key('search-recent-delete')));
     await tester.pumpAndSettle();
     expect(await searchRecents(), isEmpty);
     await tester.pump(const Duration(milliseconds: 500));

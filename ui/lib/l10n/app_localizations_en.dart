@@ -1309,9 +1309,6 @@ class AppLocalizationsEn extends AppLocalizations {
       'Incognito is on. Searches won’t be saved.';
 
   @override
-  String get yourTags => 'Your Tags';
-
-  @override
   String get showingResultsFromYourLibraryOnly =>
       'Only your library was searched.';
 

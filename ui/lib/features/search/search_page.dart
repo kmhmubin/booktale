@@ -17,8 +17,8 @@ import '../browse/novel_page.dart';
 import '../library/library_page.dart' show BookCover, openBook, placeIn;
 import '../more/settings_help.dart' show searchFaq;
 
-/// Search (Figma 6.1–6.15): your library and every installed source. Start: recents (swipe to delete), Your
-/// Tags, Incognito note; typing: suggestions; results: Search In, touch and hold a cover, offline state.
+/// Search (Figma 6.1–6.15): your library and every installed source. Start: recents (touch and hold to delete),
+/// Incognito note; typing: suggestions; results: Search In, touch and hold a cover, offline state.
 class SearchPage extends StatefulWidget {
   const SearchPage({super.key, this.query, this.onClose});
 
@@ -501,22 +501,7 @@ class _SearchPageState extends State<SearchPage> {
     );
   }
 
-  List<Widget> _start() {
-    final recents = _recentsPart(), tags = _tagsPart();
-    if (widget.onClose == null || recents.isEmpty || tags.isEmpty) return [...recents, ...tags];
-    // Tablet (Figma T6.1): Recent and Your Tags side by side.
-    Widget col(List<Widget> c) => Expanded(
-      child: Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: c),
-    );
-    return [
-      Row(
-        crossAxisAlignment: CrossAxisAlignment.start,
-        children: [col(recents), const SizedBox(width: 24), col(tags)],
-      ),
-    ];
-  }
-
-  List<Widget> _recentsPart() => [
+  List<Widget> _start() => [
     if (_incognito)
       Container(
         key: const Key('search-incognito'),
@@ -543,45 +528,32 @@ class _SearchPageState extends State<SearchPage> {
           child: Text(l10n.clear, style: Txt.subhead.copyWith(color: Paper.accent)),
         ),
       ),
-      Panel(
-        indent: 52,
-        radius: 20,
-        children: [
-          for (final r in _recents)
-            Swipe(
-              id: 'recent-$r',
-              end: SwipeAction(l10n.delete, 'delete', () async {
-                await searchForget(query: r);
-                _loadRecents();
-              }, danger: true),
-              child: ColoredBox(
-                color: Paper.panel,
-                child: _WordRow(key: Key('search-recent-$r'), icon: 'history', text: r, onTap: () => _search(r)),
-              ),
-            ),
-        ],
-      ),
-    ],
-  ];
-
-  List<Widget> _tagsPart() => [
-    if (_tags.isNotEmpty) ...[
-      pageLabel(l10n.yourTags),
+      // The gap between two rows is part of the chips, so they are easier to hit.
       Wrap(
         spacing: 8,
-        runSpacing: 8,
         children: [
-          for (final t in _tags.take(8))
-            GestureDetector(
-              key: Key('search-tag-${t.tag}'),
-              onTap: () => _search(t.tag),
-              child: Container(
-                height: 32,
-                padding: const EdgeInsets.symmetric(horizontal: 12),
-                decoration: BoxDecoration(color: Paper.accentTint, borderRadius: BorderRadius.circular(16)),
-                child: Center(
-                  widthFactor: 1,
-                  child: Text(t.tag, style: Txt.caption.copyWith(color: Paper.accent)),
+          for (final r in _recents)
+            Builder(
+              builder: (b) => Pressable(
+                key: Key('search-recent-$r'),
+                onTap: () => _search(r),
+                onLongPress: () => _recentMenu(r, rectOf(b)),
+                child: Padding(
+                  padding: const EdgeInsets.symmetric(vertical: 4),
+                  child: Container(
+                    height: 32,
+                    padding: const EdgeInsets.symmetric(horizontal: 12),
+                    decoration: BoxDecoration(color: Paper.accentTint, borderRadius: BorderRadius.circular(16)),
+                    child: Center(
+                      widthFactor: 1,
+                      child: Text(
+                        r,
+                        style: Txt.caption.copyWith(color: Paper.accent),
+                        maxLines: 1,
+                        overflow: TextOverflow.ellipsis,
+                      ),
+                    ),
+                  ),
                 ),
               ),
             ),
@@ -589,6 +561,27 @@ class _SearchPageState extends State<SearchPage> {
       ),
     ],
   ];
+
+  Future<void> _recentMenu(String query, Rect anchor) async {
+    _focus.unfocus(); // or the keyboard comes back as the menu closes
+    final delete = await showPopover<bool>(
+      context,
+      anchor: anchor,
+      width: 200,
+      items: (context) => [
+        MenuRow(
+          key: const Key('search-recent-delete'),
+          icon: 'delete',
+          label: l10n.delete,
+          color: Paper.danger,
+          onTap: () => Navigator.of(context).pop(true),
+        ),
+      ],
+    );
+    if (delete != true) return;
+    await searchForget(query: query);
+    _loadRecents();
+  }
 
   List<Widget> _resultsView() {
     final found = _library.length + _results.values.fold(0, (n, r) => n + (r.novels?.length ?? 0));

@@ -2602,12 +2602,6 @@ abstract class AppLocalizations {
   /// **'Incognito is on. Searches won’t be saved.'**
   String get incognitoIsOnSearchesWontBe;
 
-  /// No description provided for @yourTags.
-  ///
-  /// In en, this message translates to:
-  /// **'Your Tags'**
-  String get yourTags;
-
   /// No description provided for @showingResultsFromYourLibraryOnly.
   ///
   /// In en, this message translates to:
