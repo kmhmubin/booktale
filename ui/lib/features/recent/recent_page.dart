@@ -1506,16 +1506,24 @@ class _HistoryRow extends StatelessWidget {
                   overflow: TextOverflow.ellipsis,
                 ),
                 const SizedBox(height: 2),
-                Text(
-                  '${chapterLabel(item.chapterIndex, item.chapterTitle)}${read ? ' · Read' : pct > 0 ? ' · $pct%' : ''}',
-                  style: small,
-                  maxLines: 1,
-                  overflow: TextOverflow.ellipsis,
+                // The time is down here, so a long title has the whole line.
+                Row(
+                  children: [
+                    Expanded(
+                      child: Text(
+                        '${chapterLabel(item.chapterIndex, item.chapterTitle)}${read ? ' · Read' : pct > 0 ? ' · $pct%' : ''}',
+                        style: small,
+                        maxLines: 1,
+                        overflow: TextOverflow.ellipsis,
+                      ),
+                    ),
+                    const SizedBox(width: 12),
+                    Text(_clock(item.readAt), style: small),
+                  ],
                 ),
               ],
             ),
           ),
-          Text(_clock(item.readAt), style: small),
         ],
       ),
     );

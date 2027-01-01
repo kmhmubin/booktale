@@ -335,7 +335,7 @@ class _ProblemsPageState extends State<ProblemsPage> {
                   onAction: _selectAct,
                   onMore: (_) {},
                   items: [
-                    ('move', 'Move', 'sort', true, null),
+                    ('move', 'Move', 'move', true, null),
                     ('retry', 'Try Again', 'refresh', true, null),
                     ('remove', 'Remove', 'delete', true, Paper.danger),
                   ],

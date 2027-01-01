@@ -497,12 +497,12 @@ class _JobPageState extends State<_JobPage> {
       dim: true,
       items: (menu) => [
         MenuLabel(it.book.title),
-        MenuRow(label: 'Pick Another Match', icon: 'sort', onTap: () => Navigator.of(menu).pop('pick')),
+        MenuRow(label: 'Pick Another Match', icon: 'list', onTap: () => Navigator.of(menu).pop('pick')),
         MenuRow(label: 'Search Manually', icon: 'search', onTap: () => Navigator.of(menu).pop('search')),
         MenuRow(label: 'Move This One Now', icon: 'tick', onTap: () => Navigator.of(menu).pop('now')),
         MenuRow(label: 'Keep Both Copies', icon: 'add', onTap: () => Navigator.of(menu).pop('keep')),
         if (it.action == _Do.skip)
-          MenuRow(label: 'Move', icon: 'refresh', onTap: () => Navigator.of(menu).pop('move'))
+          MenuRow(label: 'Move', icon: 'move', onTap: () => Navigator.of(menu).pop('move'))
         else
           MenuRow(label: 'Don’t Move', icon: 'close', color: Paper.danger, onTap: () => Navigator.of(menu).pop('skip')),
       ],

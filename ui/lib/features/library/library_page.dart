@@ -189,7 +189,7 @@ class _LibraryPageState extends State<LibraryPage> {
           MenuRow(
             key: const Key('select-move-source'),
             label: 'Move to New Source',
-            icon: 'sort',
+            icon: 'move',
             onTap: () => Navigator.of(context).pop('source'),
           ),
         MenuRow(
@@ -394,7 +394,7 @@ class _LibraryPageState extends State<LibraryPage> {
           MenuRow(
             key: const Key('cover-move-source'),
             label: 'Move to New Source',
-            icon: 'sort',
+            icon: 'move',
             onTap: () => Navigator.of(context).pop('source'),
           ),
         MenuRow(

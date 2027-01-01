@@ -468,14 +468,14 @@ class _NovelPageState extends State<NovelPage> {
           MenuRow(
             key: const Key('novel-menu-edit'),
             label: 'Edit Novel',
-            icon: 'text-font',
+            icon: 'pen',
             onTap: () => Navigator.of(context).pop('edit'),
           ),
         if (_bookId != null)
           MenuRow(
             key: const Key('novel-menu-tracking'),
             label: 'Tracking',
-            icon: 'sparkle',
+            icon: 'bookmark',
             onTap: () => Navigator.of(context).pop('tracking'),
           ),
         if (_bookId != null)
@@ -1270,7 +1270,7 @@ class _NovelPageState extends State<NovelPage> {
           MenuRow(
             key: const Key('source-move'),
             label: 'Move to New Source',
-            icon: 'sort',
+            icon: 'move',
             onTap: () => Navigator.of(context).pop('move'),
           ),
         MenuRow(
