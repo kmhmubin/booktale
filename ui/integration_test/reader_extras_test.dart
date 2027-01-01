@@ -337,6 +337,14 @@ void main() {
     expect(read, greaterThan(100), reason: 'paragraphs scrolled past count');
     expect(read, lessThanOrEqualTo(40 * 22), reason: 'never more than the chapter');
     await shot();
+    // The counter is a button: this sitting so far, and back to the page.
+    await tester.tap(find.byKey(const Key('reader-session')));
+    await tester.pumpAndSettle();
+    expect(find.byKey(const Key('session-menu')), findsOneWidget);
+    await tester.binding.handlePopRoute();
+    await tester.pumpAndSettle();
+    expect(find.byKey(const Key('session-menu')), findsNothing);
+    expect(find.byKey(const Key('reader-words')), findsOneWidget);
     // Closing shows this sitting's card; dismissing it leaves the book.
     await tester.tap(find.byKey(const Key('reader-close')));
     await tester.pumpAndSettle();

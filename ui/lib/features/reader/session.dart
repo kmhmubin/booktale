@@ -4,6 +4,7 @@ import 'package:material_ui/material_ui.dart';
 
 import '../../l10n/l10n.dart';
 import '../../theme/components.dart';
+import '../../theme/liquid.dart' show LiquidScope;
 import '../../theme/paper.dart';
 
 /// This sitting's reading (Readwise-style session): words read, active seconds and a focus timeline.
@@ -44,6 +45,12 @@ class ReadingSession extends ChangeNotifier {
   /// 0 until there's enough to go on.
   int get wpm => seconds < 10 ? 0 : (words * 60 / seconds).round();
 
+  /// Words a minute to judge what is left by: the reader's own once there's enough to go on, else a usual one.
+  int get pace => words >= 100 && seconds >= 60 ? wpm.clamp(100, 600) : 230;
+
+  /// "6 min".
+  String get time => seconds < 60 ? '< 1 min' : '${(seconds / 60).round()} min';
+
   /// Worth a card when the book closes.
   bool get worthShowing => words >= 100 && seconds >= minSeconds;
 
@@ -60,44 +67,125 @@ class ReadingSession extends ChangeNotifier {
 /// 12480 → "12,480".
 String groupedCount(int n) => n.toString().replaceAllMapped(RegExp(r'\B(?=(\d{3})+$)'), (_) => ',');
 
-/// Top-right capsule (replaces the chapter % ring): words read this session, counting up like a step counter.
+/// Top-right capsule (replaces the chapter % ring): words read this session, counting up like a step counter. A tap
+/// drops a small card out of it.
 class WordCounter extends StatelessWidget {
-  const WordCounter({super.key, required this.session});
+  const WordCounter({super.key, required this.session, required this.minutesLeft});
 
   final ReadingSession session;
+
+  /// In the chapter, at [ReadingSession.pace].
+  final int Function() minutesLeft;
 
   @override
   Widget build(BuildContext context) {
     final p = Palette.of(context);
     return Semantics(
+      button: true,
       label: l10n.wordsReadThisSession,
-      child: Glass(
-        radius: 22,
-        color: p.raised,
-        child: SizedBox(
-          height: 44,
-          child: Padding(
-            padding: const EdgeInsets.symmetric(horizontal: 14),
-            child: Row(
-              mainAxisSize: MainAxisSize.min,
-              children: [
-                CustomPaint(size: const Size.square(11), painter: _Asterisk(p.accent)),
-                const SizedBox(width: 6),
-                ListenableBuilder(
-                  listenable: session,
-                  builder: (context, _) => TweenAnimationBuilder<double>(
-                    tween: Tween(end: session.words.toDouble()),
-                    duration: Motion.page,
-                    curve: Motion.curve,
-                    builder: (context, v, _) => Text(
-                      groupedCount(v.round()),
-                      key: const Key('reader-words'),
-                      style: Txt.label.copyWith(color: p.fg, fontFeatures: const [FontFeature.tabularFigures()]),
+      child: Pressable(
+        key: const Key('reader-session'),
+        onTap: () => showPopover<void>(
+          context,
+          anchor: rectOf(context),
+          items: (_) => [_SessionMenu(session: session, minutesLeft: minutesLeft())],
+        ),
+        glass: LiquidScope.isOn(context),
+        child: Glass(
+          radius: 22,
+          color: p.raised,
+          child: SizedBox(
+            height: 44,
+            child: Padding(
+              padding: const EdgeInsets.symmetric(horizontal: 14),
+              child: Row(
+                mainAxisSize: MainAxisSize.min,
+                children: [
+                  CustomPaint(size: const Size.square(11), painter: _Asterisk(p.accent)),
+                  const SizedBox(width: 6),
+                  ListenableBuilder(
+                    listenable: session,
+                    builder: (context, _) => TweenAnimationBuilder<double>(
+                      tween: Tween(end: session.words.toDouble()),
+                      duration: Motion.page,
+                      curve: Motion.curve,
+                      builder: (context, v, _) => Text(
+                        groupedCount(v.round()),
+                        key: const Key('reader-words'),
+                        style: Txt.label.copyWith(color: p.fg, fontFeatures: const [FontFeature.tabularFigures()]),
+                      ),
                     ),
                   ),
-                ),
-              ],
+                ],
+              ),
             ),
+          ),
+        ),
+      ),
+    );
+  }
+}
+
+/// What drops out of the [WordCounter]: this session so far, and when the chapter ends at this pace.
+class _SessionMenu extends StatelessWidget {
+  const _SessionMenu({required this.session, required this.minutesLeft});
+
+  final ReadingSession session;
+  final int minutesLeft;
+
+  @override
+  Widget build(BuildContext context) {
+    final p = Palette.of(context);
+    Widget row(String icon, String label, String value) => Container(
+      constraints: const BoxConstraints(minHeight: 46),
+      decoration: BoxDecoration(border: Border(top: BorderSide(color: p.sep))),
+      child: Row(
+        children: [
+          BtIcon(icon, size: 19, color: p.fg2),
+          const SizedBox(width: 10),
+          Expanded(child: Text(label, style: Txt.subhead.copyWith(color: p.fg2))),
+          const SizedBox(width: 12),
+          Text(value, style: Txt.button.copyWith(color: p.fg, fontFeatures: const [FontFeature.tabularFigures()])),
+        ],
+      ),
+    );
+    return SizedBox(
+      key: const Key('session-menu'),
+      width: 264,
+      child: Padding(
+        padding: const EdgeInsets.fromLTRB(18, 10, 18, 2),
+        child: ListenableBuilder(
+          listenable: session,
+          builder: (context, _) => Column(
+            crossAxisAlignment: CrossAxisAlignment.start,
+            children: [
+              Text(l10n.thisSession, style: Txt.footnote.copyWith(color: p.fg2)),
+              const SizedBox(height: 4),
+              MergeSemantics(
+                child: FittedBox(
+                  fit: BoxFit.scaleDown,
+                  child: Row(
+                    children: [
+                      CustomPaint(size: const Size.square(20), painter: _Asterisk(p.accent)),
+                      const SizedBox(width: 9),
+                      Text(
+                        groupedCount(session.words),
+                        style: Txt.largeTitle.copyWith(color: p.fg, fontFeatures: const [FontFeature.tabularFigures()]),
+                      ),
+                      const SizedBox(width: 8),
+                      Padding(
+                        padding: const EdgeInsets.only(top: 9),
+                        child: Text(session.words == 1 ? 'word' : 'words', style: Txt.body.copyWith(color: p.fg2)),
+                      ),
+                    ],
+                  ),
+                ),
+              ),
+              const SizedBox(height: 10),
+              row('clock', l10n.readingTime, session.time),
+              row('timer', 'Pace', session.wpm == 0 ? '–' : '${groupedCount(session.wpm)} words/min'),
+              row('book-open', 'Chapter Ends', 'in $minutesLeft min'),
+            ],
           ),
         ),
       ),
@@ -145,7 +233,6 @@ class SessionCard extends StatelessWidget {
   Widget build(BuildContext context) {
     final p = Palette.of(context);
     final s = session;
-    final mins = max(1, (s.seconds / 60).round());
     Widget stat(String value, String label) => Expanded(
       child: Column(
         children: [
@@ -172,7 +259,7 @@ class SessionCard extends StatelessWidget {
           ),
           Text(l10n.wordsRead, style: Txt.subhead.copyWith(color: p.fg2)),
           const SizedBox(height: 20),
-          Row(children: [stat('$mins min', l10n.readingTime), stat(s.wpm == 0 ? '–' : groupedCount(s.wpm), l10n.wordsAMinute)]),
+          Row(children: [stat(s.time, l10n.readingTime), stat(s.wpm == 0 ? '–' : groupedCount(s.wpm), l10n.wordsAMinute)]),
           const SizedBox(height: 24),
           Align(
             alignment: Alignment.centerLeft,

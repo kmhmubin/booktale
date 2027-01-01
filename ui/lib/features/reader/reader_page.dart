@@ -233,7 +233,22 @@ class _ReaderPageState extends State<ReaderPage> with SingleTickerProviderStateM
   // Words read this sitting (top-right counter, card on close).
   final _session = ReadingSession();
   (int, int)? _lastTop; // (chapter, block) at the last tick
+  int _passed = 0; // words since then
   bool _leaving = false; // the session card was shown: let the pop through
+
+  /// The top of the page is now at [block] of [chapter]: what it moved forward over counts as read, the end of a
+  /// chapter too.
+  void _pass(int chapter, int block) {
+    if (_lastTop case (final c, final b)) {
+      for (final i in [..._before, ..._after]) {
+        final after = i.chapter > c || i.chapter == c && i.block >= b;
+        if (after && (i.chapter < chapter || i.chapter == chapter && i.block < block)) {
+          _passed += _words.allMatches(i.data.text).length;
+        }
+      }
+    }
+    _lastTop = (chapter, block);
+  }
 
   void _clockTick() {
     // Null = not reported yet (and what tests reset it to): count it as in front.
@@ -245,20 +260,9 @@ class _ReaderPageState extends State<ReaderPage> with SingleTickerProviderStateM
       _ticks++;
       if (!_speaking) _active++;
     }
-    // Words in the paragraphs the top of the page moved forward over, within the chapter.
-    var passed = 0;
-    final t = _top, last = _lastTop;
-    if (t != null) {
-      if (last != null && last.$1 == t.chapter && t.block > last.$2) {
-        for (final i in [..._before, ..._after]) {
-          if (i.chapter == t.chapter && i.block >= last.$2 && i.block < t.block) {
-            passed += _words.allMatches(i.data.text).length;
-          }
-        }
-      }
-      _lastTop = (t.chapter, t.block);
-    }
-    _session.tick(active: front && busy, passed: passed);
+    if (_top case final t?) _pass(t.chapter, t.block);
+    _session.tick(active: front && busy, passed: _passed);
+    _passed = 0;
     if (_ticks >= 30) _flushTime(); // with nothing read it still asks whether listening met the goal
   }
 
@@ -529,6 +533,8 @@ class _ReaderPageState extends State<ReaderPage> with SingleTickerProviderStateM
     _error = null;
     final at = min(max(block, 0), max(0, items.length - 1));
     if (_scroll.hasClients) _scroll.jumpTo(0); // new centre: drop the old offset and any fling
+    if (reading) _pass(c, 0); // before what was loaded goes
+    _lastTop = (c, at); // a jump reads nothing
     setState(() {
       _before
         ..clear()
@@ -1030,7 +1036,7 @@ class _ReaderPageState extends State<ReaderPage> with SingleTickerProviderStateM
     ],
   );
 
-  /// Figma "9 min left in chapter": words after the top block at 230 words a minute.
+  /// Figma "9 min left in chapter": words after the top block at the reader's pace.
   int get _minutesLeft {
     final t = _top;
     if (t == null) return 0;
@@ -1038,7 +1044,7 @@ class _ReaderPageState extends State<ReaderPage> with SingleTickerProviderStateM
     for (final i in [..._before, ..._after]) {
       if (i.chapter == t.chapter && i.block >= t.block) words += _words.allMatches(i.data.text).length;
     }
-    return max(1, (words / 230).ceil());
+    return max(1, (words / _session.pace).ceil());
   }
 
   static final _words = RegExp(r'\S+');
@@ -2129,7 +2135,7 @@ class _ReaderPageState extends State<ReaderPage> with SingleTickerProviderStateM
                             ],
                           ),
                         ),
-                        WordCounter(session: _session),
+                        WordCounter(session: _session, minutesLeft: () => _minutesLeft),
                       ],
                     ),
                   ),
