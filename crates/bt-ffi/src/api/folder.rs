@@ -36,7 +36,7 @@ pub fn folder_move(to_picked: bool) -> Result<(), String> {
     commit(if to_picked { Outcome::Switch } else { Outcome::Forget }).map_err(|e| e.to_string())?;
     with(|s| {
         s.set_folder(picked());
-        Ok(())
+        s.found_moved()
     })
 }
 

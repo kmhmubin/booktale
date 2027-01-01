@@ -5,6 +5,7 @@ pub mod djvu;
 pub mod downloads;
 pub mod extensions;
 pub mod folder;
+pub mod found;
 pub mod hello;
 pub mod library;
 pub mod metadata;

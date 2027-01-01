@@ -478,6 +478,7 @@ class MainActivity : FlutterFragmentActivity() {
             .setMethodCallHandler { call, result ->
                 when (call.method) {
                     "where" -> result.success(Folder.where())
+                    "root" -> result.success(Folder.root())
                     "lost" -> result.success(Folder.lost())
                     "pick" -> {
                         pendingFolder?.success(null)
@@ -636,9 +637,9 @@ class MainActivity : FlutterFragmentActivity() {
         if (requestCode == Drive.REQUEST) return Drive.onResult(this, data)
         if (requestCode == DriveFiles.REQUEST) return DriveFiles.onResult(this, resultCode, data)
         if (requestCode == Folder.REQUEST) {
-            // {"where": "Documents/Booktale"}, {"error": "..."}, or null when nothing was picked.
+            // {"where": "Documents/Booktale", "again"?}, {"error": "..."}, or null when nothing was picked.
             val r = Folder.picked(resultCode, data)
-            pendingFolder?.success(r?.fold({ mapOf("where" to it) }, { mapOf("error" to it.message) }))
+            pendingFolder?.success(r?.fold({ it }, { mapOf("error" to it.message) }))
             pendingFolder = null
             return
         }

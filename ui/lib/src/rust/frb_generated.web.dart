@@ -13,6 +13,7 @@ import 'api/djvu.dart';
 import 'api/downloads.dart';
 import 'api/extensions.dart';
 import 'api/folder.dart';
+import 'api/found.dart';
 import 'api/hello.dart';
 import 'api/library.dart';
 import 'api/metadata.dart';
@@ -117,6 +118,9 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
 
   @protected
   double dco_decode_box_autoadd_f_64(dynamic raw);
+
+  @protected
+  FoundCopy dco_decode_box_autoadd_found_copy(dynamic raw);
 
   @protected
   int dco_decode_box_autoadd_i_32(dynamic raw);
@@ -269,6 +273,12 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
   FilterPick dco_decode_filter_pick(dynamic raw);
 
   @protected
+  FoundBook dco_decode_found_book(dynamic raw);
+
+  @protected
+  FoundCopy dco_decode_found_copy(dynamic raw);
+
+  @protected
   GenreGroupView dco_decode_genre_group_view(dynamic raw);
 
   @protected
@@ -363,6 +373,9 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
 
   @protected
   List<FilterPick> dco_decode_list_filter_pick(dynamic raw);
+
+  @protected
+  List<FoundBook> dco_decode_list_found_book(dynamic raw);
 
   @protected
   List<GenreGroupView> dco_decode_list_genre_group_view(dynamic raw);
@@ -581,6 +594,9 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
 
   @protected
   double? dco_decode_opt_box_autoadd_f_64(dynamic raw);
+
+  @protected
+  FoundCopy? dco_decode_opt_box_autoadd_found_copy(dynamic raw);
 
   @protected
   int? dco_decode_opt_box_autoadd_i_32(dynamic raw);
@@ -893,6 +909,9 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
   double sse_decode_box_autoadd_f_64(SseDeserializer deserializer);
 
   @protected
+  FoundCopy sse_decode_box_autoadd_found_copy(SseDeserializer deserializer);
+
+  @protected
   int sse_decode_box_autoadd_i_32(SseDeserializer deserializer);
 
   @protected
@@ -1065,6 +1084,12 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
   FilterPick sse_decode_filter_pick(SseDeserializer deserializer);
 
   @protected
+  FoundBook sse_decode_found_book(SseDeserializer deserializer);
+
+  @protected
+  FoundCopy sse_decode_found_copy(SseDeserializer deserializer);
+
+  @protected
   GenreGroupView sse_decode_genre_group_view(SseDeserializer deserializer);
 
   @protected
@@ -1169,6 +1194,9 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
 
   @protected
   List<FilterPick> sse_decode_list_filter_pick(SseDeserializer deserializer);
+
+  @protected
+  List<FoundBook> sse_decode_list_found_book(SseDeserializer deserializer);
 
   @protected
   List<GenreGroupView> sse_decode_list_genre_group_view(
@@ -1407,6 +1435,11 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
 
   @protected
   double? sse_decode_opt_box_autoadd_f_64(SseDeserializer deserializer);
+
+  @protected
+  FoundCopy? sse_decode_opt_box_autoadd_found_copy(
+    SseDeserializer deserializer,
+  );
 
   @protected
   int? sse_decode_opt_box_autoadd_i_32(SseDeserializer deserializer);
@@ -1763,6 +1796,12 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
   void sse_encode_box_autoadd_f_64(double self, SseSerializer serializer);
 
   @protected
+  void sse_encode_box_autoadd_found_copy(
+    FoundCopy self,
+    SseSerializer serializer,
+  );
+
+  @protected
   void sse_encode_box_autoadd_i_32(int self, SseSerializer serializer);
 
   @protected
@@ -2000,6 +2039,12 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
   void sse_encode_filter_pick(FilterPick self, SseSerializer serializer);
 
   @protected
+  void sse_encode_found_book(FoundBook self, SseSerializer serializer);
+
+  @protected
+  void sse_encode_found_copy(FoundCopy self, SseSerializer serializer);
+
+  @protected
   void sse_encode_genre_group_view(
     GenreGroupView self,
     SseSerializer serializer,
@@ -2146,6 +2191,12 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
   @protected
   void sse_encode_list_filter_pick(
     List<FilterPick> self,
+    SseSerializer serializer,
+  );
+
+  @protected
+  void sse_encode_list_found_book(
+    List<FoundBook> self,
     SseSerializer serializer,
   );
 
@@ -2484,6 +2535,12 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
 
   @protected
   void sse_encode_opt_box_autoadd_f_64(double? self, SseSerializer serializer);
+
+  @protected
+  void sse_encode_opt_box_autoadd_found_copy(
+    FoundCopy? self,
+    SseSerializer serializer,
+  );
 
   @protected
   void sse_encode_opt_box_autoadd_i_32(int? self, SseSerializer serializer);

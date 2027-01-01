@@ -34,7 +34,7 @@ fn call<T>(f: impl FnOnce(&mut Env, &Global<JClass<'static>>) -> jni::errors::Re
     vm.attach_current_thread(|env| f(env, class)).map_err(|e: jni::errors::Error| io::Error::other(e.to_string()))
 }
 
-/// The picked folder (`slot` 0), or one being moved to (`slot` 1).
+/// The Booktale folder (`slot` 0), one being moved to (`slot` 1), or the folder that was picked, around it (`slot` 2).
 pub struct Picked {
     pub slot: i32,
 }
@@ -114,6 +114,11 @@ fn has(slot: i32) -> bool {
 /// The picked folder, if there is one.
 pub fn picked() -> Option<Arc<dyn Folder>> {
     has(0).then(|| Arc::new(Picked { slot: 0 }) as Arc<dyn Folder>)
+}
+
+/// The folder the person picked, with their own books; the Booktale folder is inside it, or is it.
+pub fn source() -> Option<Arc<dyn Folder>> {
+    has(2).then(|| Arc::new(Picked { slot: 2 }) as Arc<dyn Folder>)
 }
 
 /// The folder just picked as the new location, if there is one.

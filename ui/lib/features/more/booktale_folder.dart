@@ -4,6 +4,7 @@ import 'package:flutter/services.dart';
 import 'package:material_ui/material_ui.dart';
 
 import '../../src/rust/api/folder.dart';
+import '../../src/rust/api/found.dart';
 import '../../theme/components.dart';
 import '../library/library_page.dart' show libraryChanged;
 import '../reader/pdf_import.dart' show PdfText, bringLocalFiles;
@@ -18,9 +19,12 @@ Future<String?> folderWhere() => _channel.invokeMethod<String>('where').catchErr
 /// Whether Android took back the access to it; picking it again gives it back.
 Future<bool> folderLost() async => await _channel.invokeMethod<bool>('lost').catchError((_) => null) ?? false;
 
-/// Pick a folder and move everything there. True when it moved, or when a lost folder is back.
-Future<bool> chooseBooktaleFolder(BuildContext context) async {
-  final before = await folderLost() ? await folderWhere() : null;
+/// The name of the folder that was picked, which the Booktale folder is in.
+Future<String?> folderRoot() => _channel.invokeMethod<String>('root').catchError((_) => null);
+
+/// Pick a folder and move everything there. True when it moved, or when it is the one in use. [say]: with a message on
+/// how it went; a problem is always told.
+Future<bool> chooseBooktaleFolder(BuildContext context, {bool say = true}) async {
   final r = await _channel.invokeMapMethod<String, String>('pick').catchError((_) => null);
   if (r == null || !context.mounted) return false;
   final where = r['where'];
@@ -28,24 +32,25 @@ Future<bool> chooseBooktaleFolder(BuildContext context) async {
     Toast.show(context, r['error'] ?? 'Booktale can’t use that folder. Try another.');
     return false;
   }
-  if (where == before) {
-    logLine('Booktale folder: $where is back');
-    Toast.show(context, 'Booktale folder: $where', icon: 'check-circle');
+  if (r['again'] case final again?) {
+    logLine('Booktale folder: $where again');
+    if (again == 'other') await foundMoved();
+    if (say && context.mounted) Toast.show(context, 'Booktale folder: $where', icon: 'check-circle');
     bringLocalBooks();
     return true;
   }
-  return _move(context, true, where);
+  return _move(context, true, where, say: say);
 }
 
 /// Move everything back inside the app (no folder).
 Future<bool> keepInsideApp(BuildContext context) => _move(context, false, null);
 
-Future<bool> _move(BuildContext context, bool toPicked, String? where) async {
-  Toast.show(context, 'Moving your files…', icon: 'download');
+Future<bool> _move(BuildContext context, bool toPicked, String? where, {bool say = true}) async {
+  if (say) Toast.show(context, 'Moving your files…', icon: 'download');
   try {
     await folderMove(toPicked: toPicked);
     logLine('Booktale folder: ${where ?? 'inside the app'}');
-    if (context.mounted) {
+    if (say && context.mounted) {
       Toast.show(context, where == null ? 'Files are inside the app' : 'Booktale folder: $where', icon: 'check-circle');
     }
     if (toPicked) bringLocalBooks();

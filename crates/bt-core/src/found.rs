@@ -120,6 +120,17 @@ pub fn matching(root: &dyn Folder, files: &[Found], missing: &[MissingBook]) -> 
     out
 }
 
+/// Open one to read. `None`: it isn't there any more. An error: the folder can't be reached now (an SD card taken
+/// out, access taken back), which says nothing about the file.
+pub fn open(root: &dyn Folder, rel: &str) -> std::io::Result<Option<std::fs::File>> {
+    match root.open(rel, Mode::Read) {
+        Ok(f) => Ok(Some(f)),
+        // A folder out of reach lists as empty; this one can't be, the file was seen in it.
+        Err(e) if e.kind() == std::io::ErrorKind::NotFound && !root.list("")?.is_empty() => Ok(None),
+        Err(e) => Err(e),
+    }
+}
+
 impl Store {
     fn found(&self) -> Record {
         std::fs::read(self.path(RECORD)).ok().and_then(|b| serde_json::from_slice(&b).ok()).unwrap_or_default()
@@ -271,6 +282,17 @@ mod tests {
         let d = tempfile::tempdir().unwrap();
         let s = Store::open(d.path().join("data")).unwrap();
         (d, s)
+    }
+
+    #[test]
+    fn a_file_that_is_gone_is_not_a_folder_that_is_gone() {
+        let d = tempfile::tempdir().unwrap();
+        put(d.path(), "in/a.epub");
+        let root = Dir(d.path().join("in"));
+        assert!(open(&root, "a.epub").unwrap().is_some());
+        assert!(open(&root, "b.epub").unwrap().is_none());
+        fs::rename(d.path().join("in"), d.path().join("out")).unwrap();
+        assert!(open(&root, "a.epub").is_err());
     }
 
     #[test]

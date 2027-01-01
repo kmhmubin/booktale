@@ -15,7 +15,8 @@ import java.util.concurrent.ConcurrentHashMap
  * permission. Rust calls [open], [remove], [list] by relative path (crates/bt-ffi/src/jni_folder.rs) and gets file
  * descriptors back, so it reads and writes normally.
  *
- * Two slots: 0 is the folder in use, 1 a newly picked one while Rust moves everything there; [commit] settles it.
+ * Slots: 0 is the folder in use, 1 a newly picked one while Rust moves everything there; [commit] settles it. 2 is the
+ * folder that was picked, around slot 0 (or the same): the person's own books are looked for there, never written.
  * Only phone storage and SD cards (`com.android.externalstorage.documents`) are accepted: their document ids are
  * paths, so a file's id is built from its relative path without walking folders.
  */
@@ -45,6 +46,7 @@ object Folder {
 
     /** The picked tree and the document id of its Booktale folder inside it. */
     private fun at(slot: Int): Pair<Uri, String>? {
+        if (slot == 2) return at(0)?.first?.let { it to DocumentsContract.getTreeDocumentId(it) }
         val tree = prefs.getString(key(slot), null)?.let(Uri::parse) ?: return null
         val base = prefs.getString("${key(slot)}.base", null) ?: return null
         return tree to base
@@ -52,7 +54,7 @@ object Folder {
 
     private fun uri(tree: Uri, id: String) = DocumentsContract.buildDocumentUriUsingTree(tree, id)
 
-    private fun id(base: String, rel: String) = if (rel.isEmpty()) base else "$base/$rel"
+    private fun id(base: String, rel: String) = if (rel.isEmpty()) base else if (base.endsWith(':')) "$base$rel" else "$base/$rel"
 
     private fun exists(u: Uri): Boolean = try {
         app.contentResolver.query(u, arrayOf(Document.COLUMN_DOCUMENT_ID), null, null, null)?.use { it.count > 0 } ?: false
@@ -165,6 +167,9 @@ object Folder {
     /** Where the folder is, as people see it in a file manager ("Documents/Booktale", "SD card/Booktale"). */
     fun where(slot: Int = 0): String? = at(slot)?.second?.let(::label)
 
+    /** The name of the folder that was picked. */
+    fun root(): String? = at(2)?.second?.let(::label)?.substringAfterLast('/')
+
     private fun label(id: String): String {
         val (volume, path) = id.split(':', limit = 2).let { it[0] to it.getOrElse(1) { "" } }
         return if (volume == "primary") path.ifEmpty { "Device storage" } else "SD card" + (if (path.isEmpty()) "" else "/$path")
@@ -190,32 +195,36 @@ object Folder {
 
     /**
      * The picker answered. Keeps access, makes a Booktale folder inside the pick unless it is one, and saves it as the
-     * new location (slot 1). Returns where it is, or an error message (null: nothing picked). The current folder picked
-     * again after its access was [lost] is in use at once, with nothing pending to move.
+     * new location (slot 1). Returns "where" it is, or an error message (null: nothing picked). When that is the Booktale
+     * folder in use (access [lost] and given back, or simply picked again) it is in use at once, with nothing to move:
+     * "again" is then "same", or "other" when a different folder around it was picked.
      */
-    fun picked(resultCode: Int, data: Intent?): Result<String>? {
+    fun picked(resultCode: Int, data: Intent?): Result<Map<String, String>>? {
         val tree = data?.data?.takeIf { resultCode == Activity.RESULT_OK } ?: return null
         if (tree.authority != AUTHORITY) {
             return Result.failure(Exception("Pick a folder on this device or its SD card."))
         }
         return try {
             val flags = Intent.FLAG_GRANT_READ_URI_PERMISSION or Intent.FLAG_GRANT_WRITE_URI_PERMISSION
-            val lost = lost() // before taking the new access, which may be to the same folder
             app.contentResolver.takePersistableUriPermission(tree, flags)
             val picked = DocumentsContract.getTreeDocumentId(tree)
             val isBooktale = picked.substringAfterLast('/').substringAfterLast(':').equals("Booktale", ignoreCase = true)
             val base = if (isBooktale) picked else "$picked${if (picked.endsWith(':')) "" else "/"}Booktale"
             val same = prefs.getString("tree.base", null) == base
-            if (same && !lost) return Result.failure(Exception("That's where the Booktale folder is already."))
+            val old = prefs.getString("tree", null)
             val slot = if (same) "tree" else "pending"
             prefs.edit().putString(slot, tree.toString()).putString("$slot.base", base).commit()
-            if (same) dirs.clear()
+            if (same) {
+                dirs.clear()
+                if (old != null && old != tree.toString()) release(old)
+            }
             // The Booktale folder itself, made inside the pick.
             if (!isBooktale && !exists(uri(tree, base))) {
                 DocumentsContract.createDocument(app.contentResolver, uri(tree, picked), Document.MIME_TYPE_DIR, "Booktale")
                     ?: throw FileNotFoundException("Couldn't make the Booktale folder")
             }
-            Result.success(label(base))
+            val again = if (!same) emptyMap() else mapOf("again" to if (old == tree.toString()) "same" else "other")
+            Result.success(mapOf("where" to label(base)) + again)
         } catch (e: Exception) {
             Log.w(TAG, "pick", e)
             Result.failure(Exception("Booktale can't use that folder. Try another."))
