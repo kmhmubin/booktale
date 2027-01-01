@@ -112,6 +112,17 @@ void main() {
     });
   });
 
+  testWidgets('two runs nobody heard of yet are told as one', (t) async {
+    await t.runAsync(() async {
+      await put('Ash.fb2');
+      await put('Birch.fb2');
+      await put('Broken.epub', 'junk');
+      await FolderBooks.confirm(['Ash.fb2', 'Birch.fb2', 'Broken.epub'], []);
+      await FolderBooks.confirm(['Ash.fb2', 'Birch.fb2', 'Broken.epub'], []); // back, and again
+      expect(FolderBooks.words(FolderBooks.result.value!), 'Added 2 books. 1 couldn’t be added.');
+    });
+  });
+
   testWidgets('a folder out of reach keeps its books waiting', (t) async {
     await t.runAsync(() async {
       await put('Ash.fb2');

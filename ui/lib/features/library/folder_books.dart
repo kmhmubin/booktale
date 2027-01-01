@@ -162,6 +162,11 @@ abstract final class FolderBooks {
     soon?.cancel();
     if (came) libraryChanged.value++;
     if (missing != null) added = missing - await missingCount();
+    // Not told yet, as when going back in the first launch and adding again: told as one. The same file can fail twice.
+    if (result.value case final before? when !before.back && missing == null && added + failed > 0) {
+      added += before.added;
+      if (before.failed > failed) failed = before.failed;
+    }
     if (added + failed > 0 || missing != null) {
       result.value = (added: added, failed: missing == null ? failed : 0, back: missing != null, missing: missing ?? 0, cut: cut);
     }
