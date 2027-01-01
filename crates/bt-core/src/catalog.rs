@@ -50,6 +50,10 @@ pub struct Entry {
     /// How many books a group says it holds.
     pub count: Option<u32>,
     pub files: Vec<BookFile>,
+    pub series: Option<String>,
+    /// Its place in the series: "3", "2.5".
+    pub number: Option<String>,
+    pub tags: Vec<String>,
     newest: bool,
 }
 
@@ -234,8 +238,11 @@ fn child(n: Node, name: &'static str) -> Option<String> {
     (!t.is_empty()).then_some(t)
 }
 
-/// Plain paragraphs from a description that may be escaped HTML or XHTML.
-fn plain(n: Node) -> String {
+/// Calibre puts "TAGS: …", "SERIES: …" and "RATING: …" above the description, Kavita "File Type: …" and "Summary:".
+const FACTS: [&str; 4] = ["TAGS:", "SERIES:", "RATING:", "File Type:"];
+
+/// The lines of a description that may be escaped HTML or XHTML.
+fn lines(n: Node) -> Vec<String> {
     let mut raw = String::new();
     for d in n.descendants() {
         if matches!(d.tag_name().name(), "br" | "p" | "div") {
@@ -249,13 +256,21 @@ fn plain(n: Node) -> String {
         let marked = raw.replace("<br", "\n<br").replace("</p>", "</p>\n");
         raw = scraper::Html::parse_fragment(&marked).root_element().text().collect();
     }
-    // Calibre puts "TAGS: …", "SERIES: …" and "RATING: …" above the description, Kavita "File Type: …" and "Summary:".
-    raw.lines()
-        .map(|l| l.split_whitespace().collect::<Vec<_>>().join(" "))
-        .filter(|l| !l.is_empty() && !["TAGS:", "SERIES:", "RATING:", "File Type:"].iter().any(|k| l.starts_with(k)))
-        .filter(|l| l != "Summary:")
-        .collect::<Vec<_>>()
-        .join("\n")
+    raw.lines().map(|l| l.split_whitespace().collect::<Vec<_>>().join(" ")).filter(|l| !l.is_empty() && l != "Summary:").collect()
+}
+
+/// Plain paragraphs, without the [FACTS].
+fn plain(n: Node) -> String {
+    lines(n).into_iter().filter(|l| !FACTS.iter().any(|k| l.starts_with(k))).collect::<Vec<_>>().join("\n")
+}
+
+/// Calibre's "The Stormlight Archive [2.50]" → the name and "2.5".
+fn in_series(s: &str) -> Option<(String, Option<String>)> {
+    let (name, number) = match s.strip_suffix(']').and_then(|s| s.rsplit_once('[')) {
+        Some((name, n)) => (name, n.trim().parse::<f64>().ok().map(|n| n.to_string())),
+        None => (s, None),
+    };
+    Some((name.trim().to_owned(), number)).filter(|(n, _)| !n.is_empty() && n != "None")
 }
 
 /// "412 books" → 412; "one book" → 1.
@@ -301,6 +316,17 @@ fn entry(n: Node, base: &Url) -> Option<Entry> {
     let authors: Vec<String> = named(n, "author").filter_map(|a| child(a, "name")).collect();
     e.author = (!authors.is_empty()).then(|| authors.join(", "));
     e.about = named(n, "content").chain(named(n, "summary")).map(plain).find(|t| !t.is_empty() && !is_kind(t)).unwrap_or_default();
+    // The facts stand above the description; a line inside it that looks like one isn't.
+    for l in named(n, "content").flat_map(lines).take_while(|l| FACTS.iter().any(|k| l.starts_with(k))) {
+        if let Some(tags) = l.strip_prefix("TAGS:") {
+            e.tags = tags.split(',').map(|t| t.trim().to_owned()).filter(|t| !t.is_empty()).collect();
+        } else if let Some((name, number)) = l.strip_prefix("SERIES:").and_then(in_series) {
+            (e.series, e.number) = (Some(name), number);
+        }
+    }
+    if e.tags.is_empty() {
+        e.tags = named(n, "category").filter_map(|c| c.attribute("label").or(c.attribute("term"))).map(|t| t.trim().to_owned()).filter(|t| !t.is_empty()).collect();
+    }
     let (mut large, mut offered) = (None, false);
     for l in named(n, "link") {
         let (rel, kind) = (l.attribute("rel").unwrap_or_default(), l.attribute("type").unwrap_or_default());
@@ -637,6 +663,9 @@ fn komga(root: &str, words: &str) -> Option<Feed> {
             about: meta["summary"].as_str().unwrap_or_default().into(),
             cover: Some(format!("{at}/thumbnail")),
             files: vec![BookFile { format: format.into(), url: format!("{at}/file"), size: b["sizeBytes"].as_u64() }],
+            series: b["seriesTitle"].as_str().filter(|s| !s.is_empty() && b["oneshot"] != true).map(Into::into),
+            number: meta["number"].as_str().filter(|n| !n.is_empty()).map(Into::into),
+            tags: meta["tags"].as_array().into_iter().flatten().filter_map(|t| t.as_str()).map(Into::into).collect(),
             ..Entry::default()
         })
     });
@@ -767,7 +796,7 @@ mod tests {
     fn book(title: &str) -> String {
         format!(
             r#"<entry><title>{title}</title><author><name>Jane Austen</name></author><id>urn:uuid:{title}</id>
-            <content type="xhtml"><div xmlns="http://www.w3.org/1999/xhtml">TAGS: Classics<br/>SERIES: None<br/><p>A story.</p><p>Of sense.</p></div></content>
+            <content type="xhtml"><div xmlns="http://www.w3.org/1999/xhtml">RATING: ★★★★<br/>TAGS: Classics, Love Stories<br/>SERIES: The Novels [2.50]<br/><p>A story.</p><p>Of sense.</p></div></content>
             <link type="application/x-mobipocket-ebook" href="/get/mobi/1" rel="http://opds-spec.org/acquisition"/>
             <link type="application/pdf" href="/get/pdf/1" rel="http://opds-spec.org/acquisition"/>
             <link type="application/epub+zip" href="/get/epub/1/lib" rel="http://opds-spec.org/acquisition" length="1200"/>
@@ -826,6 +855,9 @@ mod tests {
         assert_eq!(h.rows.len(), 1, "the publishers stay a row");
         let b = &h.fresh.entries[0];
         assert_eq!((b.author.as_deref(), b.about.as_str()), (Some("Jane Austen"), "A story.\nOf sense."));
+        assert_eq!((b.series.as_deref(), b.number.as_deref()), (Some("The Novels"), Some("2.5")));
+        assert_eq!(b.tags, ["Classics", "Love Stories"]);
+        assert_eq!(in_series("Loose Ends"), Some(("Loose Ends".into(), None)));
         assert_eq!(b.files.iter().map(|f| f.format.as_str()).collect::<Vec<_>>(), ["EPUB", "MOBI", "PDF"]);
         assert_eq!(b.cover.as_deref(), Some(format!("{root}/get/cover/1").as_str()));
 

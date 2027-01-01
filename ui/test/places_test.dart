@@ -5,6 +5,7 @@ import 'dart:io';
 import 'package:booktale/features/browse/browse.dart';
 import 'package:booktale/features/browse/setup_parts.dart';
 import 'package:booktale/features/browse/extensions.dart';
+import 'package:booktale/features/browse/place_pages.dart' show shortTitle;
 import 'package:booktale/features/browse/places.dart';
 import 'package:booktale/src/rust/api/catalog.dart';
 import 'package:booktale/src/rust/api/extensions.dart';
@@ -78,6 +79,9 @@ class _Rust implements RustLibApi {
     title: _titles[i],
     author: 'Ines Varga',
     about: 'A village draws its water from the sky.',
+    tags: const ['Fantasy', 'Rain'],
+    series: i < 3 ? 'The Well Cycle' : null,
+    number: i < 3 ? '${3 - i}' : null,
     files: [
       PlaceFile(format: 'EPUB', url: 'http://pc/$i.epub', size: BigInt.from(2400000)),
       PlaceFile(format: 'PDF', url: 'http://pc/$i.pdf', size: BigInt.from(11000000)),
@@ -99,15 +103,23 @@ class _Rust implements RustLibApi {
   }
 
   @override
-  Future<PlacePage> crateApiCatalogPlaceSearch({required String search, required String words}) async =>
-      PlacePage(title: '', entries: words == 'moon' ? [_book(0)] : []);
+  Future<PlacePage> crateApiCatalogPlaceSearch({required String search, required String words}) async => PlacePage(
+    title: '',
+    entries: switch (words) {
+      'moon' => [_book(0)],
+      'series:"=The Well Cycle"' => [for (var i = 0; i < 4; i++) _book(i)],
+      _ => [],
+    },
+  );
+  @override
+  Future<BookItem?> crateApiLibraryBookItem({required int bookId}) async => null;
   @override
   Future<PlacePage> crateApiCatalogPlacePage({required String url}) async =>
       PlacePage(title: '', entries: [_book(2), _book(3)]);
   @override
   Future<List<PlaceEntry>> crateApiCatalogPlaceGroups({required String href}) async => const [
-    PlaceEntry(id: '1', title: 'Ines Varga', about: '', href: 'http://pc/a/1', count: 2, files: []),
-    PlaceEntry(id: '2', title: 'Chen Yao', about: '', href: 'http://pc/a/2', count: 1, files: []),
+    PlaceEntry(id: '1', title: 'Ines Varga', about: '', href: 'http://pc/a/1', count: 2, files: [], tags: []),
+    PlaceEntry(id: '2', title: 'Chen Yao', about: '', href: 'http://pc/a/2', count: 1, files: [], tags: []),
   ];
   @override
   Future<void> crateApiCatalogPlaceDownload({required String url, BigInt? size, required String to}) async {
@@ -219,6 +231,13 @@ class _Rust implements RustLibApi {
 }
 
 void main() {
+  test('a title without what its series says', () {
+    expect(shortTitle('Oathbringer: Book Three of the Stormlight Archive', 'The Stormlight Archive'), 'Oathbringer');
+    expect(shortTitle('Dawnshard (The Stormlight Archive, #3.5)', 'The Stormlight Archive'), 'Dawnshard');
+    expect(shortTitle('Dune: The Graphic Novel', 'Dune Saga'), 'Dune: The Graphic Novel');
+    expect(shortTitle('Oathbringer: Book Three', null), 'Oathbringer: Book Three');
+  });
+
   var looks = 0; // for Calibre on the Wi-Fi
   final rust = _Rust();
   final binding = TestWidgetsFlutterBinding.ensureInitialized();
@@ -365,8 +384,27 @@ void main() {
     expect(find.text('1 result for “moon”'), findsOneWidget);
     await t.tap(find.byKey(const Key('place-book-0')));
     await settle(t);
-    expect(find.text('EPUB · 2.4 MB'), findsOneWidget);
-    expect(find.text('PDF · 11 MB'), findsOneWidget);
+    expect(find.text('2.4 MB'), findsWidgets);
+    expect(find.text('Fantasy'), findsOneWidget);
+    await t.tap(find.byKey(const Key('place-format')));
+    await settle(t);
+    await t.tap(find.text('PDF · 11 MB'));
+    await settle(t);
+    expect(find.text('11 MB'), findsWidgets);
+    await t.tap(find.byKey(const Key('place-format')));
+    await settle(t);
+    await t.tap(find.text('EPUB · 2.4 MB'));
+    await settle(t);
+    // Its series in reading order, whatever order the server gave, and without the book that isn't in it.
+    Offset at(String s) => t.getTopLeft(find.text(s));
+    expect(at('Book 1').dx, lessThan(at('Book 2').dx));
+    expect(at('Book 2').dx, lessThan(at('This Book').dx));
+    expect(find.byKey(const Key('place-shelf-3')), findsNothing);
+    await t.tap(find.byKey(const Key('place-series')));
+    await settle(t);
+    expect(find.text('3 books'), findsOneWidget);
+    await t.tap(find.bySemanticsLabel('Back').last);
+    await settle(t);
     await t.tap(find.byKey(const Key('place-get')));
     await settle(t, 400);
     expect(find.text('Downloading 40%'), findsOneWidget);
@@ -376,8 +414,8 @@ void main() {
       await settle(t, 100);
     }
     expect(rust.asked.last, 'import Moonwell.epub book');
-    expect(find.text('Read'), findsOneWidget);
-    await t.tapAt(const Offset(200, 40)); // beside the sheet
+    expect(find.text('Start Reading'), findsOneWidget);
+    await t.tap(find.bySemanticsLabel('Back').last);
     await settle(t);
     await t.tap(find.byKey(const Key('source-search-close')));
     await settle(t);

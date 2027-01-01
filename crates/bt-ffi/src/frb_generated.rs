@@ -11827,6 +11827,9 @@ impl SseDecode for crate::api::catalog::PlaceEntry {
         let mut var_href = <Option<String>>::sse_decode(deserializer);
         let mut var_count = <Option<u32>>::sse_decode(deserializer);
         let mut var_files = <Vec<crate::api::catalog::PlaceFile>>::sse_decode(deserializer);
+        let mut var_series = <Option<String>>::sse_decode(deserializer);
+        let mut var_number = <Option<String>>::sse_decode(deserializer);
+        let mut var_tags = <Vec<String>>::sse_decode(deserializer);
         return crate::api::catalog::PlaceEntry {
             id: var_id,
             title: var_title,
@@ -11836,6 +11839,9 @@ impl SseDecode for crate::api::catalog::PlaceEntry {
             href: var_href,
             count: var_count,
             files: var_files,
+            series: var_series,
+            number: var_number,
+            tags: var_tags,
         };
     }
 }
@@ -14755,6 +14761,9 @@ impl flutter_rust_bridge::IntoDart for crate::api::catalog::PlaceEntry {
             self.href.into_into_dart().into_dart(),
             self.count.into_into_dart().into_dart(),
             self.files.into_into_dart().into_dart(),
+            self.series.into_into_dart().into_dart(),
+            self.number.into_into_dart().into_dart(),
+            self.tags.into_into_dart().into_dart(),
         ]
         .into_dart()
     }
@@ -17560,6 +17569,9 @@ impl SseEncode for crate::api::catalog::PlaceEntry {
         <Option<String>>::sse_encode(self.href, serializer);
         <Option<u32>>::sse_encode(self.count, serializer);
         <Vec<crate::api::catalog::PlaceFile>>::sse_encode(self.files, serializer);
+        <Option<String>>::sse_encode(self.series, serializer);
+        <Option<String>>::sse_encode(self.number, serializer);
+        <Vec<String>>::sse_encode(self.tags, serializer);
     }
 }
 

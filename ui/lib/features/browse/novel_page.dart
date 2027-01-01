@@ -1857,7 +1857,7 @@ class _NovelPageState extends State<NovelPage> with SingleTickerProviderStateMix
             if (cover != null && appPref(key: 'novel.tint') == 'on') // Settings › Appearance (7.45)
               ListenableBuilder(
                 listenable: _offset,
-                builder: (_, _) => _Backdrop(
+                builder: (_, _) => CoverBackdrop(
                   url: cover,
                   path: info?.coverPath ?? _book?.coverPath,
                   offset: tablet ? 0 : _offset.value,
@@ -1983,8 +1983,8 @@ class _NovelPageState extends State<NovelPage> with SingleTickerProviderStateMix
 /// "OnGoing" → "Ongoing": sources capitalise status words their own way.
 String? _status(String? s) => s == null || s.isEmpty ? null : s[0].toUpperCase() + s.substring(1).toLowerCase();
 
-class _Backdrop extends StatelessWidget {
-  const _Backdrop({required this.url, this.path, required this.offset});
+class CoverBackdrop extends StatelessWidget {
+  const CoverBackdrop({super.key, required this.url, this.path, required this.offset});
 
   final String url;
 

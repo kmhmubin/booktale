@@ -11445,8 +11445,8 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
   PlaceEntry dco_decode_place_entry(dynamic raw) {
     // Codec=Dco (DartCObject based), see doc to use other codecs
     final arr = raw as List<dynamic>;
-    if (arr.length != 8)
-      throw Exception('unexpected arr length: expect 8 but see ${arr.length}');
+    if (arr.length != 11)
+      throw Exception('unexpected arr length: expect 11 but see ${arr.length}');
     return PlaceEntry(
       id: dco_decode_String(arr[0]),
       title: dco_decode_String(arr[1]),
@@ -11456,6 +11456,9 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
       href: dco_decode_opt_String(arr[5]),
       count: dco_decode_opt_box_autoadd_u_32(arr[6]),
       files: dco_decode_list_place_file(arr[7]),
+      series: dco_decode_opt_String(arr[8]),
+      number: dco_decode_opt_String(arr[9]),
+      tags: dco_decode_list_String(arr[10]),
     );
   }
 
@@ -14691,6 +14694,9 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
     var var_href = sse_decode_opt_String(deserializer);
     var var_count = sse_decode_opt_box_autoadd_u_32(deserializer);
     var var_files = sse_decode_list_place_file(deserializer);
+    var var_series = sse_decode_opt_String(deserializer);
+    var var_number = sse_decode_opt_String(deserializer);
+    var var_tags = sse_decode_list_String(deserializer);
     return PlaceEntry(
       id: var_id,
       title: var_title,
@@ -14700,6 +14706,9 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
       href: var_href,
       count: var_count,
       files: var_files,
+      series: var_series,
+      number: var_number,
+      tags: var_tags,
     );
   }
 
@@ -17684,6 +17693,9 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
     sse_encode_opt_String(self.href, serializer);
     sse_encode_opt_box_autoadd_u_32(self.count, serializer);
     sse_encode_list_place_file(self.files, serializer);
+    sse_encode_opt_String(self.series, serializer);
+    sse_encode_opt_String(self.number, serializer);
+    sse_encode_list_String(self.tags, serializer);
   }
 
   @protected

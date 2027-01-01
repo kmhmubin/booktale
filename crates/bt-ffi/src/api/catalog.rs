@@ -54,6 +54,10 @@ pub struct PlaceEntry {
     pub href: Option<String>,
     pub count: Option<u32>,
     pub files: Vec<PlaceFile>,
+    pub series: Option<String>,
+    /// Its place in the series: "3", "2.5".
+    pub number: Option<String>,
+    pub tags: Vec<String>,
 }
 
 pub struct PlacePage {
@@ -95,6 +99,9 @@ fn entry(e: catalog::Entry) -> PlaceEntry {
         href: e.href,
         count: e.count,
         files: e.files.into_iter().map(|f| PlaceFile { format: f.format, url: f.url, size: f.size }).collect(),
+        series: e.series,
+        number: e.number,
+        tags: e.tags,
     }
 }
 

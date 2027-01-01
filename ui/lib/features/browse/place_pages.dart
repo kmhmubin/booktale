@@ -1,5 +1,6 @@
 import 'dart:async';
 import 'dart:io' show File;
+import 'dart:math' as math;
 
 import 'package:flutter/services.dart';
 import 'package:material_ui/material_ui.dart';
@@ -31,9 +32,12 @@ import 'browse.dart'
         flipBrowseView,
         readBrowseView;
 import 'extensions.dart' show NovelSourcesPage;
-import 'novel_page.dart' show Synopsis;
+import 'novel_extras.dart' show CoverViewer;
+import 'novel_page.dart' show CoverBackdrop, Synopsis;
 import 'places.dart';
 import 'setup_parts.dart';
+
+part 'place_book.dart';
 
 /// Cloud & Catalogues (Claude Design "Booktale sources", v5): connecting a place, managing it, and looking
 /// through its books. Its row in Browse › Sources is in browse.dart.
@@ -1327,9 +1331,14 @@ class _Ring extends StatelessWidget {
   );
 }
 
-void _open(BuildContext context, Place place, PlaceEntry e) => e.files.isEmpty
-    ? _push<void>(context, EntriesPage(place: place, title: e.title, href: e.href!))
-    : showPlaceBook(context, place, e);
+void _open(BuildContext context, Place place, PlaceEntry e) {
+  if (e.files.isEmpty) {
+    _push<void>(context, EntriesPage(place: place, title: e.title, read: () => placePage(url: e.href!)));
+    return;
+  }
+  FocusManager.instance.primaryFocus?.unfocus();
+  Navigator.of(context).push(ZoomRoute<void>(book: e.title, builder: (_) => PlaceBookPage(place: place, entry: e))).ignore();
+}
 
 String _said(Place p, PlaceEntry e) =>
     [e.title, if (e.author != null) 'by ${e.author}', if (Places.mine(p, e.id) != null) 'in your library'].join(', ');
@@ -2042,17 +2051,20 @@ class _GroupsPageState extends State<GroupsPage> {
 
 /// The books of one author, series, tag or list.
 class EntriesPage extends StatefulWidget {
-  const EntriesPage({super.key, required this.place, required this.title, required this.href});
+  const EntriesPage({super.key, required this.place, required this.title, required this.read});
 
   final Place place;
-  final String title, href;
+  final String title;
+
+  /// Its first page.
+  final Future<PlacePage> Function() read;
 
   @override
   State<EntriesPage> createState() => _EntriesPageState();
 }
 
 class _EntriesPageState extends State<EntriesPage> {
-  late final _feed = _Feed(() => placePage(url: widget.href))
+  late final _feed = _Feed(widget.read)
     ..addListener(() => setState(() {}))
     ..more();
 
@@ -2088,136 +2100,6 @@ String _size(int bytes) => bytes >= 10 * 1000 * 1000
 Future<void> _read(BuildContext context, int id) async {
   final b = await bookItem(bookId: id);
   if (b != null && context.mounted) await openBook(context, b, reader: true);
-}
-
-/// A book in a catalogue: what it is, which format, and getting it.
-Future<void> showPlaceBook(BuildContext context, Place place, PlaceEntry e) {
-  // The keyboard doesn't come back when the book closes.
-  FocusManager.instance.primaryFocus?.unfocus();
-  var pick = 0, whole = false;
-  return _showArtSheet(
-    context,
-    height: 236,
-    art: Container(
-      width: 128,
-      height: 192,
-      decoration: const BoxDecoration(
-        boxShadow: [
-          BoxShadow(color: Color(0x5C1E1206), offset: Offset(5, 2), blurRadius: 9),
-          BoxShadow(color: Color(0x661E1206), offset: Offset(0, 2), blurRadius: 2),
-        ],
-      ),
-      child: ClipRRect(
-        borderRadius: const BorderRadius.horizontal(left: Radius.circular(2), right: Radius.circular(5)),
-        child: BookCover(title: e.title, url: e.cover, radius: 0),
-      ),
-    ),
-    body: (sheet) => StatefulBuilder(
-      builder: (sheet, setState) => ListenableBuilder(
-        listenable: Places.changed,
-        builder: (sheet, _) {
-          final percent = Places.percent(place, e.id), mine = Places.mine(place, e.id);
-          return Column(
-            mainAxisSize: MainAxisSize.min,
-            crossAxisAlignment: CrossAxisAlignment.stretch,
-            children: [
-              Flexible(
-                child: SingleChildScrollView(
-                  child: Column(
-                    crossAxisAlignment: CrossAxisAlignment.stretch,
-                    children: [
-                      Text(e.title, style: Txt.novelTitleL),
-                      if (e.author != null) ...[
-                        const SizedBox(height: 3),
-                        Text(e.author!, style: Txt.subhead.copyWith(color: Paper.fg2)),
-                      ],
-                      if (e.about.isNotEmpty) ...[
-                        const SizedBox(height: 12),
-                        Synopsis(
-                          text: e.about,
-                          style: Txt.body,
-                          expanded: whole,
-                          onTap: () => setState(() => whole = !whole),
-                        ),
-                      ],
-                    ],
-                  ),
-                ),
-              ),
-              if (percent == null && mine == null)
-                Padding(
-                  padding: const EdgeInsets.only(top: 14, bottom: 5),
-                  child: Wrap(
-                    spacing: 8,
-                    runSpacing: 8,
-                    children: [
-                      for (final (i, f) in e.files.indexed)
-                        OptionChip(
-                          label: f.size == null ? f.format : '${f.format} · ${_size(f.size!.toInt())}',
-                          on: i == pick,
-                          onTap: () => setState(() => pick = i),
-                        ),
-                    ],
-                  ),
-                ),
-              const SizedBox(height: 13),
-              if (percent != null)
-                _Filling(percent)
-              else
-                PillButton(
-                  key: const Key('place-get'),
-                  label: mine == null ? 'Download' : 'Read',
-                  onTap: () {
-                    if (mine != null) {
-                      Navigator.of(sheet).pop();
-                      _read(context, mine);
-                      return;
-                    }
-                    final f = e.files[pick];
-                    Places.get(sheet, place, key: e.id, title: e.title, format: f.format, file: f);
-                  },
-                ),
-            ],
-          );
-        },
-      ),
-    ),
-  );
-}
-
-/// The Download pill filling up.
-class _Filling extends StatelessWidget {
-  const _Filling(this.percent);
-
-  final int percent;
-
-  @override
-  Widget build(BuildContext context) => Semantics(
-    liveRegion: true,
-    child: Container(
-      height: 48,
-      clipBehavior: Clip.antiAlias,
-      decoration: BoxDecoration(color: Paper.selected, borderRadius: BorderRadius.circular(24)),
-      child: Stack(
-        fit: StackFit.expand,
-        children: [
-          FractionallySizedBox(
-            alignment: Alignment.centerLeft,
-            widthFactor: percent / 100,
-            child: ColoredBox(color: Paper.accentTint),
-          ),
-          Center(child: Text(
-              switch (percent) {
-                0 => 'Downloading…',
-                100 => 'Adding to Library…',
-                _ => 'Downloading $percent%',
-              },
-              style: Txt.button,
-            )),
-        ],
-      ),
-    ),
-  );
 }
 
 // ---- Looking through a cloud drive

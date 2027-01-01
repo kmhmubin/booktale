@@ -184,6 +184,11 @@ class PlaceEntry {
   final String? href;
   final int? count;
   final List<PlaceFile> files;
+  final String? series;
+
+  /// Its place in the series: "3", "2.5".
+  final String? number;
+  final List<String> tags;
 
   const PlaceEntry({
     required this.id,
@@ -194,6 +199,9 @@ class PlaceEntry {
     this.href,
     this.count,
     required this.files,
+    this.series,
+    this.number,
+    required this.tags,
   });
 
   @override
@@ -205,7 +213,10 @@ class PlaceEntry {
       cover.hashCode ^
       href.hashCode ^
       count.hashCode ^
-      files.hashCode;
+      files.hashCode ^
+      series.hashCode ^
+      number.hashCode ^
+      tags.hashCode;
 
   @override
   bool operator ==(Object other) =>
@@ -219,7 +230,10 @@ class PlaceEntry {
           cover == other.cover &&
           href == other.href &&
           count == other.count &&
-          files == other.files;
+          files == other.files &&
+          series == other.series &&
+          number == other.number &&
+          tags == other.tags;
 }
 
 class PlaceFacet {

@@ -2159,10 +2159,13 @@ class LetterTile extends StatelessWidget {
 /// fades in under the status bar with the title inline, centred between the screen's pinned buttons. It sits in the
 /// screen's Stack above the list and below those buttons; [watchScroll] on the list drives [shown].
 class ScrollEdge extends StatefulWidget {
-  const ScrollEdge({super.key, required this.shown, this.title, this.top = 6, this.start = false, this.bottom});
+  const ScrollEdge({super.key, required this.shown, this.title, this.cover, this.top = 6, this.start = false, this.bottom});
 
   final ValueListenable<bool> shown;
   final String? title;
+
+  /// A book's page: its cover's address, shown small before the title.
+  final String? cover;
 
   /// Title at the left, as Library's (1.2), instead of centred (5.5, 7.6).
   final bool start;
@@ -2183,7 +2186,7 @@ class _ScrollEdgeState extends State<ScrollEdge> {
 
   @override
   Widget build(BuildContext context) {
-    final ScrollEdge(:top, :title, :start, :bottom, :shown) = widget;
+    final ScrollEdge(:cover, :top, :title, :start, :bottom, :shown) = widget;
     final pad = MediaQuery.paddingOf(context);
     final h = pad.top + top + 54 + (bottom == null ? 0 : 46);
     final liquid = LiquidScope.isOn(context);
@@ -2253,12 +2256,33 @@ class _ScrollEdgeState extends State<ScrollEdge> {
                     height: 44,
                     child: Align(
                       alignment: start ? Alignment.centerLeft : Alignment.center,
-                      child: Text(
-                        title,
-                        key: const Key('scroll-edge-title'),
-                        maxLines: 1,
-                        overflow: TextOverflow.ellipsis,
-                        style: Txt.headline,
+                      child: Row(
+                        mainAxisSize: MainAxisSize.min,
+                        children: [
+                          if (cover != null)
+                            Padding(
+                              padding: const EdgeInsets.only(right: 9),
+                              child: ClipRRect(
+                                borderRadius: BorderRadius.circular(3),
+                                child: Image.network(
+                                  cover,
+                                  width: 24,
+                                  height: 36,
+                                  fit: BoxFit.cover,
+                                  errorBuilder: (_, _, _) => const SizedBox(),
+                                ),
+                              ),
+                            ),
+                          Flexible(
+                            child: Text(
+                              title,
+                              key: const Key('scroll-edge-title'),
+                              maxLines: 1,
+                              overflow: TextOverflow.ellipsis,
+                              style: cover == null ? Txt.headline : Txt.novelTitleM,
+                            ),
+                          ),
+                        ],
                       ),
                     ),
                   ),
