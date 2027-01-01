@@ -14,6 +14,7 @@ class StepPage extends StatelessWidget {
     this.skip,
     this.onSkip,
     this.back = true,
+    this.banner,
     required this.slivers,
     this.foot = const [],
     this.wide = false,
@@ -25,6 +26,9 @@ class StepPage extends StatelessWidget {
   final VoidCallback? onSkip;
   final bool back, wide;
   final List<Widget> slivers, foot;
+
+  /// Drawn over the whole width, above the column.
+  final Widget? banner;
 
   static const column = 440.0;
 
@@ -64,11 +68,19 @@ class StepPage extends StatelessWidget {
             child: Stack(
               children: [
                 Positioned.fill(
-                  child: Center(
-                    child: ConstrainedBox(
-                      constraints: BoxConstraints(maxWidth: wide ? 900 : column),
-                      child: CustomScrollView(slivers: [...slivers, const SliverToBoxAdapter(child: SizedBox(height: 28))]),
-                    ),
+                  child: LayoutBuilder(
+                    builder: (context, box) {
+                      final side = ((box.maxWidth - (wide ? 900 : column)) / 2).clamp(0.0, double.infinity);
+                      return CustomScrollView(
+                        slivers: [
+                          // A tall tablet: not all of it at the very top.
+                          if (!wide && box.maxHeight > 760) SliverToBoxAdapter(child: SizedBox(height: box.maxHeight * 0.1)),
+                          if (banner != null) SliverToBoxAdapter(child: banner),
+                          for (final s in slivers) SliverPadding(padding: EdgeInsets.symmetric(horizontal: side), sliver: s),
+                          const SliverToBoxAdapter(child: SizedBox(height: 28)),
+                        ],
+                      );
+                    },
                   ),
                 ),
                 // What scrolls fades out above the buttons.

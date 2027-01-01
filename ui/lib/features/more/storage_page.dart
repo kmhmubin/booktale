@@ -34,6 +34,10 @@ extension StorageTotal on StorageUse {
   int get total => books + ai + downloads + saved;
 }
 
+/// A size that opens nothing.
+TextStyle get _plain =>
+    Txt.button.copyWith(color: Paper.fg2, fontWeight: FontWeight.w400, fontVariations: const [FontVariation.weight(400)]);
+
 /// Settings › Storage: what takes the space, where Booktale saves, Erase All Data.
 class StoragePage extends StatefulWidget {
   const StoragePage({super.key});
@@ -182,7 +186,7 @@ class _StoragePageState extends State<StoragePage> {
               key: const Key('storage-books'),
               label: 'Your Books',
               shade: _Used.shades[0],
-              trailing: rowValue(sizeOf(use.books)),
+              trailing: Text(sizeOf(use.books), style: _plain),
             ),
             _Part(
               key: const Key('storage-ai'),
@@ -205,7 +209,7 @@ class _StoragePageState extends State<StoragePage> {
               trailing: Row(
                 mainAxisSize: MainAxisSize.min,
                 children: [
-                  Text(sizeOf(use.saved), style: Txt.button.copyWith(color: Paper.fg2, fontWeight: FontWeight.w400, fontVariations: const [FontVariation.weight(400)])),
+                  Text(sizeOf(use.saved), style: _plain),
                   if (use.saved > 0)
                     Semantics(
                       button: true,

@@ -95,8 +95,8 @@ class _Welcome extends StatelessWidget {
   Widget build(BuildContext context) => StepPage(
     key: const Key('ob-welcome'),
     back: false,
+    banner: const ExcludeSemantics(child: _Shelf()),
     slivers: const [
-      SliverToBoxAdapter(child: ExcludeSemantics(child: _Shelf())),
       SliverPadding(
         padding: EdgeInsets.fromLTRB(24, 48, 24, 0),
         sliver: SliverToBoxAdapter(
@@ -184,14 +184,18 @@ class _Shelf extends StatelessWidget {
         SizedBox(
           height: 224,
           child: ClipRect(
-            child: OverflowBox(
-              maxWidth: 560,
+            child: LayoutBuilder(builder: (context, box) {
+              // The same books again and again, as far as the screen is wide.
+              final more = (box.maxWidth / 2 / 160).ceil();
+              return OverflowBox(
+              maxWidth: double.infinity,
               alignment: Alignment.bottomCenter,
               child: Row(
                 mainAxisAlignment: MainAxisAlignment.center,
                 crossAxisAlignment: CrossAxisAlignment.end,
                 children: [
-                  for (final b in _left) _spine(b),
+                  for (var i = 0; i < more; i++)
+                    for (final b in i.isEven == more.isOdd ? _left : _right) _spine(b),
                   Transform.translate(
                     offset: const Offset(0, 11),
                     child: const SizedBox(
@@ -200,10 +204,12 @@ class _Shelf extends StatelessWidget {
                       child: OverflowBox(maxWidth: 158, child: Golpo('Reading', size: 158, circle: false)),
                     ),
                   ),
-                  for (final b in _right) _spine(b),
+                  for (var i = 0; i < more; i++)
+                    for (final b in i.isEven ? _right : _left) _spine(b),
                 ],
               ),
-            ),
+              );
+            }),
           ),
         ),
         Container(
