@@ -454,6 +454,15 @@ pub fn hex(bytes: &[u8]) -> String {
     bytes.iter().map(|b| format!("{b:02x}")).collect()
 }
 
+/// A book that is in the library without its file: [Store::missing_books].
+#[derive(Debug, Clone, PartialEq)]
+pub struct MissingBook {
+    pub id: i64,
+    /// The start of its file's SHA-256, as in `book_key`.
+    pub key: String,
+    pub file_name: String,
+}
+
 impl Store {
     /// Open (or create) the store in `root`. A damaged database is renamed to `booktale.sqlite.corrupt-<time>`
     /// and a fresh one is created instead of crashing. Any other failure (busy, no room) is an error: the
@@ -581,10 +590,39 @@ impl Store {
         self.import_read(file_name, &sha, bytes, read_book(bytes)?)
     }
 
-    /// The library's book made from this file, by its SHA-256.
+    /// The person's own books whose file isn't on this device, as after restoring a backup on a new phone.
+    pub fn missing_books(&self) -> Result<Vec<MissingBook>> {
+        // A PDF is its file; any other book is its chapters' text.
+        let mut st = self.conn.prepare(
+            "SELECT b.id, b.book_key, coalesce(b.file_rel_path, ''), p.book_id IS NOT NULL,
+                    EXISTS (SELECT 1 FROM chapters c WHERE c.book_id = b.id AND c.content_rel_path IS NULL)
+             FROM books b LEFT JOIN pdf_books p ON p.book_id = b.id
+             WHERE b.book_key LIKE 'local:%' AND b.in_library = 1 ORDER BY b.id",
+        )?;
+        let rows = st.query_map([], |r| Ok((r.get(0)?, r.get::<_, String>(1)?, r.get::<_, String>(2)?, r.get(3)?, r.get(4)?)))?;
+        let mut out = Vec::new();
+        for row in rows {
+            let (id, key, rel, pdf, no_text): (i64, String, String, bool, bool) = row?;
+            if if pdf { rel.is_empty() || !self.path(&rel).exists() } else { no_text } {
+                out.push(MissingBook { id, key: key["local:".len()..].into(), file_name: rel.rsplit('/').next().unwrap_or_default().into() });
+            }
+        }
+        Ok(out)
+    }
+
+    fn file_missing(&self, book_id: i64) -> Result<bool> {
+        Ok(self.missing_books()?.iter().any(|m| m.id == book_id))
+    }
+
+    /// The library's book made from this file, by its SHA-256. `None` too when the book is there without its file
+    /// ([Store::missing_books]): adding the file fills it in.
     pub fn has_file(&self, sha: &str) -> Result<Option<i64>> {
         let key = format!("local:{}", &sha[..16]);
-        Ok(self.conn.query_row("SELECT id FROM books WHERE book_key = ?1 AND in_library", [&key], |r| r.get(0)).optional()?)
+        let id: Option<i64> = self.conn.query_row("SELECT id FROM books WHERE book_key = ?1 AND in_library", [&key], |r| r.get(0)).optional()?;
+        Ok(match id {
+            Some(id) if self.file_missing(id)? => None,
+            id => id,
+        })
     }
 
     /// Add a file already read with [read_book].
@@ -596,15 +634,25 @@ impl Store {
         let key = format!("local:{}", &sha[..16]);
         let existing: Option<(i64, bool)> =
             self.conn.query_row("SELECT id, in_library FROM books WHERE book_key = ?1", [&key], |r| Ok((r.get(0)?, r.get(1)?))).optional()?;
-        if let Some((id, true)) = existing {
-            return Ok(id);
-        }
+        // Restored on a new phone without its file: the same book gets its text back, and keeps everything else.
+        let refill = match existing {
+            Some((id, true)) if !self.file_missing(id)? => return Ok(id),
+            Some((_, here)) => here,
+            None => false,
+        };
         // Keep only the last path part so a crafted name can't write outside books/<id>/.
         let file_name = Path::new(file_name).file_name().map_or("book".into(), |n| n.to_string_lossy().into_owned());
         let name_title = Path::new(&file_name).file_stem().map_or("Untitled".into(), |s| s.to_string_lossy().replace(['_', '-'], " "));
         let (images, chapters) = (book.images, book.chapters);
         if chapters.is_empty() {
             return Err(Error::Empty);
+        }
+        // Splitting a text file by hand (Find Chapters) isn't remembered; other chapters would lose the places in them.
+        if let (true, Some((id, _))) = (refill, existing)
+            && file_name.to_ascii_lowercase().ends_with(".txt")
+            && self.chapters(id)?.len() != chapters.len()
+        {
+            return Err(Error::Invalid("This file was split into chapters another way. Remove the book, then add it again.".into()));
         }
         let title = book.title.unwrap_or(name_title);
         let t = now();
@@ -615,10 +663,14 @@ impl Store {
         }
         let tx = self.conn.unchecked_transaction()?;
         let book_id = if let Some((id, _)) = existing {
-            tx.execute(
-                "UPDATE books SET in_library = 1, hidden_at = NULL, added_at = ?2, updated_at = ?2, total_chapters = ?3 WHERE id = ?1",
-                params![id, t, chapters.len() as i64],
-            )?;
+            if refill {
+                tx.execute("UPDATE books SET updated_at = ?2, total_chapters = ?3 WHERE id = ?1", params![id, t, chapters.len() as i64])?;
+            } else {
+                tx.execute(
+                    "UPDATE books SET in_library = 1, hidden_at = NULL, added_at = ?2, updated_at = ?2, total_chapters = ?3 WHERE id = ?1",
+                    params![id, t, chapters.len() as i64],
+                )?;
+            }
             // Cut another way this time (Find Chapters): chapters past the new end go.
             tx.execute("DELETE FROM chapters WHERE book_id = ?1 AND chapter_index >= ?2", params![id, chapters.len() as i64])?;
             id
@@ -670,7 +722,7 @@ impl Store {
             }
         }
         tx.commit()?;
-        if file_name.to_ascii_lowercase().ends_with(".epub") {
+        if !refill && file_name.to_ascii_lowercase().ends_with(".epub") {
             let genres = fs::File::open(self.path(&file_rel)).map(formats::epub_genres).unwrap_or_default();
             self.set_file_genres(book_id, &genres)?;
         }
@@ -907,6 +959,67 @@ mod tests {
         assert_eq!((unread(&store), rows(&store)), (1, 3));
         store.conn.execute("INSERT OR IGNORE INTO chapters(book_id, chapter_index, title) VALUES (?1, 0, 'd')", [id]).unwrap();
         assert_eq!(rows(&store), 3, "an ignored insert isn't counted");
+    }
+
+    /// The library as it is on a new phone: everything but the files.
+    fn on_a_new_phone(s: &Store, dir: &Path) -> Store {
+        let b = s.backup_now().unwrap();
+        let mut new = Store::open(dir.join("new")).unwrap();
+        new.restore_backup(&b.path).unwrap();
+        new
+    }
+
+    #[test]
+    fn a_restored_book_takes_its_file_back() {
+        let (dir, mut store, _) = setup();
+        let bytes = crate::formats::epub_tests::sample_epub3();
+        let sha = file_sha(&bytes);
+        let id = store.import_bytes("a.epub", &bytes).unwrap();
+        assert!(store.missing_books().unwrap().is_empty());
+        let ch = store.chapters(id).unwrap()[1].id;
+        store.save_progress(id, ch, 1, 0, 0.5).unwrap();
+        store.set_chapters_bookmarked(&[ch], true).unwrap();
+        store.conn.execute("UPDATE books SET added_at = 77, hidden_at = 88, title = 'Mine' WHERE id = ?1", [id]).unwrap();
+
+        let mut new = on_a_new_phone(&store, dir.path());
+        assert!(new.chapter_blocks(ch).is_err(), "nothing to read yet");
+        let missing = new.missing_books().unwrap();
+        assert_eq!(missing, [MissingBook { id, key: sha[..16].into(), file_name: "a.epub".into() }]);
+        assert_eq!(new.has_file(&sha).unwrap(), None, "so adding it goes on");
+
+        assert_eq!(new.import_bytes("renamed.epub", &bytes).unwrap(), id, "the same book");
+        assert!(new.missing_books().unwrap().is_empty());
+        assert_eq!(new.has_file(&sha).unwrap(), Some(id));
+        assert!(!new.chapter_blocks(ch).unwrap().is_empty());
+        let at = new.progress(id).unwrap().unwrap();
+        assert_eq!((at.chapter_id, at.paragraph_index), (ch, 1), "the place is kept");
+        assert!(new.chapters(id).unwrap()[1].bookmarked);
+        let row: (i64, i64, String) =
+            new.conn.query_row("SELECT added_at, hidden_at, title FROM books WHERE id = ?1", [id], |r| Ok((r.get(0)?, r.get(1)?, r.get(2)?))).unwrap();
+        assert_eq!(row, (77, 88, "Mine".into()), "its details and where it was are the person's");
+        assert_eq!(new.conn.query_row("SELECT count(*) FROM books", [], |r| r.get::<_, i64>(0)).unwrap(), 1);
+    }
+
+    #[test]
+    fn a_text_file_cut_another_way_is_not_filled_in() {
+        let (dir, mut store, _) = setup();
+        let sha = file_sha(NOVEL.as_bytes());
+        let cut = formats::parse_txt_with(NOVEL.as_bytes(), formats::TxtSplit::Whole, None).chapters;
+        let id = store.import_read("n.txt", &sha, NOVEL.as_bytes(), crate::import::txt_book(None, cut)).unwrap();
+        assert_eq!(store.chapters(id).unwrap().len(), 1);
+        let mut new = on_a_new_phone(&store, dir.path());
+        let e = new.import_bytes("n.txt", NOVEL.as_bytes()).unwrap_err();
+        assert!(e.to_string().contains("split into chapters another way"), "{e}");
+        assert_eq!(new.chapters(id).unwrap().len(), 1, "its chapters are left alone");
+        assert_eq!(new.missing_books().unwrap().len(), 1);
+    }
+
+    #[test]
+    fn web_novels_are_never_missing_a_file() {
+        let (_dir, store, _) = setup();
+        store.conn.execute("INSERT INTO books(book_key, title, source_id, in_library, added_at, updated_at) VALUES ('x:1', 'W', 'x', 1, 1, 1)", []).unwrap();
+        store.conn.execute("INSERT INTO chapters(book_id, chapter_index, title) VALUES (1, 0, 'a')", []).unwrap();
+        assert!(store.missing_books().unwrap().is_empty());
     }
 
     #[test]

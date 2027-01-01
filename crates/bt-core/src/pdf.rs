@@ -74,8 +74,7 @@ fn page_of(starts: &[(u32, u32)], at: (u32, u32), exact: u32) -> u32 {
 impl Store {
     /// The library's book with this file, if it is there already.
     pub fn book_with_sha(&self, sha: &str) -> Result<Option<i64>> {
-        let key = format!("local:{}", &sha[..16]);
-        Ok(self.conn.query_row("SELECT id FROM books WHERE book_key = ?1 AND in_library = 1", [key], |r| r.get(0)).optional()?)
+        self.has_file(sha)
     }
 
     /// Add a PDF. `file` (ours to take: it is moved when it can be) goes into the book's folder; `sha` is the picked
@@ -429,6 +428,25 @@ mod tests {
         // Added twice: the same book, and the file isn't taken again.
         assert_eq!(add(&d, &mut s, 60, vec![]), id);
         assert_eq!(s.pdf_info(id).unwrap().unwrap().state, TEXT);
+    }
+
+    #[test]
+    fn a_restored_pdf_takes_its_file_back() {
+        let (d, mut s) = store();
+        let id = add(&d, &mut s, 60, vec![]);
+        read_text(&mut s, id, pages(60, 8));
+        s.save_pdf_page(id, 40).unwrap();
+        let ids: Vec<i64> = s.chapters(id).unwrap().iter().map(|c| c.id).collect();
+        let b = s.backup_now().unwrap();
+        let mut new = Store::open(d.path().join("new")).unwrap();
+        new.restore_backup(&b.path).unwrap();
+        assert_eq!(new.missing_books().unwrap().len(), 1);
+        assert_eq!(add(&d, &mut new, 60, vec![]), id);
+        assert!(new.missing_books().unwrap().is_empty());
+        let i = new.pdf_info(id).unwrap().unwrap();
+        assert_eq!((i.state, i.page, i.path.is_some()), (WAITING, 40, true));
+        assert_eq!(new.chapters(id).unwrap().iter().map(|c| c.id).collect::<Vec<_>>(), ids);
+        assert_eq!(new.pdfs_waiting().unwrap().len(), 1, "its words are read again");
     }
 
     #[test]
