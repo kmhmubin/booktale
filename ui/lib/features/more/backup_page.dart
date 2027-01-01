@@ -353,9 +353,8 @@ Future<void> _restore(BuildContext context, String path) async {
   if (!path.endsWith('.booktale')) {
     return Toast.show(context, 'Choose a Booktale backup. The file name ends in .booktale', icon: 'alert');
   }
-  final ok = await showDialog<bool>(
+  final ok = await showBtDialog<bool>(
     context: context,
-    animationStyle: einkStyle,
     barrierColor: Paper.dim,
     builder: (context) => BtAlert(
       title: 'Replace Your Library?',

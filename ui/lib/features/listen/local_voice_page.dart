@@ -113,9 +113,8 @@ class _LocalVoicePageState extends State<LocalVoicePage> {
   }
 
   Future<void> _remove() async {
-    final ok = await showDialog<bool>(
+    final ok = await showBtDialog<bool>(
       context: context,
-      animationStyle: einkStyle,
       builder: (context) => BtAlert(
         title: 'Remove ${_m.name}?',
         message: 'Frees ${megabytes(ttsLocalSize(model: _m.id))}. You can download it again any time.',

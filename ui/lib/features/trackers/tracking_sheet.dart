@@ -308,9 +308,8 @@ class _TrackingState extends State<_Tracking> {
 
   Future<void> _stop(TrackerEntry e) async {
     final t = trackerOf(e.service);
-    final go = await showDialog<bool>(
+    final go = await showBtDialog<bool>(
       context: context,
-      animationStyle: einkStyle,
       builder: (c) => BtAlert(
         title: 'Stop Tracking?',
         message: 'Your ${t.name} list stays as it is.',
@@ -563,9 +562,8 @@ class _TrackingState extends State<_Tracking> {
     var started = e.started, finished = e.finished;
     Future<String?> pick(BuildContext c, String now) async {
       // showDatePicker's own dialog, opened here so E-ink can drop its transition.
-      final d = await showDialog<DateTime>(
+      final d = await showBtDialog<DateTime>(
         context: c,
-        animationStyle: einkStyle,
         builder: (_) => DatePickerDialog(
           initialDate: DateTime.tryParse(now) ?? DateTime.now(),
           firstDate: DateTime(1990),

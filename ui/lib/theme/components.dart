@@ -1340,6 +1340,44 @@ const barHeight = 64.0;
 double aboveBar(BuildContext context) => barBottom(context) + barHeight + 12;
 
 /// Inset sheet (Figma "Sheet"): ✕ · title · ✓ header. ✓ is hidden when [onConfirm] is null.
+/// Every alert and small dialog. Centred (a modal has no button to grow from): it fades in and grows from
+/// [Motion.zoomFrom] on the [Motion.pop] spring, and leaves quicker than it came. Flutter's own only faded, flat.
+/// Reduce Motion: the fade alone. E-ink: at once.
+Future<T?> showBtDialog<T>({
+  required BuildContext context,
+  required WidgetBuilder builder,
+  Color? barrierColor,
+  bool barrierDismissible = true,
+}) {
+  final nav = Navigator.of(context, rootNavigator: true);
+  final themes = InheritedTheme.capture(from: context, to: nav.context);
+  return nav.push<T>(
+    _AlertRoute<T>(
+      barrierDismissible: barrierDismissible,
+      barrierLabel: MaterialLocalizations.of(context).modalBarrierDismissLabel,
+      barrierColor: barrierColor ?? Paper.dim,
+      transitionDuration: Motion.menu,
+      pageBuilder: (_, _, _) => SafeArea(child: themes.wrap(Builder(builder: builder))),
+      transitionBuilder: (context, a, _, child) =>
+          calm(context, a, child, () => fadeScale(a, child, from: Motion.zoomFrom)),
+    ),
+  );
+}
+
+class _AlertRoute<T> extends RawDialogRoute<T> {
+  _AlertRoute({
+    required super.pageBuilder,
+    required super.transitionBuilder,
+    required super.transitionDuration,
+    required super.barrierDismissible,
+    required super.barrierLabel,
+    required super.barrierColor,
+  });
+
+  @override
+  Duration get reverseTransitionDuration => Motion.quick;
+}
+
 Future<T?> showBtSheet<T>(
   BuildContext context, {
   required String title,

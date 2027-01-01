@@ -198,9 +198,8 @@ class _EditNovelPageState extends State<EditNovelPage> {
 
   /// Destructive and not undoable: confirm first (HIG), with the same alert the app uses for deleting a shelf.
   Future<void> _reset() async {
-    final ok = await showDialog<bool>(
+    final ok = await showBtDialog<bool>(
       context: context,
-      animationStyle: einkStyle,
       barrierColor: Paper.dim,
       builder: (context) => BtAlert(
         title: _local ? l10n.resetFileTitle : l10n.resetSourceTitle,

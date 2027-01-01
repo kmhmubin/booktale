@@ -108,9 +108,8 @@ class RefreshDetailsRow extends StatelessWidget {
     final novels = await refreshTargets();
     if (!context.mounted) return;
     if (novels.isEmpty) return Toast.show(context, 'No novels from sources in your library', icon: 'library');
-    final ok = await showDialog<bool>(
+    final ok = await showBtDialog<bool>(
       context: context,
-      animationStyle: einkStyle,
       barrierColor: Paper.dim,
       builder: (context) => BtAlert(
         title: 'Refresh Novel Details?',
@@ -448,9 +447,8 @@ class _TrackingPageState extends State<TrackingPage> {
       await connectTracker(context, t);
       return;
     }
-    final go = await showDialog<bool>(
+    final go = await showBtDialog<bool>(
       context: context,
-      animationStyle: einkStyle,
       builder: (c) => BtAlert(
         title: 'Disconnect ${t.name}?',
         message: 'Tracking stops for every novel. Your ${t.name} list stays as it is.',

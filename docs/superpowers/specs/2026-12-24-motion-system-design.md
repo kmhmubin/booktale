@@ -30,6 +30,10 @@ Checked on the test phone 1 Jan: tab content in one frame, lens over about 12 fr
   (`nowPlayingShuttle`): a cover decodes at its width, so one resized every frame flew as a blank square. Its path is
   timed to the sheet's glide (`nowPlayingRect`), not Hero's own curve, which left it lying over the chapter title.
   Reduce Motion: no flight (`HeroMode`).
+- **Alerts** (`showBtDialog`, every dialog in the app): centred, fade in and grow from `zoomFrom` on the `pop`
+  spring over `menu`, leave in `quick`. Flutter's `showDialog` only faded, flat. Reduce Motion: fade.
+- **Loading cat**: the full-size one waits 200 ms, then fades in (`quick`), so a quick load never flashes it. The
+  small one beside text answers a tap and shows at once.
 - **Now Playing opens out of the mini player** (Apple Music, `growFrom` in liquid.dart): the page is a card that
   starts as the bar (`NowPlayingPage.from`, set by the bar's tap), widens to the edges in the first 35% and rises
   with the glide, rounded until it fills the screen. The page shows in it from 10% to 45%, laid out at full size and

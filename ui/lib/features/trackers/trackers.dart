@@ -512,9 +512,8 @@ abstract final class Trackers {
       final what = names.length == 1
           ? names.first
           : '${names.sublist(0, names.length - 1).join(', ')} and ${names.last}';
-      final go = await showDialog<bool>(
+      final go = await showBtDialog<bool>(
         context: context,
-        animationStyle: einkStyle,
         builder: (c) => BtAlert(
           key: const Key('tracker-ask'),
           title: 'Update to Chapter $chapter?',

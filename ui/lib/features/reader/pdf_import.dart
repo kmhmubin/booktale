@@ -212,7 +212,7 @@ Future<void> _saveUnlocked(PdfDocument doc, File to) async {
 /// The password of a locked PDF.
 Future<String?> askPdfPassword(BuildContext context, String name, bool wrong) {
   final field = TextEditingController();
-  return showDialog<String>(
+  return showBtDialog<String>(
     context: context,
     barrierColor: Colors.black54,
     builder: (context) => BtAlert(

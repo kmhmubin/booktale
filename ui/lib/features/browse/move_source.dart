@@ -248,9 +248,8 @@ Future<bool> checkAlreadyInLibrary(
 
 /// Confirm (2.14), load the rest of the new chapter list, move. Returns the target on success.
 Future<(SourceInfo, String)?> _confirmAndMove(BuildContext context, int bookId, _Match m, int reading) async {
-  final ok = await showDialog<bool>(
+  final ok = await showBtDialog<bool>(
     context: context,
-    animationStyle: einkStyle,
     barrierColor: Paper.dim,
     builder: (d) => BtAlert(
       title: 'Move to ${m.source.name}?',

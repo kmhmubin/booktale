@@ -149,9 +149,8 @@ class _LibraryPageState extends State<LibraryPage> {
         }
         await markBooksRead(bookIds: ids, read: action == 'read');
       case 'remove':
-        final ok = await showDialog<bool>(
+        final ok = await showBtDialog<bool>(
           context: context,
-          animationStyle: einkStyle,
           builder: (context) => BtAlert(
             title: 'Remove ${books.length == 1 ? '1 Book' : '${books.length} Books'}?',
             message: 'Downloaded chapters are deleted. Notes and progress come back if you add them again.',

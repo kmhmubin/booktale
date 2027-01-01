@@ -240,9 +240,8 @@ class RecentPageState extends State<RecentPage> {
         await setHistoryPaused(on_: !_paused);
         _reload();
       case 'clear':
-        final ok = await showDialog<bool>(
+        final ok = await showBtDialog<bool>(
           context: context,
-          animationStyle: einkStyle,
           barrierColor: Paper.dim,
           builder: (context) => BtAlert(
             title: 'Clear History?',

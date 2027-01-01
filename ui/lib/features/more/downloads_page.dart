@@ -104,9 +104,8 @@ class _DownloadsPageState extends State<DownloadsPage> {
 
   Future<void> _delete(List<DeviceBook> books) async {
     final one = books.length == 1;
-    final ok = await showDialog<bool>(
+    final ok = await showBtDialog<bool>(
       context: context,
-      animationStyle: einkStyle,
       barrierColor: Paper.dim,
       builder: (context) => BtAlert(
         title: one ? 'Delete This Novel’s Downloads?' : 'Delete Downloads of ${books.length} Novels?',
@@ -684,9 +683,8 @@ class _NovelDownloadsPageState extends State<NovelDownloadsPage> {
               label: l10n.deleteAllDownloads,
               color: Paper.danger,
               onTap: () async {
-                final ok = await showDialog<bool>(
+                final ok = await showBtDialog<bool>(
                   context: context,
-                  animationStyle: einkStyle,
                   barrierColor: Paper.dim,
                   builder: (context) => BtAlert(
                     title: l10n.deleteAllDownloads2,

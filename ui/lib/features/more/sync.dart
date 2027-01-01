@@ -156,9 +156,8 @@ class Sync {
 
   /// Turn Off Sync? (7.35). True when turned off.
   static Future<bool> askOff(BuildContext context) async {
-    final ok = await showDialog<bool>(
+    final ok = await showBtDialog<bool>(
       context: context,
-      animationStyle: einkStyle,
       barrierColor: Paper.dim,
       builder: (context) => BtAlert(
         title: 'Turn Off Sync?',

@@ -385,9 +385,8 @@ Future<bool> confirm(
   required String action,
   bool destructive = true,
 }) async =>
-    await showDialog<bool>(
+    await showBtDialog<bool>(
       context: context,
-      animationStyle: einkStyle,
       barrierColor: Paper.dim,
       builder: (dialog) => BtAlert(
         title: title,

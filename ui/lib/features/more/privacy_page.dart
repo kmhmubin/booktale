@@ -4,7 +4,6 @@ import 'package:material_ui/material_ui.dart';
 
 import '../../src/rust/api/library.dart';
 import '../../theme/components.dart';
-import '../../theme/paper.dart' show einkStyle;
 import '../library/hidden_shelf.dart';
 import '../library/library_page.dart' show libraryChanged;
 import 'settings_extras.dart' show AppLockGate, appLockAfter, appLockOn;
@@ -49,9 +48,8 @@ class _PrivacyPageState extends State<PrivacySettingsPage> {
       if (hidden.isNotEmpty) {
         if (!mounted) return;
         final n = hidden.length == 1 ? '1 book goes' : '${hidden.length} books go';
-        final ok = await showDialog<bool>(
+        final ok = await showBtDialog<bool>(
           context: context,
-          animationStyle: einkStyle,
           builder: (context) => BtAlert(
             title: 'Turn Off Hidden Shelf?',
             message: '$n back to your library.',

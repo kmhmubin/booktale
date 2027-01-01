@@ -443,7 +443,7 @@ class _PdfReaderPageState extends State<PdfReaderPage> {
       final n? when n >= 1 && n <= _pages => n - 1,
       _ => null,
     };
-    final to = await showDialog<int>(
+    final to = await showBtDialog<int>(
       context: context,
       barrierColor: Paper.dim,
       builder: (context) => BtAlert(

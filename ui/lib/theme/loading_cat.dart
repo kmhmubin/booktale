@@ -1,3 +1,4 @@
+import 'dart:async';
 import 'dart:math';
 
 import 'package:material_ui/material_ui.dart';
@@ -23,7 +24,7 @@ class LoadingCat extends StatefulWidget {
 
 const _yarnFrom = 72.0;
 
-class _LoadingCatState extends State<LoadingCat> with SingleTickerProviderStateMixin {
+class _LoadingCatState extends State<LoadingCat> with TickerProviderStateMixin {
   // One loop is [LoadingCatPainter.strides] strides, so a blink can come round less often than a stride.
   late final _c = AnimationController(
     vsync: this,
@@ -37,8 +38,21 @@ class _LoadingCatState extends State<LoadingCat> with SingleTickerProviderStateM
     MediaQuery.disableAnimationsOf(context) ? (_c..stop()).value = LoadingCatPainter.stillAt : _c.repeat();
   }
 
+  // The full-size cat waits a moment, then fades in: a load quicker than that shows no flash of it (only the
+  // small one beside text, which answers a tap, shows at once).
+  late final _seen = AnimationController(vsync: this, duration: Motion.quick, value: widget.color == null ? 0 : 1);
+  Timer? _wait;
+
+  @override
+  void initState() {
+    super.initState();
+    if (widget.color == null) _wait = Timer(motion(200), _seen.forward);
+  }
+
   @override
   void dispose() {
+    _wait?.cancel();
+    _seen.dispose();
     _c.dispose();
     super.dispose();
   }
@@ -52,7 +66,9 @@ class _LoadingCatState extends State<LoadingCat> with SingleTickerProviderStateM
         painter: LoadingCatPainter(_c, yarn: yarn, color: widget.color),
       ),
     );
-    return widget.color == null ? Semantics(label: 'Loading', child: cat) : cat;
+    return widget.color == null
+        ? Semantics(label: 'Loading', child: FadeTransition(opacity: _seen, child: cat))
+        : cat;
   }
 }
 
