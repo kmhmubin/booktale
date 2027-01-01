@@ -445,7 +445,7 @@ class _ChooseBackupState extends State<_ChooseBackup> {
           _Restoring(
             name: '${_picked.device} · ${Sync.name(_auth.provider)}',
             restore: () async {
-              final n = await cloudRestore(auth: _auth, id: _picked.id, device: device);
+              final n = await FolderBooks.paused(() => cloudRestore(auth: _auth, id: _picked.id, device: device));
               // Restoring from a cloud keeps this phone in sync with it (the Keep Safe step is skipped after a
               // restore). A failed first sync leaves the restore as it is; Backup & Sync shows why.
               await Sync.now(provider: _auth.provider).catchError((_) => null);
@@ -467,7 +467,7 @@ class _Restoring extends StatefulWidget {
   _Restoring.file(String path, VoidCallback done)
     : this(
         name: path.split(Platform.pathSeparator).last,
-        restore: () async => restoreBackup(path: path),
+        restore: () => FolderBooks.paused(() => restoreBackup(path: path)),
         failed: (_) => 'That file isn’t a Booktale backup. Choose a .booktale file.',
         done: done,
       );

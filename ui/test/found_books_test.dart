@@ -17,6 +17,8 @@ class _Rust implements RustLibApi {
   @override
   int crateApiFoundFoundCount() => 7;
   @override
+  bool crateApiFoundFoundOn() => false;
+  @override
   Future<Uint8List?> crateApiFoundFoundCover({required String rel}) async => null;
   @override
   Future<void> crateApiFoundFoundConfirm({required List<String> add, required List<String> leave}) async {

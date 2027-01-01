@@ -617,10 +617,14 @@ impl Store {
         Ok(out)
     }
 
-    /// The start of the SHA-256 of every book of the person's own in the library.
+    /// The start of the SHA-256 of every book of the person's own in the library, with its file.
     pub(crate) fn own_keys(&self) -> Result<std::collections::HashSet<String>> {
         let mut st = self.conn.prepare("SELECT substr(book_key, 7) FROM books WHERE book_key LIKE 'local:%' AND in_library = 1")?;
-        Ok(st.query_map([], |r| r.get(0))?.collect::<rusqlite::Result<_>>()?)
+        let mut keys = st.query_map([], |r| r.get(0))?.collect::<rusqlite::Result<std::collections::HashSet<String>>>()?;
+        for m in self.missing_books()? {
+            keys.remove(&m.key);
+        }
+        Ok(keys)
     }
 
     fn file_missing(&self, book_id: i64) -> Result<bool> {
@@ -663,7 +667,7 @@ impl Store {
         // Splitting a text file by hand (Find Chapters) isn't remembered; other chapters would lose the places in them.
         if let (true, Some((id, _))) = (refill, existing)
             && file_name.to_ascii_lowercase().ends_with(".txt")
-            && self.chapters(id)?.len() != chapters.len()
+            && !self.chapters(id)?.iter().map(|c| (c.title.as_str(), i64::from(c.word_count))).eq(chapters.iter().map(|c| (c.title.as_str(), i64::from(c.word_count))))
         {
             return Err(Error::Invalid("This file was split into chapters another way. Remove the book, then add it again.".into()));
         }
@@ -1042,6 +1046,26 @@ mod tests {
         assert!(e.to_string().contains("split into chapters another way"), "{e}");
         assert_eq!(new.chapters(id).unwrap().len(), 1, "its chapters are left alone");
         assert_eq!(new.missing_books().unwrap().len(), 1);
+    }
+
+    #[test]
+    fn a_text_file_cut_into_as_many_but_other_chapters_is_not_filled_in() {
+        let (dir, mut store, _) = setup();
+        let sha = file_sha(NOVEL.as_bytes());
+        // Three chapters as the headings give, but at other places.
+        let cut = formats::parse_txt_with(NOVEL.as_bytes(), formats::TxtSplit::Lines(4), None).chapters;
+        assert_eq!(cut.len(), formats::parse_txt(NOVEL.as_bytes()).len(), "the case this is about");
+        let id = store.import_read("n.txt", &sha, NOVEL.as_bytes(), crate::import::txt_book(None, cut)).unwrap();
+        let mut new = on_a_new_phone(&store, dir.path());
+        assert!(new.import_bytes("n.txt", NOVEL.as_bytes()).is_err());
+        assert_eq!(new.chapters(id).unwrap(), store.chapters(id).unwrap().into_iter().map(|c| Chapter { downloaded: false, date: None, ..c }).collect::<Vec<_>>());
+
+        // Cut the automatic way, it is filled in.
+        let (dir, mut store, _) = setup();
+        store.import_bytes("n.txt", NOVEL.as_bytes()).unwrap();
+        let mut new = on_a_new_phone(&store, dir.path());
+        new.import_bytes("n.txt", NOVEL.as_bytes()).unwrap();
+        assert!(new.missing_books().unwrap().is_empty());
     }
 
     #[test]

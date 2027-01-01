@@ -23,7 +23,9 @@ import '../../theme/golpo.dart';
 import '../../theme/paper.dart';
 import '../../theme/look.dart' show appLook;
 import '../browse/browse.dart' show openInBrowser;
+import '../library/folder_books.dart';
 import '../library/library_page.dart' show libraryChanged;
+import 'booktale_folder.dart' show logLine;
 import '../reader/appearance.dart' show ReaderSettingsCopy;
 import '../trackers/tracking_sheet.dart' show connectTracker;
 import '../trackers/trackers.dart';
@@ -240,7 +242,13 @@ Future<void> showEraseAll(BuildContext context) async {
       return;
     }
   }
-  await eraseAllData();
+  try {
+    await FolderBooks.paused(eraseAllData);
+  } catch (e) {
+    logLine('Erase: $e');
+    if (context.mounted) Toast.show(context, 'Some files couldn’t be erased. Try again.', icon: 'alert');
+    return;
+  }
   final tmp = await getTemporaryDirectory();
   if (tmp.existsSync()) {
     for (final f in tmp.listSync()) {

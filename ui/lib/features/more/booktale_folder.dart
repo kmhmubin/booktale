@@ -30,7 +30,11 @@ Future<String?> folderRoot() async => _testRoot ?? await _channel.invokeMethod<S
 
 /// Pick a folder and move everything there. True when it moved, or when it is the one in use. [say]: with a message on
 /// how it went; a problem is always told.
-Future<bool> chooseBooktaleFolder(BuildContext context, {bool say = true}) async {
+Future<bool> chooseBooktaleFolder(BuildContext context, {bool say = true}) =>
+    // From before the picker: Android hands over the folder while it closes.
+    FolderBooks.paused(() => _choose(context, say));
+
+Future<bool> _choose(BuildContext context, bool say) async {
   if (pickFolderForTest case final pick?) return (_testRoot = await pick()) != null;
   final r = await _channel.invokeMapMethod<String, String>('pick').catchError((_) => null);
   if (r == null || !context.mounted) return false;
@@ -41,26 +45,38 @@ Future<bool> chooseBooktaleFolder(BuildContext context, {bool say = true}) async
   }
   if (r['again'] case final again?) {
     logLine('Booktale folder: $where again');
-    if (again == 'other') await foundMoved();
+    if (again == 'other') {
+      final left = (await foundWaiting()).length;
+      await foundMoved();
+      if (context.mounted) _tellLeft(context, left);
+    }
     if (say && context.mounted) Toast.show(context, 'Booktale folder: $where', icon: 'check-circle');
-    bringLocalBooks();
+    bringLocalBooks().ignore();
     return true;
   }
   return _move(context, true, where, say: say);
 }
 
 /// Move everything back inside the app (no folder).
-Future<bool> keepInsideApp(BuildContext context) => _move(context, false, null);
+Future<bool> keepInsideApp(BuildContext context) => FolderBooks.paused(() => _move(context, false, null));
+
+/// Books ticked in the folder before, and not added yet when it was changed.
+void _tellLeft(BuildContext context, int left) {
+  if (left == 0) return;
+  Toast.show(context, '${left == 1 ? '1 book' : '$left books'} from the other folder weren’t added', icon: 'alert');
+}
 
 Future<bool> _move(BuildContext context, bool toPicked, String? where, {bool say = true}) async {
   if (say) Toast.show(context, 'Moving your files…', icon: 'download');
   try {
+    final left = (await foundWaiting()).length;
     await folderMove(toPicked: toPicked);
     logLine('Booktale folder: ${where ?? 'inside the app'}');
     if (say && context.mounted) {
       Toast.show(context, where == null ? 'Files are inside the app' : 'Booktale folder: $where', icon: 'check-circle');
     }
-    if (toPicked) bringLocalBooks();
+    if (context.mounted) _tellLeft(context, left);
+    if (toPicked) bringLocalBooks().ignore();
     return true;
   } catch (e) {
     logLine('Moving the Booktale folder failed: $e');

@@ -692,13 +692,19 @@ pub fn erase_all_data() -> Result<(), String> {
         *guard = None; // close the database before its files go
         root
     };
-    for entry in std::fs::read_dir(&root).map_err(|e| e.to_string())? {
-        let path = entry.map_err(|e| e.to_string())?.path();
-        let gone = if path.is_dir() { std::fs::remove_dir_all(&path) } else { std::fs::remove_file(&path) };
-        gone.map_err(|e| format!("{}: {e}", path.display()))?;
-    }
+    let erase = || -> Result<(), String> {
+        for entry in std::fs::read_dir(&root).map_err(|e| e.to_string())? {
+            let path = entry.map_err(|e| e.to_string())?.path();
+            let gone = if path.is_dir() { std::fs::remove_dir_all(&path) } else { std::fs::remove_file(&path) };
+            gone.map_err(|e| format!("{}: {e}", path.display()))?;
+        }
+        Ok(())
+    };
+    let erased = erase();
     super::sources::forget_all_lists();
-    library_open(root.display().to_string()).map(|_| ())
+    // Opened again whatever happened: without a library the app can't go on.
+    library_open(root.display().to_string())?;
+    erased
 }
 
 /// Reading order.

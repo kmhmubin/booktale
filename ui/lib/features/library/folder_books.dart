@@ -11,8 +11,9 @@ import '../more/booktale_folder.dart' show logLine;
 import '../reader/pdf_import.dart' show addBookFile;
 import 'library_page.dart' show libraryChanged;
 
-/// How a run went. [back]: it was for restored books, [missing] of which had no file.
-typedef FolderResult = ({int added, int failed, bool back, int missing});
+/// How a run went. [back]: it was for restored books, [missing] of which had no file. [cut]: one that couldn't be, for
+/// its text had been split into chapters by hand.
+typedef FolderResult = ({int added, int failed, bool back, int missing, String? cut});
 
 /// Adds the books waiting in the folder the person chose (crates/bt-core/src/found.rs), a few at a time, behind whatever
 /// is on screen. What waits is kept on the device, so closing the app only pauses it.
@@ -29,6 +30,24 @@ abstract final class FolderBooks {
   /// Coming back to the app again and again doesn't look through a big folder each time: looking is at most a tenth of
   /// what the app does. A small one is looked through at once.
   static bool get _justLooked => _looked != null && DateTime.now().difference(_looked!) < _took * 10;
+
+  @visibleForTesting
+  static void lookAgain() => _looked = null;
+
+  /// Do [work] with nothing being added: moving the folder, erasing or replacing the library. What waits goes on
+  /// waiting, unless [work] did away with it, and is gone on with afterwards.
+  static Future<T> paused<T>(Future<T> Function() work) async {
+    _held++;
+    try {
+      await _running;
+      return await work();
+    } finally {
+      _looked = null;
+      if (--_held == 0) resume().ignore();
+    }
+  }
+
+  static var _held = 0;
 
   static Future<void>? _running;
   static var _again = false;
@@ -53,6 +72,7 @@ abstract final class FolderBooks {
 
   /// One run at a time: asked again meanwhile, it goes round once more, and says how all of it went at the end.
   static Future<void> _run({required bool look, int? missing}) {
+    if (_held > 0) return Future.value(); // it is run again afterwards
     if (_running case final running?) {
       _again = true;
       return running;
@@ -62,6 +82,7 @@ abstract final class FolderBooks {
 
   static Future<void> _all(bool look, int? missing) async {
     var added = 0, failed = 0, came = false;
+    String? cut;
     final skip = <String>{}; // out of reach now: they wait for the next run
     Set<int>? here;
     Timer? soon;
@@ -91,6 +112,7 @@ abstract final class FolderBooks {
           skip.add(w.rel); // nothing wrong with the book
           return;
         }
+        if ('$e'.contains('another way')) cut ??= name.replaceFirst(RegExp(r'\.[^.]*$'), '');
         failed++;
       }
       came = true;
@@ -126,14 +148,14 @@ abstract final class FolderBooks {
         // Three at a time: each waits for the disk more than it works.
         final next = waiting.iterator;
         Future<void> lane() async {
-          while (next.moveNext()) {
+          while (_held == 0 && next.moveNext()) {
             await one(next.current);
           }
         }
 
         await Future.wait([lane(), lane(), lane()]);
         await save();
-      } while (_again);
+      } while (_again && _held == 0);
     } catch (e) {
       logLine('Folder: $e');
     }
@@ -141,7 +163,7 @@ abstract final class FolderBooks {
     if (came) libraryChanged.value++;
     if (missing != null) added = missing - await missingCount();
     if (added + failed > 0 || missing != null) {
-      result.value = (added: added, failed: missing == null ? failed : 0, back: missing != null, missing: missing ?? 0);
+      result.value = (added: added, failed: missing == null ? failed : 0, back: missing != null, missing: missing ?? 0, cut: cut);
     }
   }
 
@@ -167,11 +189,12 @@ abstract final class FolderBooks {
   static String? words(FolderResult r) {
     String books(int n) => '${grouped(n)} book${n == 1 ? '' : 's'}';
     if (r.back) {
-      return r.added == 0
+      final back = r.added == 0
           ? (r.missing == 1 ? 'Your book isn’t in that folder' : 'None of your ${books(r.missing)} are in that folder')
           : r.added == r.missing
           ? 'Brought back ${books(r.added)}'
           : 'Brought back ${grouped(r.added)} of ${books(r.missing)}';
+      return r.cut == null ? back : '$back. Remove “${r.cut}” and add it again: its chapters were split by hand.';
     }
     if (r.added == 0) return r.failed == 0 ? null : '${books(r.failed)} couldn’t be added';
     return 'Added ${books(r.added)}${r.failed == 0 ? '' : '. ${r.failed} couldn’t be added.'}';

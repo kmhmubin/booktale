@@ -34,6 +34,7 @@ void main() {
     await libraryOpen(dataDir: '${tmp.path}/data');
     await foundDir(path: books.path);
     FolderBooks.result.value = null;
+    FolderBooks.lookAgain();
   });
   tearDown(() => tmp.delete(recursive: true));
 
@@ -46,7 +47,7 @@ void main() {
       expect((await foundScan()).map((f) => f.rel), ['Ash.fb2', 'in/Birch.fb2', 'Broken.epub', 'Cedar.fb2']);
       await FolderBooks.confirm(['Ash.fb2', 'in/Birch.fb2', 'Broken.epub'], ['Cedar.fb2']);
       expect(await titles(), ['Ash', 'Birch']);
-      expect(FolderBooks.result.value, (added: 2, failed: 1, back: false, missing: 0));
+      expect(FolderBooks.result.value, (added: 2, failed: 1, back: false, missing: 0, cut: null));
       expect(await foundWaiting(), isEmpty);
       // Neither the one left out nor the broken one is tried again.
       await FolderBooks.resume();
@@ -60,7 +61,54 @@ void main() {
       await put('copy/Ash again.fb2', fb2('Ash'));
       await FolderBooks.confirm(['Ash.fb2', 'copy/Ash again.fb2'], []);
       expect(await titles(), ['Ash']);
-      expect(FolderBooks.result.value, (added: 1, failed: 0, back: false, missing: 0));
+      expect(FolderBooks.result.value, (added: 1, failed: 0, back: false, missing: 0, cut: null));
+    });
+  });
+
+  testWidgets('a book added before by hand is not counted', (t) async {
+    await t.runAsync(() async {
+      await put('Ash.fb2');
+      await put('Birch.fb2');
+      final copy = await File('${books.path}/Ash.fb2').copy('${tmp.path}/Ash.fb2');
+      await importBookFile(fileName: 'Ash.fb2', path: copy.path);
+      await FolderBooks.confirm(['Ash.fb2', 'Birch.fb2'], []);
+      expect(await titles(), ['Ash', 'Birch']);
+      expect(FolderBooks.result.value!.added, 1);
+    });
+  });
+
+  testWidgets('another folder, or erasing everything, while books are being added', (t) async {
+    await t.runAsync(() async {
+      final names = [for (var i = 10; i < 40; i++) 'Book $i.fb2'];
+      for (final n in names) {
+        await put(n);
+      }
+      // The same names in the next folder: nobody ticked those.
+      final other = await Directory('${tmp.path}/Other/Booktale').create(recursive: true).then((d) => d.parent);
+      for (final n in names) {
+        await File('${other.path}/$n').writeAsString(fb2('Other $n'));
+      }
+      var adding = FolderBooks.confirm(names, []);
+      await Future<void>.delayed(const Duration(milliseconds: 5));
+      final left = await FolderBooks.paused(() async {
+        final left = (await foundWaiting()).length;
+        await foundDir(path: other.path);
+        await foundMoved();
+        return left;
+      });
+      await adding;
+      await FolderBooks.resume();
+      expect(left, greaterThan(0), reason: 'it was stopped part way');
+      expect((await titles()).where((x) => x.startsWith('Other')), isEmpty);
+      expect((await foundScan()).length, 30, reason: 'the old folder’s names mean nothing here');
+
+      adding = FolderBooks.confirm(names, []);
+      await Future<void>.delayed(const Duration(milliseconds: 5));
+      await FolderBooks.paused(eraseAllData);
+      await adding;
+      await FolderBooks.resume();
+      expect(await titles(), isEmpty);
+      expect(foundOn(), isFalse);
     });
   });
 
@@ -101,12 +149,14 @@ void main() {
       await FolderBooks.confirm(['Ash.fb2'], []);
       await put('Birch.fb2');
       await put('readme.txt', 'Chapter 1\n\nWords.');
+      FolderBooks.lookAgain();
       await FolderBooks.resume();
       expect(await titles(), ['Ash', 'Birch']);
 
       final ash = (await libraryBooks(hidden: false)).firstWhere((b) => b.title == 'Ash');
       await removeBooks(bookIds: Int64List.fromList([ash.id]));
       await File('${books.path}/Ash.fb2').rename('${books.path}/Moved.fb2');
+      FolderBooks.lookAgain();
       FolderBooks.result.value = null;
       await FolderBooks.resume();
       expect(await titles(), ['Birch']);
@@ -129,15 +179,19 @@ void main() {
       await put('Other.fb2');
       await FolderBooks.bringBack();
       expect(await missingCount(), 1);
-      expect(FolderBooks.result.value, (added: 1, failed: 0, back: true, missing: 2));
+      expect(FolderBooks.result.value, (added: 1, failed: 0, back: true, missing: 2, cut: null));
       expect(await titles(), ['Ash', 'Birch'], reason: 'other books in the folder are left alone');
       expect(foundOn(), isFalse);
     });
   });
 
   test('says how it went', () {
-    String? w(int added, int failed, {bool back = false, int missing = 0}) =>
-        FolderBooks.words((added: added, failed: failed, back: back, missing: missing));
+    String? w(int added, int failed, {bool back = false, int missing = 0, String? cut}) =>
+        FolderBooks.words((added: added, failed: failed, back: back, missing: missing, cut: cut));
+    expect(
+      w(30, 0, back: true, missing: 32, cut: 'Emma'),
+      'Brought back 30 of 32 books. Remove “Emma” and add it again: its chapters were split by hand.',
+    );
     expect(w(31, 0), 'Added 31 books');
     expect(w(1, 0), 'Added 1 book');
     expect(w(31, 1), 'Added 31 books. 1 couldn’t be added.');

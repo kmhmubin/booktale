@@ -188,6 +188,17 @@ impl Store {
         Ok(books.into_iter().filter(|f| (text || f.format != "TXT") && !known.contains(name_of(&f.rel))).collect())
     }
 
+    /// Put a watched folder's new books in line; how many. Checked and done at once: watching may have been turned off,
+    /// or the folder changed, while it was looked through.
+    pub fn found_take_new(&self, books: Vec<Found>) -> Result<u32> {
+        if !self.found_on() {
+            return Ok(0);
+        }
+        let new: Vec<String> = self.found_unknown(books, false)?.into_iter().map(|f| f.rel).collect();
+        self.found_queue(&new, true)?;
+        Ok(new.len() as u32)
+    }
+
     /// What to show when the person goes over the folder: everything not in the library or waiting, and whether it was
     /// left out, or taken and removed, before.
     pub fn found_over(&self, books: Vec<Found>) -> Result<Vec<(Found, bool)>> {
@@ -392,6 +403,35 @@ mod tests {
         assert_eq!(over(&s), want(&[("removed.epub", true), ("left.epub", true), ("new.epub", false)]));
         s.remove_books(&[id]).unwrap();
         assert_eq!(over(&s), want(&[("here.epub", true), ("removed.epub", true), ("left.epub", true), ("new.epub", false)]));
+    }
+
+    #[test]
+    fn a_look_that_ends_after_it_was_turned_off_adds_nothing() {
+        let (_d, s) = store();
+        let new = || vec![found("a.epub", 1), found("b.txt", 1)];
+        assert_eq!(s.found_take_new(new()).unwrap(), 0, "not confirmed yet");
+        s.found_confirm(&[], &[]).unwrap();
+        s.found_moved().unwrap(); // meanwhile, another folder
+        assert_eq!(s.found_take_new(new()).unwrap(), 0);
+        assert!(s.found_waiting().unwrap().is_empty());
+        s.set_found_on(true).unwrap();
+        assert_eq!(s.found_take_new(new()).unwrap(), 1, "never text by itself");
+        assert_eq!(s.found_waiting().unwrap(), [Waiting { rel: "a.epub".into(), auto: true }]);
+    }
+
+    #[test]
+    fn a_restored_book_without_its_file_is_shown_again() {
+        let (d, mut s) = store();
+        let bytes = b"Chapter 1\n\nWords.";
+        s.import_bytes("a.txt", bytes).unwrap();
+        s.found_confirm(&strings(&["a.epub"]), &[]).unwrap();
+        s.found_done(&[("a.epub".into(), Some(crate::storage::file_sha(bytes)))]).unwrap();
+        assert!(s.found_over(vec![found("a.epub", 1)]).unwrap().is_empty());
+        let b = s.backup_now().unwrap();
+        fs::remove_dir_all(d.path().join("data/content")).unwrap();
+        s.restore_backup(&b.path).unwrap();
+        assert_eq!(s.missing_books().unwrap().len(), 1);
+        assert_eq!(s.found_over(vec![found("a.epub", 1)]).unwrap().len(), 1);
     }
 
     #[test]

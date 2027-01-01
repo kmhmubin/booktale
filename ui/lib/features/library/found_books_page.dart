@@ -53,7 +53,6 @@ class _FoundBooksPageState extends State<FoundBooksPage> {
   final _covers = _Covers();
   String? _folder;
   int? _free;
-  var _sent = false;
   Timer? _count;
 
   @override
@@ -95,8 +94,8 @@ class _FoundBooksPageState extends State<FoundBooksPage> {
   }
 
   void _done() {
-    if (_sent) return;
-    _sent = true;
+    // Another page is on top already: a second tap. Back from it, the button works again.
+    if (ModalRoute.isCurrentOf(context) == false) return;
     final books = _books!;
     FolderBooks.confirm(
       // The shelf shows what came last first: A to Z that way.
@@ -155,9 +154,13 @@ class _FoundBooksPageState extends State<FoundBooksPage> {
               const Golpo('Search'),
               const SizedBox(height: 24),
               StepWords(
-                _folder == null ? 'No books in that folder' : 'No books in $_folder',
-                text:
-                    'Booktale looked for EPUB, PDF, Kindle, FB2, DjVu and text files. Books you put there later will '
+                // Gone over before: what it has was taken then, or is on its way.
+                foundOn()
+                    ? 'Nothing new in ${_folder ?? 'that folder'}'
+                    : 'No books in ${_folder ?? 'that folder'}',
+                text: foundOn()
+                    ? 'The books there are in your library, or on their way. New ones you put there are added too.'
+                    : 'Booktale looked for EPUB, PDF, Kindle, FB2, DjVu and text files. Books you put there later will '
                     'still be added.',
                 centre: true,
               ),

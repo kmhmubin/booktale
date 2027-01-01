@@ -7,6 +7,7 @@ import '../../theme/components.dart';
 import '../../theme/paper.dart';
 import '../../src/rust/api/found.dart' show missingCount;
 import '../browse/places.dart' show grouped;
+import '../library/folder_books.dart';
 import '../onboarding/bring.dart';
 import '../onboarding/restore.dart' show BringBooksBack;
 import 'import_backup.dart';
@@ -370,7 +371,7 @@ Future<void> _restore(BuildContext context, String path) async {
   );
   if (ok != true || !context.mounted) return;
   try {
-    final n = await restoreBackup(path: path);
+    final n = await FolderBooks.paused(() => restoreBackup(path: path));
     final missing = await missingCount().catchError((_) => 0);
     if (!context.mounted) return;
     final nav = Navigator.of(context, rootNavigator: true);

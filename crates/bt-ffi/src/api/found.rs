@@ -95,9 +95,7 @@ pub fn found_look() -> Result<u32, String> {
         return Ok(0);
     }
     let all = look();
-    let new: Vec<String> = with(|s| s.found_unknown(all, false))?.into_iter().map(|f| f.rel).collect();
-    with(|s| s.found_queue(&new, true))?;
-    Ok(new.len() as u32)
+    with(|s| s.found_take_new(all))
 }
 
 pub struct FoundWaiting {

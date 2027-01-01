@@ -170,6 +170,34 @@ void main() {
     expect(foundOn(), isFalse);
   });
 
+  testWidgets('back from notifications, every button still works', (tester) async {
+    await book('Ash');
+    await book('Birch');
+    final closed = await start(tester);
+    await tap(tester, 'ob-next');
+    await tap(tester, 'ob-next');
+    await see(tester, 'found-books');
+    await tap(tester, 'ob-next');
+    await until(tester, () => FolderBooks.result.value != null);
+    await tester.tap(find.byType(GlassButton).last);
+    await pump(tester, 400);
+    expect(k('ob-notify-step'), findsNothing);
+    await tap(tester, 'ob-next');
+    expect(k('ob-notify-step'), findsOneWidget);
+    // All the way back, and the same folder again: its books are in the library, not missing.
+    for (var i = 0; i < 2; i++) {
+      await tester.tap(find.byType(GlassButton).last);
+      await pump(tester, 400);
+    }
+    await tap(tester, 'ob-next');
+    await see(tester, 'found-none');
+    expect(find.text('Nothing new in Books'), findsOneWidget);
+    await tap(tester, 'found-continue');
+    await tap(tester, 'notify-skip');
+    expect(closed, [false]);
+    expect(await shelf(), ['Ash', 'Birch']);
+  });
+
   Future<List<bool>> restore(WidgetTester tester, String saved) async {
     final closed = await start(tester);
     await tap(tester, 'ob-restore');
