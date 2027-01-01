@@ -267,9 +267,11 @@ class _ReaderPageState extends State<ReaderPage> with SingleTickerProviderStateM
     _active = _ticks = 0;
   }
 
+  final _finished = <int>{}; // in this sitting, so each is told once
+
   /// Passing into the next chapter, or reaching the very end, finishes the one before (7.4 Chapters tile).
   void _chapterRead(int chapter) {
-    if (chapter < 0 || chapter >= _chapters.length) return;
+    if (chapter < 0 || chapter >= _chapters.length || !_finished.add(chapter)) return;
     statsChapterRead(chapterId: _chapters[chapter].id, offsetMinutes: _offset).ignore();
     // Figma 3.57: linked trackers follow, after an Undo window.
     Trackers.chapterRead(_inner, widget.book.id, chapter + 1, bottom: 28).catchError((_) => false);
@@ -678,9 +680,14 @@ class _ReaderPageState extends State<ReaderPage> with SingleTickerProviderStateM
       // After the frame: Scrollable still ignores pointers (and hit tests) while the scroll settles.
       WidgetsBinding.instance.addPostFrameCallback((_) {
         final top = mounted ? _itemAtTop() : null;
+        // Everything passed since the last stop, and the chapter whose end is on screen: short ones go by together.
+        final low = top == null ? null : _itemAtBottom();
+        if (low != null) {
+          for (var c = min(_top?.chapter ?? top!.chapter, top!.chapter); c < low.chapter; c++) {
+            _chapterRead(c);
+          }
+        }
         if (top != null && (top.chapter != _top?.chapter || top.block != _top?.block)) {
-          final was = _top?.chapter;
-          if (was != null && top.chapter > was) _chapterRead(was);
           setState(() => _top = top);
           _save();
         }

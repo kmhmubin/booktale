@@ -51,8 +51,10 @@ pub struct UpdateProblem {
 #[derive(Debug, Clone, PartialEq)]
 pub struct HistoryEntry {
     pub book_id: i64,
+    pub chapter_id: i64,
     pub chapter_index: u32,
     pub chapter_title: String,
+    pub is_read: bool,
     /// How far into that chapter, 0–1.
     pub fraction: f64,
     pub read_at: i64,
@@ -233,7 +235,7 @@ impl Store {
     /// Books read, newest first, with where reading stopped. Hidden books never appear (spec §5).
     pub fn history(&self, limit: u32) -> Result<Vec<HistoryEntry>> {
         let mut st = self.conn.prepare(
-            "SELECT b.id, c.chapter_index, p.fraction, b.last_read_at, c.title
+            "SELECT b.id, c.chapter_index, p.fraction, b.last_read_at, c.title, c.id, c.is_read
              FROM books b JOIN reading_progress p ON p.book_id = b.id JOIN chapters c ON c.id = p.chapter_id
              WHERE b.last_read_at > COALESCE(b.history_cleared_at, 0) AND b.hidden_at IS NULL AND b.deleted_at IS NULL
              ORDER BY b.last_read_at DESC LIMIT ?1",
@@ -245,6 +247,8 @@ impl Store {
                 fraction: r.get(2)?,
                 read_at: r.get(3)?,
                 chapter_title: r.get(4)?,
+                chapter_id: r.get(5)?,
+                is_read: r.get(6)?,
             })
         })?;
         Ok(rows.collect::<rusqlite::Result<_>>()?)
@@ -347,6 +351,11 @@ mod tests {
         store.save_progress(id, ch, 0, 0, 0.2).unwrap();
         let listed = store.history(10).unwrap();
         assert_eq!((listed.len(), listed[0].chapter_title.as_str()), (1, "Chapter 1"));
+        assert!(!listed[0].is_read, "opened, not finished");
+        store.finish_chapter(ch, 0).unwrap();
+        assert!(store.history(10).unwrap()[0].is_read, "read to the end");
+        store.set_chapters_read(&[listed[0].chapter_id], false).unwrap();
+        assert!(!store.history(10).unwrap()[0].is_read, "Mark as Unread");
         let undo = store.clear_history(Some(id)).unwrap();
         assert!(store.history(10).unwrap().is_empty(), "removed");
         assert!(store.progress(id).unwrap().is_some(), "place kept");

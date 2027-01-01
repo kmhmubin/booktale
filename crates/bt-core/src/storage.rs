@@ -384,6 +384,11 @@ CREATE TABLE pdf_books(
     chapter_pages TEXT NOT NULL,
     starts TEXT NOT NULL
 );
+", r"
+-- Until 2027-01-01 finishing a chapter in the reader only counted it in Statistics; mark those read.
+UPDATE chapters SET is_read = 1,
+    read_at = (SELECT CAST(strftime('%s', r.day) AS INTEGER) + 43200 FROM chapter_reads r WHERE r.chapter_id = chapters.id)
+WHERE is_read = 0 AND id IN (SELECT chapter_id FROM chapter_reads);
 "];
 
 /// Where an imported file's bytes come from.
@@ -990,6 +995,18 @@ mod tests {
         assert!(!store.prose_in_db("quick brown fox"), "prose stays out of SQLite");
         assert!(store.root.join(format!("books/{id}/my_novel.txt")).exists());
         assert_eq!(fs::read_dir(store.root.join("tmp")).unwrap().count(), 0, "no leftover temp files");
+    }
+
+    #[test]
+    fn chapters_finished_before_the_fix_become_read() {
+        let (_dir, mut store, file) = setup();
+        let id = store.import_path(&file).unwrap();
+        let ch = store.chapters(id).unwrap();
+        store.record_chapter_read(ch[0].id, 0).unwrap(); // as the reader did: counted, not marked
+        store.conn.pragma_update(None, "user_version", SCHEMA_VERSION as i64 - 1).unwrap();
+        migrate(&store.conn).unwrap();
+        let ch = store.chapters(id).unwrap();
+        assert!(ch[0].is_read && ch[1..].iter().all(|c| !c.is_read));
     }
 
     #[test]

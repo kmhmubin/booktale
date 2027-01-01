@@ -891,6 +891,7 @@ class _ChapterRow extends StatelessWidget {
                     fontSize: 16,
                     height: 22 / 16,
                     fontWeight: current ? FontWeight.w600 : null,
+                    color: chapter.isRead && !current ? Paper.done : null,
                   ),
                 ),
                 if (detail != null) Text(detail!, style: Txt.caption.copyWith(fontWeight: FontWeight.w400, fontVariations: const [FontVariation.weight(400)])),

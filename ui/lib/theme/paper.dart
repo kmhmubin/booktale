@@ -270,6 +270,11 @@ abstract final class Paper {
   static Color get glassBorder => t.glassBorder;
   static Color get fg => t.fg;
   static Color get fg2 => t.fg2;
+
+  /// What is read already: clearly fainter than [fg2], as in Komikku. E-ink can't show light greys well.
+  static Color get done => doneOf(t.fg, t.fg2);
+  static Color doneOf(Color fg, Color fg2) => eink ? fg2 : fg.withValues(alpha: 0.45);
+
   static Color get accent => t.textAccent; // text-accent; fill-accent differs by a shade in Mist, Sage, Harbor
   static Color get accentTint => t.accent.withValues(alpha: t.dark ? 0.16 : 0.12); // fill-accent-tint
   static Color get danger => t.danger;

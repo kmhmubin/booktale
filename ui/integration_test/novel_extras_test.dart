@@ -301,7 +301,7 @@ void main() {
                 title: 'Trash of the Count’s Family',
                 chaptersRead: 507,
                 data: data,
-                continueLabel: 'Continue Chapter 508',
+                continueLabel: 'Continue Reading',
                 onContinue: () {},
               ),
               child: const Text('Open'),
@@ -315,7 +315,7 @@ void main() {
     await pump(tester);
     expect(find.text('The story so far'), findsOneWidget);
     expect(find.text('Chapters 1–507 · No spoilers'), findsOneWidget);
-    expect(find.text('Continue Chapter 508'), findsOneWidget);
+    expect(find.text('Continue Reading'), findsOneWidget);
     await shot();
 
     await tester.tap(find.byKey(const Key('segment-characters')));

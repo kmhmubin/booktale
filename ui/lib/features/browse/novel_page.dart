@@ -16,6 +16,7 @@ import '../../theme/liquid.dart' show Leaving;
 import '../../theme/components.dart';
 import '../../theme/loading_cat.dart';
 import '../../theme/paper.dart';
+import '../../theme/swipe_tabs.dart';
 import '../library/library_page.dart' show BookCover, libraryChanged;
 import '../library/shelves.dart' show showNewShelfDialog;
 import '../more/downloads_page.dart' show startDownloads;
@@ -76,7 +77,8 @@ class _NovelPageState extends State<NovelPage> {
   final _downAt = <int, DateTime>{};
   Offset? _twoFrom; // where a two-finger touch began (their midpoint)
   var _lockScroll = false; // two fingers down: they select, so the list doesn't scroll
-  final _listKey = GlobalKey();
+  final _listKeys = Expando<GlobalKey>(); // the list on each scroll controller
+  GlobalKey get _listKey => _listKeys[_scroll] ??= GlobalKey();
   var _tab = 0; // Chapters, Notes, Similar (2.1, 2.16, 2.17)
 
   /// Side padding of the chapter list: 16 on phones, 20 inside the tablet panel (Figma T2.1).
@@ -86,7 +88,10 @@ class _NovelPageState extends State<NovelPage> {
   double get _listWidth =>
       (_listKey.currentContext?.findRenderObject() as RenderBox?)?.size.width ??
       (wideTablet(context) ? MediaQuery.sizeOf(context).width - 472 - 24 : MediaQuery.sizeOf(context).width);
-  final _scroll = ScrollController(); // the backdrop scrolls away with the header
+  /// The shown tab's, from [SwipeTabs].
+  ScrollController _scroll = ScrollController();
+  final _offset = ValueNotifier(0.0); // the backdrop scrolls away with the header
+  var _toolsAt = 0.0; // how far down the page its tabs are
   List<MarkItem>? _marks; // Notes tab
   List<NovelCard>? _similar; // Similar tab
   String? _similarError;
@@ -128,7 +133,7 @@ class _NovelPageState extends State<NovelPage> {
   void dispose() {
     _autoScroll?.cancel();
     _watch?.cancel();
-    _scroll.dispose();
+    _offset.dispose();
     super.dispose();
   }
 
@@ -434,7 +439,7 @@ class _NovelPageState extends State<NovelPage> {
       title: _info?.title ?? widget.title,
       chaptersRead: reading ?? 0,
       data: AiBook.of(_bookId!),
-      continueLabel: reading == null ? 'Start Reading' : 'Continue Chapter ${reading + 1}',
+      continueLabel: reading == null ? 'Start Reading' : 'Continue Reading',
       onContinue: _chapters.isEmpty ? null : _read,
     );
   }
@@ -1149,6 +1154,13 @@ class _NovelPageState extends State<NovelPage> {
       _sel = null;
       _query = null;
     });
+    _peek(i);
+    WidgetsBinding.instance.addPostFrameCallback((_) {
+      if (mounted && _scroll.hasClients) _offset.value = _scroll.offset; // a swipe brings a list of its own
+    });
+  }
+
+  void _peek(int i) {
     if (i == 1) _loadMarks();
     if (i == 2 && _similar == null) _loadSimilar();
   }
@@ -1447,7 +1459,8 @@ class _NovelPageState extends State<NovelPage> {
             Expanded(
               child: _Primary(
                 key: const Key('novel-read'),
-                label: reading == null ? 'Start Reading' : 'Continue Chapter ${reading + 1}',
+                // No chapter here: a long number or name doesn't fit beside the library button. The list marks it.
+                label: reading == null ? 'Start Reading' : 'Continue',
                 onTap: _chapters.isEmpty ? null : _read,
               ),
             ),
@@ -1503,19 +1516,20 @@ class _NovelPageState extends State<NovelPage> {
       ],
     ];
     // Chapters / Notes / Similar and the chapter tools.
-    final tools = <Widget>[
+    final similar = appPref(key: 'novel.similar') == 'on';
+    List<Widget> tools(int tab, Widget Function(Widget) still) => [
       if (loaded) ...[
-        Segments(
+        still(Segments(
           labels: [
             'Chapters',
             'Notes',
-            if (appPref(key: 'novel.similar') == 'on') 'Similar',
+            if (similar) 'Similar',
           ],
           index: _tab,
           onChanged: _setTab,
-        ),
+        )),
         const SizedBox(height: 8),
-        if (_tab == 0) ...[
+        if (tab == 0) ...[
           SizedBox(
             height: 44,
             child: fadeSwap(
@@ -1665,6 +1679,146 @@ class _NovelPageState extends State<NovelPage> {
         ],
       ],
     ];
+    final top = tablet ? 16.0 : pad.top + 66;
+    // One tab's page. Fast scroll (2.50): drag the bar at the edge through long chapter lists. Hidden in select mode,
+    // where that edge drags down the checkboxes instead (2.54).
+    Widget page(int tab, ScrollController scroll, Widget Function(Widget) still) {
+      if (tab == _tab) _scroll = scroll;
+      return Listener(
+        onPointerDown: _fingerDown,
+        onPointerMove: _fingerMove,
+        onPointerUp: _fingerUp,
+        onPointerCancel: _fingerUp,
+        child: Scrollbar(
+          controller: scroll,
+          interactive: _sel == null,
+          thickness: 6,
+          radius: const Radius.circular(3),
+          notificationPredicate: (n) => _sel == null && defaultScrollNotificationPredicate(n),
+          child: CustomScrollView(
+            key: _listKeys[scroll] ??= GlobalKey(),
+            clipBehavior: Clip.none,
+            controller: scroll,
+            physics: _lockScroll ? const NeverScrollableScrollPhysics() : null,
+            scrollCacheExtent: _scrub ? const ScrollCacheExtent.pixels(0) : null, // none off screen mid-drag
+            slivers: [
+              SliverPadding(
+                padding: EdgeInsets.fromLTRB(_hp, top, _hp, 0),
+                sliver: SliverToBoxAdapter(
+                  child: tablet
+                      ? null
+                      : still(
+                          Column(
+                            crossAxisAlignment: CrossAxisAlignment.stretch,
+                            children: [...header, if (loaded) const SizedBox(height: 24)],
+                          ),
+                        ),
+                ),
+              ),
+              SliverLayoutBuilder(
+                builder: (_, c) {
+                  _toolsAt = c.precedingScrollExtent;
+                  return const SliverToBoxAdapter();
+                },
+              ),
+              SliverPadding(
+                padding: EdgeInsets.symmetric(horizontal: _hp),
+                sliver: SliverList.list(children: tools(tab, still)),
+              ),
+              if (tab == 1 && _book != null)
+                SliverPadding(
+                  padding: EdgeInsets.fromLTRB(_hp, 0, _hp, pad.bottom + 40),
+                  sliver: SliverToBoxAdapter(
+                    child: _Notes(marks: _marks, chapters: _chapters, onOpen: (i) => _read(i)),
+                  ),
+                ),
+              if (tab == 2 && _book != null) ..._similarSlivers(pad),
+              if (tab == 0)
+                SliverPadding(
+                  key: _listTop,
+                  padding: EdgeInsets.fromLTRB(_hp, 0, _hp, pad.bottom + (_sel != null ? 140 : 40)),
+                  sliver: SliverFixedExtentList.builder(
+                    itemCount: visible.length,
+                    itemExtent: 60,
+                    itemBuilder: (context, n) {
+                      final i = visible[n];
+                      final c = _chapters[i];
+                      final row = _ChapterRow(
+                        key: Key('chapter-$i'),
+                        chapter: c,
+                        numbersOnly: _numbersOnly,
+                        current: i == reading,
+                        checked: _sel?.contains(c.id),
+                        onTap: () => _sel == null ? _read(i) : _toggle(c),
+                        onHold: (r) => _sel == null ? _chapterMenu(c, r) : _selectMenu(n, visible, r),
+                        onRangeStart: (y) => _rangeStart(n, y, add: !_sel!.contains(c.id)),
+                        onRangeMove: _rangeMove,
+                        onRangeEnd: _rangeEnd,
+                        bare: _scrub,
+                      );
+                      if (_sel != null || _scrub) return row;
+                      // Swipe Actions (Figma 2.22): right for Download (or Bookmark once downloaded), left for Read.
+                      return Swipe(
+                        id: 'novel-chapter-${c.id}',
+                        start: c.downloaded
+                            ? SwipeAction(
+                                c.bookmarked ? 'Unmark' : 'Bookmark',
+                                'bookmark',
+                                () => _bookmark([c], !c.bookmarked),
+                              )
+                            : SwipeAction('Download', 'download', () => _download([c]), dark: true),
+                        end: SwipeAction(
+                          c.isRead ? 'Unread' : 'Read',
+                          c.isRead ? 'eye' : 'tick',
+                          () => _mark([c], !c.isRead),
+                        ),
+                        child: row,
+                      );
+                    },
+                  ),
+                ),
+              if (tab == 0 && _restFailed && _sel == null)
+                SliverToBoxAdapter(
+                  child: Padding(
+                    padding: EdgeInsets.fromLTRB(_hp, 0, _hp, pad.bottom + 40),
+                    child: Row(
+                      key: const Key('novel-rest-failed'),
+                      children: [
+                        Expanded(child: Text('Couldn’t load the rest of the chapters.', style: Txt.footnote)),
+                        LinkButton(label: 'Try Again', onTap: () => _loadRest(_bookId!, _restFrom)),
+                      ],
+                    ),
+                  ),
+                ),
+              // A short tab still scrolls until the tabs are at the top, so going between tabs keeps its place.
+              SliverLayoutBuilder(
+                builder: (_, c) => SliverToBoxAdapter(
+                  child: SizedBox(
+                    height: math.max(0, c.viewportMainAxisExtent - top - (c.precedingScrollExtent - _toolsAt)),
+                  ),
+                ),
+              ),
+            ],
+          ),
+        ),
+      );
+    }
+
+    final pages = NotificationListener<ScrollUpdateNotification>(
+      onNotification: (n) {
+        if (n.depth == 0) _offset.value = n.metrics.pixels;
+        return false;
+      },
+      child: SwipeTabs(
+        count: similar ? 3 : 2,
+        index: _tab,
+        onChanged: _setTab,
+        onPeek: _peek,
+        stillFor: () => math.max(0, _toolsAt - top),
+        enabled: loaded && _sel == null && _query == null && !_lockScroll,
+        builder: page,
+      ),
+    );
     return PopScope(
       canPop: false,
       onPopInvokedWithResult: (did, _) {
@@ -1677,108 +1831,15 @@ class _NovelPageState extends State<NovelPage> {
           children: [
             if (cover != null && appPref(key: 'novel.tint') == 'on') // Settings › Appearance (7.45)
               ListenableBuilder(
-                listenable: _scroll,
+                listenable: _offset,
                 builder: (_, _) => _Backdrop(
                   url: cover,
                   path: info?.coverPath ?? _book?.coverPath,
-                  offset: _scroll.hasClients && !tablet ? _scroll.offset : 0,
+                  offset: tablet ? 0 : _offset.value,
                 ),
               ),
             if (!tablet)
-              // Fast scroll (2.50): drag the bar at the edge through long chapter lists. Hidden in select mode,
-              // where that edge drags down the checkboxes instead (2.54).
-              Listener(
-                onPointerDown: _fingerDown,
-                onPointerMove: _fingerMove,
-                onPointerUp: _fingerUp,
-                onPointerCancel: _fingerUp,
-                child: Scrollbar(
-                  controller: _scroll,
-                  interactive: _sel == null,
-                  thickness: 6,
-                  radius: const Radius.circular(3),
-                  notificationPredicate: (n) => _sel == null && defaultScrollNotificationPredicate(n),
-                  child: CustomScrollView(
-                    key: _listKey,
-                    controller: _scroll,
-                    physics: _lockScroll ? const NeverScrollableScrollPhysics() : null,
-                    scrollCacheExtent: _scrub ? const ScrollCacheExtent.pixels(0) : null, // none off screen mid-drag
-                    slivers: [
-                      SliverPadding(
-                        padding: EdgeInsets.fromLTRB(_hp, tablet ? 16 : pad.top + 66, _hp, 0),
-                        sliver: SliverList.list(
-                          children: tablet ? tools : [...header, if (loaded) const SizedBox(height: 24), ...tools],
-                        ),
-                      ),
-                      if (_tab == 1 && _book != null)
-                        SliverPadding(
-                          padding: EdgeInsets.fromLTRB(_hp, 0, _hp, pad.bottom + 40),
-                          sliver: SliverToBoxAdapter(
-                            child: _Notes(marks: _marks, chapters: _chapters, onOpen: (i) => _read(i)),
-                          ),
-                        ),
-                      if (_tab == 2 && _book != null) ..._similarSlivers(pad),
-                      if (_tab == 0)
-                        SliverPadding(
-                          key: _listTop,
-                          padding: EdgeInsets.fromLTRB(_hp, 0, _hp, pad.bottom + (_sel != null ? 140 : 40)),
-                          sliver: SliverFixedExtentList.builder(
-                            itemCount: visible.length,
-                            itemExtent: 60,
-                            itemBuilder: (context, n) {
-                              final i = visible[n];
-                              final c = _chapters[i];
-                              final row = _ChapterRow(
-                                key: Key('chapter-$i'),
-                                chapter: c,
-                                numbersOnly: _numbersOnly,
-                                current: i == reading,
-                                checked: _sel?.contains(c.id),
-                                onTap: () => _sel == null ? _read(i) : _toggle(c),
-                                onHold: (r) => _sel == null ? _chapterMenu(c, r) : _selectMenu(n, visible, r),
-                                onRangeStart: (y) => _rangeStart(n, y, add: !_sel!.contains(c.id)),
-                                onRangeMove: _rangeMove,
-                                onRangeEnd: _rangeEnd,
-                                bare: _scrub,
-                              );
-                              if (_sel != null || _scrub) return row;
-                              // Swipe Actions (Figma 2.22): right for Download (or Bookmark once downloaded), left for Read.
-                              return Swipe(
-                                id: 'novel-chapter-${c.id}',
-                                start: c.downloaded
-                                    ? SwipeAction(
-                                        c.bookmarked ? 'Unmark' : 'Bookmark',
-                                        'bookmark',
-                                        () => _bookmark([c], !c.bookmarked),
-                                      )
-                                    : SwipeAction('Download', 'download', () => _download([c]), dark: true),
-                                end: SwipeAction(
-                                  c.isRead ? 'Unread' : 'Read',
-                                  c.isRead ? 'eye' : 'tick',
-                                  () => _mark([c], !c.isRead),
-                                ),
-                                child: row,
-                              );
-                            },
-                          ),
-                        ),
-                      if (_tab == 0 && _restFailed && _sel == null)
-                        SliverToBoxAdapter(
-                          child: Padding(
-                            padding: EdgeInsets.fromLTRB(_hp, 0, _hp, pad.bottom + 40),
-                            child: Row(
-                              key: const Key('novel-rest-failed'),
-                              children: [
-                                Expanded(child: Text('Couldn’t load the rest of the chapters.', style: Txt.footnote)),
-                                LinkButton(label: 'Try Again', onTap: () => _loadRest(_bookId!, _restFrom)),
-                              ],
-                            ),
-                          ),
-                        ),
-                    ],
-                  ),
-                ),
-              ),
+              pages,
             if (tablet) ...[
               // Tablet (Figma T2.1): the novel on the left, its chapters in a raised panel on the right.
               Positioned(
@@ -1803,107 +1864,7 @@ class _NovelPageState extends State<NovelPage> {
                     context: context,
                     removeTop: true,
                     removeBottom: true,
-                    child:
-                        // Fast scroll (2.50): drag the bar at the edge through long chapter lists. Hidden in select mode,
-                        // where that edge drags down the checkboxes instead (2.54).
-                        Listener(
-                          onPointerDown: _fingerDown,
-                          onPointerMove: _fingerMove,
-                          onPointerUp: _fingerUp,
-                          onPointerCancel: _fingerUp,
-                          child: Scrollbar(
-                            controller: _scroll,
-                            interactive: _sel == null,
-                            thickness: 6,
-                            radius: const Radius.circular(3),
-                            notificationPredicate: (n) => _sel == null && defaultScrollNotificationPredicate(n),
-                            child: CustomScrollView(
-                              key: _listKey,
-                              controller: _scroll,
-                              physics: _lockScroll ? const NeverScrollableScrollPhysics() : null,
-                              scrollCacheExtent: _scrub
-                                  ? const ScrollCacheExtent.pixels(0)
-                                  : null, // none off screen mid-drag
-                              slivers: [
-                                SliverPadding(
-                                  padding: EdgeInsets.fromLTRB(_hp, tablet ? 16 : pad.top + 66, _hp, 0),
-                                  sliver: SliverList.list(
-                                    children: tablet
-                                        ? tools
-                                        : [...header, if (loaded) const SizedBox(height: 24), ...tools],
-                                  ),
-                                ),
-                                if (_tab == 1 && _book != null)
-                                  SliverPadding(
-                                    padding: EdgeInsets.fromLTRB(_hp, 0, _hp, pad.bottom + 40),
-                                    sliver: SliverToBoxAdapter(
-                                      child: _Notes(marks: _marks, chapters: _chapters, onOpen: (i) => _read(i)),
-                                    ),
-                                  ),
-                                if (_tab == 2 && _book != null) ..._similarSlivers(pad),
-                                if (_tab == 0)
-                                  SliverPadding(
-                                    key: _listTop,
-                                    padding: EdgeInsets.fromLTRB(_hp, 0, _hp, pad.bottom + (_sel != null ? 140 : 40)),
-                                    sliver: SliverFixedExtentList.builder(
-                                      itemCount: visible.length,
-                                      itemExtent: 60,
-                                      itemBuilder: (context, n) {
-                                        final i = visible[n];
-                                        final c = _chapters[i];
-                                        final row = _ChapterRow(
-                                          key: Key('chapter-$i'),
-                                          chapter: c,
-                                          numbersOnly: _numbersOnly,
-                                          current: i == reading,
-                                          checked: _sel?.contains(c.id),
-                                          onTap: () => _sel == null ? _read(i) : _toggle(c),
-                                          onHold: (r) => _sel == null ? _chapterMenu(c, r) : _selectMenu(n, visible, r),
-                                          onRangeStart: (y) => _rangeStart(n, y, add: !_sel!.contains(c.id)),
-                                          onRangeMove: _rangeMove,
-                                          onRangeEnd: _rangeEnd,
-                                          bare: _scrub,
-                                        );
-                                        if (_sel != null || _scrub) return row;
-                                        // Swipe Actions (Figma 2.22): right for Download (or Bookmark once downloaded), left for Read.
-                                        return Swipe(
-                                          id: 'novel-chapter-${c.id}',
-                                          start: c.downloaded
-                                              ? SwipeAction(
-                                                  c.bookmarked ? 'Unmark' : 'Bookmark',
-                                                  'bookmark',
-                                                  () => _bookmark([c], !c.bookmarked),
-                                                )
-                                              : SwipeAction('Download', 'download', () => _download([c]), dark: true),
-                                          end: SwipeAction(
-                                            c.isRead ? 'Unread' : 'Read',
-                                            c.isRead ? 'eye' : 'tick',
-                                            () => _mark([c], !c.isRead),
-                                          ),
-                                          child: row,
-                                        );
-                                      },
-                                    ),
-                                  ),
-                                if (_tab == 0 && _restFailed && _sel == null)
-                                  SliverToBoxAdapter(
-                                    child: Padding(
-                                      padding: EdgeInsets.fromLTRB(_hp, 0, _hp, pad.bottom + 40),
-                                      child: Row(
-                                        key: const Key('novel-rest-failed'),
-                                        children: [
-                                          Expanded(
-                                            child: Text('Couldn’t load the rest of the chapters.', style: Txt.footnote),
-                                          ),
-                                          LinkButton(label: 'Try Again', onTap: () => _loadRest(_bookId!, _restFrom)),
-                                        ],
-                                      ),
-                                    ),
-                                  ),
-                              ],
-                            ),
-                          ),
-                        ),
+                    child: pages,
                   ),
                 ),
               ),
@@ -2227,7 +2188,7 @@ class _Primary extends StatelessWidget {
       alignment: Alignment.center,
       padding: const EdgeInsets.symmetric(horizontal: 14),
       decoration: BoxDecoration(color: Paper.inverse, borderRadius: BorderRadius.circular(24)),
-      // "Continue Chapter 6173" shrinks a little instead of touching the edges.
+      // "Start Reading" beside a long shelf name, or in large text, shrinks a little instead of touching the edges.
       child: FittedBox(
         fit: BoxFit.scaleDown,
         child: Text(label, style: Txt.button.copyWith(color: Paper.onInverse), maxLines: 1),
@@ -2290,7 +2251,8 @@ class _ChapterRow extends StatelessWidget {
   Widget build(BuildContext context) {
     final card = current && checked == null; // the chapter being read: accent-tint card (Figma 2.1)
     final date = chapter.date == null ? null : _when(chapter.date!);
-    final state = current ? 'Reading' : (chapter.downloaded ? 'Downloaded' : null);
+    final read = chapter.isRead;
+    final state = current ? (read ? 'Read' : 'Reading') : (chapter.downloaded ? 'Downloaded' : null);
     final sub = [?date, ?state].join(' · ');
     final body = Container(
       padding: EdgeInsets.symmetric(horizontal: card ? 12 : 0),
@@ -2324,8 +2286,9 @@ class _ChapterRow extends StatelessWidget {
                         numbersOnly ? 'Chapter ${chapter.index + 1}' : chapter.title,
                         style: Txt.body.copyWith(
                           fontSize: 15,
-                          fontWeight: FontWeight.w500, fontVariations: const [FontVariation.weight(500)],
-                          color: chapter.isRead && !current ? Paper.fg2 : Paper.fg,
+                          fontWeight: read ? FontWeight.w400 : FontWeight.w500,
+                          fontVariations: [FontVariation.weight(read ? 400 : 500)],
+                          color: read ? Paper.done : Paper.fg,
                         ),
                         maxLines: 1,
                         overflow: TextOverflow.ellipsis,
@@ -2337,9 +2300,13 @@ class _ChapterRow extends StatelessWidget {
                   const SizedBox(height: 1),
                   Text(
                     sub,
-                    style: current
+                    style: current && !read
                         ? Txt.caption.copyWith(color: Paper.accent, fontWeight: FontWeight.w600, fontVariations: const [FontVariation.weight(600)])
-                        : Txt.caption.copyWith(fontWeight: FontWeight.w400, fontVariations: const [FontVariation.weight(400)]),
+                        : Txt.caption.copyWith(
+                            color: read ? Paper.done : null,
+                            fontWeight: FontWeight.w400,
+                            fontVariations: const [FontVariation.weight(400)],
+                          ),
                   ),
                 ],
               ],
@@ -2372,13 +2339,13 @@ class _ChapterRow extends StatelessWidget {
                 ),
               ),
             )
-          else if (current)
-            const SizedBox()
-          else if (chapter.isRead)
+          else if (read)
             Padding(
               padding: EdgeInsets.only(left: 12),
-              child: BtIcon('tick', size: 20, color: Paper.fg2),
+              child: BtIcon('tick', size: 20, color: Paper.done),
             )
+          else if (current)
+            const SizedBox()
           else if (!chapter.downloaded)
             Padding(
               padding: EdgeInsets.only(left: 12),

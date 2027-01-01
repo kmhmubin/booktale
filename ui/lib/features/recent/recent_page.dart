@@ -13,6 +13,7 @@ import '../more/downloads_page.dart' show startDownloads;
 import '../../src/rust/api/downloads.dart' show downloadQueue, QueueRow;
 import '../../theme/liquid.dart' show Leaving;
 import '../../theme/paper.dart';
+import '../../theme/swipe_tabs.dart';
 import '../../src/rust/api/sources.dart' show SourceFailure, SourceProblem;
 import '../library/library_page.dart' show BookCover, libraryChanged, openBook;
 import '../reader/reader_page.dart';
@@ -274,18 +275,15 @@ class RecentPageState extends State<RecentPage> {
     );
   }
 
-  Future<void> _historyUnread(HistoryItem h) async {
-    final id = await historyMarkUnread(bookId: h.book.id);
-    libraryChanged.value++;
-    if (!mounted || id == null) return;
+  Future<void> _historyMark(HistoryItem h) async {
+    final ids = Int64List.fromList([h.chapterId]);
+    await _setRead(ids, !h.isRead);
+    if (!mounted) return;
     Toast.show(
       context,
-      'Marked as unread',
-      icon: 'eye',
-      undo: () async {
-        await setChaptersRead(chapterIds: Int64List.fromList([id]), read: true);
-        libraryChanged.value++;
-      },
+      h.isRead ? 'Marked as unread' : 'Marked as read',
+      icon: h.isRead ? 'eye' : 'tick',
+      undo: () => _setRead(ids, h.isRead),
     );
   }
 
@@ -307,8 +305,8 @@ class RecentPageState extends State<RecentPage> {
           MenuRow(label: 'Open Novel', icon: 'book', onTap: () => Navigator.of(context).pop('open')),
         MenuRow(
           key: const Key('history-menu-unread'),
-          label: 'Mark as Unread',
-          icon: 'eye',
+          label: h.isRead ? 'Mark as Unread' : 'Mark as Read',
+          icon: h.isRead ? 'eye' : 'tick',
           onTap: () => Navigator.of(context).pop('unread'),
         ),
         const MenuGap(),
@@ -329,7 +327,7 @@ class RecentPageState extends State<RecentPage> {
         await openBook(context, h.book);
         libraryChanged.value++;
       case 'unread':
-        await _historyUnread(h);
+        await _historyMark(h);
       case 'remove':
         await _removeHistory(h);
     }
@@ -658,11 +656,11 @@ class RecentPageState extends State<RecentPage> {
     return 'Checked ${ago(c)}';
   }
 
-  @override
-  Widget build(BuildContext context) {
+  /// New (0) or History (1): the list, and on a tablet the picked novel beside it.
+  Widget _page(BuildContext context, int tab, ScrollController scroll, Widget Function(Widget) still) {
     final pad = MediaQuery.paddingOf(context);
     final news = _new, history = _history;
-    final list = _tab == 0
+    final list = tab == 0
         ? [
             if (_problems.isNotEmpty && _progress == null) _ProblemsBanner(problems: _problems, onReview: openProblems),
             ..._newList(news),
@@ -671,133 +669,144 @@ class RecentPageState extends State<RecentPage> {
     final tablet = isTablet(context);
     final side = tablet ? 24.0 : 16.0;
     // Tablet New (Figma T4.1): novels in a 380 column, the picked one's chapters in a panel beside it.
-    final picked = _split(context) && _tab == 0 && _sel == null && (news?.isNotEmpty ?? false)
+    final picked = _split(context) && tab == 0 && _sel == null && (news?.isNotEmpty ?? false)
         ? news!.firstWhere((g) => g.book.id == _pickedId(news))
         : null;
     final listView = CatRefresh(
       // Pull to check (4.2); History has nothing to check.
-      enabled: _tab == 0 && _targets > 0,
+      enabled: tab == 0 && _targets > 0,
       top: pad.top + 12,
       onRefresh: () {
         Haptic.tick(); // the pull caught
         return _check();
       },
-      child: NotificationListener<ScrollNotification>(
-        onNotification: watchScroll(_edge),
-        child: ListView(
-          physics: const AlwaysScrollableScrollPhysics(),
-          padding: EdgeInsets.fromLTRB(side, pad.top + 18, picked == null ? side : 0, pad.bottom + 140),
-          children: [
-            Padding(
-              padding: const EdgeInsets.only(left: 4, right: 56),
-              child: fadeSwap(_sel == null, Text(_sel == null ? 'Recent' : '${_sel!.length} Selected', style: Txt.largeTitle)),
-            ),
-            const SizedBox(height: 2),
-            if (_new == null || _subtitle.isNotEmpty) // not read yet: keeps its place
-              Padding(
-                padding: const EdgeInsets.only(left: 4),
-                child: Row(
-                  children: [
-                    if (_progress != null) ...[
-                      LoadingCat.small(color: Paper.accent),
-                      const SizedBox(width: 8),
-                    ],
-                    Text(
-                      _subtitle,
-                      key: const Key('recent-subtitle'),
-                      style: Txt.subhead.copyWith(color: Paper.fg2),
-                    ),
-                  ],
-                ),
-              ),
-            SizedBox(height: _new != null && _subtitle.isEmpty ? 17 : 11), // as Browse, which has no line here
-            if (_tab == 1 && _historyQuery != null)
-              // Search History (4.21)
-              Row(
+      child: ListView(
+        controller: scroll,
+        clipBehavior: Clip.none,
+        physics: const AlwaysScrollableScrollPhysics(),
+        padding: EdgeInsets.fromLTRB(side, pad.top + 18, picked == null ? side : 0, pad.bottom + 140),
+        children: [
+          still(Padding(
+            padding: const EdgeInsets.only(left: 4, right: 56),
+            child: fadeSwap(_sel == null, Text(_sel == null ? 'Recent' : '${_sel!.length} Selected', style: Txt.largeTitle)),
+          )),
+          const SizedBox(height: 2),
+          if (_new == null || _subtitle.isNotEmpty) // not read yet: keeps its place
+            still(Padding(
+              padding: const EdgeInsets.only(left: 4),
+              child: Row(
                 children: [
-                  Expanded(
-                    child: Container(
-                      height: 38,
-                      padding: const EdgeInsets.symmetric(horizontal: 12),
-                      decoration: BoxDecoration(color: Paper.selected, borderRadius: BorderRadius.circular(19)),
-                      child: Row(
-                        children: [
-                          BtIcon('search', size: 17, color: Paper.fg2),
-                          const SizedBox(width: 8),
-                          Expanded(
-                            child: TextField(
-                              key: const Key('history-search-field'),
-                              controller: _historyField,
-                              autofocus: true,
-                              onChanged: (q) => setState(() => _historyQuery = q),
-                              style: Txt.body,
-                              decoration: InputDecoration.collapsed(
-                                hintText: 'Search History',
-                                hintStyle: Txt.body.copyWith(color: Paper.fg2),
-                              ),
+                  if (_progress != null) ...[
+                    LoadingCat.small(color: Paper.accent),
+                    const SizedBox(width: 8),
+                  ],
+                  Text(
+                    _subtitle,
+                    key: const Key('recent-subtitle'),
+                    style: Txt.subhead.copyWith(color: Paper.fg2),
+                  ),
+                ],
+              ),
+            )),
+          SizedBox(height: _new != null && _subtitle.isEmpty ? 17 : 11), // as Browse, which has no line here
+          if (tab == 1 && _historyQuery != null)
+            // Search History (4.21)
+            Row(
+              children: [
+                Expanded(
+                  child: Container(
+                    height: 38,
+                    padding: const EdgeInsets.symmetric(horizontal: 12),
+                    decoration: BoxDecoration(color: Paper.selected, borderRadius: BorderRadius.circular(19)),
+                    child: Row(
+                      children: [
+                        BtIcon('search', size: 17, color: Paper.fg2),
+                        const SizedBox(width: 8),
+                        Expanded(
+                          child: TextField(
+                            key: const Key('history-search-field'),
+                            controller: _historyField,
+                            autofocus: true,
+                            onChanged: (q) => setState(() => _historyQuery = q),
+                            style: Txt.body,
+                            decoration: InputDecoration.collapsed(
+                              hintText: 'Search History',
+                              hintStyle: Txt.body.copyWith(color: Paper.fg2),
                             ),
                           ),
-                          if (_historyQuery!.isNotEmpty)
-                            GestureDetector(
-                              onTap: () => setState(() {
-                                _historyField.clear();
-                                _historyQuery = '';
-                              }),
-                              child: BtIcon('close', size: 16, color: Paper.fg2),
-                            ),
-                        ],
-                      ),
+                        ),
+                        if (_historyQuery!.isNotEmpty)
+                          GestureDetector(
+                            onTap: () => setState(() {
+                              _historyField.clear();
+                              _historyQuery = '';
+                            }),
+                            child: BtIcon('close', size: 16, color: Paper.fg2),
+                          ),
+                      ],
                     ),
                   ),
-                  const SizedBox(width: 12),
-                  LinkButton(label: 'Cancel', onTap: () => setState(() => _historyQuery = null)),
-                ],
-              )
-            else if (_sel != null)
-              Align(
-                alignment: Alignment.centerLeft,
-                child: LinkButton(
-                  key: const Key('recent-select-all'),
-                  label: 'Select All',
-                  onTap: () => setState(
-                    () => _sel!.addAll([
-                      for (final g in _new ?? const <NewGroup>[])
-                        for (final c in g.chapters) c.chapterId.toInt(),
-                    ]),
-                  ),
                 ),
-              )
-            else if (!_split(context))
-              Segments(labels: const ['New', 'History'], index: _tab, onChanged: (i) => setState(() => _tab = i)),
-            const SizedBox(height: 14),
-            ...list,
-          ],
-        ),
+                const SizedBox(width: 12),
+                LinkButton(label: 'Cancel', onTap: () => setState(() => _historyQuery = null)),
+              ],
+            )
+          else if (_sel != null)
+            Align(
+              alignment: Alignment.centerLeft,
+              child: LinkButton(
+                key: const Key('recent-select-all'),
+                label: 'Select All',
+                onTap: () => setState(
+                  () => _sel!.addAll([
+                    for (final g in _new ?? const <NewGroup>[])
+                      for (final c in g.chapters) c.chapterId.toInt(),
+                  ]),
+                ),
+              ),
+            )
+          else if (!_split(context))
+            still(Segments(labels: const ['New', 'History'], index: _tab, onChanged: (i) => setState(() => _tab = i))),
+          const SizedBox(height: 14),
+          ...list,
+        ],
       ),
     );
+    if (picked == null) return listView;
+    return Row(
+      crossAxisAlignment: CrossAxisAlignment.start,
+      children: [
+        SizedBox(width: side + 380, child: listView),
+        const SizedBox(width: 18),
+        Expanded(
+          child: Padding(
+            padding: EdgeInsets.fromLTRB(0, pad.top + 120, side, pad.bottom + 12),
+            child: _NewDetail(
+              group: picked,
+              card: _newCard(picked, detail: true, below: _detailActions(picked)),
+            ),
+          ),
+        ),
+      ],
+    );
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final pad = MediaQuery.paddingOf(context);
+    final tablet = isTablet(context);
+    final side = tablet ? 24.0 : 16.0;
     return ColoredBox(
       color: Paper.bg,
       child: Stack(
         children: [
-          if (picked == null)
-            listView
-          else
-            Row(
-              crossAxisAlignment: CrossAxisAlignment.start,
-              children: [
-                SizedBox(width: side + 380, child: listView),
-                const SizedBox(width: 18),
-                Expanded(
-                  child: Padding(
-                    padding: EdgeInsets.fromLTRB(0, pad.top + 120, side, pad.bottom + 12),
-                    child: _NewDetail(
-                      group: picked,
-                      card: _newCard(picked, detail: true, below: _detailActions(picked)),
-                    ),
-                  ),
-                ),
-              ],
-            ),
+          SwipeTabs(
+            index: _tab,
+            onChanged: (i) => setState(() => _tab = i),
+            edge: _edge,
+            enabled: _sel == null && _historyQuery == null,
+            builder: (tab, scroll, still) => _page(context, tab, scroll, still),
+          ),
           if (_split(context) && _sel == null)
             // Tablet: New | History sits in the top bar, centred (Figma T4.1).
             Positioned(
@@ -1087,7 +1096,7 @@ class RecentPageState extends State<RecentPage> {
                   Swipe(
                     id: 'history-${h.book.id}',
                     start: SwipeAction('Remove', 'delete', () => _removeHistory(h), danger: true),
-                    end: SwipeAction('Unread', 'eye', () => _historyUnread(h)),
+                    end: SwipeAction(h.isRead ? 'Unread' : 'Read', h.isRead ? 'eye' : 'tick', () => _historyMark(h)),
                     child: _HistoryRow(
                       key: Key('history-${h.book.id}'),
                       item: h,
@@ -1241,7 +1250,7 @@ class _NewCard extends StatelessWidget {
       child: Row(
         children: [
           Opacity(
-            opacity: read ? 0.6 : 1,
+            opacity: read ? 0.5 : 1,
             child: SizedBox(
               width: 40,
               height: 60,
@@ -1256,7 +1265,7 @@ class _NewCard extends StatelessWidget {
               children: [
                 Text(
                   b.title,
-                  style: Txt.novelTitleM.copyWith(color: read ? Paper.fg2 : Paper.fg),
+                  style: Txt.novelTitleM.copyWith(color: read ? Paper.done : Paper.fg),
                   maxLines: 2,
                   overflow: TextOverflow.ellipsis,
                 ),
@@ -1267,7 +1276,7 @@ class _NewCard extends StatelessWidget {
                       : read
                       ? '$n chapter${n == 1 ? '' : 's'} · Read'
                       : '$unread new chapter${unread == 1 ? '' : 's'}',
-                  style: Txt.footnote.copyWith(color: read ? Paper.fg2 : Paper.accent),
+                  style: Txt.footnote.copyWith(color: read ? Paper.done : Paper.accent),
                 ),
               ],
             ),
@@ -1291,7 +1300,7 @@ class _NewCard extends StatelessWidget {
             Expanded(
               child: Text(
                 c.title,
-                style: Txt.body.copyWith(color: c.isRead ? Paper.fg2 : Paper.fg),
+                style: Txt.body.copyWith(color: c.isRead ? Paper.done : Paper.fg),
                 maxLines: 1,
                 overflow: TextOverflow.ellipsis,
               ),
@@ -1302,7 +1311,7 @@ class _NewCard extends StatelessWidget {
             else if (queue != null && c.download != null)
               _Status(c, queue!)
             else
-              Text(ago(c.firstSeenAt), style: Txt.footnote),
+              Text(ago(c.firstSeenAt), style: Txt.footnote.copyWith(color: c.isRead ? Paper.done : null)),
           ],
         ),
       ),
@@ -1471,7 +1480,8 @@ class _HistoryRow extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    final pct = (item.fraction * 100).round();
+    final pct = (item.fraction * 100).round(), read = item.isRead;
+    final small = Txt.footnote.copyWith(color: read ? Paper.done : null);
     final row = Padding(
       padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 10),
       child: Row(
@@ -1479,25 +1489,33 @@ class _HistoryRow extends StatelessWidget {
           SizedBox(
             width: 34,
             height: 51,
-            child: BookCover(title: item.book.title, path: item.book.coverPath, url: item.book.coverUrl, radius: 4),
+            child: Opacity(
+              opacity: read ? 0.5 : 1,
+              child: BookCover(title: item.book.title, path: item.book.coverPath, url: item.book.coverUrl, radius: 4),
+            ),
           ),
           const SizedBox(width: 12),
           Expanded(
             child: Column(
               crossAxisAlignment: CrossAxisAlignment.start,
               children: [
-                Text(item.book.title, style: Txt.novelTitleS, maxLines: 1, overflow: TextOverflow.ellipsis),
+                Text(
+                  item.book.title,
+                  style: Txt.novelTitleS.copyWith(color: read ? Paper.done : Paper.fg2),
+                  maxLines: 1,
+                  overflow: TextOverflow.ellipsis,
+                ),
                 const SizedBox(height: 2),
                 Text(
-                  '${chapterLabel(item.chapterIndex, item.chapterTitle)}${pct > 0 ? ' · $pct%' : ''}',
-                  style: Txt.footnote,
+                  '${chapterLabel(item.chapterIndex, item.chapterTitle)}${read ? ' · Read' : pct > 0 ? ' · $pct%' : ''}',
+                  style: small,
                   maxLines: 1,
                   overflow: TextOverflow.ellipsis,
                 ),
               ],
             ),
           ),
-          Text(_clock(item.readAt), style: Txt.footnote),
+          Text(_clock(item.readAt), style: small),
         ],
       ),
     );

@@ -58,7 +58,7 @@ Future<RestNotice?> restDayNotice({required int offsetMinutes}) => RustLib
     .api
     .crateApiStatsRestDayNotice(offsetMinutes: offsetMinutes);
 
-/// The reader passed the end of a chapter.
+/// The reader passed the end of a chapter: marks it read and counts it.
 Future<void> statsChapterRead({
   required PlatformInt64 chapterId,
   required int offsetMinutes,

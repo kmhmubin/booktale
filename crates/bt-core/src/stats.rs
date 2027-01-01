@@ -210,6 +210,13 @@ impl Store {
     }
 
     /// You read to the end of a chapter: counts once ever toward chapters and words read (7.4 tiles, awards).
+    /// The reader got to the end of a chapter: it is read, and counts in Statistics.
+    pub fn finish_chapter(&self, chapter_id: i64, offset_minutes: i32) -> Result<()> {
+        // Read again, it keeps when it was first read.
+        self.conn.execute("UPDATE chapters SET is_read = 1, read_at = ?2 WHERE id = ?1 AND is_read = 0", params![chapter_id, now()])?;
+        self.record_chapter_read(chapter_id, offset_minutes)
+    }
+
     pub fn record_chapter_read(&self, chapter_id: i64, offset_minutes: i32) -> Result<()> {
         self.record_chapter_read_at(now(), chapter_id, offset_minutes)
     }

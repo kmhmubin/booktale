@@ -398,8 +398,6 @@ class _ChapterCard extends StatelessWidget {
         ? Text('Reading · $percent%', style: Txt.caption.copyWith(color: p.accent))
         : isNew
         ? const _Badge('NEW')
-        : !chapter.downloaded
-        ? BtIcon('cloud-download', size: 14, color: p.fg2)
         : chapter.isRead
         ? Row(
             mainAxisSize: MainAxisSize.min,
@@ -409,6 +407,8 @@ class _ChapterCard extends StatelessWidget {
               Text(l10n.read, style: Txt.caption.copyWith(color: p.fg2)),
             ],
           )
+        : !chapter.downloaded
+        ? BtIcon('cloud-download', size: 14, color: p.fg2)
         : const SizedBox.shrink();
     return Semantics(
       button: true,
@@ -442,7 +442,7 @@ class _ChapterCard extends StatelessWidget {
                 chapter.title,
                 maxLines: 2,
                 overflow: TextOverflow.ellipsis,
-                style: Txt.novelTitleS.copyWith(fontSize: 16, height: 1.25, color: chapter.isRead && !current ? p.fg2 : p.fg),
+                style: Txt.novelTitleS.copyWith(fontSize: 16, height: 1.25, color: chapter.isRead && !current ? Paper.doneOf(p.fg, p.fg2) : p.fg),
               ),
               const SizedBox(height: 6),
               Expanded(

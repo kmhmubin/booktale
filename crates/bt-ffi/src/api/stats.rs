@@ -310,9 +310,9 @@ pub fn rest_day_notice(offset_minutes: i32) -> Result<Option<RestNotice>, String
     Ok(with(|s| s.rest_day_notice(today))?.map(|(streak, rest_left)| RestNotice { streak, rest_left }))
 }
 
-/// The reader passed the end of a chapter.
+/// The reader passed the end of a chapter: marks it read and counts it.
 pub fn stats_chapter_read(chapter_id: i64, offset_minutes: i32) -> Result<(), String> {
-    with(|s| s.record_chapter_read(chapter_id, offset_minutes))
+    with(|s| s.finish_chapter(chapter_id, offset_minutes))
 }
 
 pub fn stats_prefs() -> Result<StatsPrefs, String> {

@@ -143,10 +143,6 @@ Future<List<LibraryTag>> libraryTags() =>
 Future<void> searchForget({String? query}) =>
     RustLib.instance.api.crateApiUpdatesSearchForget(query: query);
 
-/// Mark as Unread (Figma 4.22–4.23): the chapter History shows for the book; returns its id for Undo.
-Future<PlatformInt64?> historyMarkUnread({required PlatformInt64 bookId}) =>
-    RustLib.instance.api.crateApiUpdatesHistoryMarkUnread(bookId: bookId);
-
 /// New Chapter Pattern (Figma 2.52). Days are local day numbers (days since 1970-01-01 in the user's zone).
 class ChapterPattern {
   /// Usual weekdays, 0 = Monday; empty when releases don't follow the week.
@@ -198,15 +194,19 @@ class ChapterPattern {
 
 class HistoryItem {
   final BookItem book;
+  final PlatformInt64 chapterId;
   final int chapterIndex;
   final String chapterTitle;
+  final bool isRead;
   final double fraction;
   final PlatformInt64 readAt;
 
   const HistoryItem({
     required this.book,
+    required this.chapterId,
     required this.chapterIndex,
     required this.chapterTitle,
+    required this.isRead,
     required this.fraction,
     required this.readAt,
   });
@@ -214,8 +214,10 @@ class HistoryItem {
   @override
   int get hashCode =>
       book.hashCode ^
+      chapterId.hashCode ^
       chapterIndex.hashCode ^
       chapterTitle.hashCode ^
+      isRead.hashCode ^
       fraction.hashCode ^
       readAt.hashCode;
 
@@ -225,8 +227,10 @@ class HistoryItem {
       other is HistoryItem &&
           runtimeType == other.runtimeType &&
           book == other.book &&
+          chapterId == other.chapterId &&
           chapterIndex == other.chapterIndex &&
           chapterTitle == other.chapterTitle &&
+          isRead == other.isRead &&
           fraction == other.fraction &&
           readAt == other.readAt;
 }

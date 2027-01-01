@@ -513,8 +513,10 @@ pub fn recent_new(since: i64) -> Result<Vec<NewGroup>, String> {
 
 pub struct HistoryItem {
     pub book: BookItem,
+    pub chapter_id: i64,
     pub chapter_index: u32,
     pub chapter_title: String,
+    pub is_read: bool,
     pub fraction: f64,
     pub read_at: i64,
 }
@@ -528,6 +530,8 @@ pub fn recent_history(limit: u32) -> Result<Vec<HistoryItem>, String> {
             if let Some(b) = s.book(h.book_id)? {
                 out.push(HistoryItem {
                     book: item(b, &root),
+                    chapter_id: h.chapter_id,
+                    is_read: h.is_read,
                     chapter_index: h.chapter_index,
                     chapter_title: h.chapter_title,
                     fraction: h.fraction,
@@ -588,13 +592,4 @@ pub fn library_tags() -> Result<Vec<LibraryTag>, String> {
 /// One search, or all when `query` is None.
 pub fn search_forget(query: Option<String>) -> Result<(), String> {
     with(|s| s.search_forget(query.as_deref()))
-}
-
-/// Mark as Unread (Figma 4.22–4.23): the chapter History shows for the book; returns its id for Undo.
-pub fn history_mark_unread(book_id: i64) -> Result<Option<i64>, String> {
-    with(|s| {
-        let Some(p) = s.progress(book_id)? else { return Ok(None) };
-        s.set_chapters_read(&[p.chapter_id], false)?;
-        Ok(Some(p.chapter_id))
-    })
 }

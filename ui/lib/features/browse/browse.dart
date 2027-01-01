@@ -14,6 +14,7 @@ import '../../theme/loading_cat.dart';
 import '../../theme/golpo.dart';
 import '../search/search_page.dart' show SearchPage;
 import '../../theme/paper.dart';
+import '../../theme/swipe_tabs.dart';
 
 import 'package:flutter_rust_bridge/flutter_rust_bridge_for_generated.dart' show Int64List;
 
@@ -193,7 +194,15 @@ class _BrowsePageState extends State<BrowsePage> {
       color: Paper.bg,
       child: Stack(
         children: [
-          NotificationListener<ScrollNotification>(onNotification: watchScroll(_edge), child: ListenableBuilder(listenable: Places.changed, builder: (_, _) => _list(top, sources))),
+          ListenableBuilder(
+            listenable: Places.changed,
+            builder: (_, _) => SwipeTabs(
+              index: _tab,
+              onChanged: _show,
+              edge: _edge,
+              builder: (tab, scroll, still) => _list(top, sources, tab, scroll, still),
+            ),
+          ),
           ScrollEdge(shown: _edge, title: l10n.browse, top: 15),
           Positioned(
             top: top + 15,
@@ -236,62 +245,70 @@ class _BrowsePageState extends State<BrowsePage> {
     ),
   );
 
-  Widget _list(double top, List<SourceInfo> sources) {
-    return ColoredBox(
-      color: Paper.bg,
-      child: ListView(
-        padding: EdgeInsets.fromLTRB(16, top + 15, 16, 140),
-        children: [
-          Row(
-            children: [
-              Expanded(
-                child: Padding(
-                  padding: const EdgeInsets.only(left: 4),
-                  child: Text(l10n.browse, style: Txt.largeTitle),
-                ),
+  void _show(int tab) {
+    setState(() => _tab = tab);
+    setAppPref(key: 'browse.tab', value: tab == 1 ? 'sources' : 'foryou').ignore();
+  }
+
+  Widget _list(
+    double top,
+    List<SourceInfo> sources,
+    int tab,
+    ScrollController scroll,
+    Widget Function(Widget) still,
+  ) {
+    return ListView(
+      controller: scroll,
+      clipBehavior: Clip.none,
+      physics: const AlwaysScrollableScrollPhysics(),
+      padding: EdgeInsets.fromLTRB(16, top + 15, 16, 140),
+      children: [
+        still(Row(
+          children: [
+            Expanded(
+              child: Padding(
+                padding: const EdgeInsets.only(left: 4),
+                child: Text(l10n.browse, style: Txt.largeTitle),
               ),
-              const SizedBox(height: 44), // the pinned button's row (_menuButton)
-            ],
-          ),
-          const SizedBox(height: 16),
-          Segments(
-            labels: [l10n.forYou, l10n.sources],
-            index: _tab,
-            dot: (_ext?.updates.isEmpty ?? true) ? null : (1, l10n.updateAvailable),
-            onChanged: (i) {
-              setState(() => _tab = i);
-              setAppPref(key: 'browse.tab', value: i == 1 ? 'sources' : 'foryou').ignore();
-            },
-          ),
-          if (_tab == 0)
-            if (_sources == null)
-              const SizedBox.shrink()
-            else
-              ForYouView(
-                key: _forYou,
-                sources: sources,
-                onFindNovels: () => setState(() => _tab = 1),
-                onFindSources: _extensions,
-              )
-          else ...[
-            if (_sources != null && sources.isEmpty && Places.list.isEmpty)
-              // No Sources (5.26).
-              Padding(
-                padding: const EdgeInsets.only(top: 40, bottom: 24),
-                child: StateView(
-                  key: const Key('no-sources'),
-                  art: Golpo('Add Source'),
-                  title: l10n.noSourcesYet,
-                  text: l10n.noSourcesHint,
-                  action: l10n.addSource,
-                  onAction: _add,
-                ),
-              )
-            else if (_sources != null)
-              ..._all(sources),
+            ),
+            const SizedBox(height: 44), // the pinned button's row (_menuButton)
           ],
+        )),
+        const SizedBox(height: 16),
+        still(Segments(
+          labels: [l10n.forYou, l10n.sources],
+          index: _tab,
+          dot: (_ext?.updates.isEmpty ?? true) ? null : (1, l10n.updateAvailable),
+          onChanged: _show,
+        )),
+        if (tab == 0)
+          if (_sources == null)
+            const SizedBox.shrink()
+          else
+            ForYouView(
+              key: _forYou,
+              sources: sources,
+              onFindNovels: () => setState(() => _tab = 1),
+              onFindSources: _extensions,
+            )
+        else ...[
+          if (_sources != null && sources.isEmpty && Places.list.isEmpty)
+            // No Sources (5.26).
+            Padding(
+              padding: const EdgeInsets.only(top: 40, bottom: 24),
+              child: StateView(
+                key: const Key('no-sources'),
+                art: Golpo('Add Source'),
+                title: l10n.noSourcesYet,
+                text: l10n.noSourcesHint,
+                action: l10n.addSource,
+                onAction: _add,
+              ),
+            )
+          else if (_sources != null)
+            ..._all(sources),
         ],
-      ),
+      ],
     );
   }
 }
