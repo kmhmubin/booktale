@@ -24,8 +24,9 @@ import '../../src/rust/api/extensions.dart'
     show ExtensionRow, ExtensionsView, sourceIcon;
 import '../more/settings_help.dart' show extensionsFaq, picksFaq;
 import '../../theme/faq.dart' show showHelp;
-import 'place_pages.dart' show PlaceLogo, addPlace, openPlace, placeMenu;
-import 'places.dart' show Place, Places;
+import 'place_pages.dart' show PlaceLogo, addFromDrive, addPlace, openPlace, placeMenu;
+import 'places.dart' show Place, PlaceKind, Places;
+import 'setup_parts.dart' show SetupGroup, SetupRow;
 import 'extensions.dart';
 import 'for_you.dart';
 import 'links.dart';
@@ -103,6 +104,9 @@ class _BrowsePageState extends State<BrowsePage> {
     await Navigator.of(context).push(MaterialPageRoute<void>(builder: (_) => page));
     _reload();
   }
+
+  /// Nothing to browse yet: no tabs, only the ways to get something (the reader's own books need none of it).
+  bool get _empty => (_sources?.isEmpty ?? false) && Places.list.isEmpty;
 
   Future<void> _extensions() => _go(const NovelSourcesPage(more: true));
 
@@ -228,7 +232,7 @@ class _BrowsePageState extends State<BrowsePage> {
           Positioned(
             top: top + 15,
             right: 16,
-            child: _tab == 0
+            child: _tab == 0 && !_empty
                 ? _menuButton()
                 : GlassPair(
                     GlassPairButton(
@@ -296,13 +300,22 @@ class _BrowsePageState extends State<BrowsePage> {
           ],
         )),
         const SizedBox(height: 16),
-        still(Segments(
-          labels: [l10n.forYou, l10n.sources],
-          index: _tab,
-          dot: (_ext?.updates.isEmpty ?? true) ? null : (1, l10n.updateAvailable),
-          onChanged: _show,
-        )),
-        if (tab == 0)
+        if (!_empty)
+          still(Segments(
+            labels: [l10n.forYou, l10n.sources],
+            index: _tab,
+            dot: (_ext?.updates.isEmpty ?? true) ? null : (1, l10n.updateAvailable),
+            onChanged: _show,
+          )),
+        if (_empty)
+          still(_Start(onRepository: () async {
+            await addRepository(context);
+            if (mounted) _reload();
+          }, onCatalogue: () async {
+            await addPlace(context, catalogue: true);
+            if (mounted) _reload();
+          }))
+        else if (tab == 0)
           if (_sources == null)
             const SizedBox.shrink()
           else
@@ -313,25 +326,68 @@ class _BrowsePageState extends State<BrowsePage> {
               onFindSources: _extensions,
             )
         else ...[
-          if (_sources != null && sources.isEmpty && Places.list.isEmpty)
-            // No Sources (5.26).
-            Padding(
-              padding: const EdgeInsets.only(top: 40, bottom: 24),
-              child: StateView(
-                key: const Key('no-sources'),
-                art: Golpo('Add Source'),
-                title: l10n.noSourcesYet,
-                text: l10n.noSourcesHint,
-                action: l10n.addSource,
-                onAction: _add,
-              ),
-            )
-          else if (_sources != null)
-            ..._all(sources),
+          if (_sources != null) ..._all(sources),
         ],
       ],
     );
   }
+}
+
+/// Browse before there is anything in it.
+class _Start extends StatelessWidget {
+  const _Start({required this.onCatalogue, required this.onRepository});
+
+  final VoidCallback onCatalogue, onRepository;
+
+  @override
+  Widget build(BuildContext context) => Column(
+    key: const Key('browse-start'),
+    crossAxisAlignment: CrossAxisAlignment.stretch,
+    children: [
+      Padding(
+        padding: const EdgeInsets.fromLTRB(4, 0, 4, 2),
+        child: Text('More places to get books', style: Txt.section),
+      ),
+      Padding(
+        padding: const EdgeInsets.symmetric(horizontal: 4),
+        child: Text('Your library works without any of these.', style: Txt.subhead.copyWith(color: Paper.fg2)),
+      ),
+      SetupGroup(
+        label: 'Catalogues and Cloud',
+        children: [
+          SetupRow(
+            key: const Key('start-catalogue'),
+            icon: 'add',
+            label: 'Add a Catalogue',
+            sub: 'Calibre, Kavita, Komga and more',
+            chevron: true,
+            onTap: onCatalogue,
+          ),
+          SetupRow(
+            key: const Key('start-drive'),
+            logo: PlaceLogo(PlaceKind.of('gdrive')),
+            label: 'Google Drive',
+            sub: 'Books you keep there',
+            chevron: true,
+            onTap: () => addFromDrive(context, PlaceKind.of('gdrive')),
+          ),
+        ],
+      ),
+      SetupGroup(
+        label: 'Web Novels',
+        children: [
+          SetupRow(
+            key: const Key('start-repository'),
+            icon: 'layers',
+            label: 'Add a Repository',
+            sub: 'A list of novel sources, by link',
+            chevron: true,
+            onTap: onRepository,
+          ),
+        ],
+      ),
+    ],
+  );
 }
 
 /// "Last used today" (5.22) from unix seconds.

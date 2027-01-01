@@ -1450,24 +1450,6 @@ abstract class AppLocalizations {
   /// **'All Sources'**
   String get allSources;
 
-  /// No description provided for @addSource.
-  ///
-  /// In en, this message translates to:
-  /// **'Add a Source'**
-  String get addSource;
-
-  /// No description provided for @noSourcesHint.
-  ///
-  /// In en, this message translates to:
-  /// **'Add a website to read novels from, or a server where you keep your own books.'**
-  String get noSourcesHint;
-
-  /// No description provided for @noSourcesYet.
-  ///
-  /// In en, this message translates to:
-  /// **'No Sources Yet'**
-  String get noSourcesYet;
-
   /// No description provided for @pinned.
   ///
   /// In en, this message translates to:

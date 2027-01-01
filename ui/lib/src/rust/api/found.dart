@@ -15,13 +15,13 @@ Future<void> foundDir({String? path}) =>
 /// Whether new books in the folder are added by themselves.
 bool foundOn() => RustLib.instance.api.crateApiFoundFoundOn();
 
-Future<void> setFoundOn({required bool on_}) =>
-    RustLib.instance.api.crateApiFoundSetFoundOn(on_: on_);
+Future<void> setFoundOn({required bool watch}) =>
+    RustLib.instance.api.crateApiFoundSetFoundOn(watch: watch);
 
 /// How many [found_scan] has found so far.
 int foundCount() => RustLib.instance.api.crateApiFoundFoundCount();
 
-/// The folder's books that weren't taken or left out before, one file each.
+/// The folder's books that aren't in the library, one file each.
 Future<List<FoundBook>> foundScan() =>
     RustLib.instance.api.crateApiFoundFoundScan();
 
@@ -71,16 +71,24 @@ class FoundBook {
   final String format;
   final BigInt size;
 
+  /// Left out before, or added and then removed from the library.
+  final bool before;
+
   const FoundBook({
     required this.rel,
     required this.title,
     required this.format,
     required this.size,
+    required this.before,
   });
 
   @override
   int get hashCode =>
-      rel.hashCode ^ title.hashCode ^ format.hashCode ^ size.hashCode;
+      rel.hashCode ^
+      title.hashCode ^
+      format.hashCode ^
+      size.hashCode ^
+      before.hashCode;
 
   @override
   bool operator ==(Object other) =>
@@ -90,7 +98,8 @@ class FoundBook {
           rel == other.rel &&
           title == other.title &&
           format == other.format &&
-          size == other.size;
+          size == other.size &&
+          before == other.before;
 }
 
 class FoundCopy {

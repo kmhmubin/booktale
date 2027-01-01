@@ -6593,11 +6593,11 @@ fn wire__crate__api__found__set_found_on_impl(
             };
             let mut deserializer =
                 flutter_rust_bridge::for_generated::SseDeserializer::new(message);
-            let api_on = <bool>::sse_decode(&mut deserializer);
+            let api_watch = <bool>::sse_decode(&mut deserializer);
             deserializer.end();
             move |context| {
                 transform_result_sse::<_, String>((move || {
-                    let output_ok = crate::api::found::set_found_on(api_on)?;
+                    let output_ok = crate::api::found::set_found_on(api_watch)?;
                     std::result::Result::Ok(output_ok)
                 })())
             }
@@ -10551,11 +10551,13 @@ impl SseDecode for crate::api::found::FoundBook {
         let mut var_title = <String>::sse_decode(deserializer);
         let mut var_format = <String>::sse_decode(deserializer);
         let mut var_size = <u64>::sse_decode(deserializer);
+        let mut var_before = <bool>::sse_decode(deserializer);
         return crate::api::found::FoundBook {
             rel: var_rel,
             title: var_title,
             format: var_format,
             size: var_size,
+            before: var_before,
         };
     }
 }
@@ -14443,6 +14445,7 @@ impl flutter_rust_bridge::IntoDart for crate::api::found::FoundBook {
             self.title.into_into_dart().into_dart(),
             self.format.into_into_dart().into_dart(),
             self.size.into_into_dart().into_dart(),
+            self.before.into_into_dart().into_dart(),
         ]
         .into_dart()
     }
@@ -16828,6 +16831,7 @@ impl SseEncode for crate::api::found::FoundBook {
         <String>::sse_encode(self.title, serializer);
         <String>::sse_encode(self.format, serializer);
         <u64>::sse_encode(self.size, serializer);
+        <bool>::sse_encode(self.before, serializer);
     }
 }
 

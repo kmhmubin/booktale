@@ -31,13 +31,14 @@ class _Rust implements RustLibApi {
   dynamic noSuchMethod(Invocation i) => throw UnimplementedError('${i.memberName}');
 }
 
-FoundBook _book(String rel, {int mb = 1}) {
+FoundBook _book(String rel, {int mb = 1, bool before = false}) {
   final name = rel.split('/').last, dot = name.lastIndexOf('.');
   return FoundBook(
     rel: rel,
     title: name.substring(0, dot),
     format: name.substring(dot + 1).toUpperCase(),
     size: BigInt.from(mb * 1000000),
+    before: before,
   );
 }
 
@@ -99,6 +100,11 @@ void main() {
     expect(rust.added, ['Dune.epub']);
     expect(rust.left, ['in/Emma.pdf', 'in/readme.txt']);
     expect(done, (false, 'Dune'));
+  });
+
+  testWidgets('what was left out before starts left out', (t) async {
+    await open(t, [_book('Dune.epub'), _book('Emma.epub', before: true)]);
+    expect(says('Add 1 Book'), findsOneWidget);
   });
 
   testWidgets('everything off and on again', (t) async {

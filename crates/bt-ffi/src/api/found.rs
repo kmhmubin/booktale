@@ -38,6 +38,8 @@ pub struct FoundBook {
     /// "EPUB", "PDF"…
     pub format: String,
     pub size: u64,
+    /// Left out before, or added and then removed from the library.
+    pub before: bool,
 }
 
 pub struct FoundCopy {
@@ -51,8 +53,8 @@ pub fn found_on() -> bool {
     with(|s| Ok(s.found_on())).unwrap_or(false)
 }
 
-pub fn set_found_on(on: bool) -> Result<(), String> {
-    with(|s| s.set_found_on(on))
+pub fn set_found_on(watch: bool) -> Result<(), String> {
+    with(|s| s.set_found_on(watch))
 }
 
 /// How many [found_scan] has found so far.
@@ -62,18 +64,18 @@ pub fn found_count() -> u32 {
 }
 
 /// Looks without holding the library: a big folder takes a while.
-fn look(text: bool) -> Result<Vec<Found>, String> {
+fn look() -> Vec<Found> {
     COUNT.store(0, Ordering::Relaxed);
-    let Some(root) = source() else { return Ok(Vec::new()) };
-    let all = found::one_each(found::files(&*root, &|n| COUNT.store(n, Ordering::Relaxed)));
-    with(|s| s.found_unknown(all, text))
+    let Some(root) = source() else { return Vec::new() };
+    found::one_each(found::files(&*root, &|n| COUNT.store(n, Ordering::Relaxed)))
 }
 
-/// The folder's books that weren't taken or left out before, one file each.
+/// The folder's books that aren't in the library, one file each.
 pub fn found_scan() -> Result<Vec<FoundBook>, String> {
-    Ok(look(true)?
+    let all = look();
+    Ok(with(|s| s.found_over(all))?
         .into_iter()
-        .map(|f| FoundBook { rel: f.rel, title: f.title, format: f.format.into(), size: f.size })
+        .map(|(f, before)| FoundBook { rel: f.rel, title: f.title, format: f.format.into(), size: f.size, before })
         .collect())
 }
 
@@ -92,7 +94,8 @@ pub fn found_look() -> Result<u32, String> {
     if !found_on() {
         return Ok(0);
     }
-    let new: Vec<String> = look(false)?.into_iter().map(|f| f.rel).collect();
+    let all = look();
+    let new: Vec<String> = with(|s| s.found_unknown(all, false))?.into_iter().map(|f| f.rel).collect();
     with(|s| s.found_queue(&new, true))?;
     Ok(new.len() as u32)
 }

@@ -4,11 +4,13 @@ import 'package:path_provider/path_provider.dart';
 
 import '../../l10n/l10n.dart';
 import '../../src/rust/api/downloads.dart';
+import '../../src/rust/api/found.dart';
 import '../../src/rust/api/library.dart';
 import '../../src/rust/api/tts.dart' show ttsLocalSize;
 import '../../theme/components.dart';
 import '../../theme/paper.dart';
 import '../ai/ai.dart' show AiPage;
+import '../library/found_books_page.dart' show goOverFolder;
 import '../listen/local_voice_page.dart' show localModels;
 import 'booktale_folder.dart';
 import 'downloads_page.dart' show sizeOf;
@@ -77,8 +79,12 @@ class _StoragePageState extends State<StoragePage> {
       ],
     );
     if (pick == null || !mounted) return;
+    final first = _folder == null, watched = foundOn();
     final moved = pick ? await chooseBooktaleFolder(context) : await keepInsideApp(context);
-    if (moved) _load();
+    if (!moved) return;
+    await _load();
+    // A new folder's books are gone over before any is added.
+    if (pick && mounted && (first || watched)) await _goOver();
   }
 
   /// Phone storage or the SD card; downloaded chapters move with the choice.
@@ -116,6 +122,12 @@ class _StoragePageState extends State<StoragePage> {
     } catch (_) {
       if (mounted) Toast.show(context, l10n.couldntMoveDownloadsTheyreStillWhere);
     }
+  }
+
+  /// Look through the folder; only confirming it turns watching on.
+  Future<void> _goOver() async {
+    await goOverFolder(context);
+    if (mounted) setState(() {});
   }
 
   @override
@@ -216,6 +228,17 @@ class _StoragePageState extends State<StoragePage> {
                 onTap: () => _folderMenu(rectOf(cx)),
               ),
             ),
+            if (_folder != null && !_folderLost)
+              SwitchRow(
+                key: const Key('folder-watch'),
+                label: 'Add New Books From This Folder',
+                on: foundOn(),
+                onTap: () async {
+                  if (!foundOn()) return _goOver();
+                  await setFoundOn(watch: false);
+                  if (mounted) setState(() {});
+                },
+              ),
             // With a Booktale folder, its place (device or SD card) is where downloads go.
             if (_folder == null)
               Builder(

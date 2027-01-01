@@ -791,7 +791,7 @@ abstract class RustLibApi extends BaseApi {
     required DownloadPrefs prefs,
   });
 
-  Future<void> crateApiFoundSetFoundOn({required bool on_});
+  Future<void> crateApiFoundSetFoundOn({required bool watch});
 
   Future<void> crateApiLibrarySetHidden({
     required Int64List bookIds,
@@ -7066,12 +7066,12 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
       const TaskConstMeta(debugName: "set_download_prefs", argNames: ["prefs"]);
 
   @override
-  Future<void> crateApiFoundSetFoundOn({required bool on_}) {
+  Future<void> crateApiFoundSetFoundOn({required bool watch}) {
     return handler.executeNormal(
       NormalTask(
         callFfi: (port_) {
           final serializer = SseSerializer(generalizedFrbRustBinding);
-          sse_encode_bool(on_, serializer);
+          sse_encode_bool(watch, serializer);
           pdeCallFfi(
             generalizedFrbRustBinding,
             serializer,
@@ -7084,14 +7084,14 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
           decodeErrorData: sse_decode_String,
         ),
         constMeta: kCrateApiFoundSetFoundOnConstMeta,
-        argValues: [on_],
+        argValues: [watch],
         apiImpl: this,
       ),
     );
   }
 
   TaskConstMeta get kCrateApiFoundSetFoundOnConstMeta =>
-      const TaskConstMeta(debugName: "set_found_on", argNames: ["on_"]);
+      const TaskConstMeta(debugName: "set_found_on", argNames: ["watch"]);
 
   @override
   Future<void> crateApiLibrarySetHidden({
@@ -10768,13 +10768,14 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
   FoundBook dco_decode_found_book(dynamic raw) {
     // Codec=Dco (DartCObject based), see doc to use other codecs
     final arr = raw as List<dynamic>;
-    if (arr.length != 4)
-      throw Exception('unexpected arr length: expect 4 but see ${arr.length}');
+    if (arr.length != 5)
+      throw Exception('unexpected arr length: expect 5 but see ${arr.length}');
     return FoundBook(
       rel: dco_decode_String(arr[0]),
       title: dco_decode_String(arr[1]),
       format: dco_decode_String(arr[2]),
       size: dco_decode_u_64(arr[3]),
+      before: dco_decode_bool(arr[4]),
     );
   }
 
@@ -13517,11 +13518,13 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
     var var_title = sse_decode_String(deserializer);
     var var_format = sse_decode_String(deserializer);
     var var_size = sse_decode_u_64(deserializer);
+    var var_before = sse_decode_bool(deserializer);
     return FoundBook(
       rel: var_rel,
       title: var_title,
       format: var_format,
       size: var_size,
+      before: var_before,
     );
   }
 
@@ -16767,6 +16770,7 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
     sse_encode_String(self.title, serializer);
     sse_encode_String(self.format, serializer);
     sse_encode_u_64(self.size, serializer);
+    sse_encode_bool(self.before, serializer);
   }
 
   @protected

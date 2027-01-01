@@ -5,7 +5,9 @@ import '../../main.dart' show restartApp;
 import '../../src/rust/api/backup.dart';
 import '../../theme/components.dart';
 import '../../theme/paper.dart';
+import '../../src/rust/api/found.dart' show missingCount;
 import '../onboarding/bring.dart';
+import '../onboarding/restore.dart' show BringBooksBack;
 import 'import_backup.dart';
 import 'settings_extras.dart' show showPlainSheet;
 import 'settings_pages.dart' show SwitchRow;
@@ -368,7 +370,14 @@ Future<void> _restore(BuildContext context, String path) async {
   if (ok != true || !context.mounted) return;
   try {
     final n = await restoreBackup(path: path);
-    if (context.mounted) restartApp(context, 'Library restored · ${_novels(n)}');
+    final missing = await missingCount().catchError((_) => 0);
+    if (!context.mounted) return;
+    final nav = Navigator.of(context, rootNavigator: true);
+    restartApp(context, 'Library restored · ${_novels(n)}');
+    // The backup doesn't carry the files of their own books.
+    if (missing > 0) {
+      nav.push(MaterialPageRoute<void>(builder: (_) => BringBooksBack(onDone: nav.pop))).ignore();
+    }
   } catch (e) {
     if (context.mounted) Toast.show(context, '$e');
   }

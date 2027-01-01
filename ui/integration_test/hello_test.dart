@@ -63,11 +63,11 @@ void main() {
   testWidgets('import a TXT, read, jump chapters, resume where you left off', (tester) async {
     await tester.pumpWidget(const BooktaleApp());
     await tester.pumpAndSettle();
-    for (var i = 0; i < 40 && find.text('Your Library Is Empty').evaluate().isEmpty; i++) {
+    for (var i = 0; i < 40 && find.text('Your shelf is ready').evaluate().isEmpty; i++) {
       await Future<void>.delayed(const Duration(milliseconds: 250)); // the first launch after an install is slow
       await tester.pump();
     }
-    expect(find.text('Your Library Is Empty'), findsOneWidget);
+    expect(find.text('Your shelf is ready'), findsOneWidget);
 
     final bytes = (await rootBundle.load('assets/spike/alice.txt')).buffer.asUint8List();
     await importBook(fileName: 'Alice_in_Wonderland.txt', bytes: bytes);

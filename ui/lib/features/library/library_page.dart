@@ -10,6 +10,7 @@ import 'package:flutter_svg/flutter_svg.dart';
 import 'package:material_ui/material_ui.dart';
 
 import '../../spike/spikes_page.dart';
+import '../../src/rust/api/found.dart' show foundOn;
 import '../../src/rust/api/library.dart';
 import '../../src/rust/api/net.dart' show fetchImage;
 import '../../theme/liquid.dart' show Leaving;
@@ -29,7 +30,9 @@ import '../browse/novel_settings.dart' show EditNovelPage;
 import '../reader/pdf_import.dart';
 import '../reader/reader_page.dart';
 import 'bookshelf.dart';
+import '../onboarding/step_parts.dart' show canPickFolder;
 import 'find_chapters.dart';
+import 'found_books_page.dart' show chooseFolderOfBooks;
 import 'hidden_shelf.dart';
 import '../../l10n/l10n.dart';
 import 'library_view.dart';
@@ -714,8 +717,7 @@ class _LibraryPageState extends State<LibraryPage> {
             'No Books in ${_shelves.where((s) => s.id == _shelfId).firstOrNull?.name ?? 'This Shelf'}',
             'Touch and hold a book, then choose Add to Shelf.',
           )
-        // Figma 1.8 also offers Browse and Restore; those buttons arrive with their phases.
-        : ('Your Library Is Empty', 'Add your own EPUB, PDF and other files, or find novels in Browse.');
+        : ('Your shelf is ready', 'Add the books on this device, a few at a time or a whole folder.');
     return Center(
       child: Padding(
         padding: const EdgeInsets.fromLTRB(40, 0, 40, 120),
@@ -748,6 +750,15 @@ class _LibraryPageState extends State<LibraryPage> {
                 label: 'Add Books',
                 onTap: _importing ? null : _addBookFile,
               ),
+              // A folder that is looked through already has nothing more to give.
+              if (canPickFolder && !foundOn()) ...[
+                const SizedBox(height: 10),
+                SoftButton(
+                  key: const Key('add-book-folder'),
+                  label: 'Choose Folder',
+                  onTap: _importing ? null : () => chooseFolderOfBooks(context).then((_) => mounted ? setState(() {}) : null),
+                ),
+              ],
             ],
           ],
         ),

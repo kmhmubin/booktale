@@ -705,16 +705,6 @@ class AppLocalizationsEn extends AppLocalizations {
   String get allSources => 'All Sources';
 
   @override
-  String get addSource => 'Add a Source';
-
-  @override
-  String get noSourcesHint =>
-      'Add a website to read novels from, or a server where you keep your own books.';
-
-  @override
-  String get noSourcesYet => 'No Sources Yet';
-
-  @override
   String get pinned => 'Pinned';
 
   @override

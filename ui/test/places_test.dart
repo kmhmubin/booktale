@@ -281,7 +281,11 @@ void main() {
       ),
     );
     await settle(t);
-    expect(find.text('No Sources Yet'), findsOneWidget);
+    expect(find.text('More places to get books'), findsOneWidget);
+    for (final row in ['Add a Catalogue', 'Google Drive', 'Add a Repository']) {
+      expect(find.text(row), findsOneWidget);
+    }
+    expect(find.text('For You'), findsNothing, reason: 'no tabs while there is nothing behind them');
 
     await t.tap(find.byKey(const Key('source-add')));
     await settle(t);

@@ -3,7 +3,7 @@
 //!
 //! The record is `found.json` beside the database, not in it: a restored backup would forget recent choices.
 
-use std::collections::HashMap;
+use std::collections::{HashMap, HashSet};
 
 use serde::{Deserialize, Serialize};
 
@@ -42,6 +42,8 @@ struct Record {
     names: Vec<String>,
     /// SHA-256 of files taken, which hold when one is moved or renamed.
     shas: Vec<String>,
+    /// The SHA-256 of each one taken from this folder, by its name.
+    taken: HashMap<String, String>,
     queue: Vec<Waiting>,
 }
 
@@ -157,14 +159,34 @@ impl Store {
         self.set_found(|r| {
             r.on = true;
             r.wait(add, false);
-            r.names.extend(leave.iter().map(|rel| name_of(rel).to_string()));
+            r.remember(leave);
         })
     }
 
     /// Those not taken or left out before. Without `text`, TXT is passed over: often notes, not books.
     pub fn found_unknown(&self, books: Vec<Found>, text: bool) -> Result<Vec<Found>> {
-        let known: std::collections::HashSet<String> = self.found().names.into_iter().collect();
+        let known: HashSet<String> = self.found().names.into_iter().collect();
         Ok(books.into_iter().filter(|f| (text || f.format != "TXT") && !known.contains(name_of(&f.rel))).collect())
+    }
+
+    /// What to show when the person goes over the folder: everything not in the library or waiting, and whether it was
+    /// left out, or taken and removed, before.
+    pub fn found_over(&self, books: Vec<Found>) -> Result<Vec<(Found, bool)>> {
+        let r = self.found();
+        let known: HashSet<&str> = r.names.iter().map(String::as_str).collect();
+        let waiting: HashSet<&str> = r.queue.iter().map(|w| name_of(&w.rel)).collect();
+        let here = self.own_keys()?;
+        Ok(books
+            .into_iter()
+            .filter(|f| {
+                let name = name_of(&f.rel);
+                !waiting.contains(name) && !r.taken.get(name).is_some_and(|sha| here.contains(&sha[..16.min(sha.len())]))
+            })
+            .map(|f| {
+                let before = known.contains(name_of(&f.rel));
+                (f, before)
+            })
+            .collect())
     }
 
     pub fn found_queue(&self, rels: &[String], auto: bool) -> Result<()> {
@@ -187,10 +209,11 @@ impl Store {
     pub fn found_done(&self, rel: &str, sha: Option<&str>) -> Result<()> {
         self.set_found(|r| {
             r.queue.retain(|w| w.rel != rel);
-            if let Some(sha) = sha
-                && !r.shas.iter().any(|s| s == sha)
-            {
-                r.shas.push(sha.into());
+            if let Some(sha) = sha {
+                r.taken.insert(name_of(rel).into(), sha.into());
+                if !r.shas.iter().any(|s| s == sha) {
+                    r.shas.push(sha.into());
+                }
             }
         })
     }
@@ -203,11 +226,14 @@ impl Store {
 
 impl Record {
     fn wait(&mut self, rels: &[String], auto: bool) {
-        let waiting: std::collections::HashSet<String> = self.queue.iter().map(|w| w.rel.clone()).collect();
-        for rel in rels.iter().filter(|r| !waiting.contains(*r)) {
-            self.queue.push(Waiting { rel: rel.clone(), auto });
-            self.names.push(name_of(rel).to_string());
-        }
+        let waiting: HashSet<String> = self.queue.iter().map(|w| w.rel.clone()).collect();
+        self.queue.extend(rels.iter().filter(|r| !waiting.contains(*r)).map(|rel| Waiting { rel: rel.clone(), auto }));
+        self.remember(rels);
+    }
+
+    fn remember(&mut self, rels: &[String]) {
+        let known: HashSet<String> = self.names.iter().cloned().collect();
+        self.names.extend(rels.iter().map(|rel| name_of(rel)).filter(|n| !known.contains(*n)).map(String::from));
     }
 }
 
@@ -321,6 +347,25 @@ mod tests {
         s.found_queue(&strings(&["b.epub"]), true).unwrap();
         assert_eq!(s.found_waiting().unwrap(), [Waiting { rel: "b.epub".into(), auto: true }], "waiting once");
         assert!(s.found_unknown(vec![found("b.epub", 1)], true).unwrap().is_empty());
+    }
+
+    #[test]
+    fn going_over_the_folder_again_shows_what_is_not_in_the_library() {
+        let (_d, mut s) = store();
+        let bytes = b"Chapter 1\n\nWords.";
+        let sha = crate::storage::file_sha(bytes);
+        let id = s.import_bytes("here.txt", bytes).unwrap();
+        s.found_confirm(&strings(&["here.epub", "waits.epub", "removed.epub"]), &strings(&["left.epub"])).unwrap();
+        s.found_done("here.epub", Some(&sha)).unwrap();
+        s.found_done("removed.epub", Some("another sha, not in the library")).unwrap();
+        let all = ["here.epub", "waits.epub", "removed.epub", "left.epub", "new.epub"].map(|r| found(r, 1)).to_vec();
+        let over = |s: &Store| -> Vec<(String, bool)> {
+            s.found_over(all.clone()).unwrap().into_iter().map(|(f, known)| (f.rel, known)).collect()
+        };
+        let want = |v: &[(&str, bool)]| v.iter().map(|(r, k)| (r.to_string(), *k)).collect::<Vec<_>>();
+        assert_eq!(over(&s), want(&[("removed.epub", true), ("left.epub", true), ("new.epub", false)]));
+        s.remove_books(&[id]).unwrap();
+        assert_eq!(over(&s), want(&[("here.epub", true), ("removed.epub", true), ("left.epub", true), ("new.epub", false)]));
     }
 
     #[test]

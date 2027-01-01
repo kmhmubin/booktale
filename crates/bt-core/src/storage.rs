@@ -610,6 +610,12 @@ impl Store {
         Ok(out)
     }
 
+    /// The start of the SHA-256 of every book of the person's own in the library.
+    pub(crate) fn own_keys(&self) -> Result<std::collections::HashSet<String>> {
+        let mut st = self.conn.prepare("SELECT substr(book_key, 7) FROM books WHERE book_key LIKE 'local:%' AND in_library = 1")?;
+        Ok(st.query_map([], |r| r.get(0))?.collect::<rusqlite::Result<_>>()?)
+    }
+
     fn file_missing(&self, book_id: i64) -> Result<bool> {
         Ok(self.missing_books()?.iter().any(|m| m.id == book_id))
     }

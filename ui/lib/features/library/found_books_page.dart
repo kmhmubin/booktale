@@ -84,8 +84,8 @@ class _FoundBooksPageState extends State<FoundBooksPage> {
       _books = books;
       _ticked
         ..clear()
-        // A text file is often notes, not a book.
-        ..addAll([for (final b in books) if (b.format != 'TXT') b.rel]);
+        // A text file is often notes, not a book; and what was left out or removed once isn't pushed again.
+        ..addAll([for (final b in books) if (b.format != 'TXT' && !b.before) b.rel]);
     });
   }
 
