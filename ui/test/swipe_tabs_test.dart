@@ -1,5 +1,6 @@
 import 'package:booktale/theme/components.dart';
 import 'package:booktale/theme/swipe_tabs.dart';
+import 'package:flutter/gestures.dart' show DeviceGestureSettings;
 import 'package:flutter_test/flutter_test.dart';
 import 'package:material_ui/material_ui.dart';
 
@@ -156,5 +157,79 @@ void main() {
       expect((tab, acts.length), (to, 0));
     }
     expect(t.takeException(), isNull);
+  });
+
+  testWidgets('a page with no list, such as an empty tab, swipes both ways', (t) async {
+    var at = 1;
+    await t.pumpWidget(
+      MaterialApp(
+        home: StatefulBuilder(
+          builder: (_, set) => SwipeTabs(
+            count: 3,
+            index: at,
+            stillFor: () => 0,
+            onChanged: (i) => set(() => at = i),
+            builder: (tab, scroll, _) =>
+                tab == 1 ? const Text('Empty') : ListView(controller: scroll, children: [Text('list $tab')]),
+          ),
+        ),
+      ),
+    );
+    await t.flingFrom(const Offset(400, 300), const Offset(-200, 0), 1000);
+    await t.pumpAndSettle();
+    expect((at, find.text('list 2').evaluate().length), (2, 1));
+    await t.flingFrom(const Offset(400, 300), const Offset(200, 0), 1000);
+    await t.pumpAndSettle();
+    expect((at, find.text('Empty').evaluate().length), (1, 1));
+    await t.flingFrom(const Offset(400, 300), const Offset(200, 0), 1000);
+    await t.pumpAndSettle();
+    expect((at, find.text('list 0').evaluate().length), (0, 1));
+    expect(t.takeException(), isNull);
+  });
+
+  testWidgets('a row that only swipes left: right moves the page, left stays the row\'s', (t) async {
+    var at = 1, gone = false;
+    await t.pumpWidget(
+      MaterialApp(
+        builder: (context, child) => MediaQuery(
+          data: MediaQuery.of(context).copyWith(gestureSettings: const DeviceGestureSettings(touchSlop: 8)), // Android's
+          child: child!,
+        ),
+        home: StatefulBuilder(
+          builder: (_, set) => SwipeTabs(
+            index: at,
+            stillFor: () => 0,
+            bleed: 20,
+            onChanged: (i) => set(() => at = i),
+            builder: (tab, scroll, _) => ListView(
+              controller: scroll,
+              children: [
+                if (tab == 1 && !gone)
+                  Dismissible(
+                    key: const Key('row'),
+                    direction: DismissDirection.endToStart,
+                    onDismissed: (_) => set(() => gone = true),
+                    child: const SwipeBack(child: SizedBox(height: 80, child: Text('row'))),
+                  ),
+              ],
+            ),
+          ),
+        ),
+      ),
+    );
+    // In small steps, as a finger: whichever starts first has it.
+    final g = await t.startGesture(const Offset(300, 40));
+    for (var i = 0; i < 100; i++) {
+      await g.moveBy(const Offset(5, 0), timeStamp: Duration(milliseconds: 4 * i));
+    }
+    await g.up(timeStamp: const Duration(milliseconds: 400));
+    await t.pumpAndSettle();
+    expect((at, gone), (0, false));
+    await t.flingFrom(const Offset(400, 300), const Offset(-250, 0), 1000);
+    await t.pumpAndSettle();
+    expect(at, 1);
+    await t.flingFrom(const Offset(600, 40), const Offset(-450, 0), 1500);
+    await t.pumpAndSettle();
+    expect((at, gone), (1, true));
   });
 }

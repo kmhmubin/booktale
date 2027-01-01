@@ -27,6 +27,7 @@ import '../../theme/components.dart';
 import '../../theme/liquid.dart' show LiquidScope;
 import '../../theme/loading_cat.dart';
 import '../../theme/paper.dart';
+import '../../theme/swipe_tabs.dart';
 import 'appearance.dart';
 import 'chapter_image.dart';
 import 'find_replace.dart';
@@ -1411,7 +1412,7 @@ class _ReaderPageState extends State<ReaderPage> with SingleTickerProviderStateM
   }
 
   /// Contents > Notes (Figma 3.18): every mark in reading order; colour bar, passage, note, chapter.
-  Widget _notesList(BuildContext context) {
+  Widget _notesList(BuildContext context, ScrollController scroll) {
     final p = Palette.of(context);
     final ids = {for (var i = 0; i < _chapters.length; i++) _chapters[i].id: i};
     if (_hl.isEmpty) {
@@ -1425,6 +1426,7 @@ class _ReaderPageState extends State<ReaderPage> with SingleTickerProviderStateM
       );
     }
     return ListView.separated(
+      controller: scroll,
       itemCount: _hl.length,
       separatorBuilder: (_, _) => Divider(height: 1, thickness: 1, color: p.sep, endIndent: 16),
       itemBuilder: (context, i) {
@@ -1565,10 +1567,16 @@ class _ReaderPageState extends State<ReaderPage> with SingleTickerProviderStateM
             ),
             const SizedBox(height: 14),
             Expanded(
-              child: tab == 1
-                  ? _bookmarkList(context, setSheet)
+              child: SwipeTabs(
+                count: 3,
+                index: tab,
+                onChanged: (i) => setSheet(() => tab = i),
+                stillFor: () => 0,
+                bleed: 20,
+                builder: (tab, scroll, _) => tab == 1
+                  ? _bookmarkList(context, setSheet, scroll)
                   : tab == 2
-                  ? _notesList(context)
+                  ? _notesList(context, scroll)
                   : Builder(
                       builder: (context) {
                         final rows = shown();
@@ -1587,8 +1595,9 @@ class _ReaderPageState extends State<ReaderPage> with SingleTickerProviderStateM
                                     BtIcon('search', size: 17, color: p.fg2),
                                     const SizedBox(width: 8),
                                     Expanded(
-                                      child: TextField(
+                                      child: TextFormField(
                                         key: const Key('contents-search'),
+                                        initialValue: query, // kept while another tab is open
                                         onChanged: (v) => setSheet(() => query = v),
                                         cursorColor: p.accent,
                                         style: Txt.body.copyWith(color: p.fg),
@@ -1672,6 +1681,7 @@ class _ReaderPageState extends State<ReaderPage> with SingleTickerProviderStateM
                         );
                       },
                     ),
+              ),
             ),
           ],
         ),
@@ -1679,7 +1689,7 @@ class _ReaderPageState extends State<ReaderPage> with SingleTickerProviderStateM
     );
   }
 
-  Widget _bookmarkList(BuildContext context, StateSetter setSheet) {
+  Widget _bookmarkList(BuildContext context, StateSetter setSheet, ScrollController scroll) {
     final p = Palette.of(context);
     final hint = Text(l10n.chooseBookmarkPageInTheMore, style: Txt.caption.copyWith(color: p.fg2));
     final marks = [
@@ -1688,6 +1698,7 @@ class _ReaderPageState extends State<ReaderPage> with SingleTickerProviderStateM
     ];
     return ListView(
       key: const Key('bookmark-list'),
+      controller: scroll,
       children: [
         for (final (m, c) in marks) ...[
           Dismissible(
@@ -1711,7 +1722,8 @@ class _ReaderPageState extends State<ReaderPage> with SingleTickerProviderStateM
               await deleteBookmark(id: m.id);
               _loadMarks();
             },
-            child: GestureDetector(
+            child: SwipeBack(
+              child: GestureDetector(
               behavior: HitTestBehavior.opaque,
               onTap: () {
                 Navigator.of(context).pop();
@@ -1747,6 +1759,7 @@ class _ReaderPageState extends State<ReaderPage> with SingleTickerProviderStateM
                   ],
                 ),
               ),
+            ),
             ),
           ),
           Container(height: 1, margin: const EdgeInsets.only(left: 34), color: p.sep),

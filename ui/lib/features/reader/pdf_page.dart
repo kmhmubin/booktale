@@ -374,7 +374,6 @@ class _PdfReaderPageState extends State<PdfReaderPage> {
       title: l10n.contents,
       sidePanel: true,
       builder: (context, setSheet) {
-        final pages = tab == 0 ? _view!.chapterPages : marks;
         return SizedBox(
           height: MediaQuery.sizeOf(context).height * 0.7,
           child: Column(
@@ -383,7 +382,14 @@ class _PdfReaderPageState extends State<PdfReaderPage> {
               Segments(labels: [l10n.chapters, l10n.bookmarks], index: tab, onChanged: (i) => setSheet(() => tab = i)),
               const SizedBox(height: 14),
               Expanded(
-                child: pages.isEmpty
+                child: SwipeTabs(
+                  index: tab,
+                  onChanged: (i) => setSheet(() => tab = i),
+                  stillFor: () => 0,
+                  bleed: 20,
+                  builder: (tab, _, _) {
+                    final pages = tab == 0 ? _view!.chapterPages : marks;
+                    return pages.isEmpty
                     ? Text(
                         l10n.chooseBookmarkPageInTheMore,
                         textAlign: TextAlign.center,
@@ -428,7 +434,9 @@ class _PdfReaderPageState extends State<PdfReaderPage> {
                             ),
                           );
                         },
-                      ),
+                      );
+                  },
+                ),
               ),
             ],
           ),

@@ -1,6 +1,7 @@
 import 'dart:math' show min;
 import 'dart:ui' show PointerDeviceKind;
 
+import 'package:flutter/gestures.dart' show HorizontalDragGestureRecognizer;
 import 'package:material_ui/material_ui.dart';
 
 import 'components.dart' show watchScroll;
@@ -21,6 +22,7 @@ class SwipeTabs extends StatefulWidget {
     this.stillFor,
     this.onPeek,
     this.enabled = true,
+    this.bleed = 0,
     required this.builder,
   });
 
@@ -36,6 +38,9 @@ class SwipeTabs extends StatefulWidget {
   /// A page is about to come into view, for what it loads first.
   final ValueChanged<int>? onPeek;
   final bool enabled;
+
+  /// The padding beside the pages, as in a sheet: they slide through it to its edge.
+  final double bleed;
   final Widget Function(int tab, ScrollController scroll, Widget Function(Widget) still) builder;
 
   @override
@@ -91,7 +96,8 @@ class _SwipeTabsState extends State<SwipeTabs> with SingleTickerProviderStateMix
   }
 
   void _show(int tab) {
-    final here = _scrolls[_slot]!.offset;
+    final s = _scrolls[_slot]!;
+    final here = s.hasClients ? s.offset : 0.0; // an empty page has no list
     final title = widget.stillFor?.call() ?? MediaQuery.paddingOf(context).top + 120;
     final next = _scroll(min(here, title)); // scrolled further, the other page starts under its title
     setState(() {
@@ -210,15 +216,18 @@ class _SwipeTabsState extends State<SwipeTabs> with SingleTickerProviderStateMix
     final system = MediaQuery.systemGestureInsetsOf(context); // Android's Back swipe starts there
     return LayoutBuilder(
       builder: (context, box) {
-        _width = box.maxWidth;
+        _width = box.maxWidth + widget.bleed * 2;
         return ClipRect(
+          clipper: _Bleed(widget.bleed),
           child: Stack(
+            clipBehavior: Clip.none,
             children: [
               Positioned.fill(
                 key: const ValueKey('pages'),
                 child: _drag(
                   behavior: HitTestBehavior.opaque,
                   child: Stack(
+                    clipBehavior: Clip.none,
                     children: [
                       for (final s in _scrolls.keys) _page(s),
                     ],
@@ -243,4 +252,53 @@ class _SwipeTabsState extends State<SwipeTabs> with SingleTickerProviderStateMix
       },
     );
   }
+}
+
+class _Bleed extends CustomClipper<Rect> {
+  const _Bleed(this.by);
+
+  final double by;
+
+  @override
+  Rect getClip(Size size) => Rect.fromLTRB(-by, 0, size.width + by, size.height);
+
+  @override
+  bool shouldReclip(_Bleed old) => old.by != by;
+}
+
+/// Inside a row whose own swipe only goes left: a swipe to the right moves the page of [SwipeTabs], as beside the row.
+class SwipeBack extends StatelessWidget {
+  const SwipeBack({super.key, required this.child});
+
+  final Widget child;
+
+  @override
+  Widget build(BuildContext context) {
+    final tabs = context.findAncestorStateOfType<_SwipeTabsState>();
+    if (tabs == null) return child;
+    final slop = MediaQuery.maybeGestureSettingsOf(context); // the row's too: with a longer one the row would win
+    return RawGestureDetector(
+      excludeFromSemantics: true,
+      gestures: {
+        _RightDrag: GestureRecognizerFactoryWithHandlers<_RightDrag>(
+          _RightDrag.new,
+          (r) => r
+            ..gestureSettings = slop
+            ..onStart = ((_) => tabs._x.stop())
+            ..onUpdate = tabs._move
+            ..onEnd = ((d) => tabs._end(d.primaryVelocity ?? 0)),
+        ),
+      },
+      child: child,
+    );
+  }
+}
+
+/// Takes only a drag that sets off to the right; any other is left to the row.
+class _RightDrag extends HorizontalDragGestureRecognizer {
+  _RightDrag() : super(supportedDevices: const {PointerDeviceKind.touch, PointerDeviceKind.stylus, PointerDeviceKind.trackpad});
+
+  @override
+  bool hasSufficientGlobalDistanceToAccept(PointerDeviceKind kind, double? touchSlop) =>
+      globalDistanceMoved > 0 && super.hasSufficientGlobalDistanceToAccept(kind, touchSlop);
 }
