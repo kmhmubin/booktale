@@ -119,7 +119,10 @@ object Folder {
         }
     }
 
-    /** One line per entry: `name\tsize\td|f`. Empty when the folder doesn't exist. */
+    /**
+     * One line per entry: `name\tsize\td|f`. Empty when the folder doesn't exist; "!" when it does but can't be read now,
+     * which must never pass for empty: a move deletes what it has copied.
+     */
     @JvmStatic fun list(slot: Int, rel: String): String {
         val (tree, base) = at(slot) ?: return ""
         val children = DocumentsContract.buildChildDocumentsUriUsingTree(tree, id(base, rel))
@@ -132,9 +135,10 @@ object Folder {
                         append(c.getString(0)).append('\t').append(c.getLong(1)).append('\t').append(if (dir) 'd' else 'f').append('\n')
                     }
                 }
-            } ?: ""
-        } catch (_: Exception) {
-            ""
+            } ?: if (exists(uri(tree, id(base, rel)))) "!" else ""
+        } catch (e: Exception) {
+            Log.w(TAG, "list $rel", e)
+            if (exists(uri(tree, id(base, rel)))) "!" else ""
         }
     }
 

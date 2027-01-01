@@ -458,6 +458,32 @@ mod tests {
         assert!(!picked.join("Downloads").exists());
     }
 
+    /// A folder that can't be read once, as Android's sometimes can't.
+    struct Unreadable(Dir);
+    impl Folder for Unreadable {
+        fn open(&self, rel: &str, mode: Mode) -> io::Result<File> {
+            self.0.open(rel, mode)
+        }
+        fn remove(&self, rel: &str) -> io::Result<()> {
+            self.0.remove(rel)
+        }
+        fn list(&self, rel: &str) -> io::Result<Vec<Entry>> {
+            if rel == "Backups" { Err(io::Error::other("busy")) } else { self.0.list(rel) }
+        }
+    }
+
+    #[test]
+    fn a_move_that_cannot_read_everything_deletes_nothing() {
+        let (dir, mut s) = store();
+        let picked = dir.path().join("Booktale");
+        s.set_folder(Some(Arc::new(Unreadable(Dir(picked.clone())))));
+        s.write_shared("Backups/mine.booktale", b"x").unwrap();
+        s.write_shared("Downloads/a/1.zst", b"x").unwrap();
+        assert!(s.move_shared(None).is_err());
+        assert!(picked.join("Backups/mine.booktale").exists() && picked.join("Downloads/a/1.zst").exists());
+        assert!(s.has_folder(), "still the folder in use");
+    }
+
     #[test]
     fn local_files_come_in_once() {
         let (dir, mut s) = store();

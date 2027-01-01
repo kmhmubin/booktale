@@ -78,7 +78,7 @@ impl Folder for Picked {
         if ok { Ok(()) } else { Err(io::Error::other(format!("Couldn't delete {rel} in the Booktale folder"))) }
     }
 
-    /// Kotlin answers one entry per line: `name\tsize\td|f`.
+    /// Kotlin answers one entry per line: `name\tsize\td|f`, or `!` for a folder that can't be read.
     fn list(&self, rel: &str) -> io::Result<Vec<Entry>> {
         let text = call(|env, class| {
             let rel = JString::from_str(env, rel)?;
@@ -92,6 +92,9 @@ impl Folder for Picked {
                 .l()?;
             env.cast_local::<JString>(out)?.try_to_string(env)
         })?;
+        if text == "!" {
+            return Err(io::Error::other(format!("Couldn't read {rel} in the folder")));
+        }
         Ok(text
             .lines()
             .filter_map(|l| {
