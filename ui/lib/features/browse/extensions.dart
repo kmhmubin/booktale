@@ -1027,22 +1027,30 @@ Future<void> addRepository(BuildContext context) async {
   String? error;
   RepoRow? added;
   StateSetter? redraw;
+  var busy = false;
+  // The tick and the keyboard's Done key. One at a time: a second would also close the page behind.
+  Future<void> add(BuildContext sheet) async {
+    if (busy) return;
+    busy = true;
+    try {
+      added = await repoAdd(link: field.text);
+      if (sheet.mounted) Navigator.of(sheet).pop();
+    } catch (e) {
+      busy = false;
+      if (!sheet.mounted) return;
+      redraw?.call(
+        () => error = '$e'.contains('signature')
+            ? 'This repository’s signature doesn’t match. If it was just updated, try again in a few minutes.'
+            : 'That link isn’t a repository. Check it and try again.',
+      );
+    }
+  }
+
   await showBtSheet<void>(
     context,
     title: 'Add a Repository',
     confirmKey: const Key('repo-add-confirm'),
-    onConfirm: (sheet) async {
-      try {
-        added = await repoAdd(link: field.text);
-        if (sheet.mounted) Navigator.of(sheet).pop();
-      } catch (e) {
-        redraw?.call(
-          () => error = '$e'.contains('signature')
-              ? 'This repository’s signature doesn’t match. If it was just updated, try again in a few minutes.'
-              : 'That link isn’t a repository. Check it and try again.',
-        );
-      }
-    },
+    onConfirm: add,
     builder: (context, setState) {
       redraw = setState;
       return Padding(
@@ -1058,6 +1066,7 @@ Future<void> addRepository(BuildContext context) async {
               child: TextField(
                 key: const Key('repo-add-field'),
                 controller: field,
+                onSubmitted: (_) => add(context),
                 autofocus: true,
                 keyboardType: TextInputType.url,
                 autocorrect: false,

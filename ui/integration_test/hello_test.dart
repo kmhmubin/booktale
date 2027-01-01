@@ -1186,6 +1186,10 @@ void main() {
     await tester.tap(find.byKey(const Key('repo-add')));
     await tester.pumpAndSettle();
     await tester.enterText(find.byKey(const Key('repo-add-field')), 'not a link');
+    // The keyboard's Done key adds it, as the tick does.
+    await tester.testTextInput.receiveAction(TextInputAction.done);
+    await tester.pumpAndSettle();
+    expect(find.textContaining('isn’t a repository'), findsOneWidget);
     await tester.tap(find.byKey(const Key('repo-add-confirm')));
     await tester.pumpAndSettle();
     expect(find.textContaining('isn’t a repository'), findsOneWidget);
