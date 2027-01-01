@@ -312,6 +312,9 @@ Future<void> setNovelRules({
 Future<List<MarkedBook>> markedBooks() =>
     RustLib.instance.api.crateApiLibraryMarkedBooks();
 
+/// Settings › Storage: the person's own books, files and text.
+Future<BigInt> ownBytes() => RustLib.instance.api.crateApiLibraryOwnBytes();
+
 /// Settings › Cached Pages (Figma 7.42): text kept for online novels that aren't in the library.
 Future<BigInt> cachedBytes() =>
     RustLib.instance.api.crateApiLibraryCachedBytes();

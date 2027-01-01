@@ -86,14 +86,15 @@ class _NotifyStepState extends State<NotifyStep> {
                     padding: EdgeInsets.symmetric(horizontal: 12),
                     child: _Sample(title: '2 new chapters in 1 novel', text: 'Ember', when: 'now'),
                   ),
-                  const SizedBox(height: 12),
-                  const Golpo('Notify', size: 116, circle: false),
+                  const SizedBox(height: 10),
+                  // Smaller on a small phone, so every switch is in sight.
+                  Golpo('Notify', size: MediaQuery.sizeOf(context).height < 820 ? 80 : 116, circle: false),
                 ],
               ),
             ),
-            const SizedBox(height: 18),
+            const SizedBox(height: 12),
             const Padding(padding: EdgeInsets.symmetric(horizontal: 8), child: StepWords('What should we tell you?')),
-            const SizedBox(height: 16),
+            const SizedBox(height: 12),
             Panel(
               radius: 20,
               children: [

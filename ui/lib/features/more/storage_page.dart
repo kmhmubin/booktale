@@ -17,12 +17,13 @@ import 'downloads_page.dart' show sizeOf;
 import 'settings_extras.dart' show showEraseAll;
 import 'settings_pages.dart';
 
-typedef StorageUse = ({int ai, int downloads, int saved});
+typedef StorageUse = ({int books, int ai, int downloads, int saved});
 
-/// What Booktale keeps on this device, in bytes: downloaded voices, downloaded chapters, pages saved while browsing.
+/// What Booktale keeps on this device, in bytes: the person's own books, downloaded voices, downloaded chapters, pages saved while browsing.
 Future<StorageUse> storageUse() async {
   final books = await deviceBooks();
   return (
+    books: (await ownBytes()).toInt(),
     ai: localModels.fold(0, (n, m) => n + ttsLocalSize(model: m.id).toInt()),
     downloads: books.fold(0, (n, b) => n + b.bytes.toInt()),
     saved: (await cachedBytes()).toInt(),
@@ -30,7 +31,7 @@ Future<StorageUse> storageUse() async {
 }
 
 extension StorageTotal on StorageUse {
-  int get total => ai + downloads + saved;
+  int get total => books + ai + downloads + saved;
 }
 
 /// Settings › Storage: what takes the space, where Booktale saves, Erase All Data.
@@ -55,7 +56,7 @@ class _StoragePageState extends State<StoragePage> {
     if (f == null) return 'Inside the App';
     if (_folderLost) return 'Choose It Again';
     final place = f.replaceFirst(RegExp(r'/?Booktale$'), '');
-    return place.isEmpty ? 'Device storage' : place;
+    return place.isEmpty ? 'Device storage' : place.split('/').last;
   }
 
   Future<void> _folderMenu(Rect anchor) async {
@@ -80,7 +81,7 @@ class _StoragePageState extends State<StoragePage> {
     );
     if (pick == null || !mounted) return;
     final first = _folder == null, watched = foundOn();
-    final moved = pick ? await chooseBooktaleFolder(context) : await keepInsideApp(context);
+    final moved = pick ? await chooseBooktaleFolder(context, say: !first && !watched) : await keepInsideApp(context);
     if (!moved) return;
     await _load();
     // A new folder's books are gone over before any is added.
@@ -178,23 +179,29 @@ class _StoragePageState extends State<StoragePage> {
           card([
             _Used(use),
             _Part(
+              key: const Key('storage-books'),
+              label: 'Your Books',
+              shade: _Used.shades[0],
+              trailing: rowValue(sizeOf(use.books)),
+            ),
+            _Part(
               key: const Key('storage-ai'),
               label: 'AI',
-              shade: _Used.shades[0],
+              shade: _Used.shades[1],
               trailing: rowValue(sizeOf(use.ai)),
               onTap: () => _open(const AiPage()),
             ),
             _Part(
               key: const Key('storage-downloads'),
               label: 'Downloads',
-              shade: _Used.shades[1],
+              shade: _Used.shades[2],
               trailing: rowValue(sizeOf(use.downloads)),
               onTap: () => _open(const DownloadSettingsPage()),
             ),
             _Part(
               key: const Key('storage-saved'),
               label: 'Saved Pages',
-              shade: _Used.shades[2],
+              shade: _Used.shades[3],
               trailing: Row(
                 mainAxisSize: MainAxisSize.min,
                 children: [
@@ -270,7 +277,7 @@ class _StoragePageState extends State<StoragePage> {
 class _Used extends StatelessWidget {
   const _Used(this.use);
 
-  static const shades = [1.0, 0.55, 0.28];
+  static const shades = [1.0, 0.68, 0.42, 0.22];
   final StorageUse use;
 
   @override
@@ -290,7 +297,7 @@ class _Used extends StatelessWidget {
                 : LayoutBuilder(
                     builder: (context, box) {
                       final parts = [
-                        for (final (i, b) in [use.ai, use.downloads, use.saved].indexed)
+                        for (final (i, b) in [use.books, use.ai, use.downloads, use.saved].indexed)
                           if (b > 0) (b, shades[i]),
                       ];
                       // The smallest part stays wide enough to see; the others share what is left.

@@ -7,7 +7,6 @@ use std::sync::{Arc, Mutex};
 
 use bt_core::folder::{Dir, Folder, Mode};
 use bt_core::found::{self, Found};
-use bt_core::pdf::{copy_out, pdf_sha};
 use flutter_rust_bridge::frb;
 
 use super::library::with;
@@ -72,7 +71,8 @@ fn look() -> Vec<Found> {
 
 /// The folder's books that aren't in the library, one file each.
 pub fn found_scan() -> Result<Vec<FoundBook>, String> {
-    let all = look();
+    let mut all = look();
+    all.sort_by_cached_key(|f| f.title.to_lowercase());
     Ok(with(|s| s.found_over(all))?
         .into_iter()
         .map(|(f, before)| FoundBook { rel: f.rel, title: f.title, format: f.format.into(), size: f.size, before })
@@ -100,37 +100,43 @@ pub fn found_look() -> Result<u32, String> {
     Ok(new.len() as u32)
 }
 
+pub struct FoundWaiting {
+    pub rel: String,
+    /// It came by itself; nobody ticked it.
+    pub auto: bool,
+}
+
 /// The files still to add, in order.
-pub fn found_waiting() -> Result<Vec<String>, String> {
-    Ok(with(|s| s.found_waiting())?.into_iter().map(|w| w.rel).collect())
+pub fn found_waiting() -> Result<Vec<FoundWaiting>, String> {
+    Ok(with(|s| s.found_waiting())?.into_iter().map(|w| FoundWaiting { rel: w.rel, auto: w.auto }).collect())
 }
 
 /// Copy one to where it can be opened by path. `None`: it is gone, or came by itself and was taken before under another
 /// name; it no longer waits. An error: it can't be read now, and still waits.
-pub fn found_copy(rel: String) -> Result<Option<FoundCopy>, String> {
+pub fn found_copy(rel: String, auto: bool) -> Result<Option<FoundCopy>, String> {
     let root = source().ok_or("The folder can’t be opened.")?;
     let Some(file) = found::open(&*root, &rel).map_err(|e| e.to_string())? else {
-        with(|s| s.found_done(&rel, None))?;
+        with(|s| s.found_done(&[(rel, None)]))?;
         return Ok(None);
     };
     static N: AtomicU32 = AtomicU32::new(0);
     let to = with(|s| Ok(s.staging_dir()))?.join(format!("found-{}-{}", std::process::id(), N.fetch_add(1, Ordering::Relaxed)));
-    let sha = copy_out(file, &to).and_then(|()| pdf_sha(&to)).map_err(|e| {
+    let sha = found::copy(file, &to).map_err(|e| {
         let _ = std::fs::remove_file(&to);
         e.to_string()
     })?;
-    let taken = with(|s| Ok(s.found_waiting()?.iter().any(|w| w.auto && w.rel == rel) && s.found_taken(&sha)?))?;
-    if taken {
+    if auto && with(|s| s.found_taken(&sha))? {
         let _ = std::fs::remove_file(&to);
-        with(|s| s.found_done(&rel, None))?;
+        with(|s| s.found_done(&[(rel, None)]))?;
         return Ok(None);
     }
     Ok(Some(FoundCopy { path: to.display().to_string(), sha }))
 }
 
-/// Added, or it can't be: don't bring it again.
-pub fn found_done(rel: String, sha: String) -> Result<(), String> {
-    with(|s| s.found_done(&rel, Some(&sha)))
+/// Added, or can't be, each with its SHA-256: don't bring them again.
+pub fn found_done(done: Vec<(String, String)>) -> Result<(), String> {
+    let done: Vec<_> = done.into_iter().map(|(rel, sha)| (rel, Some(sha))).collect();
+    with(|s| s.found_done(&done))
 }
 
 /// The cover of an EPUB in the folder.

@@ -1,10 +1,12 @@
 import 'dart:async';
+import 'dart:io';
 
 import 'package:material_ui/material_ui.dart';
 
 import '../../src/rust/api/found.dart';
 import '../../src/rust/api/library.dart' show libraryBooks;
 import '../../theme/components.dart';
+import '../browse/places.dart' show grouped;
 import '../more/booktale_folder.dart' show logLine;
 import '../reader/pdf_import.dart' show addBookFile;
 import 'library_page.dart' show libraryChanged;
@@ -12,7 +14,7 @@ import 'library_page.dart' show libraryChanged;
 /// How a run went. [back]: it was for restored books, [missing] of which had no file.
 typedef FolderResult = ({int added, int failed, bool back, int missing});
 
-/// Adds the books waiting in the folder the person chose (crates/bt-core/src/found.rs), one at a time, behind whatever
+/// Adds the books waiting in the folder the person chose (crates/bt-core/src/found.rs), a few at a time, behind whatever
 /// is on screen. What waits is kept on the device, so closing the app only pauses it.
 abstract final class FolderBooks {
   /// How the last run went, until [tell] has said it.
@@ -52,58 +54,94 @@ abstract final class FolderBooks {
   }
 
   static Future<void> _all(bool look, int? missing) async {
-    var added = 0, failed = 0;
+    var added = 0, failed = 0, came = false;
     final skip = <String>{}; // out of reach now: they wait for the next run
     Set<int>? here;
     Timer? soon;
+    var done = <(String, String)>[];
+    Future<void> save() {
+      final d = done;
+      done = [];
+      return foundDone(done: d);
+    }
+
+    Future<void> one(FoundWaiting w) async {
+      final FoundCopy? copy;
+      try {
+        copy = await foundCopy(rel: w.rel, auto: w.auto);
+      } catch (e) {
+        logLine('Folder: ${w.rel}: $e');
+        skip.add(w.rel);
+        return;
+      }
+      if (copy == null) return;
+      final (path, name) = (copy.path, w.rel.split('/').last);
+      try {
+        if (here!.add(await _inTurn(path, name, () => addBookFile(path, name)))) added++;
+      } catch (e) {
+        logLine('Folder: ${w.rel}: $e');
+        if ('$e'.contains('No space left')) {
+          skip.add(w.rel); // nothing wrong with the book
+          return;
+        }
+        failed++;
+      }
+      came = true;
+      done.add((w.rel, copy.sha));
+      // ponytail: closed before this is saved, up to 25 are read again next time and found to be in the library.
+      if (done.length >= 25) await save();
+      // Covers turn up as they come, without the shelf being read again for each.
+      soon ??= Timer(const Duration(seconds: 1), () {
+        soon = null;
+        libraryChanged.value++;
+      });
+    }
+
     try {
       do {
         if (_again) look = true;
         _again = false;
         if (look) await foundLook();
-        while (true) {
-          final rel = (await foundWaiting()).where((r) => !skip.contains(r)).firstOrNull;
-          if (rel == null) break;
-          final FoundCopy? copy;
-          try {
-            copy = await foundCopy(rel: rel);
-          } catch (e) {
-            logLine('Folder: $rel: $e');
-            skip.add(rel);
-            continue;
+        final waiting = [
+          for (final w in await foundWaiting())
+            if (!skip.contains(w.rel)) w,
+        ];
+        if (waiting.isEmpty) continue;
+        here ??= {
+          for (final hidden in [false, true])
+            for (final b in await libraryBooks(hidden: hidden)) b.id,
+        };
+        // Three at a time: each waits for the disk more than it works.
+        final next = waiting.iterator;
+        Future<void> lane() async {
+          while (next.moveNext()) {
+            await one(next.current);
           }
-          if (copy == null) continue;
-          here ??= {
-            for (final hidden in [false, true])
-              for (final b in await libraryBooks(hidden: hidden)) b.id,
-          };
-          try {
-            if (here.add(await addBookFile(copy.path, rel.split('/').last))) added++;
-          } catch (e) {
-            logLine('Folder: $rel: $e');
-            if ('$e'.contains('No space left')) {
-              skip.add(rel); // nothing wrong with the book
-              continue;
-            }
-            failed++;
-          }
-          await foundDone(rel: rel, sha: copy.sha);
-          // Covers turn up as they come, without the shelf being read again for each.
-          soon ??= Timer(const Duration(seconds: 1), () {
-            soon = null;
-            libraryChanged.value++;
-          });
         }
+
+        await Future.wait([lane(), lane(), lane()]);
+        await save();
       } while (_again);
     } catch (e) {
       logLine('Folder: $e');
     }
     soon?.cancel();
-    if (here != null) libraryChanged.value++;
+    if (came) libraryChanged.value++;
     if (missing != null) added = missing - await missingCount();
     if (added + failed > 0 || missing != null) {
       result.value = (added: added, failed: missing == null ? failed : 0, back: missing != null, missing: missing ?? 0);
     }
+  }
+
+  static Future<void> _last = Future.value();
+
+  /// Big files, and those drawn page by page, go one after another: several at once would fill a small phone's memory.
+  static Future<int> _inTurn(String path, String name, Future<int> Function() add) async {
+    final pages = RegExp(r'\.(pdf|djvu?)$', caseSensitive: false).hasMatch(name);
+    if (!pages && await File(path).length() < 20 << 20) return add();
+    final mine = _last.then((_) => add());
+    _last = mine.then((_) {}, onError: (_) {});
+    return mine;
   }
 
   /// Say how the last run went, once.
@@ -115,13 +153,13 @@ abstract final class FolderBooks {
   }
 
   static String? words(FolderResult r) {
-    String books(int n) => '$n book${n == 1 ? '' : 's'}';
+    String books(int n) => '${grouped(n)} book${n == 1 ? '' : 's'}';
     if (r.back) {
       return r.added == 0
           ? (r.missing == 1 ? 'Your book isn’t in that folder' : 'None of your ${books(r.missing)} are in that folder')
           : r.added == r.missing
           ? 'Brought back ${books(r.added)}'
-          : 'Brought back ${r.added} of ${books(r.missing)}';
+          : 'Brought back ${grouped(r.added)} of ${books(r.missing)}';
     }
     if (r.added == 0) return r.failed == 0 ? null : '${books(r.failed)} couldn’t be added';
     return 'Added ${books(r.added)}${r.failed == 0 ? '' : '. ${r.failed} couldn’t be added.'}';

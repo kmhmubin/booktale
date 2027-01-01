@@ -279,6 +279,9 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
   FoundCopy dco_decode_found_copy(dynamic raw);
 
   @protected
+  FoundWaiting dco_decode_found_waiting(dynamic raw);
+
+  @protected
   GenreGroupView dco_decode_genre_group_view(dynamic raw);
 
   @protected
@@ -378,6 +381,9 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
   List<FoundBook> dco_decode_list_found_book(dynamic raw);
 
   @protected
+  List<FoundWaiting> dco_decode_list_found_waiting(dynamic raw);
+
+  @protected
   List<GenreGroupView> dco_decode_list_genre_group_view(dynamic raw);
 
   @protected
@@ -469,6 +475,9 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
 
   @protected
   List<RecPick> dco_decode_list_rec_pick(dynamic raw);
+
+  @protected
+  List<(String, String)> dco_decode_list_record_string_string(dynamic raw);
 
   @protected
   List<(String, TrackerAuth)> dco_decode_list_record_string_tracker_auth(
@@ -723,6 +732,9 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
 
   @protected
   RecordMonth dco_decode_record_month(dynamic raw);
+
+  @protected
+  (String, String) dco_decode_record_string_string(dynamic raw);
 
   @protected
   (String, TrackerAuth) dco_decode_record_string_tracker_auth(dynamic raw);
@@ -1090,6 +1102,9 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
   FoundCopy sse_decode_found_copy(SseDeserializer deserializer);
 
   @protected
+  FoundWaiting sse_decode_found_waiting(SseDeserializer deserializer);
+
+  @protected
   GenreGroupView sse_decode_genre_group_view(SseDeserializer deserializer);
 
   @protected
@@ -1199,6 +1214,11 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
   List<FoundBook> sse_decode_list_found_book(SseDeserializer deserializer);
 
   @protected
+  List<FoundWaiting> sse_decode_list_found_waiting(
+    SseDeserializer deserializer,
+  );
+
+  @protected
   List<GenreGroupView> sse_decode_list_genre_group_view(
     SseDeserializer deserializer,
   );
@@ -1300,6 +1320,11 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
 
   @protected
   List<RecPick> sse_decode_list_rec_pick(SseDeserializer deserializer);
+
+  @protected
+  List<(String, String)> sse_decode_list_record_string_string(
+    SseDeserializer deserializer,
+  );
 
   @protected
   List<(String, TrackerAuth)> sse_decode_list_record_string_tracker_auth(
@@ -1586,6 +1611,11 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
 
   @protected
   RecordMonth sse_decode_record_month(SseDeserializer deserializer);
+
+  @protected
+  (String, String) sse_decode_record_string_string(
+    SseDeserializer deserializer,
+  );
 
   @protected
   (String, TrackerAuth) sse_decode_record_string_tracker_auth(
@@ -2045,6 +2075,9 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
   void sse_encode_found_copy(FoundCopy self, SseSerializer serializer);
 
   @protected
+  void sse_encode_found_waiting(FoundWaiting self, SseSerializer serializer);
+
+  @protected
   void sse_encode_genre_group_view(
     GenreGroupView self,
     SseSerializer serializer,
@@ -2197,6 +2230,12 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
   @protected
   void sse_encode_list_found_book(
     List<FoundBook> self,
+    SseSerializer serializer,
+  );
+
+  @protected
+  void sse_encode_list_found_waiting(
+    List<FoundWaiting> self,
     SseSerializer serializer,
   );
 
@@ -2358,6 +2397,12 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
 
   @protected
   void sse_encode_list_rec_pick(List<RecPick> self, SseSerializer serializer);
+
+  @protected
+  void sse_encode_list_record_string_string(
+    List<(String, String)> self,
+    SseSerializer serializer,
+  );
 
   @protected
   void sse_encode_list_record_string_tracker_auth(
@@ -2718,6 +2763,12 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
 
   @protected
   void sse_encode_record_month(RecordMonth self, SseSerializer serializer);
+
+  @protected
+  void sse_encode_record_string_string(
+    (String, String) self,
+    SseSerializer serializer,
+  );
 
   @protected
   void sse_encode_record_string_tracker_auth(

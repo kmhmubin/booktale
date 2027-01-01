@@ -4,7 +4,6 @@ import 'package:material_ui/material_ui.dart';
 
 import '../../theme/components.dart';
 import '../../theme/paper.dart';
-import '../library/library_page.dart' show TextCover;
 
 /// A page of the first launch: a bar with Back, how far along it is and a way past; what it says, which scrolls when it
 /// must; and its buttons. On a tablet and a computer all of it is a column, except a [wide] page's own slivers.
@@ -175,7 +174,7 @@ class StepWords extends StatelessWidget {
       children: [
         Semantics(
           header: true,
-          child: Text(title, textAlign: align, style: large ? Txt.largeTitle.copyWith(fontSize: 34, height: 40 / 34) : Txt.largeTitle.copyWith(fontSize: 28, height: 34 / 28)),
+          child: Text(title, textAlign: align, style: large ? Txt.largeTitle.copyWith(fontSize: 34, height: 40 / 34) : Txt.largeTitle.copyWith(fontSize: 26, height: 32 / 26)),
         ),
         if (text != null) ...[
           const SizedBox(height: 10),
@@ -204,7 +203,7 @@ class FolderArt extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    Widget book(String title, double left, double top, double turn) => Positioned(
+    Widget book(String title, Color color, double left, double top, double turn, {bool right = false}) => Positioned(
       left: left,
       top: top,
       width: 88,
@@ -215,7 +214,16 @@ class FolderArt extends StatelessWidget {
           decoration: BoxDecoration(borderRadius: BorderRadius.circular(6), boxShadow: Paper.coverShadow),
           child: ClipRRect(
             borderRadius: BorderRadius.circular(6),
-            child: MediaQuery.withNoTextScaling(child: TextCover(title: title, top: true)),
+            child: Container(
+              color: color,
+              padding: const EdgeInsets.all(10),
+              alignment: right ? Alignment.topRight : Alignment.topLeft,
+              child: Text(
+                title,
+                textScaler: TextScaler.noScaling, // a picture
+                style: Txt.novelTitleS.copyWith(color: const Color(0xFFFFFDF8), fontSize: 14, height: 1.2),
+              ),
+            ),
           ),
         ),
       ),
@@ -231,9 +239,9 @@ class FolderArt extends StatelessWidget {
             children: [
               Positioned(left: 10, top: 36, child: _piece(92, 60, const Color(0xFFB9693F), 14)),
               Positioned(left: 10, right: 10, top: 52, bottom: 0, child: _piece(null, null, const Color(0xFFB9693F), 18)),
-              book('Harbor of Bells', 22, 22, -0.14),
-              book('Cloud Kitchen', 110, 24, 0.16),
-              book('Hollow Star', 66, 0, 0),
+              book('Tide', const Color(0xFF2C6E74), 14, 24, -0.16),
+              book('Ember', const Color(0xFF9C4128), 118, 24, 0.16, right: true),
+              book('Hollow Star', const Color(0xFF16305C), 66, 0, 0),
               Positioned(
                 left: 0,
                 right: 0,

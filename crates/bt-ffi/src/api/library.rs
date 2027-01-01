@@ -668,6 +668,11 @@ pub fn marked_books() -> Result<Vec<MarkedBook>, String> {
     Ok(out)
 }
 
+/// Settings › Storage: the person's own books, files and text.
+pub fn own_bytes() -> Result<u64, String> {
+    with(|s| s.own_bytes())
+}
+
 /// Settings › Cached Pages (Figma 7.42): text kept for online novels that aren't in the library.
 pub fn cached_bytes() -> Result<u64, String> {
     with(|s| s.cached_bytes())

@@ -7,6 +7,7 @@ import '../../src/rust/api/found.dart';
 import '../../theme/components.dart';
 import '../../theme/golpo.dart';
 import '../../theme/paper.dart';
+import '../browse/places.dart' show grouped;
 import '../more/booktale_folder.dart';
 import '../more/downloads_page.dart' show sizeOf;
 import '../onboarding/step_parts.dart';
@@ -128,7 +129,7 @@ class _FoundBooksPageState extends State<FoundBooksPage> {
               children: [
                 const Golpo('Search'),
                 const SizedBox(height: 24),
-                StepWords('Looking for books', text: n == 0 ? ' ' : '$n found', centre: true),
+                StepWords('Looking for books', text: n == 0 ? ' ' : '${grouped(n)} found', centre: true),
               ],
             ),
           ),
@@ -189,7 +190,7 @@ class _FoundBooksPageState extends State<FoundBooksPage> {
             child: Column(
               crossAxisAlignment: CrossAxisAlignment.stretch,
               children: [
-                StepWords('Found $n book${n == 1 ? '' : 's'}'),
+                StepWords('Found ${grouped(n)} book${n == 1 ? '' : 's'}'),
                 Wrap(
                   alignment: WrapAlignment.spaceBetween,
                   crossAxisAlignment: WrapCrossAlignment.center,
@@ -236,7 +237,7 @@ class _FoundBooksPageState extends State<FoundBooksPage> {
           opacity: full ? 0.45 : 1,
           child: PillButton(
             key: const Key('ob-next'),
-            label: ticked == 0 ? 'Continue' : 'Add $ticked Book${ticked == 1 ? '' : 's'}',
+            label: ticked == 0 ? 'Continue' : 'Add ${grouped(ticked)} Book${ticked == 1 ? '' : 's'}',
             height: 52,
             onTap: full ? null : _done,
           ),
@@ -303,12 +304,12 @@ class _CellState extends State<_Cell> {
                       child: ClipRRect(
                         borderRadius: BorderRadius.circular(6),
                         child: switch (_cover) {
-                          null => TextCover(title: title),
+                          null => TextCover(title: title, top: true), // the tick is at the bottom
                           final bytes => Image.memory(
                             bytes,
                             fit: BoxFit.cover,
                             cacheWidth: (132 * MediaQuery.devicePixelRatioOf(context)).round(),
-                            errorBuilder: (_, _, _) => TextCover(title: title),
+                            errorBuilder: (_, _, _) => TextCover(title: title, top: true),
                           ),
                         },
                       ),

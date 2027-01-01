@@ -43,7 +43,7 @@ void main() {
         await put(n);
       }
       await put('Broken.epub', 'junk');
-      expect((await foundScan()).map((f) => f.rel), ['Ash.fb2', 'Broken.epub', 'Cedar.fb2', 'in/Birch.fb2']);
+      expect((await foundScan()).map((f) => f.rel), ['Ash.fb2', 'in/Birch.fb2', 'Broken.epub', 'Cedar.fb2']);
       await FolderBooks.confirm(['Ash.fb2', 'in/Birch.fb2', 'Broken.epub'], ['Cedar.fb2']);
       expect(await titles(), ['Ash', 'Birch']);
       expect(FolderBooks.result.value, (added: 2, failed: 1, back: false, missing: 0));
@@ -71,7 +71,7 @@ void main() {
       final away = await books.rename('${tmp.path}/Away');
       await FolderBooks.confirm(['Ash.fb2', 'Birch.fb2'], []);
       expect(await titles(), isEmpty);
-      expect(await foundWaiting(), ['Ash.fb2', 'Birch.fb2']);
+      expect([for (final w in await foundWaiting()) w.rel], ['Ash.fb2', 'Birch.fb2']);
       expect(FolderBooks.result.value, isNull, reason: 'nothing went wrong with the books');
       await away.rename(books.path);
       await FolderBooks.resume();

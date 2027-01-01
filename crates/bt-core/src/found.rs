@@ -6,11 +6,12 @@
 use std::collections::{HashMap, HashSet};
 
 use serde::{Deserialize, Serialize};
+use sha2::{Digest, Sha256};
 
 use crate::folder::{Folder, Mode, SHARED};
 use crate::import::{format_of, format_rank};
 use crate::pdf::sha_of;
-use crate::storage::{MissingBook, Result, Store};
+use crate::storage::{MissingBook, Result, Store, hex};
 
 /// Folders inside folders that are looked into.
 const DEPTH: usize = 8;
@@ -78,6 +79,24 @@ pub fn files(root: &dyn Folder, count: &dyn Fn(u32)) -> Vec<Found> {
     }
     out.sort_by_cached_key(|f| f.rel.to_lowercase());
     out
+}
+
+/// Copy an opened one to `to`, and its SHA-256: both in one reading.
+pub fn copy(mut from: std::fs::File, to: &std::path::Path) -> std::io::Result<String> {
+    use std::io::{Read, Write};
+    let mut out = std::fs::File::create(to)?;
+    let mut h = Sha256::new();
+    let mut buf = vec![0u8; 1 << 18];
+    loop {
+        match from.read(&mut buf)? {
+            0 => break,
+            n => {
+                h.update(&buf[..n]);
+                out.write_all(&buf[..n])?;
+            }
+        }
+    }
+    Ok(hex(&h.finalize()))
 }
 
 /// The path without its ending, which is what a book is remembered by.
@@ -205,14 +224,20 @@ impl Store {
         Ok(self.found().shas.iter().any(|s| s == sha))
     }
 
-    /// No longer waiting: added, or it can't be. `sha` when it was read.
-    pub fn found_done(&self, rel: &str, sha: Option<&str>) -> Result<()> {
+    /// These no longer wait: each was added, or can't be. With its SHA-256 when it was read. Many at once: with
+    /// thousands waiting, writing the record for each took most of the time.
+    pub fn found_done(&self, done: &[(String, Option<String>)]) -> Result<()> {
+        if done.is_empty() {
+            return Ok(());
+        }
         self.set_found(|r| {
-            r.queue.retain(|w| w.rel != rel);
-            if let Some(sha) = sha {
-                r.taken.insert(name_of(rel).into(), sha.into());
-                if !r.shas.iter().any(|s| s == sha) {
-                    r.shas.push(sha.into());
+            let gone: HashSet<&str> = done.iter().map(|d| d.0.as_str()).collect();
+            r.queue.retain(|w| !gone.contains(w.rel.as_str()));
+            for (rel, sha) in done {
+                let Some(sha) = sha else { continue };
+                r.taken.insert(name_of(rel).into(), sha.clone());
+                if !r.shas.contains(sha) {
+                    r.shas.push(sha.clone());
                 }
             }
         })
@@ -315,7 +340,9 @@ mod tests {
         let d = tempfile::tempdir().unwrap();
         put(d.path(), "in/a.epub");
         let root = Dir(d.path().join("in"));
-        assert!(open(&root, "a.epub").unwrap().is_some());
+        let to = d.path().join("copy");
+        let sha = copy(open(&root, "a.epub").unwrap().unwrap(), &to).unwrap();
+        assert_eq!((fs::read(&to).unwrap(), sha), (b"in/a.epub".to_vec(), crate::storage::file_sha(b"in/a.epub")));
         assert!(open(&root, "b.epub").unwrap().is_none());
         fs::rename(d.path().join("in"), d.path().join("out")).unwrap();
         assert!(open(&root, "a.epub").is_err());
@@ -340,7 +367,7 @@ mod tests {
         assert_eq!(rels(&s.found_unknown(now.clone(), true).unwrap()), ["b.epub", "c.txt"]);
         assert_eq!(rels(&s.found_unknown(now, false).unwrap()), ["b.epub"]);
 
-        s.found_done("a.epub", Some("abc")).unwrap();
+        s.found_done(&[("a.epub".into(), Some("abc".into()))]).unwrap();
         assert!(s.found_waiting().unwrap().is_empty());
         assert!(s.found_taken("abc").unwrap() && !s.found_taken("abd").unwrap());
         s.found_queue(&strings(&["b.epub"]), true).unwrap();
@@ -356,8 +383,7 @@ mod tests {
         let sha = crate::storage::file_sha(bytes);
         let id = s.import_bytes("here.txt", bytes).unwrap();
         s.found_confirm(&strings(&["here.epub", "waits.epub", "removed.epub"]), &strings(&["left.epub"])).unwrap();
-        s.found_done("here.epub", Some(&sha)).unwrap();
-        s.found_done("removed.epub", Some("another sha, not in the library")).unwrap();
+        s.found_done(&[("here.epub".into(), Some(sha)), ("removed.epub".into(), Some("another sha, not in the library".into()))]).unwrap();
         let all = ["here.epub", "waits.epub", "removed.epub", "left.epub", "new.epub"].map(|r| found(r, 1)).to_vec();
         let over = |s: &Store| -> Vec<(String, bool)> {
             s.found_over(all.clone()).unwrap().into_iter().map(|(f, known)| (f.rel, known)).collect()
@@ -372,7 +398,7 @@ mod tests {
     fn another_folder_starts_over_but_knows_contents() {
         let (_d, s) = store();
         s.found_confirm(&strings(&["a.epub", "b.epub"]), &[]).unwrap();
-        s.found_done("a.epub", Some("abc")).unwrap();
+        s.found_done(&[("a.epub".into(), Some("abc".into()))]).unwrap();
         s.found_moved().unwrap();
         assert!(!s.found_on() && s.found_waiting().unwrap().is_empty());
         assert_eq!(s.found_unknown(vec![found("a.epub", 1)], true).unwrap().len(), 1);

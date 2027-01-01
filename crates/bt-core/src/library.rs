@@ -183,6 +183,27 @@ impl Store {
         )? as u64)
     }
 
+    /// What the person's own books take: each file, and its text and pictures made ready to read.
+    pub fn own_bytes(&self) -> Result<u64> {
+        let text: i64 = self.conn.query_row(
+            "SELECT COALESCE(SUM(c.byte_size), 0) FROM chapters c JOIN books b ON b.id = c.book_id
+             WHERE b.in_library = 1 AND b.file_rel_path IS NOT NULL AND c.remote_url IS NULL",
+            [],
+            |r| r.get(0),
+        )?;
+        let size = |p: std::path::PathBuf| std::fs::metadata(p).map_or(0, |m| m.len());
+        let mut st = self.conn.prepare("SELECT id, file_rel_path FROM books WHERE in_library = 1 AND file_rel_path IS NOT NULL")?;
+        let rows = st.query_map([], |r| Ok((r.get::<_, i64>(0)?, r.get::<_, String>(1)?)))?;
+        let mut all = text as u64;
+        for row in rows {
+            let (id, rel) = row?;
+            all += size(self.path(&rel));
+            let pictures = std::fs::read_dir(self.path(&format!("content/{id}/img"))).into_iter().flatten().flatten();
+            all += pictures.map(|e| size(e.path())).sum::<u64>();
+        }
+        Ok(all)
+    }
+
     /// Drop that text (7.43); it is fetched again if the novel is opened. Downloads in the library stay.
     pub fn clear_cached(&self) -> Result<u64> {
         let bytes = self.cached_bytes()?;
@@ -332,6 +353,19 @@ mod tests {
             .map(|i| store.import_bytes(&format!("book{i}.txt"), format!("Chapter 1\n\nText {i}.").as_bytes()).unwrap())
             .collect();
         (dir, store, ids)
+    }
+
+    #[test]
+    fn own_books_take_their_file_text_and_pictures() {
+        let (_d, mut store, ids) = store_with_books(1);
+        let text: i64 = store.conn.query_row("SELECT byte_size FROM chapters WHERE book_id = ?1", [ids[0]], |r| r.get(0)).unwrap();
+        let file = "Chapter 1\n\nText 0.".len() as u64;
+        assert_eq!(store.own_bytes().unwrap(), text as u64 + file);
+        let epub = crate::formats::epub_tests::sample_epub3();
+        store.import_bytes("a.epub", &epub).unwrap();
+        assert!(store.own_bytes().unwrap() > text as u64 + file + epub.len() as u64 + b"\x89PNGfig".len() as u64);
+        store.remove_books(&ids).unwrap();
+        assert!(store.own_bytes().unwrap() > epub.len() as u64);
     }
 
     fn ids(books: Vec<Book>) -> Vec<i64> {

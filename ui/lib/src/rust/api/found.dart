@@ -38,17 +38,17 @@ Future<void> foundMoved() => RustLib.instance.api.crateApiFoundFoundMoved();
 Future<int> foundLook() => RustLib.instance.api.crateApiFoundFoundLook();
 
 /// The files still to add, in order.
-Future<List<String>> foundWaiting() =>
+Future<List<FoundWaiting>> foundWaiting() =>
     RustLib.instance.api.crateApiFoundFoundWaiting();
 
 /// Copy one to where it can be opened by path. `None`: it is gone, or came by itself and was taken before under another
 /// name; it no longer waits. An error: it can't be read now, and still waits.
-Future<FoundCopy?> foundCopy({required String rel}) =>
-    RustLib.instance.api.crateApiFoundFoundCopy(rel: rel);
+Future<FoundCopy?> foundCopy({required String rel, required bool auto}) =>
+    RustLib.instance.api.crateApiFoundFoundCopy(rel: rel, auto: auto);
 
-/// Added, or it can't be: don't bring it again.
-Future<void> foundDone({required String rel, required String sha}) =>
-    RustLib.instance.api.crateApiFoundFoundDone(rel: rel, sha: sha);
+/// Added, or can't be, each with its SHA-256: don't bring them again.
+Future<void> foundDone({required List<(String, String)> done}) =>
+    RustLib.instance.api.crateApiFoundFoundDone(done: done);
 
 /// The cover of an EPUB in the folder.
 Future<Uint8List?> foundCover({required String rel}) =>
@@ -118,4 +118,24 @@ class FoundCopy {
           runtimeType == other.runtimeType &&
           path == other.path &&
           sha == other.sha;
+}
+
+class FoundWaiting {
+  final String rel;
+
+  /// It came by itself; nobody ticked it.
+  final bool auto;
+
+  const FoundWaiting({required this.rel, required this.auto});
+
+  @override
+  int get hashCode => rel.hashCode ^ auto.hashCode;
+
+  @override
+  bool operator ==(Object other) =>
+      identical(this, other) ||
+      other is FoundWaiting &&
+          runtimeType == other.runtimeType &&
+          rel == other.rel &&
+          auto == other.auto;
 }

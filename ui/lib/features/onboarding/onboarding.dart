@@ -291,7 +291,7 @@ class _Point extends StatelessWidget {
       spacing: 12,
       children: [
         BtIcon(icon, size: 20, color: Paper.accent),
-        Expanded(child: Text(text, style: Txt.button.copyWith(fontWeight: FontWeight.w400))),
+        Expanded(child: Text(text, style: Txt.subhead.copyWith(fontSize: 15, height: 20 / 15))),
       ],
     ),
   );

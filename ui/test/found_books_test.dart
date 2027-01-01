@@ -25,7 +25,9 @@ class _Rust implements RustLibApi {
   }
 
   @override
-  Future<List<String>> crateApiFoundFoundWaiting() async => [];
+  Future<List<FoundWaiting>> crateApiFoundFoundWaiting() async => [];
+  @override
+  Future<void> crateApiFoundFoundDone({required List<(String, String)> done}) async {}
 
   @override
   dynamic noSuchMethod(Invocation i) => throw UnimplementedError('${i.memberName}');
