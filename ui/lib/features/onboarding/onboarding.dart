@@ -18,6 +18,8 @@ import '../more/backup_page.dart' show backupWhen;
 import '../more/import_backup.dart';
 import '../more/settings_extras.dart' show SvgPictureAppIcon;
 import '../more/sync.dart';
+import '../recent/update_settings.dart' show UpdateSettingsCopy;
+import '../../src/rust/api/updates.dart' show updateSettings, setUpdateSettings;
 import '../../src/rust/api/sync.dart';
 
 // Onboarding (Figma 0.1–0.21): Welcome, then Bring From Another App, Restore My Booktale Library or Start Fresh,
@@ -1656,21 +1658,31 @@ class _KeepSafeState extends State<_KeepSafe> {
 
 // ---------------------------------------------------------------- 0F After the First Novel.
 
-/// New Chapters (0.20), then Keep Checking in the Background on Android (0.21). Once, after the first Add.
+/// New Chapters (0.20), then Keep Checking in the Background on Android (0.21). Once, after the first Add; what was
+/// settled at the first launch ([NotifyStep]) isn't asked again.
 Future<void> askAfterFirstAdd(BuildContext context) async {
-  if (appPref(key: 'ask.newChapters') == 'done') return;
+  final settled = appPref(key: 'ask.newChapters') == 'done';
+  if (settled && appPref(key: 'ask.background') != 'due') return;
   await setAppPref(key: 'ask.newChapters', value: 'done');
+  await setAppPref(key: 'ask.background', value: 'done');
   if (!context.mounted) return;
-  final on = await _ask(
-    context,
-    key: 'ob-notify',
-    art: 'Notify',
-    title: 'New Chapter Alerts',
-    text: 'Only for novels in your library. No ads, ever.',
-    action: 'Turn On Notifications',
-  );
-  if (on != true) return;
-  await _screen.invokeMethod<void>('askNotifications').catchError((_) {});
+  if (!settled) {
+    final on = await _ask(
+      context,
+      key: 'ob-notify',
+      art: 'Notify',
+      title: 'New Chapter Alerts',
+      text: 'Only for novels in your library. No ads, ever.',
+      action: 'Turn On Notifications',
+    );
+    if (on != true) return;
+    final u = await updateSettings();
+    if (!u.notify) await setUpdateSettings(settings: u.copy(notify: true));
+    final allowed = await _screen.invokeMethod<bool>('askNotifications').catchError((_) => false);
+    // Refused before: Android doesn't ask any more, only its settings can turn them on.
+    if (allowed == null) return _screen.invokeMethod<void>('notificationSettings').catchError((_) {});
+    if (!allowed) return;
+  }
   if (!Platform.isAndroid || !context.mounted) return;
   final limited = await _screen.invokeMethod<bool>('batteryLimited').catchError((_) => false) ?? false;
   if (!limited || !context.mounted) return;

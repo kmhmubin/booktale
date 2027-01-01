@@ -30,8 +30,18 @@ class MainActivity : FlutterFragmentActivity() {
         super.onRequestPermissionsResult(requestCode, permissions, grantResults)
         val granted = grantResults.firstOrNull() == android.content.pm.PackageManager.PERMISSION_GRANTED
         voice.onPermission(requestCode, granted)
+        if (requestCode == NOTIFY_REQUEST) {
+            // Nobody answers a question this fast: it wasn't shown.
+            val shown = android.os.SystemClock.elapsedRealtime() - notifyAskedAt > 400
+            pendingNotify?.success(if (granted || shown) granted else null)
+            pendingNotify = null
+        }
         if (requestCode == STORAGE_REQUEST) pendingSave?.invoke(granted).also { pendingSave = null }
     }
+
+    /** "askNotifications" waiting for the answer. */
+    private var pendingNotify: MethodChannel.Result? = null
+    private var notifyAskedAt = 0L
 
     /** A save waiting on the storage permission (before Android 10). */
     private var pendingSave: ((Boolean) -> Unit)? = null
@@ -299,12 +309,18 @@ class MainActivity : FlutterFragmentActivity() {
                         }
                         result.success(null)
                     }
-                    // Android 13+: ask once there is something to notify about (library novels from sources).
+                    // Android 13+: ask once there is something to notify about. Answers true or false, or null when
+                    // Android no longer shows its question (refused before).
                     "askNotifications" -> {
-                        if (Build.VERSION.SDK_INT >= 33 &&
-                            checkSelfPermission(android.Manifest.permission.POST_NOTIFICATIONS) != android.content.pm.PackageManager.PERMISSION_GRANTED
-                        ) requestPermissions(arrayOf(android.Manifest.permission.POST_NOTIFICATIONS), 8)
-                        result.success(null)
+                        val perm = android.Manifest.permission.POST_NOTIFICATIONS
+                        if (Build.VERSION.SDK_INT < 33 || checkSelfPermission(perm) == android.content.pm.PackageManager.PERMISSION_GRANTED) {
+                            result.success(androidx.core.app.NotificationManagerCompat.from(this).areNotificationsEnabled())
+                        } else {
+                            pendingNotify?.success(null)
+                            pendingNotify = result
+                            notifyAskedAt = android.os.SystemClock.elapsedRealtime()
+                            requestPermissions(arrayOf(perm), NOTIFY_REQUEST)
+                        }
                     }
                     "brightness" -> {
                         val own = window.attributes.screenBrightness
@@ -659,6 +675,7 @@ class MainActivity : FlutterFragmentActivity() {
     companion object {
         private const val REQUEST_CHALLENGE = 7
         private const val STORAGE_REQUEST = 11
+        private const val NOTIFY_REQUEST = 8
         const val EXTRA_TAB = "tab"
 
         /** Targets that show what the update notifications say, so opening one clears them. */
