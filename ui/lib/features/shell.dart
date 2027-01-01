@@ -497,7 +497,8 @@ class _HomeShellState extends State<HomeShell> with WidgetsBindingObserver {
                   ),
                 ),
               ),
-              // Search fades in over the page, like the phone's search screen.
+              // Search fades in over the page, like the phone's search screen. It and the mini player are a LiquidPage
+              // each: sharing the tab's copy of the page, their glass showed the tab under Search.
               Positioned.fill(
                 left: side,
                 child: MediaQuery.removePadding(
@@ -509,7 +510,10 @@ class _HomeShellState extends State<HomeShell> with WidgetsBindingObserver {
                     switchOutCurve: Motion.exitCurve,
                     layoutBuilder: (current, previous) => Stack(children: [...previous, ?current]),
                     child: _searching
-                        ? SearchPage(key: const Key('tablet-search'), onClose: () => setState(() => _searching = false))
+                        ? LiquidPage(
+                            key: const Key('tablet-search'),
+                            child: SearchPage(onClose: () => setState(() => _searching = false)),
+                          )
                         : null,
                   ),
                 ),
@@ -521,15 +525,17 @@ class _HomeShellState extends State<HomeShell> with WidgetsBindingObserver {
                   right: pad.right,
                   bottom: barBottom(context),
                   child: Center(
-                    child: NowPlayingBar(
-                      key: const Key('mini-player'),
-                      book: mini,
-                      chapter: listening.state?.chapterIndex ?? 0,
-                      title: listening.state?.chapterTitle ?? mini.title,
-                      speaking: listening.playing,
-                      onPlayPause: listening.playPause,
-                      onOpen: () => NowPlayingPage.open(context),
-                      onHold: _miniHold,
+                    child: LiquidPage(
+                      child: NowPlayingBar(
+                        key: const Key('mini-player'),
+                        book: mini,
+                        chapter: listening.state?.chapterIndex ?? 0,
+                        title: listening.state?.chapterTitle ?? mini.title,
+                        speaking: listening.playing,
+                        onPlayPause: listening.playPause,
+                        onOpen: () => NowPlayingPage.open(context),
+                        onHold: _miniHold,
+                      ),
                     ),
                   ),
                 ),
