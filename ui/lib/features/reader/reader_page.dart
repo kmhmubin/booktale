@@ -54,6 +54,24 @@ part 'pdf_page.dart';
 /// A list row in scroll mode: the block's text from `$2` to `$3` ([_ReaderPageState._rowsOf]).
 typedef _Row = (_Item, int, int);
 
+/// [chapters] with the one called [id] read, for the lists in an open book.
+List<ChapterItem> withRead(List<ChapterItem> chapters, int id) => [
+  for (final c in chapters)
+    c.id != id || c.isRead
+        ? c
+        : ChapterItem(
+            id: c.id,
+            index: c.index,
+            title: c.title,
+            isRead: true,
+            downloaded: c.downloaded,
+            words: c.words,
+            bookmarked: c.bookmarked,
+            date: c.date,
+            url: c.url,
+          ),
+];
+
 class _Item {
   const _Item(this.chapter, this.block, this.data, {this.last = false});
 
@@ -277,7 +295,10 @@ class _ReaderPageState extends State<ReaderPage> with SingleTickerProviderStateM
   /// Passing into the next chapter, or reaching the very end, finishes the one before (7.4 Chapters tile).
   void _chapterRead(int chapter) {
     if (chapter < 0 || chapter >= _chapters.length || !_finished.add(chapter)) return;
-    statsChapterRead(chapterId: _chapters[chapter].id, offsetMinutes: _offset).ignore();
+    final id = _chapters[chapter].id;
+    statsChapterRead(chapterId: id, offsetMinutes: _offset).then((_) {
+      if (mounted) setState(() => _chapters = withRead(_chapters, id));
+    }).ignore();
     // Figma 3.57: linked trackers follow, after an Undo window.
     Trackers.chapterRead(_inner, widget.book.id, chapter + 1, bottom: 28).catchError((_) => false);
     // Recap and Who's Who keep up (every 5 chapters, in the background), once the read mark has landed.
@@ -1631,6 +1652,7 @@ class _ReaderPageState extends State<ReaderPage> with SingleTickerProviderStateM
                                       itemBuilder: (context, r) {
                                         final i = rows[r];
                                         final on = i == current;
+                                        final done = _chapters[i].isRead && !on ? Paper.doneOf(p.fg, p.fg2) : null;
                                         return GestureDetector(
                                           behavior: HitTestBehavior.opaque,
                                           onTap: () {
@@ -1651,7 +1673,7 @@ class _ReaderPageState extends State<ReaderPage> with SingleTickerProviderStateM
                                                   width: 40,
                                                   child: Text(
                                                     '${i + 1}',
-                                                    style: Txt.footnote.copyWith(color: on ? p.accent : p.fg2),
+                                                    style: Txt.footnote.copyWith(color: on ? p.accent : done ?? p.fg2),
                                                   ),
                                                 ),
                                                 Expanded(
@@ -1661,7 +1683,8 @@ class _ReaderPageState extends State<ReaderPage> with SingleTickerProviderStateM
                                                     children: [
                                                       Text(
                                                         _chapters[i].title,
-                                                        style: Txt.body.copyWith(color: p.fg),
+                                                        semanticsLabel: done == null ? null : '${_chapters[i].title}, read',
+                                                        style: Txt.body.copyWith(color: done ?? p.fg),
                                                         maxLines: 1,
                                                         overflow: TextOverflow.ellipsis,
                                                       ),

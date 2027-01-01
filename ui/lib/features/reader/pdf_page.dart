@@ -215,7 +215,10 @@ class _PdfReaderPageState extends State<PdfReaderPage> {
 
   void _chapterRead(int c) {
     if (_jumping || c >= _chapters.length) return;
-    statsChapterRead(chapterId: _chapters[c].id, offsetMinutes: DateTime.now().timeZoneOffset.inMinutes).ignore();
+    final id = _chapters[c].id;
+    statsChapterRead(chapterId: id, offsetMinutes: DateTime.now().timeZoneOffset.inMinutes).then((_) {
+      if (mounted) setState(() => _chapters = withRead(_chapters, id));
+    }).ignore();
   }
 
   Future<void> _go(int page) async {
@@ -402,6 +405,7 @@ class _PdfReaderPageState extends State<PdfReaderPage> {
                         itemCount: tab == 0 ? min(pages.length, _chapters.length) : pages.length,
                         itemBuilder: (context, i) {
                           final on = tab == 0 && i == _chapter;
+                          final done = tab == 0 && !on && _chapters[i].isRead ? Paper.doneOf(p.fg, p.fg2) : null;
                           return GestureDetector(
                             behavior: HitTestBehavior.opaque,
                             onTap: () {
@@ -421,14 +425,15 @@ class _PdfReaderPageState extends State<PdfReaderPage> {
                                   Expanded(
                                     child: Text(
                                       tab == 0 ? _chapters[i].title : 'Page ${pages[i] + 1}',
-                                      style: Txt.body.copyWith(color: p.fg),
+                                      semanticsLabel: done == null ? null : '${_chapters[i].title}, read',
+                                      style: Txt.body.copyWith(color: done ?? p.fg),
                                       maxLines: 1,
                                       overflow: TextOverflow.ellipsis,
                                     ),
                                   ),
                                   const SizedBox(width: 12),
                                   if (tab == 0)
-                                    Text('${pages[i] + 1}', style: Txt.footnote.copyWith(color: on ? p.accent : p.fg2)),
+                                    Text('${pages[i] + 1}', style: Txt.footnote.copyWith(color: on ? p.accent : done ?? p.fg2)),
                                 ],
                               ),
                             ),
