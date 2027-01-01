@@ -23,6 +23,13 @@ abstract final class FolderBooks {
   /// The first launch is open: nothing is said until the library shows.
   static bool quiet = false;
 
+  static DateTime? _looked;
+  static var _took = Duration.zero;
+
+  /// Coming back to the app again and again doesn't look through a big folder each time: looking is at most a tenth of
+  /// what the app does. A small one is looked through at once.
+  static bool get _justLooked => _looked != null && DateTime.now().difference(_looked!) < _took * 10;
+
   static Future<void>? _running;
   static var _again = false;
 
@@ -101,7 +108,12 @@ abstract final class FolderBooks {
       do {
         if (_again) look = true;
         _again = false;
-        if (look) await foundLook();
+        if (look && !_justLooked) {
+          final t = Stopwatch()..start();
+          await foundLook();
+          _took = t.elapsed;
+          _looked = DateTime.now();
+        }
         final waiting = [
           for (final w in await foundWaiting())
             if (!skip.contains(w.rel)) w,

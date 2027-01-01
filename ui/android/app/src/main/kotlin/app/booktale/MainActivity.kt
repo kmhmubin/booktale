@@ -89,10 +89,13 @@ class MainActivity : FlutterFragmentActivity() {
                 view.animate().alpha(0f).setDuration(240).withEndAction { view.remove() }.start()
             }
         }
-        UpdateWorker.schedule(this)
-        SyncWorker.schedule(this)
-        SyncWorker.debugRun(this, intent)
-        BackupWorker.schedule(this)
+        // After the first page is up: waking WorkManager takes time the start can't spare.
+        window.decorView.postDelayed({
+            UpdateWorker.schedule(this)
+            SyncWorker.schedule(this)
+            SyncWorker.debugRun(this, intent)
+            BackupWorker.schedule(this)
+        }, 2000)
         // Edge to edge: Flutter draws under the clear status and navigation bars.
         window.statusBarColor = Color.TRANSPARENT
         window.navigationBarColor = Color.TRANSPARENT

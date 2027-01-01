@@ -23,7 +23,8 @@ import 'theme/paper.dart';
 Future<void> main() async {
   WidgetsFlutterBinding.ensureInitialized();
   // Edge to edge: content runs under clear system bars (Figma screens have no bar backgrounds).
-  await SystemChrome.setEnabledSystemUIMode(SystemUiMode.edgeToEdge);
+  // Not waited for: Android answers only once it is done starting up, a tenth of a second on a slow phone.
+  SystemChrome.setEnabledSystemUIMode(SystemUiMode.edgeToEdge).ignore();
   SystemChrome.setSystemUIOverlayStyle(barStyle);
   await RustLib.init();
   LicenseRegistry.addLicense(() => bundledLicenses(rootBundle));
@@ -40,7 +41,6 @@ Future<void> _start() async {
     return;
   }
   startLogging();
-  bringLocalBooks();
   await dropRemovedServices();
   _onboard.value = FolderBooks.quiet = await needsOnboarding();
   if (_onboard.value) await setAppPref(key: 'whats-new-seen', value: appVersion); // fresh install: nothing new to show
@@ -54,6 +54,8 @@ Future<void> _start() async {
         : Center(child: Text(l10n.somethingWentWrongHere)),
   );
   runApp(BooktaleApp(notice: quarantined == null ? null : l10n.yourLibraryFileWasDamagedAnd));
+  // Once the library is up: looking through a big folder would hold it back.
+  Future<void>.delayed(const Duration(seconds: 2), bringLocalBooks);
 }
 
 final _generation = ValueNotifier(0);
