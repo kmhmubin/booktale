@@ -52,7 +52,10 @@ struct Row {
 
 /// The file's key, read as a stream: a PDF can be larger than the phone's memory.
 pub fn pdf_sha(path: &Path) -> Result<String> {
-    let mut f = std::fs::File::open(path)?;
+    sha_of(std::fs::File::open(path)?)
+}
+
+pub(crate) fn sha_of(mut f: std::fs::File) -> Result<String> {
     let mut h = Sha256::new();
     let mut buf = vec![0u8; 1 << 20];
     loop {

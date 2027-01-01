@@ -7,7 +7,7 @@ mod html;
 mod mobi;
 mod pdf;
 
-pub use epub::{EpubError, ParsedBook, epub_genres, parse_epub, read_epub};
+pub use epub::{EpubError, ParsedBook, epub_cover, epub_genres, parse_epub, read_epub};
 pub use fb2::{is_fb2, read_fb2, zipped_fb2};
 pub use mobi::{is_mobi, read_mobi};
 pub use html::html_paragraphs;

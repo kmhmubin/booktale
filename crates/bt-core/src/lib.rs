@@ -16,6 +16,7 @@ pub mod export;
 pub mod extensions;
 pub mod folder;
 pub mod formats;
+pub mod found;
 pub mod g2p;
 pub mod horde;
 pub mod import;

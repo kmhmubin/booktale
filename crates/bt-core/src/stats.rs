@@ -154,13 +154,15 @@ impl Store {
         if read >= goal {
             return Ok(None);
         }
-        let last = self.books(crate::library::Visibility::ExcludeHidden, None)?.into_iter().find(|b| b.last_read_at.is_some());
+        let books = self.books(crate::library::Visibility::ExcludeHidden, None)?;
+        let newest = books.iter().max_by_key(|b| b.added_at).map(|b| b.title.clone());
+        let last = books.into_iter().find(|b| b.last_read_at.is_some());
         let title = match &last {
             Some(b) => match b.current_chapter_index {
                 Some(i) => format!("Chapter {} of {}", i + 1, b.title),
                 None => b.title.clone(),
             },
-            None => "Time to read".into(),
+            None => newest.unwrap_or_else(|| "Time to read".into()),
         };
         let streak = self.streak(today)?.1.current;
         let text = if read > 0 {
@@ -170,7 +172,7 @@ impl Store {
         } else if last.is_some() {
             "Pick up where you left off.".into()
         } else {
-            "Your library is open where you left off.".into()
+            "Ready when you are.".into()
         };
         Ok(Some((title, text)))
     }
@@ -708,7 +710,11 @@ mod tests {
         let today = days_from_civil(2026, 12, 21);
         let at = today * DAY + 10 * 3600;
         let (t, x) = store.reminder(today).unwrap().unwrap();
-        assert_eq!((t.as_str(), x.as_str()), ("Time to read", "Your library is open where you left off."));
+        assert_eq!((t.as_str(), x.as_str()), ("Walk", "Ready when you are."), "nothing opened yet: the newest book");
+        store.conn.execute("UPDATE books SET hidden_at = 1 WHERE id = ?1", [book]).unwrap();
+        let empty = store.reminder(today).unwrap().unwrap();
+        assert_eq!((empty.0.as_str(), empty.1.as_str()), ("Time to read", "Ready when you are."), "a hidden book is never named");
+        store.conn.execute("UPDATE books SET hidden_at = NULL WHERE id = ?1", [book]).unwrap();
         store.conn.execute("UPDATE books SET last_read_at = 1 WHERE id = ?1", [book]).unwrap();
         assert_eq!(store.reminder(today).unwrap().unwrap(), ("Walk".into(), "Pick up where you left off.".into()));
         store.record_reading_at(at, book, 600, 0).unwrap();

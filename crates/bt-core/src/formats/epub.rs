@@ -207,18 +207,19 @@ pub fn epub_genres<R: Read + Seek>(file: R) -> Vec<String> {
     }))
 }
 
-pub fn read_epub<R: Read + Seek>(file: R, keep: &mut Keep) -> Result<ParsedBook, EpubError> {
-    let mut zip = ZipArchive::new(file).map_err(|_| EpubError::NotEpub)?;
-    let (opf_path, opf_text) = package(&mut zip)?;
-    let opf = xml(&opf_text)?;
-    let base = dir_of(&opf_path);
+/// The cover alone, without reading the book: for a list of files not in the library yet. Pictures only, no SVG.
+pub fn epub_cover<R: Read + Seek>(file: R) -> Option<Vec<u8>> {
+    let mut zip = ZipArchive::new(file).ok()?;
+    let (opf_path, text) = package(&mut zip).ok()?;
+    let opf = xml(&text).ok()?;
+    let items = items(&opf, dir_of(&opf_path));
+    let (bytes, ext) = cover_picture(&mut zip, cover(&opf, &items)?)?;
+    (ext != "svg").then_some(bytes)
+}
 
-    let metadata = opf.descendants().find(|n| n.tag_name().name() == "metadata");
-    let title = metadata.and_then(|m| child_text(m, "title"));
-    let author = metadata.and_then(authors);
-    let language = metadata.and_then(|m| child_text(m, "language"));
-
-    let mut items: HashMap<&str, Item> = HashMap::new();
+/// The manifest: what the package's files are, by id.
+fn items<'a>(opf: &'a Document, base: &str) -> HashMap<&'a str, Item> {
+    let mut items = HashMap::new();
     for n in opf.descendants().filter(|n| n.tag_name().name() == "item") {
         if let (Some(id), Some(href)) = (n.attribute("id"), n.attribute("href")) {
             items.insert(
@@ -231,6 +232,44 @@ pub fn read_epub<R: Read + Seek>(file: R, keep: &mut Keep) -> Result<ParsedBook,
             );
         }
     }
+    items
+}
+
+/// The cover's bytes and the ending to keep them under.
+fn cover_picture<R: Read + Seek>(zip: &mut ZipArchive<R>, it: &Item) -> Option<(Vec<u8>, String)> {
+    let bytes = read(zip, &it.href)?;
+    let ext = match it.media_type.as_str() {
+        "image/png" => "png",
+        "image/gif" => "gif",
+        "image/webp" => "webp",
+        // An SVG cover usually wraps a picture (<image href="cover.jpg">): use the picture. A drawn one is
+        // kept as SVG (the shelf draws it).
+        "image/svg+xml" => {
+            let dir = it.href.rfind('/').map_or("", |i| &it.href[..=i]);
+            let inner = svg_image(&decode(&bytes)).map(|h| resolve(dir, &h));
+            if let Some(raster) = inner.as_deref().and_then(|p| read(zip, p)) {
+                let ext = inner.unwrap().rsplit_once('.').map_or("jpg".into(), |(_, e)| e.to_ascii_lowercase());
+                return Some((raster, if ext == "jpeg" { "jpg".into() } else { ext }));
+            }
+            "svg"
+        }
+        _ => "jpg",
+    };
+    Some((bytes, ext.to_string()))
+}
+
+pub fn read_epub<R: Read + Seek>(file: R, keep: &mut Keep) -> Result<ParsedBook, EpubError> {
+    let mut zip = ZipArchive::new(file).map_err(|_| EpubError::NotEpub)?;
+    let (opf_path, opf_text) = package(&mut zip)?;
+    let opf = xml(&opf_text)?;
+    let base = dir_of(&opf_path);
+
+    let metadata = opf.descendants().find(|n| n.tag_name().name() == "metadata");
+    let title = metadata.and_then(|m| child_text(m, "title"));
+    let author = metadata.and_then(authors);
+    let language = metadata.and_then(|m| child_text(m, "language"));
+
+    let items = items(&opf, base);
     let spine_node = opf.descendants().find(|n| n.tag_name().name() == "spine");
     let spine: Vec<&Item> = spine_node
         .map(|s| {
@@ -257,27 +296,7 @@ pub fn read_epub<R: Read + Seek>(file: R, keep: &mut Keep) -> Result<ParsedBook,
     }
 
     let mut cover_href = cover(&opf, &items).map(|it| it.href.clone());
-    let mut cover = cover(&opf, &items).and_then(|it| {
-        let bytes = read(&mut zip, &it.href)?;
-        let ext = match it.media_type.as_str() {
-            "image/png" => "png",
-            "image/gif" => "gif",
-            "image/webp" => "webp",
-            // An SVG cover usually wraps a picture (<image href="cover.jpg">): use the picture. A drawn one is
-            // kept as SVG (the shelf draws it).
-            "image/svg+xml" => {
-                let dir = it.href.rfind('/').map_or("", |i| &it.href[..=i]);
-                let inner = svg_image(&decode(&bytes)).map(|h| resolve(dir, &h));
-                if let Some(raster) = inner.as_deref().and_then(|p| read(&mut zip, p)) {
-                    let ext = inner.unwrap().rsplit_once('.').map_or("jpg".into(), |(_, e)| e.to_ascii_lowercase());
-                    return Some((raster, if ext == "jpeg" { "jpg".into() } else { ext }));
-                }
-                "svg"
-            }
-            _ => "jpg",
-        };
-        Some((bytes, ext.to_string()))
-    });
+    let mut cover = cover(&opf, &items).and_then(|it| cover_picture(&mut zip, it));
 
     let (toc, frags) = toc(&mut zip, &items, spine_node.and_then(|s| s.attribute("toc")));
 
@@ -591,6 +610,8 @@ pub(crate) mod tests {
         assert_eq!(book.author.as_deref(), Some("Ann Writer"));
         assert_eq!(book.language.as_deref(), Some("en"));
         assert_eq!(book.cover, Some((b"\xff\xd8fakejpeg".to_vec(), "jpg".into())));
+        assert_eq!(epub_cover(std::io::Cursor::new(sample_epub3())), Some(b"\xff\xd8fakejpeg".to_vec()));
+        assert_eq!(epub_cover(std::io::Cursor::new(b"junk")), None);
         let titles: Vec<_> = book.chapters.iter().map(|c| c.title.as_str()).collect();
         assert_eq!(titles, ["One: The Start", "Two"], "cover page skipped, split file merged, linear=no dropped");
         assert_eq!(book.images, [("img/0.png".to_string(), b"\x89PNGfig".to_vec())], "illustration kept, cover not");
