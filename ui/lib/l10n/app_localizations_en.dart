@@ -1161,8 +1161,7 @@ class AppLocalizationsEn extends AppLocalizations {
   String get openChapter => 'Open Chapter';
 
   @override
-  String get signInOnceOnTheirPage =>
-      'Sign in once on their page to read them here.';
+  String get thisChapterIsLocked => 'This Chapter Is Locked';
 
   @override
   String get youreOffline2 => 'You’re offline';

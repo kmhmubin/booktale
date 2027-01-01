@@ -489,6 +489,10 @@ class MainActivity : FlutterFragmentActivity() {
             }
         MethodChannel(flutterEngine.dartExecutor.binaryMessenger, "booktale/challenge")
             .setMethodCallHandler { call, result ->
+                if (call.method == "forget") {
+                    sendBroadcast(Intent(this, ForgetSites::class.java).putExtra("urls", call.argument<List<String>>("urls")!!.toTypedArray()))
+                    return@setMethodCallHandler result.success(null)
+                }
                 if (call.method !in setOf("solve", "signIn", "render")) return@setMethodCallHandler result.notImplemented()
                 pendingChallenge?.success(null) // a newer request replaces an unanswered one
                 pendingChallenge = result
@@ -496,9 +500,14 @@ class MainActivity : FlutterFragmentActivity() {
                     Intent(this, ChallengeActivity::class.java)
                         .putExtra(ChallengeActivity.EXTRA_URL, call.argument<String>("url"))
                         .putExtra(ChallengeActivity.EXTRA_NAME, call.argument<String>("name"))
+                        .putExtra(ChallengeActivity.EXTRA_HOME, call.argument<String>("home"))
                         .putExtra(ChallengeActivity.EXTRA_FRESH, call.argument<Boolean>("fresh") ?: false)
                         .putExtra(ChallengeActivity.EXTRA_HIDDEN, call.method == "render" || call.argument<Boolean>("hidden") == true)
                         .putExtra(ChallengeActivity.EXTRA_WAIT, call.argument<String>("wait"))
+                        .putExtra(
+                            ChallengeActivity.EXTRA_COLORS,
+                            call.argument<List<Number>>("colors")?.map { it.toInt() }?.toIntArray(),
+                        )
                         .putExtra(ChallengeActivity.EXTRA_SIGN_IN, call.method == "signIn"),
                     REQUEST_CHALLENGE,
                 )

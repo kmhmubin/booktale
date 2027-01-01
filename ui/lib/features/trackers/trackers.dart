@@ -10,6 +10,7 @@ import '../../src/rust/api/trackers.dart';
 import '../../src/rust/api/updates.dart' show historyPaused;
 import '../../theme/components.dart';
 import '../../theme/paper.dart';
+import '../browse/links.dart' show webSheet;
 
 /// A tracking service (Settings › Tracking 7.55; tracker chips 2.24). Ported in spirit from Mihon's trackers
 /// (Apache-2.0): one entry per novel per service, local first, sent after a short Undo window.
@@ -267,8 +268,7 @@ abstract final class Trackers {
     installWeb();
     if (t.authorize == null) {
       // NovelUpdates has no API: sign in on its own page and keep that cookie (like a source's sign-in, 5.63).
-      final r = await const MethodChannel('booktale/challenge')
-          .invokeMapMethod<String, Object?>('signIn', {'url': '${t.site}/login/', 'name': t.name});
+      final r = await webSheet('signIn', {'url': '${t.site}/login/', 'name': t.name});
       final cookie = r?['cookie'] as String?;
       if (cookie == null) return null;
       final token = {'access': cookie, 'agent': r!['userAgent'] as String};

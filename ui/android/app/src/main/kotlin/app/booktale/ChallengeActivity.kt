@@ -3,6 +3,7 @@ package app.booktale
 import java.io.File
 import android.annotation.SuppressLint
 import android.app.Activity
+import android.content.BroadcastReceiver
 import android.content.Context
 import android.content.Intent
 import android.graphics.Bitmap
@@ -18,6 +19,7 @@ import android.os.Build
 import android.os.Bundle
 import android.os.Handler
 import android.os.Looper
+import android.os.Message
 import android.os.Process
 import android.os.SystemClock
 import android.util.TypedValue
@@ -30,6 +32,7 @@ import android.view.WindowManager
 import android.webkit.CookieManager
 import android.webkit.JavascriptInterface
 import android.webkit.RenderProcessGoneDetail
+import android.webkit.WebChromeClient
 import android.webkit.WebResourceRequest
 import android.webkit.WebResourceResponse
 import android.webkit.WebView
@@ -37,6 +40,10 @@ import android.webkit.WebViewClient
 import android.widget.FrameLayout
 import android.widget.LinearLayout
 import android.widget.TextView
+import androidx.core.graphics.ColorUtils
+import androidx.core.view.ViewCompat
+import androidx.core.view.WindowCompat
+import androidx.core.view.WindowInsetsCompat
 import org.json.JSONArray
 import org.json.JSONObject
 
@@ -68,13 +75,23 @@ class ChallengeActivity : Activity() {
     private var wait: String? = null
     private var probing = false
     private lateinit var root: View
-    private lateinit var help: TextView
+    private lateinit var site: TextView
+    private lateinit var page: FrameLayout
+    private var popup: WebView? = null
 
     /** The `cf_clearance` kept from an earlier check: the site refused it, so only a different one counts. */
     private var stale: String? = null
 
     /** The site answered the last page with an error (a check is a 403 or 503). */
     private var refused = false
+
+    private val colors by lazy { intent.getIntArrayExtra(EXTRA_COLORS)?.takeIf { it.size == PAPER.size } ?: PAPER }
+    private val base get() = colors[0]
+    private val raised get() = colors[1]
+    private val fg get() = colors[2]
+    private val fg2 get() = colors[3]
+    private val accent get() = colors[4]
+    private val onAccent get() = colors[5]
 
     /** When the site's own page, not a check, finished loading; 0 until then. */
     private var openedAt = 0L
@@ -88,10 +105,7 @@ class ChallengeActivity : Activity() {
         signIn = intent.getBooleanExtra(EXTRA_SIGN_IN, false)
         hidden = !signIn && intent.getBooleanExtra(EXTRA_HIDDEN, false)
         wait = intent.getStringExtra(EXTRA_WAIT)?.takeIf { it.isNotBlank() && !signIn }
-        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.P && !suffixSet) {
-            WebView.setDataDirectorySuffix("web") // required: a second process may not share the main one's
-            suffixSet = true
-        }
+        useOwnData()
         val cookies = CookieManager.getInstance()
         if (intent.getBooleanExtra(EXTRA_FRESH, false)) cookies.removeAllCookies(null)
         stale = clearance()
@@ -100,7 +114,10 @@ class ChallengeActivity : Activity() {
             settings.javaScriptEnabled = true // Cloudflare's check is JavaScript
             settings.domStorageEnabled = true
             setBackgroundColor(Color.TRANSPARENT)
-            if (!signIn) addJavascriptInterface(CheckEvents(), "BooktaleCheck")
+            if (signIn) {
+                settings.setSupportMultipleWindows(true)
+                webChromeClient = Windows()
+            } else addJavascriptInterface(CheckEvents(), "BooktaleCheck")
             webViewClient = object : WebViewClient() {
                 override fun onPageCommitVisible(view: WebView, pageUrl: String) {
                     placeholder.visibility = View.GONE // the page draws now; the hint must not show through
@@ -109,6 +126,7 @@ class ChallengeActivity : Activity() {
                 override fun onPageStarted(view: WebView, pageUrl: String, favicon: Bitmap?) {
                     refused = false
                     openedAt = 0
+                    if (popup == null) show(pageUrl)
                     if (!signIn) view.evaluateJavascript(CHECK_LISTENER, null)
                 }
 
@@ -142,79 +160,139 @@ class ChallengeActivity : Activity() {
         poll()
     }
 
-    // Figma 5.24: a 36 px-corner sheet over the dimmed app; close | host | accent Done; the page; one line of help.
+    // A sheet from just under the status bar to the bottom edge, so the site gets the whole width and nearly all the
+    // height: Cancel (or close) | the site shown now | Done; one line of help; the page.
     private fun sheet(host: String, name: String): View {
         val root = FrameLayout(this)
+        val corner = dp(28).toFloat()
         val sheet = LinearLayout(this).apply {
             orientation = LinearLayout.VERTICAL
-            setPadding(dp(20), dp(18), dp(20), dp(24))
-            background = GradientDrawable().apply { setColor(RAISED); cornerRadius = dp(36).toFloat() }
+            background = GradientDrawable().apply {
+                setColor(raised)
+                cornerRadii = floatArrayOf(corner, corner, corner, corner, 0f, 0f, 0f, 0f)
+            }
             elevation = dp(8).toFloat()
         }
-        root.addView(
-            sheet,
-            FrameLayout.LayoutParams(MATCH_PARENT, MATCH_PARENT).apply {
-                setMargins(dp(8), (resources.displayMetrics.heightPixels * if (signIn) 0.06 else 0.16).toInt(), dp(8), dp(8))
-            },
-        )
+        val width = resources.displayMetrics.widthPixels.let { if (it > dp(900)) dp(820) else MATCH_PARENT } // a tablet's
+        root.addView(sheet, FrameLayout.LayoutParams(width, MATCH_PARENT, Gravity.CENTER_HORIZONTAL))
+        WindowCompat.setDecorFitsSystemWindows(window, false)
+        // The sheet's own colour behind the phone's buttons, not the system's grey.
+        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q) window.isNavigationBarContrastEnforced = false
+        WindowCompat.getInsetsController(window, root).isAppearanceLightNavigationBars = ColorUtils.calculateLuminance(raised) > 0.5
+        window.setSoftInputMode(WindowManager.LayoutParams.SOFT_INPUT_ADJUST_RESIZE)
+        ViewCompat.setOnApplyWindowInsetsListener(root) { _, all ->
+            val bars = all.getInsets(WindowInsetsCompat.Type.systemBars() or WindowInsetsCompat.Type.displayCutout())
+            val keyboard = all.getInsets(WindowInsetsCompat.Type.ime())
+            root.setPadding(bars.left, bars.top + dp(8), bars.right, 0)
+            sheet.setPadding(0, 0, 0, maxOf(bars.bottom, keyboard.bottom)) // the page ends above the keyboard
+            all
+        }
 
-        val header = LinearLayout(this).apply { gravity = Gravity.CENTER_VERTICAL }
-        if (signIn) {
-            // Figma 5.63: Cancel · host · Done, as text.
-            header.addView(text("Cancel", 16f, 400, FG2).apply {
-                setOnClickListener { cancel() }
-                setPadding(0, dp(10), dp(12), dp(10))
-            }, LinearLayout.LayoutParams(dp(76), WRAP_CONTENT))
-            header.addView(text(host, 17f, 600, FG).apply {
-                gravity = Gravity.CENTER
-                maxLines = 1
-                ellipsize = android.text.TextUtils.TruncateAt.END
-            }, LinearLayout.LayoutParams(0, WRAP_CONTENT, 1f))
-            header.addView(text("Done", 17f, 600, ACCENT).apply {
-                gravity = Gravity.END
-                setOnClickListener { done(manual = true) }
-                setPadding(dp(12), dp(10), 0, dp(10))
-            }, LinearLayout.LayoutParams(dp(76), WRAP_CONTENT))
-        } else header.addView(Circle(this, GLASS, Icon.CLOSE, FG, border = true).apply {
-            contentDescription = "Close"
-            setOnClickListener { cancel() }
-        }, LinearLayout.LayoutParams(dp(40), dp(40)).apply { marginEnd = dp(48) })
-        if (!signIn) header.addView(text(host, 17f, 600, FG).apply { // Sign In's header has it already
+        site = text(host, 17f, 600, fg).apply {
             gravity = Gravity.CENTER
             maxLines = 1
             ellipsize = android.text.TextUtils.TruncateAt.END
-        }, LinearLayout.LayoutParams(0, WRAP_CONTENT, 1f))
-        if (!signIn) header.addView(Circle(this, ACCENT, Icon.TICK, ON_ACCENT).apply {
-            contentDescription = "Done"
-            setOnClickListener { done(manual = true) }
-        }, LinearLayout.LayoutParams(dp(40), dp(40)).apply { marginStart = dp(48) })
-        sheet.addView(header, LinearLayout.LayoutParams(MATCH_PARENT, dp(44)))
-
-        val page = FrameLayout(this).apply {
-            background = GradientDrawable().apply { setColor(BASE); cornerRadius = dp(16).toFloat() }
-            outlineProvider = object : ViewOutlineProvider() {
-                override fun getOutline(view: View, outline: Outline) =
-                    outline.setRoundRect(0, 0, view.width, view.height, dp(16).toFloat())
-            }
-            clipToOutline = true
+            // A long address gets smaller before it is cut: it says whose page this is.
+            if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) setAutoSizeTextTypeUniformWithConfiguration(12, 17, 1, TypedValue.COMPLEX_UNIT_SP)
         }
-        placeholder = text(if (signIn) "$name’s sign-in page appears here" else "The site’s check appears here", 14f, 400, FG2).apply { gravity = Gravity.CENTER }
+        val header = LinearLayout(this).apply {
+            gravity = Gravity.CENTER_VERTICAL
+            setPadding(dp(20), dp(8), dp(20), 0)
+        }
+        if (signIn) {
+            // Figma 5.63: Cancel · host · Done, as text.
+            header.addView(text("Cancel", 16f, 400, fg2).apply {
+                setOnClickListener { cancel() }
+                setPadding(0, dp(10), dp(12), dp(10))
+            }, LinearLayout.LayoutParams(dp(76), WRAP_CONTENT))
+            header.addView(site, LinearLayout.LayoutParams(0, MATCH_PARENT, 1f))
+            header.addView(text("Done", 17f, 600, accent).apply {
+                gravity = Gravity.END
+                // Google's window closes itself once it has answered the site: Done on it is too early to be signed in.
+                setOnClickListener { if (popup != null) closePopup() else done(manual = true) }
+                setPadding(dp(12), dp(10), 0, dp(10))
+            }, LinearLayout.LayoutParams(dp(76), WRAP_CONTENT))
+        } else {
+            header.addView(Circle(this, base, Icon.CLOSE, fg).apply {
+                contentDescription = "Close"
+                setOnClickListener { cancel() }
+            }, LinearLayout.LayoutParams(dp(40), dp(40)).apply { marginEnd = dp(12) })
+            header.addView(site, LinearLayout.LayoutParams(0, MATCH_PARENT, 1f))
+            header.addView(Circle(this, accent, Icon.TICK, onAccent).apply {
+                contentDescription = "Done"
+                setOnClickListener { done(manual = true) }
+            }, LinearLayout.LayoutParams(dp(40), dp(40)).apply { marginStart = dp(12) })
+        }
+        sheet.addView(header, LinearLayout.LayoutParams(MATCH_PARENT, dp(56)))
+
+        val help = when {
+            signIn -> "Booktale never sees your password."
+            webViewOutdated() -> "This device’s web view is out of date, so the check may not pass. Update Android System WebView in the Play Store."
+            else -> "$name asks visitors to pass a quick check. Complete it, then tap Done."
+        }
+        sheet.addView(text(help, 12f, 400, fg2).apply {
+            gravity = Gravity.CENTER
+            setPadding(dp(20), 0, dp(20), dp(10))
+        }, LinearLayout.LayoutParams(MATCH_PARENT, WRAP_CONTENT))
+
+        page = FrameLayout(this).apply { setBackgroundColor(base) }
+        placeholder = text(if (signIn) "$name’s sign-in page appears here" else "The site’s check appears here", 14f, 400, fg2).apply { gravity = Gravity.CENTER }
         page.addView(placeholder, FrameLayout.LayoutParams(MATCH_PARENT, MATCH_PARENT))
         page.addView(web, FrameLayout.LayoutParams(MATCH_PARENT, MATCH_PARENT))
-        sheet.addView(page, LinearLayout.LayoutParams(MATCH_PARENT, 0, 1f).apply { topMargin = dp(14) })
-
-        help = text(
-                if (signIn) "This is $name’s own page. Booktale never sees your password, only keeps the sign-in on this device."
-                else "$name asks visitors to pass a quick check. Complete it, then tap Done.",
-                13f, 400, FG2,
-            ).apply { setLineSpacing(0f, 1.2f) }
-        if (!signIn && webViewOutdated()) {
-            help.text = "This device’s web view is out of date, so the check may not pass. Update Android System WebView in the Play Store."
-        }
-        sheet.addView(help, LinearLayout.LayoutParams(MATCH_PARENT, WRAP_CONTENT).apply { topMargin = dp(14) })
+        sheet.addView(page, LinearLayout.LayoutParams(MATCH_PARENT, 0, 1f))
         root.setOnClickListener { cancel() } // tap the dim to close
         sheet.isClickable = true
         return root
+    }
+
+    /** The header names the site on screen: a sign-in can pass through another one (Google). */
+    private fun show(pageUrl: String?) {
+        site.text = Uri.parse(pageUrl ?: return).host?.removePrefix("www.") ?: return
+    }
+
+    /**
+     * A second window the page opens, over the first. "Continue with Google" uses one and hands its answer to the
+     * page that opened it, so loading it in the same view would lose the sign-in.
+     */
+    @SuppressLint("SetJavaScriptEnabled")
+    private inner class Windows : WebChromeClient() {
+        override fun onCreateWindow(view: WebView, isDialog: Boolean, isUserGesture: Boolean, resultMsg: Message): Boolean {
+            closePopup()
+            val w = WebView(this@ChallengeActivity).apply {
+                settings.javaScriptEnabled = true
+                settings.domStorageEnabled = true
+                webViewClient = object : WebViewClient() {
+                    override fun onPageStarted(view: WebView, pageUrl: String, favicon: Bitmap?) = show(pageUrl)
+
+                    override fun onRenderProcessGone(view: WebView, detail: RenderProcessGoneDetail): Boolean {
+                        cancel()
+                        return true
+                    }
+                }
+                webChromeClient = object : WebChromeClient() {
+                    override fun onCloseWindow(window: WebView) = closePopup()
+                }
+            }
+            CookieManager.getInstance().setAcceptThirdPartyCookies(w, true)
+            popup = w
+            page.addView(w, FrameLayout.LayoutParams(MATCH_PARENT, MATCH_PARENT))
+            (resultMsg.obj as WebView.WebViewTransport).webView = w
+            resultMsg.sendToTarget()
+            return true
+        }
+    }
+
+    private fun closePopup() {
+        val w = popup ?: return
+        popup = null
+        page.removeView(w)
+        main.post { w.destroy() } // not inside its own callback
+        show(web.url)
+    }
+
+    @Deprecated("Deprecated in Java")
+    override fun onBackPressed() {
+        if (popup != null) closePopup() else cancel()
     }
 
     private fun poll() {
@@ -251,16 +329,7 @@ class ChallengeActivity : Activity() {
         ?.map { it.trim() }?.firstOrNull { it.startsWith("cf_clearance=") }
 
     /** Forget the refused clearance, so the site runs its check again instead of refusing the old one. */
-    private fun dropClearance() {
-        val host = Uri.parse(url).host ?: return
-        val jar = CookieManager.getInstance()
-        jar.setCookie(url, "cf_clearance=; Max-Age=0; path=/")
-        var domain = host
-        while ('.' in domain) { // set on the site's own domain or any above it
-            jar.setCookie(url, "cf_clearance=; Max-Age=0; path=/; domain=.$domain; Secure")
-            domain = domain.substringAfter('.')
-        }
-    }
+    private fun dropClearance() = expire(url, "cf_clearance")
 
     /** Cloudflare's checks stop passing in old browser engines. */
     private fun webViewOutdated(): Boolean {
@@ -299,9 +368,10 @@ class ChallengeActivity : Activity() {
     /** Return the site's cookies. Done also returns them without `cf_clearance`: some checks set other cookies. */
     private fun done(manual: Boolean, html: String? = null, open: Boolean = false) {
         if (isFinishing) return
-        // The start page's cookies and the page it ended on (a sign-in redirects back to the site).
+        // Only the source's own site's (its sign-in can be on another of its hosts). Never those of the page on screen:
+        // Done tapped on Google's page would save the Google account's cookies here and send them to the source.
         val jar = CookieManager.getInstance()
-        val cookie = listOfNotNull(jar.getCookie(url), web.url?.let { jar.getCookie(it) })
+        val cookie = listOfNotNull(jar.getCookie(url), intent.getStringExtra(EXTRA_HOME)?.let { jar.getCookie(it) })
             .flatMap { it.split(';') }.map { it.trim() }.filter { it.isNotEmpty() }.distinct()
             .joinToString("; ").ifEmpty { null }
         if (cookie == null && html == null && !open) return if (manual) cancel() else Unit
@@ -326,13 +396,14 @@ class ChallengeActivity : Activity() {
 
     override fun onDestroy() {
         main.removeCallbacksAndMessages(null)
+        popup?.destroy()
         web.destroy()
         super.onDestroy()
+        alive--
         // The result is already with the app; ending :web frees the WebView renderer. Not while another check runs
         // here: a plugin that renders several pages starts the next one at once, in this same process.
         // ponytail: a 2 s grace for that start; a bound service would know for sure.
-        alive--
-        if (isFinishing) Handler(Looper.getMainLooper()).postDelayed({ if (alive == 0) Process.killProcess(Process.myPid()) }, 2000)
+        if (isFinishing) endSoon()
     }
 
     private fun dp(v: Int) =
@@ -362,14 +433,8 @@ class ChallengeActivity : Activity() {
         private val fill: Int,
         private val icon: Icon,
         private val ink: Int,
-        private val border: Boolean = false,
     ) : View(context) {
         private val d = context.resources.displayMetrics.density
-        private val edge = Paint(Paint.ANTI_ALIAS_FLAG).apply {
-            style = Paint.Style.STROKE
-            strokeWidth = d
-            color = GLASS_BORDER
-        }
         private val pen = Paint(Paint.ANTI_ALIAS_FLAG).apply {
             style = Paint.Style.STROKE
             strokeWidth = 1.5f * d
@@ -387,7 +452,6 @@ class ChallengeActivity : Activity() {
 
         override fun onDraw(canvas: Canvas) {
             val r = width / 2f
-            if (border) canvas.drawCircle(r, r, r - d / 2, edge)
             val s = 18 * d / 24 // icon units are a 24 grid drawn at 18 px
             val o = r - 9 * d
             val p = Path()
@@ -409,6 +473,7 @@ class ChallengeActivity : Activity() {
         private var alive = 0
         const val EXTRA_URL = "url"
         const val EXTRA_NAME = "name"
+        const val EXTRA_HOME = "home"
         const val EXTRA_FRESH = "fresh"
         const val EXTRA_SIGN_IN = "signIn"
         const val EXTRA_HIDDEN = "hidden"
@@ -423,14 +488,48 @@ class ChallengeActivity : Activity() {
         private const val TIMEOUT_MS = 180_000L
         private var suffixSet = false
 
-        // Paper tokens (ui/lib/theme/paper.dart).
-        private const val BASE = 0xFFF6F1E7.toInt()
-        private const val RAISED = 0xFFFFFDF8.toInt()
-        private const val GLASS = 0xB8FFFDF8.toInt()
-        private const val GLASS_BORDER = 0xF2FFFFFF.toInt()
-        private const val FG = 0xFF1E1A15.toInt()
-        private const val FG2 = 0xFF655B4C.toInt()
-        private const val ACCENT = 0xFF9C4128.toInt()
-        private const val ON_ACCENT = 0xFFF6F1E7.toInt()
+        /** Before this process's first WebView or cookie: a second process may not share the main one's data. */
+        fun useOwnData() {
+            if (Build.VERSION.SDK_INT < Build.VERSION_CODES.P || suffixSet) return
+            WebView.setDataDirectorySuffix("web")
+            suffixSet = true
+        }
+
+        /** Deletes cookie [name] of [url], set on the site's own domain or any above it. */
+        fun expire(url: String, name: String) {
+            val jar = CookieManager.getInstance()
+            val gone = "$name=; Max-Age=0; path=/"
+            jar.setCookie(url, gone)
+            jar.setCookie(url, "$gone; Secure") // a __Host- cookie is only replaced by a secure one
+            var domain = Uri.parse(url).host ?: return
+            while ('.' in domain) {
+                jar.setCookie(url, "$gone; domain=.$domain; Secure")
+                domain = domain.substringAfter('.')
+            }
+        }
+
+        fun endSoon() {
+            Handler(Looper.getMainLooper()).postDelayed({ if (alive == 0) Process.killProcess(Process.myPid()) }, 2000)
+        }
+
+        /** The app theme's page, sheet, text, second text, accent and on-accent colours. */
+        const val EXTRA_COLORS = "colors"
+
+        // The Paper theme's, when none came.
+        private val PAPER = longArrayOf(0xFFF6F1E7, 0xFFFFFDF8, 0xFF1E1A15, 0xFF655B4C, 0xFF9C4128, 0xFFF6F1E7)
+            .map { it.toInt() }.toIntArray()
+    }
+}
+
+/** Sign Out: deletes the cookies of these sites in the sign-in page's browser, whose data only `:web` can open. */
+class ForgetSites : BroadcastReceiver() {
+    override fun onReceive(context: Context, intent: Intent) {
+        ChallengeActivity.useOwnData()
+        val jar = CookieManager.getInstance()
+        for (url in intent.getStringArrayExtra("urls").orEmpty()) {
+            jar.getCookie(url)?.split(';')?.forEach { ChallengeActivity.expire(url, it.substringBefore('=').trim()) }
+        }
+        jar.flush()
+        ChallengeActivity.endSoon()
     }
 }

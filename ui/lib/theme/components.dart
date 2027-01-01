@@ -352,9 +352,12 @@ class GlassPair extends StatelessWidget {
 }
 
 class GlassPairButton extends StatelessWidget {
-  const GlassPairButton({super.key, required this.icon, required this.label, required this.onTap});
+  const GlassPairButton({super.key, required this.icon, required this.label, required this.onTap, this.done = false});
 
   final String icon, label;
+
+  /// A small tick on the icon (signed in).
+  final bool done;
 
   /// Gets the button's own context, for a menu that opens from it.
   final void Function(BuildContext button)? onTap;
@@ -366,7 +369,25 @@ class GlassPairButton extends StatelessWidget {
     label: label,
     child: Pressable(
       onTap: onTap == null ? null : () => onTap!(context),
-      child: SizedBox.square(dimension: 44, child: Center(child: BtIcon(icon, size: 24))),
+      child: SizedBox.square(
+        dimension: 44,
+        child: Stack(
+          alignment: Alignment.center,
+          children: [
+            BtIcon(icon, size: 24),
+            if (done)
+              Positioned(
+                right: 7,
+                bottom: 7,
+                child: Container(
+                  padding: const EdgeInsets.all(2),
+                  decoration: BoxDecoration(color: Paper.accent, shape: BoxShape.circle),
+                  child: BtIcon('tick', size: 10, color: Paper.onInverse),
+                ),
+              ),
+          ],
+        ),
+      ),
     ),
   );
 }
@@ -462,25 +483,30 @@ class PillButton extends StatelessWidget {
   final double height, padding;
 
   @override
-  Widget build(BuildContext context) => Semantics(
+  Widget build(BuildContext context) {
+    // On a page with its own colours (the reader's themes), the inverse of that page.
+    final p = Palette.of(context), own = p.fg != Paper.fg;
+    final fill = own ? p.fg : Paper.inverse, ink = own ? p.sheet.withValues(alpha: 1) : Paper.onInverse;
+    return Semantics(
     button: true,
     child: Pressable(
       onTap: onTap,
       child: Container(
         height: height,
         padding: EdgeInsets.symmetric(horizontal: padding),
-        decoration: BoxDecoration(color: Paper.inverse, borderRadius: BorderRadius.circular(height / 2)),
+        decoration: BoxDecoration(color: fill, borderRadius: BorderRadius.circular(height / 2)),
         child: Row(
           mainAxisSize: MainAxisSize.min,
           mainAxisAlignment: MainAxisAlignment.center, // centred when stretched full width (Figma 4.31)
           children: [
-            if (icon != null) ...[BtIcon(icon!, size: 18, color: Paper.onInverse), const SizedBox(width: 8)],
-            Text(label, style: Txt.button.copyWith(color: Paper.onInverse)),
+            if (icon != null) ...[BtIcon(icon!, size: 18, color: ink), const SizedBox(width: 8)],
+            Text(label, style: Txt.button.copyWith(color: ink)),
           ],
         ),
       ),
     ),
   );
+  }
 }
 
 /// Secondary capsule beside a primary [PillButton]: same 48 height, soft fill (Figma "Add to Library").
@@ -612,7 +638,7 @@ class StateIcon extends StatelessWidget {
     height: 72,
     alignment: Alignment.center,
     decoration: BoxDecoration(color: Paper.accentTint, shape: BoxShape.circle),
-    child: BtIcon(name, size: 32, color: Paper.accent),
+    child: BtIcon(name, size: 32, color: Palette.of(context).accent),
   );
 }
 
@@ -764,7 +790,7 @@ class LinkButton extends StatelessWidget {
       onTap: onTap,
       child: Padding(
         padding: const EdgeInsets.symmetric(vertical: 4),
-        child: Text(label, style: Txt.button.copyWith(color: Paper.accent)),
+        child: Text(label, style: Txt.button.copyWith(color: Palette.of(context).accent)),
       ),
     ),
   );

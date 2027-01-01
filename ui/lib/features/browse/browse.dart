@@ -568,13 +568,39 @@ class _SourcePageState extends State<SourcePage> {
   Timer? _live; // picks reload the grid behind the sheet (5.42), a moment after the last tap
 
   late var _pinned = widget.source.pinned;
-  late var _signedIn = signedIn(widget.source); // 5.62 banner until signed in
+  late var _signedIn = signedIn(widget.source);
 
   Future<void> _signIn() async {
     if (await signIn(context, widget.source) && mounted) {
       setState(() => _signedIn = true);
       _restart(); // the signed-in list (5.64)
     }
+  }
+
+  /// The account button: the site's sign-in page, then what to do with the account.
+  Future<void> _account(Rect anchor) async {
+    if (!_signedIn) return _signIn();
+    final v = await showPopover<String>(
+      context,
+      anchor: anchor,
+      width: 220,
+      items: (context) => [
+        MenuRow(label: l10n.signInAgain, icon: 'user', onTap: () => Navigator.of(context).pop('again')),
+        MenuRow(
+          key: const Key('source-sign-out'),
+          label: 'Sign Out',
+          icon: 'external',
+          onTap: () => Navigator.of(context).pop('out'),
+        ),
+      ],
+    );
+    if (v == 'again') return _signIn();
+    if (v != 'out') return;
+    await signOut(widget.source.id);
+    if (!mounted) return;
+    setState(() => _signedIn = false);
+    Toast.show(context, 'Signed out of ${widget.source.name}', icon: 'tick');
+    _restart();
   }
 
   List<FilterGroup> get _groups => widget.source.filters;
@@ -837,16 +863,8 @@ class _SourcePageState extends State<SourcePage> {
           onTap: () => Navigator.of(context).pop('pin'),
         ),
         MenuRow(label: 'Open Website', icon: 'globe', onTap: () => Navigator.of(context).pop('web')),
-        if (widget.source.signInUrl != null)
-          MenuRow(
-            key: const Key('source-menu-sign-in'),
-            label: _signedIn ? l10n.signInAgain : l10n.signIn,
-            icon: 'user',
-            onTap: () => Navigator.of(context).pop('sign-in'),
-          ),
       ],
     );
-    if (v == 'sign-in') _signIn();
     if (v == 'view') {
       setState(() => _listView = !(_listView ?? false));
       setBrowseListView(on_: _listView!).ignore();
@@ -1031,22 +1049,32 @@ class _SourcePageState extends State<SourcePage> {
           Positioned(
             top: pad.top + 6,
             right: 16,
-            child: Builder(
-              builder: (b) => GlassButton(
-                key: const Key('source-more'),
-                icon: 'more',
-                label: l10n.more,
-                onTap: () => _moreMenu(rectOf(b)),
-              ),
-            ),
+            child: widget.source.signInUrl == null
+                ? Builder(
+                    builder: (b) => GlassButton(
+                      key: const Key('source-more'),
+                      icon: 'more',
+                      label: l10n.more,
+                      onTap: () => _moreMenu(rectOf(b)),
+                    ),
+                  )
+                // Only where an account opens more chapters.
+                : GlassPair(
+                    GlassPairButton(
+                      key: const Key('source-account'),
+                      icon: 'user',
+                      label: _signedIn ? 'Account, signed in' : l10n.signIn,
+                      done: _signedIn,
+                      onTap: (b) => _account(GlassPair.rectAround(b)),
+                    ),
+                    GlassPairButton(
+                      key: const Key('source-more'),
+                      icon: 'more',
+                      label: l10n.more,
+                      onTap: (b) => _moreMenu(GlassPair.rectAround(b)),
+                    ),
+                  ),
           ),
-          if (widget.source.signInUrl != null && !_signedIn && !_searching)
-            Positioned(
-              left: 16,
-              right: 16,
-              bottom: barBottom(context) + 70,
-              child: SignInBanner(source: widget.source, onSignIn: _signIn),
-            ),
           if (_searching)
             // Search (5.47–5.49): a glass bar at the bottom, 8 above the keyboard while typing.
             Positioned(
@@ -1223,9 +1251,7 @@ class FailureView extends StatelessWidget {
 // ponytail: steps 2–3 of the ladder (solve, replay). A host that stays challenged after a solve (fingerprint-bound,
 // some sites) needs step 4, the WebView request proxy, when such a source is added (spec §9.1).
 Future<bool> verifySite(BuildContext context, String url, String source) async {
-  final solved = await const MethodChannel('booktale/challenge')
-      .invokeMapMethod<String, Object?>('solve', {'url': url, 'name': source})
-      .catchError((_) => null);
+  final solved = await webSheet('solve', {'url': url, 'name': source}).catchError((_) => null);
   final cookie = solved?['cookie'] as String?;
   if (cookie == null) return false;
   if (cookie.isNotEmpty) await saveClearance(url: url, cookie: cookie, userAgent: solved!['userAgent'] as String);
@@ -1248,9 +1274,7 @@ Future<void> _rendering = Future.value();
 Future<Map<String, Object?>?> _render(Map<String, Object?> args) {
   final run = _rendering.then(
     (_) =>
-        const MethodChannel('booktale/challenge')
-            .invokeMapMethod<String, Object?>('render', args)
-            .catchError((_) => null),
+        webSheet('render', args).catchError((_) => null),
   );
   _rendering = run.then((_) {});
   return run;
@@ -1328,9 +1352,7 @@ Future<T> solving<T>(
 }
 
 Future<bool> _solveHidden(String url, String source) async {
-  final r = await const MethodChannel('booktale/challenge')
-      .invokeMapMethod<String, Object?>('solve', {'url': url, 'name': source, 'hidden': true})
-      .catchError((_) => null);
+  final r = await webSheet('solve', {'url': url, 'name': source, 'hidden': true}).catchError((_) => null);
   final cookie = r?['cookie'] as String?;
   if (cookie == null) return false;
   // Empty: the browser wasn't checked at all.

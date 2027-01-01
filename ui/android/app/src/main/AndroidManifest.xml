@@ -138,6 +138,7 @@
             android:exported="false"
             android:process=":web"
             android:theme="@style/ChallengeTheme" />
+        <receiver android:name=".ForgetSites" android:exported="false" android:process=":web" />
         <receiver android:name=".NotificationActions" android:exported="false" />
         <!-- Home-screen widgets (Figma 8.1): they only draw widget_state.json (Widgets.kt). -->
         <receiver android:name=".WidgetReading" android:exported="false" android:label="@string/widget_reading">

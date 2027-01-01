@@ -12,7 +12,7 @@ import '../../theme/paper.dart';
 import '../more/settings_help.dart' show setupFaq, websitesFaq;
 import '../library/shelves.dart' show showShelfNameDialog;
 import 'browse.dart' show SourceLogo, SourcePage;
-import 'links.dart' show openSite;
+import 'links.dart' show openSite, signOut;
 import 'place_pages.dart' show PlaceDetailPage, PlaceLogo, addPlace, reconnectPlace, addFromDrive, driveLine;
 import 'places.dart' show Place, PlaceKind, Places;
 import 'setup_parts.dart';
@@ -923,8 +923,7 @@ class _ExtensionDetailPageState extends State<ExtensionDetailPage> {
               info: true,
               color: Paper.accent,
               onTap: () async {
-                await sourceClearCookies(id: d.id);
-                await setAppPref(key: 'signin.${d.id}', value: '');
+                await signOut(d.id);
                 if (context.mounted) Toast.show(context, 'Cookies cleared for ${d.name}', icon: 'tick');
               },
             ),

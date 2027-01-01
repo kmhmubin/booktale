@@ -2320,11 +2320,11 @@ abstract class AppLocalizations {
   /// **'Open Chapter'**
   String get openChapter;
 
-  /// No description provided for @signInOnceOnTheirPage.
+  /// No description provided for @thisChapterIsLocked.
   ///
   /// In en, this message translates to:
-  /// **'Sign in once on their page to read them here.'**
-  String get signInOnceOnTheirPage;
+  /// **'This Chapter Is Locked'**
+  String get thisChapterIsLocked;
 
   /// No description provided for @youreOffline2.
   ///

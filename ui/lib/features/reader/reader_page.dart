@@ -19,7 +19,7 @@ import '../../src/rust/api/library.dart';
 import '../../src/rust/api/pdf.dart';
 import '../../src/rust/api/stats.dart';
 import '../browse/browse.dart' show openInBrowser, solving;
-import '../browse/links.dart' show needsSignIn, signInTo;
+import '../browse/links.dart' show LockedChapter, needsSignIn, showLockedChapter;
 import '../listen/listen.dart';
 import '../listen/now_playing.dart';
 import '../library/library_page.dart' show BookCover;
@@ -517,13 +517,7 @@ class _ReaderPageState extends State<ReaderPage> with SingleTickerProviderStateM
       if (gen != _gen || !mounted) return false;
       // Already reading: the error page only shows before the first chapter, so say it here.
       if (_ready && needsSignIn(e)) {
-        Toast.show(
-          context,
-          'Chapter ${c + 1} needs you signed in',
-          icon: 'user',
-          action: 'Sign In',
-          undo: () => signInTo(context, id: widget.book.sourceId),
-        );
+        if (await showLockedChapter(context, widget.book.sourceId) && mounted) return _open(c, block, reading: reading);
       } else if (_ready) {
         Toast.show(context, 'Couldn’t load Chapter ${c + 1}: $e', icon: 'alert');
       } else {
@@ -998,7 +992,16 @@ class _ReaderPageState extends State<ReaderPage> with SingleTickerProviderStateM
   }
 
   /// The next online chapter failed (Figma 3.62): say so where it would start, with Try Again.
-  Widget _nextFailed(Palette p, String err) => Column(
+  Widget _nextFailed(Palette p, String err) => needsSignIn(err)
+      ? LockedChapter(
+          key: const Key('reader-next-locked'),
+          sourceId: widget.book.sourceId,
+          onSignedIn: () {
+            setState(() => _nextError = null);
+            _wantNext();
+          },
+        )
+      : Column(
     key: const Key('reader-next-error'),
     children: [
       BtIcon('wifi-off', size: 28, color: p.fg2),
@@ -1757,6 +1760,18 @@ class _ReaderPageState extends State<ReaderPage> with SingleTickerProviderStateM
         backgroundColor: Paper.bg,
         body: error == null
             ? const Center(child: LoadingCat(width: 132))
+            : needsSignIn(error)
+            ? Center(
+                child: LockedChapter(
+                  sourceId: widget.book.sourceId,
+                  onSignedIn: () {
+                    setState(() => _error = null);
+                    _init();
+                  },
+                  link: l10n.close,
+                  onLink: () => Navigator.of(context).pop(),
+                ),
+              )
             : Center(
               child: Padding(
                 padding: const EdgeInsets.all(32),
@@ -1764,29 +1779,17 @@ class _ReaderPageState extends State<ReaderPage> with SingleTickerProviderStateM
                   mainAxisAlignment: MainAxisAlignment.center,
                   children: [
                     Text(
-                      needsSignIn(error) ? 'Sign In to Read' : 'Couldn’t Load This Chapter',
+                      'Couldn’t Load This Chapter',
                       style: Txt.headline,
                       textAlign: TextAlign.center,
                     ),
                     const SizedBox(height: 8),
                     Text(
-                      needsSignIn(error) ? 'This chapter needs your account on the novel’s site.' : error,
+                      error,
                       style: Txt.subhead.copyWith(color: Paper.fg2),
                       textAlign: TextAlign.center,
                     ),
                     const SizedBox(height: 20),
-                    if (needsSignIn(error)) ...[
-                      PillButton(
-                        key: const Key('reader-sign-in'),
-                        label: 'Sign In',
-                        onTap: () async {
-                          if (!await signInTo(context, id: widget.book.sourceId) || !mounted) return;
-                          setState(() => _error = null);
-                          _init();
-                        },
-                      ),
-                      const SizedBox(height: 8),
-                    ],
                     PillButton(
                       key: const Key('reader-retry'),
                       label: l10n.tryAgain,
@@ -1969,7 +1972,7 @@ class _ReaderPageState extends State<ReaderPage> with SingleTickerProviderStateM
                                   if (_nextError case final err?)
                                     SliverPadding(
                                       padding: EdgeInsets.fromLTRB(side, 0, side, insets.bottom + 96),
-                                      sliver: SliverToBoxAdapter(child: _nextFailed(p, err)),
+                                      sliver: SliverToBoxAdapter(child: PaletteScope(palette: p, child: _nextFailed(p, err))),
                                     ),
                                 ],
                               ),
