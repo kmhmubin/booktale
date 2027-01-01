@@ -350,10 +350,10 @@ abstract final class Motion {
   static Duration get slide => motion(500);
   static Duration get slideBack => motion(380);
 
-  /// A book opening out of its cover ([CoverZoom]): [curve] is nine tenths there by 40% of this, the rest is the
-  /// soft landing the user picked.
-  static Duration get lift => motion(800);
-  static Duration get liftBack => motion(650);
+  /// A book opening out of its cover ([CoverZoom]): the cover lifts to a held one's size and grows on from there, in
+  /// one swell: a gentle start, a single peak of speed, a long soft landing.
+  static Duration get lift => motion(900);
+  static Duration get liftBack => motion(750);
 
   /// A menu growing out of its button, on a [pop] spring.
   static Duration get menu => motion(360);
@@ -491,6 +491,9 @@ abstract final class Recede {
   /// Route name for a sheet that previews its changes on the page (reader Appearance, Search): the page holds still.
   static const live = 'live';
 
+  /// The page a book is opening over or closing onto ([ZoomRoute]), drawn from a picture meanwhile.
+  static final _still = ValueNotifier<Route<dynamic>?>(null);
+
   /// The page while it is drawn from a picture: its glass is placed in that, not on the screen.
   static RenderObject? frozen;
 
@@ -582,8 +585,8 @@ class _RecedingState extends State<_Receding> {
   }
 
   @override
-  Widget build(BuildContext context) => ValueListenableBuilder(
-    valueListenable: Recede._now,
+  Widget build(BuildContext context) => ListenableBuilder(
+    listenable: Listenable.merge([Recede._now, Recede._still]),
     child: SnapshotWidget(
       key: _page,
       controller: _still,
@@ -591,14 +594,15 @@ class _RecedingState extends State<_Receding> {
       autoresize: true,
       child: widget.child,
     ),
-    builder: (context, now, child) {
+    builder: (context, child) {
+      final now = Recede._now.value;
       final a = now != null && now.page == widget.route && !MediaQuery.disableAnimationsOf(context) ? now.by : null;
       return AnimatedBuilder(
         animation: a ?? kAlwaysDismissedAnimation,
         child: child,
         builder: (context, child) {
           final t = a?.value ?? 0;
-          _freeze(t > 0 && t < 1);
+          _freeze(t > 0 && t < 1 || Recede._still.value == widget.route);
           // A page that sets its own bar style (the reader) switches it itself, see [Recede.bars].
           return AnnotatedRegion<SystemUiOverlayStyle>(
             value: t > 0.5 ? Recede.bars(barStyle) : barStyle,
@@ -671,6 +675,25 @@ class ZoomRoute<T> extends MaterialPageRoute<T> {
     if (route is! ZoomRoute || !route._lifts) return false;
     route.paper = paper;
     return route.animation!.isAnimating;
+  }
+
+  @override
+  TickerFuture didPush() {
+    final done = super.didPush();
+    if (_lifts) {
+      controller!.addStatusListener(_hold);
+      _hold(controller!.status);
+    }
+    return done;
+  }
+
+  /// The page under is a picture while this one moves: drawn live, glass and all, it cost every third frame.
+  void _hold(AnimationStatus s) => Recede._still.value = s.isAnimating ? lift!.under : null;
+
+  @override
+  void dispose() {
+    if (lift != null && Recede._still.value == lift!.under) Recede._still.value = null; // taken away midway
+    super.dispose();
   }
 
   bool get _lifts => lift != null && !MediaQuery.disableAnimationsOf(navigator!.context);

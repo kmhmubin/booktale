@@ -61,13 +61,68 @@ void main() {
 
     Navigator.of(home).pop();
     await t.pump();
-    for (var i = 0; i < 35; i++) {
+    for (var i = 0; i < 40; i++) {
       await t.pump(const Duration(milliseconds: 16));
     }
     final end = card(t);
     expect((end.topLeft - _from.topLeft).distance + (end.bottomRight - _from.bottomRight).distance, lessThan(8));
     await t.pumpAndSettle();
     expect(find.text('page'), findsNothing);
+  });
+
+  testWidgets('from its held menu it grows on from the lifted cover, and closes into its place', (t) async {
+    await show(t, book: 'B');
+    await t.pumpAndSettle();
+    Navigator.of(home).pop();
+    await t.pumpAndSettle();
+    const held = Rect.fromLTWH(116, 60, 168, 252);
+    Navigator.of(home).push(
+      PageRouteBuilder<void>(
+        opaque: false,
+        pageBuilder: (_, _, _) => Stack(
+          children: [
+            Positioned.fromRect(rect: held, child: const ZoomCover(title: 'A', radius: 14, child: SizedBox.expand())),
+          ],
+        ),
+      ),
+    );
+    await t.pumpAndSettle();
+    Navigator.of(home).pop();
+    Navigator.of(home).push(ZoomRoute<void>(book: 'A', builder: (_) => const Material(child: Text('page'))));
+    await t.pump();
+    await t.pump(const Duration(milliseconds: 16));
+    expect((card(t).center - held.center).distance, lessThan(20));
+    await t.pumpAndSettle();
+    Navigator.of(home).pop();
+    await t.pump();
+    await t.pump(const Duration(milliseconds: 650));
+    expect((card(t).center - _from.center).distance, lessThan(20));
+    await t.pumpAndSettle();
+  });
+
+  testWidgets('the page under is a picture only while the card moves', (t) async {
+    bool still() => t
+        .widget<SnapshotWidget>(
+          find.ancestor(of: find.byKey(const Key('near'), skipOffstage: false), matching: find.byType(SnapshotWidget)).first,
+        )
+        .controller
+        .allowSnapshotting;
+    await show(t);
+    await t.pump(const Duration(milliseconds: 100));
+    expect(still(), isTrue);
+    await t.pumpAndSettle();
+    expect(find.text('page'), findsOneWidget);
+    Navigator.of(home).pop();
+    await t.pump();
+    await t.pump(const Duration(milliseconds: 100));
+    expect(still(), isTrue);
+    await t.pumpAndSettle();
+    expect(still(), isFalse);
+
+    await show(t);
+    await t.pump(const Duration(milliseconds: 100));
+    await t.pumpWidget(const SizedBox()); // the whole app taken away midway
+    expect(t.takeException(), isNull);
   });
 
   testWidgets('turned back halfway', (t) async {

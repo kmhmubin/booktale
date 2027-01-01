@@ -26,9 +26,17 @@ Checked on the test phone 1 Jan: tab content in one frame, lens over about 12 fr
   paper lifts. The page under holds still (`canTransitionFrom` false): the push's 1/3 slide left showed a dark gap.
   Edge swipe back still works and shrinks it with the finger. All 8 places that open a novel use `ZoomRoute`.
 - **Opening a book grows out of its cover** (`CoverZoom`, later on 1 Jan, from a reference the user sent; replaces the
-  fade + scale wherever the tapped cover is on screen): the page is a card that starts as the cover and grows on the
-  `curve` spring (`lift` 800 ms, `liftBack` 650). The cover fills the card, fades to blank paper, and the page comes in
-  on that, the same for a book page and the reader (a first version flew the cover to its place on the book page; the
+  fade + scale wherever the tapped cover is on screen): the page is a card that starts as the cover and grows
+  on (`lift` 900 ms, `liftBack` 750). It starts as a held cover lifts over its menu (the user's wish): same size, shadow
+  (`heldShadow`) and dimmed screen. Lifting and growing are tuned as a pair to one swell of speed (gentle start, one
+  peak, long landing): on two springs the cover leapt off, stalled and sped up again. Each fade eases in and out.
+  Meanwhile the page under is a picture (`Recede._still`): drawn live, every third frame was dropped on the test phone.
+  From the held menu it goes on from the cover lifted there. The cover fills the card, fades to blank paper, and the
+  page comes in on that, for the reader. A book page would be cut off at the
+  card's edge, and blank between two covers: it is a picture in the card that grows from 84% as one with
+  the cover over it (the user: "scale up behind the scene", connected), and the cover
+  goes out of focus (a copy blurred once: a live blur dropped frames) and dissolves into it. Details that load after the
+  opening fade in over 400 ms (a first version flew the cover to its place on the book page; the
   user found it off beside the reader's). Closing plays it back,
   into the cover's place now. `BookCover` registers itself and `ZoomRoute(book:)` finds the one tapped; with none in
   sight the fade + scale stays. Same on desktop. Reduce Motion: fade.

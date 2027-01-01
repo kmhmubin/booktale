@@ -374,13 +374,13 @@ class _LibraryPageState extends State<LibraryPage> {
       context,
       anchor: cover,
       dim: true,
-      previewSize: const Size(168, 252),
+      previewSize: heldCover,
       preview: DecoratedBox(
         decoration: BoxDecoration(
-          borderRadius: BorderRadius.circular(14),
-          boxShadow: const [BoxShadow(color: Color(0x59000000), offset: Offset(0, 16), blurRadius: 40)],
+          borderRadius: BorderRadius.circular(heldRadius),
+          boxShadow: const [heldShadow],
         ),
-        child: BookCover(title: book.title, path: book.coverPath, url: book.coverUrl, radius: 14),
+        child: BookCover(title: book.title, path: book.coverPath, url: book.coverUrl, radius: heldRadius),
       ),
       items: (context) => [
         MenuRow(

@@ -1092,7 +1092,7 @@ Future<T?> showPopover<T>(
               // With a preview (cover menu) both are centred on screen, as in Figma 1.19. Tablets (T1.19): the
               // preview lifts over the held cover and the menu opens beside it.
               final beside = preview != null && isTablet(context);
-              final pv = beside ? _besideRect(anchor, previewSize, box.biggest, pad) : null;
+              final pv = beside ? heldRect(anchor, previewSize, box.biggest, pad) : null;
               final menuLeft = pv != null
                   ? (pv.right + 16 + width <= box.maxWidth - 16 ? pv.right + 16 : pv.left - 16 - width)
                   : preview == null
@@ -1193,8 +1193,13 @@ Widget _menuMotion(BuildContext context, Animation<double>? a, ui.Image? back, A
   );
 }
 
-/// Tablet cover menu: the preview centred on the held cover, kept on screen.
-Rect _besideRect(Rect anchor, Size size, Size screen, EdgeInsets pad) {
+/// A held cover's size and shadow, over its menu or on its way to open ([CoverZoom]).
+const heldCover = Size(168, 252);
+const heldRadius = 14.0;
+const heldShadow = BoxShadow(color: Color(0x59000000), offset: Offset(0, 16), blurRadius: 40);
+
+/// A lifted cover centred on where it lay, kept on screen (the tablet's cover menu, a book opening).
+Rect heldRect(Rect anchor, Size size, Size screen, EdgeInsets pad) {
   final left = (anchor.center.dx - size.width / 2).clamp(16.0, screen.width - size.width - 16);
   final top = (anchor.center.dy - size.height / 2).clamp(pad.top + 8, screen.height - size.height - pad.bottom - 8);
   return Offset(left, top) & size;

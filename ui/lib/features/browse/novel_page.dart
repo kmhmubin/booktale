@@ -54,7 +54,12 @@ class NovelPage extends StatefulWidget {
   State<NovelPage> createState() => _NovelPageState();
 }
 
-class _NovelPageState extends State<NovelPage> {
+class _NovelPageState extends State<NovelPage> with SingleTickerProviderStateMixin {
+  /// Details that come after the page has opened fade in where the cat was.
+  late final _arrive = AnimationController(vsync: this, duration: Motion.drop, value: 1);
+  late final _arriving = CurvedAnimation(parent: _arrive, curve: Curves.easeInOutSine);
+  var _ready = false;
+
   NovelInfo? _info;
   BookItem? _book;
   List<ChapterItem> _chapters = const [];
@@ -140,6 +145,8 @@ class _NovelPageState extends State<NovelPage> {
   void dispose() {
     _autoScroll?.cancel();
     _watch?.cancel();
+    _arriving.dispose();
+    _arrive.dispose();
     _offset.dispose();
     super.dispose();
   }
@@ -1421,6 +1428,10 @@ class _NovelPageState extends State<NovelPage> {
     final tablet = wideTablet(context); // the split needs landscape room; a portrait tablet reads like a phone
     _hp = tablet ? 20 : 16;
     final loaded = !(_error != null && _book == null) && !(info == null && _book == null);
+    if (loaded && !_ready) {
+      _ready = true;
+      if (_slide?.isCompleted ?? false) _arrive.forward(from: 0);
+    }
     // Cover, title, actions, synopsis, tags: above the chapters on phones, the left column on tablets (Figma T2.1).
     final header = <Widget>[
       _Header(
@@ -1523,6 +1534,9 @@ class _NovelPageState extends State<NovelPage> {
         ],
       ],
     ];
+    for (var i = 1; i < header.length; i++) {
+      header[i] = FadeTransition(opacity: _arriving, child: header[i]);
+    }
     // Chapters / Notes / Similar and the chapter tools.
     final similar = appPref(key: 'novel.similar') == 'on';
     List<Widget> tools(int tab, Widget Function(Widget) still) => [
@@ -1731,7 +1745,7 @@ class _NovelPageState extends State<NovelPage> {
               ),
               SliverPadding(
                 padding: EdgeInsets.symmetric(horizontal: _hp),
-                sliver: SliverList.list(children: tools(tab, still)),
+                sliver: SliverFadeTransition(opacity: _arriving, sliver: SliverList.list(children: tools(tab, still))),
               ),
               if (tab == 1 && _book != null)
                 SliverPadding(
@@ -1745,44 +1759,47 @@ class _NovelPageState extends State<NovelPage> {
                 SliverPadding(
                   key: _listTop,
                   padding: EdgeInsets.fromLTRB(_hp, 0, _hp, pad.bottom + (_sel != null ? 140 : 40)),
-                  sliver: SliverFixedExtentList.builder(
-                    itemCount: visible.length,
-                    itemExtent: 60,
-                    itemBuilder: (context, n) {
-                      final i = visible[n];
-                      final c = _chapters[i];
-                      final row = _ChapterRow(
-                        key: Key('chapter-$i'),
-                        chapter: c,
-                        numbersOnly: _numbersOnly,
-                        current: i == reading,
-                        checked: _sel?.contains(c.id),
-                        onTap: () => _sel == null ? _read(i) : _toggle(c),
-                        onHold: (r) => _sel == null ? _chapterMenu(c, r) : _selectMenu(n, visible, r),
-                        onRangeStart: (y) => _rangeStart(n, y, add: !_sel!.contains(c.id)),
-                        onRangeMove: _rangeMove,
-                        onRangeEnd: _rangeEnd,
-                        bare: _scrub,
-                      );
-                      if (_sel != null || _scrub) return row;
-                      // Swipe Actions (Figma 2.22): right for Download (or Bookmark once downloaded), left for Read.
-                      return Swipe(
-                        id: 'novel-chapter-${c.id}',
-                        start: c.downloaded
-                            ? SwipeAction(
-                                c.bookmarked ? 'Unmark' : 'Bookmark',
-                                'bookmark',
-                                () => _bookmark([c], !c.bookmarked),
-                              )
-                            : SwipeAction('Download', 'download', () => _download([c]), dark: true),
-                        end: SwipeAction(
-                          c.isRead ? 'Unread' : 'Read',
-                          c.isRead ? 'eye' : 'tick',
-                          () => _mark([c], !c.isRead),
-                        ),
-                        child: row,
-                      );
-                    },
+                  sliver: SliverFadeTransition(
+                    opacity: _arriving,
+                    sliver: SliverFixedExtentList.builder(
+                      itemCount: visible.length,
+                      itemExtent: 60,
+                      itemBuilder: (context, n) {
+                        final i = visible[n];
+                        final c = _chapters[i];
+                        final row = _ChapterRow(
+                          key: Key('chapter-$i'),
+                          chapter: c,
+                          numbersOnly: _numbersOnly,
+                          current: i == reading,
+                          checked: _sel?.contains(c.id),
+                          onTap: () => _sel == null ? _read(i) : _toggle(c),
+                          onHold: (r) => _sel == null ? _chapterMenu(c, r) : _selectMenu(n, visible, r),
+                          onRangeStart: (y) => _rangeStart(n, y, add: !_sel!.contains(c.id)),
+                          onRangeMove: _rangeMove,
+                          onRangeEnd: _rangeEnd,
+                          bare: _scrub,
+                        );
+                        if (_sel != null || _scrub) return row;
+                        // Swipe Actions (Figma 2.22): right for Download (or Bookmark once downloaded), left for Read.
+                        return Swipe(
+                          id: 'novel-chapter-${c.id}',
+                          start: c.downloaded
+                              ? SwipeAction(
+                                  c.bookmarked ? 'Unmark' : 'Bookmark',
+                                  'bookmark',
+                                  () => _bookmark([c], !c.bookmarked),
+                                )
+                              : SwipeAction('Download', 'download', () => _download([c]), dark: true),
+                          end: SwipeAction(
+                            c.isRead ? 'Unread' : 'Read',
+                            c.isRead ? 'eye' : 'tick',
+                            () => _mark([c], !c.isRead),
+                          ),
+                          child: row,
+                        );
+                      },
+                    ),
                   ),
                 ),
               if (tab == 0 && _restFailed && _sel == null)
@@ -2072,41 +2089,53 @@ class _Header extends StatelessWidget {
                 ),
               ),
             ),
-            if (author != null) ...[
-              const SizedBox(height: 6),
-              Builder(
-                builder: (b) => GestureDetector(
-                  key: const Key('novel-author'),
-                  onLongPress: () {
-                    final r = rectOf(b); // room for the 14 pt person icon on the left (Figma 2.7)
-                    onAuthorHold(Rect.fromLTRB(r.left - 28, r.top - 5, r.right + 10, r.bottom + 5));
-                  },
-                  child: Text(author!, style: Txt.footnote, maxLines: 2, overflow: TextOverflow.ellipsis),
-                ),
-              ),
-            ],
-            if (status != null || rating != null) ...[
-              const SizedBox(height: 6),
-              Row(
+            animatedSize(
+              // At once while the page is still opening: it is drawn from one picture.
+              duration: Motion.page == Duration.zero || (ModalRoute.of(context)?.animation?.isCompleted ?? true)
+                  ? Motion.page
+                  : const Duration(milliseconds: 1),
+              alignment: Alignment.topLeft,
+              child: Column(
+                crossAxisAlignment: CrossAxisAlignment.start,
                 children: [
-                  if (status != null) Text(status!, style: Txt.footnote),
-                  if (status != null && rating != null) Text(' · ', style: Txt.footnote),
-                  if (rating != null)
-                    GestureDetector(
-                      key: const Key('novel-rating'),
-                      behavior: HitTestBehavior.opaque,
-                      onTap: onRating,
-                      child: Row(
-                        children: [
-                          BtIcon('star', size: 13, color: Paper.fg2),
-                          const SizedBox(width: 3),
-                          Text(ratingText(rating!), style: Txt.footnote),
-                        ],
+                  if (author != null) ...[
+                    const SizedBox(height: 6),
+                    Builder(
+                      builder: (b) => GestureDetector(
+                        key: const Key('novel-author'),
+                        onLongPress: () {
+                          final r = rectOf(b); // room for the 14 pt person icon on the left (Figma 2.7)
+                          onAuthorHold(Rect.fromLTRB(r.left - 28, r.top - 5, r.right + 10, r.bottom + 5));
+                        },
+                        child: Text(author!, style: Txt.footnote, maxLines: 2, overflow: TextOverflow.ellipsis),
                       ),
                     ),
+                  ],
+                  if (status != null || rating != null) ...[
+                    const SizedBox(height: 6),
+                    Row(
+                      children: [
+                        if (status != null) Text(status!, style: Txt.footnote),
+                        if (status != null && rating != null) Text(' · ', style: Txt.footnote),
+                        if (rating != null)
+                          GestureDetector(
+                            key: const Key('novel-rating'),
+                            behavior: HitTestBehavior.opaque,
+                            onTap: onRating,
+                            child: Row(
+                              children: [
+                                BtIcon('star', size: 13, color: Paper.fg2),
+                                const SizedBox(width: 3),
+                                Text(ratingText(rating!), style: Txt.footnote),
+                              ],
+                            ),
+                          ),
+                      ],
+                    ),
+                  ],
                 ],
               ),
-            ],
+            ),
             const SizedBox(height: 10),
             Row(
               children: [
