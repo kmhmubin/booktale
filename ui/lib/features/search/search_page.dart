@@ -309,61 +309,70 @@ class _SearchPageState extends State<SearchPage> {
   @override
   Widget build(BuildContext context) {
     final pad = MediaQuery.paddingOf(context);
+    void close() => widget.onClose == null ? Navigator.of(context).pop() : widget.onClose!();
+    final empty = _field.text.isEmpty;
     final field = Glass(
-                    radius: 28,
-                    child: SizedBox(
-                      height: 56,
-                      child: Row(
-                        children: [
-                          const SizedBox(width: 18),
-                          BtIcon('search', size: 20, color: Paper.fg2),
-                          const SizedBox(width: 10),
-                          Expanded(
-                            child: TextField(
-                              key: const Key('search-field'),
-                              controller: _field,
-                              focusNode: _focus,
-                              autofocus: true,
-                              textInputAction: TextInputAction.search,
-                              style: Txt.body,
-                              cursorColor: Paper.accent,
-                              decoration: InputDecoration.collapsed(
-                                hintText: l10n.novelsAuthors,
-                                hintStyle: Txt.body.copyWith(color: Paper.fg2),
-                              ),
-                              onChanged: _typed,
-                              onSubmitted: _search,
-                            ),
+      radius: 28,
+      child: SizedBox(
+        height: 56,
+        child: Row(
+          children: [
+            if (_installed.isNotEmpty)
+              _scopeButton()
+            else
+              Padding(
+                padding: const EdgeInsets.only(left: 18, right: 10),
+                child: BtIcon('search', size: 20, color: Paper.fg2),
+              ),
+            Expanded(
+              child: TextField(
+                key: const Key('search-field'),
+                controller: _field,
+                focusNode: _focus,
+                autofocus: true,
+                textInputAction: TextInputAction.search,
+                style: Txt.body,
+                cursorColor: Paper.accent,
+                decoration: InputDecoration(
+                  isCollapsed: true,
+                  border: InputBorder.none,
+                  hintText: _hint,
+                  hintMaxLines: 1,
+                  hintStyle: Txt.body.copyWith(color: Paper.fg2),
+                ),
+                onChanged: _typed,
+                onSubmitted: _search,
+              ),
+            ),
+            // One ✕: it clears what is typed, filled and small; with nothing typed it closes Search.
+            Semantics(
+              button: true,
+              label: empty ? l10n.close : l10n.clear,
+              child: Pressable(
+                key: Key(empty ? 'search-close' : 'search-clear'),
+                onTap: empty ? close : _clearQuery,
+                child: SizedBox.square(
+                  dimension: 56,
+                  child: fadeSwap(
+                    empty,
+                    empty
+                        ? BtIcon('close', size: 20, color: Paper.fg)
+                        : Container(
+                            width: 22,
+                            height: 22,
+                            alignment: Alignment.center,
+                            decoration: BoxDecoration(color: Paper.fg2, shape: BoxShape.circle),
+                            child: BtIcon('close', size: 12, color: Paper.bg),
                           ),
-                          if (_field.text.isNotEmpty)
-                            GestureDetector(
-                              key: const Key('search-clear'),
-                              behavior: HitTestBehavior.opaque,
-                              onTap: _clearQuery,
-                              // Filled and small: the button beside the field, also an ✕, closes Search.
-                              child: Semantics(
-                                button: true,
-                                label: l10n.clear,
-                                child: SizedBox.square(
-                                  dimension: 44,
-                                  child: Center(
-                                    child: Container(
-                                      width: 20,
-                                      height: 20,
-                                      alignment: Alignment.center,
-                                      decoration: BoxDecoration(color: Paper.fg2, shape: BoxShape.circle),
-                                      child: BtIcon('close', size: 12, color: Paper.bg),
-                                    ),
-                                  ),
-                                ),
-                              ),
-                            ),
-                          if (_installed.isNotEmpty) _scopeButton(),
-                          SizedBox(width: _installed.isEmpty ? 6 : 10),
-                        ],
-                      ),
-                    ),
-                  );
+                    alignment: Alignment.center,
+                  ),
+                ),
+              ),
+            ),
+          ],
+        ),
+      ),
+    );
     final body = _typing
         ? _suggestions()
         : _query == null
@@ -382,19 +391,7 @@ class _SearchPageState extends State<SearchPage> {
             children: [
               _title(),
               const SizedBox(height: 12),
-              Row(
-                children: [
-                  Expanded(child: field),
-                  const SizedBox(width: 10),
-                  GlassButton(
-                    key: const Key('search-close'),
-                    icon: 'close',
-                    label: l10n.close,
-                    size: 56,
-                    onTap: widget.onClose!,
-                  ),
-                ],
-              ),
+              field,
               const SizedBox(height: 8),
               ...body,
             ],
@@ -414,19 +411,7 @@ class _SearchPageState extends State<SearchPage> {
             left: 16,
             right: 16,
             bottom: MediaQuery.viewInsetsOf(context).bottom > 0 ? 12 : pad.bottom + 24,
-            child: Row(
-              children: [
-                Expanded(child: field),
-                const SizedBox(width: 10),
-                GlassButton(
-                  key: const Key('search-close'),
-                  icon: 'close',
-                  label: l10n.close,
-                  size: 56,
-                  onTap: () => Navigator.of(context).pop(),
-                ),
-              ],
-            ),
+            child: field,
           ),
         ],
       ),
@@ -449,50 +434,46 @@ class _SearchPageState extends State<SearchPage> {
     ),
   );
 
-  /// Where Search looks, in the field by the thumb. Only its icon beside typed words, which need the room.
+  /// The field says where it looks, until something is typed.
+  String get _hint => switch (_scope) {
+    _ when _installed.isEmpty => l10n.searchHintLibrary,
+    null => l10n.searchHintAll,
+    final s when s.isEmpty => l10n.searchHintLibrary,
+    final s when s.length == 1 => l10n.searchHintSource(_installed.firstWhere((i) => i.id == s.first).name),
+    final s => l10n.searchHintSources(s.length),
+  };
+
+  /// Where Search looks, at the start of the field; the hint beside it says it in words.
   Widget _scopeButton() {
     final scope = _scope;
-    final label = switch (scope) {
-      null => l10n.searchAll,
-      final s when s.isEmpty => l10n.searchLibraryShort,
-      final s => '${s.length}', // how many sources: the hint needs the room
-    };
     return Builder(
       builder: (b) => Semantics(
         button: true,
-        label: scope?.isNotEmpty ?? false ? 'Search in $label sources' : 'Search in $label',
+        label: 'Where to search: $_hint',
         excludeSemantics: true,
         child: Pressable(
           key: const Key('search-in'),
           onTap: () => _pickScope(rectOf(b)),
-          child: SizedBox(
-            height: 56,
-            child: Center(
-              widthFactor: 1,
-              child: Container(
-                height: 36,
-                padding: const EdgeInsets.symmetric(horizontal: 10),
-                decoration: BoxDecoration(color: Paper.accentTint, borderRadius: BorderRadius.circular(18)),
-                child: animatedSize(
-                  duration: Motion.quick,
-                  alignment: Alignment.centerRight,
-                  child: Row(
-                    mainAxisSize: MainAxisSize.min,
-                    children: [
-                      BtIcon(
-                        scope == null ? 'globe' : (scope.isEmpty ? 'library' : 'browse'),
-                        size: 17,
-                        color: Paper.accent,
-                      ),
-                      if (_field.text.isEmpty) ...[
-                        const SizedBox(width: 5),
-                        Text(label, style: Txt.subhead.copyWith(color: Paper.accent)),
-                      ],
-                      const SizedBox(width: 4),
-                      BtIcon('chev-down', size: 12, color: Paper.accent),
-                    ],
-                  ),
-                ),
+          child: Padding(
+            padding: const EdgeInsets.fromLTRB(10, 10, 12, 10),
+            child: Container(
+              height: 36,
+              padding: const EdgeInsets.symmetric(horizontal: 10),
+              decoration: BoxDecoration(color: Paper.accentTint, borderRadius: BorderRadius.circular(18)),
+              child: Row(
+                mainAxisSize: MainAxisSize.min,
+                children: [
+                  if (scope != null && scope.length == 1)
+                    SourceLogo(scope.first, _installed.firstWhere((i) => i.id == scope.first).name, size: 20)
+                  else
+                    BtIcon(
+                      scope == null ? 'globe' : (scope.isEmpty ? 'library' : 'browse'),
+                      size: 20,
+                      color: Paper.accent,
+                    ),
+                  const SizedBox(width: 4),
+                  BtIcon('chev-down', size: 12, color: Paper.accent),
+                ],
               ),
             ),
           ),

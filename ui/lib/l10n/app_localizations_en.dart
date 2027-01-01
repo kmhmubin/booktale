@@ -1290,13 +1290,29 @@ class AppLocalizationsEn extends AppLocalizations {
   String get on => 'On';
 
   @override
-  String get searchAll => 'All';
+  String get searchAll => 'Everywhere';
 
   @override
   String get searchMyLibrary => 'My Library';
 
   @override
   String get searchLibraryShort => 'Library';
+
+  @override
+  String get searchHintAll => 'Search everywhere';
+
+  @override
+  String get searchHintLibrary => 'Search my library';
+
+  @override
+  String searchHintSource(String name) {
+    return 'Search $name';
+  }
+
+  @override
+  String searchHintSources(int count) {
+    return 'Search $count sources';
+  }
 
   @override
   String get suggested => 'Suggested';

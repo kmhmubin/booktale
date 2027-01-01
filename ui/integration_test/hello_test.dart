@@ -671,6 +671,8 @@ void main() {
     await tester.tap(find.byKey(const Key('source-find')));
     await until(find.byKey(const Key('search-field')));
     expect(tester.widget<TextField>(find.byKey(const Key('search-field'))).controller!.text, isNotEmpty);
+    await tester.tap(find.byKey(const Key('search-clear')));
+    await tester.pumpAndSettle();
     await tester.tap(find.byKey(const Key('search-close')));
     await tester.pumpAndSettle();
 

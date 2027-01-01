@@ -2569,7 +2569,7 @@ abstract class AppLocalizations {
   /// No description provided for @searchAll.
   ///
   /// In en, this message translates to:
-  /// **'All'**
+  /// **'Everywhere'**
   String get searchAll;
 
   /// No description provided for @searchMyLibrary.
@@ -2583,6 +2583,30 @@ abstract class AppLocalizations {
   /// In en, this message translates to:
   /// **'Library'**
   String get searchLibraryShort;
+
+  /// No description provided for @searchHintAll.
+  ///
+  /// In en, this message translates to:
+  /// **'Search everywhere'**
+  String get searchHintAll;
+
+  /// No description provided for @searchHintLibrary.
+  ///
+  /// In en, this message translates to:
+  /// **'Search my library'**
+  String get searchHintLibrary;
+
+  /// No description provided for @searchHintSource.
+  ///
+  /// In en, this message translates to:
+  /// **'Search {name}'**
+  String searchHintSource(String name);
+
+  /// No description provided for @searchHintSources.
+  ///
+  /// In en, this message translates to:
+  /// **'Search {count} sources'**
+  String searchHintSources(int count);
 
   /// No description provided for @suggested.
   ///
