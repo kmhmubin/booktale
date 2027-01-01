@@ -45,12 +45,20 @@ import 'spines.dart' show Spines;
 final libraryChanged = ValueNotifier(0);
 
 /// Add Books: pick book files and add them, saying how each went. [onStart]: some were picked.
-Future<void> pickBookFiles(BuildContext context, {required VoidCallback onStart}) async {
-  final files = await FilePicker.pickFiles(); // any file: Android greys out kinds it doesn't know (FB2, DjVu, AZW3)
-  if (files.isEmpty) return;
-  if (context.mounted) onStart();
-  if (context.mounted) await addPickedFiles(context, [for (final f in files) (name: f.name, path: f.xFile.path)]);
+Future<bool> pickBookFiles(BuildContext context, {required VoidCallback onStart}) async {
+  final files = pickBooksForTest != null
+      ? await pickBooksForTest!()
+      // Any file: Android greys out kinds it doesn't know (FB2, DjVu, AZW3).
+      : [for (final f in await FilePicker.pickFiles()) (name: f.name, path: f.xFile.path)];
+  if (files.isEmpty || !context.mounted) return false;
+  onStart();
+  await addPickedFiles(context, files);
+  return true;
 }
+
+/// Test hook: the files the system picker would return.
+@visibleForTesting
+Future<List<({String name, String path})>> Function()? pickBooksForTest;
 
 /// Adds [files] to the library, saying how each went.
 Future<void> addPickedFiles(BuildContext context, List<({String name, String path})> files) async {
@@ -1317,9 +1325,12 @@ class BookCover extends StatelessWidget {
 
 /// Cover for books without artwork: the title in Newsreader on a tone picked from the title.
 class TextCover extends StatelessWidget {
-  const TextCover({super.key, required this.title});
+  const TextCover({super.key, required this.title, this.top = false});
 
   final String title;
+
+  /// The title at the top, where the bottom is out of sight.
+  final bool top;
 
   @override
   Widget build(BuildContext context) {
@@ -1332,7 +1343,7 @@ class TextCover extends StatelessWidget {
             : Padding(
                 padding: const EdgeInsets.all(10),
                 child: Align(
-                  alignment: Alignment.bottomLeft,
+                  alignment: top ? Alignment.topLeft : Alignment.bottomLeft,
                   child: Text(
                     title,
                     maxLines: 4,

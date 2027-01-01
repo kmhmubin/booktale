@@ -1,7 +1,10 @@
+import 'dart:io';
+
 import 'package:material_ui/material_ui.dart';
 
 import '../../theme/components.dart';
 import '../../theme/paper.dart';
+import '../library/library_page.dart' show TextCover;
 
 /// A page of the first launch: a bar with Back, how far along it is and a way past; what it says, which scrolls when it
 /// must; and its buttons. On a tablet and a computer all of it is a column, except a [wide] page's own slivers.
@@ -158,11 +161,11 @@ class StepLink extends StatelessWidget {
 
 /// A page's title and the lines under it.
 class StepWords extends StatelessWidget {
-  const StepWords(this.title, {super.key, this.text, this.centre = false});
+  const StepWords(this.title, {super.key, this.text, this.centre = false, this.large = false});
 
   final String title;
   final String? text;
-  final bool centre;
+  final bool centre, large;
 
   @override
   Widget build(BuildContext context) {
@@ -172,7 +175,7 @@ class StepWords extends StatelessWidget {
       children: [
         Semantics(
           header: true,
-          child: Text(title, textAlign: align, style: Txt.largeTitle.copyWith(fontSize: 28, height: 34 / 28)),
+          child: Text(title, textAlign: align, style: large ? Txt.largeTitle.copyWith(fontSize: 34, height: 40 / 34) : Txt.largeTitle.copyWith(fontSize: 28, height: 34 / 28)),
         ),
         if (text != null) ...[
           const SizedBox(height: 10),
@@ -181,4 +184,86 @@ class StepWords extends StatelessWidget {
       ],
     );
   }
+}
+
+/// Folders of books are for Android and computers; an iPhone hands over files one by one.
+bool get canPickFolder => !Platform.isIOS;
+
+/// Choose Folder and Choose Files Instead, or the files alone where there are no folders. [busy]: files are being added.
+List<Widget> folderButtons({required bool busy, required VoidCallback onFolder, required VoidCallback onFiles}) => [
+  if (canPickFolder) PillButton(key: const Key('ob-next'), label: 'Choose Folder', height: 52, onTap: busy ? null : onFolder),
+  if (canPickFolder)
+    SoftButton(key: const Key('ob-files'), label: busy ? 'Adding Your Books' : 'Choose Files Instead', onTap: busy ? null : onFiles)
+  else
+    PillButton(key: const Key('ob-files'), label: busy ? 'Adding Your Books' : 'Choose Files', height: 52, onTap: busy ? null : onFiles),
+];
+
+/// A folder with books looking out of it.
+class FolderArt extends StatelessWidget {
+  const FolderArt({super.key});
+
+  @override
+  Widget build(BuildContext context) {
+    Widget book(String title, double left, double top, double turn) => Positioned(
+      left: left,
+      top: top,
+      width: 88,
+      height: 120,
+      child: Transform.rotate(
+        angle: turn,
+        child: DecoratedBox(
+          decoration: BoxDecoration(borderRadius: BorderRadius.circular(6), boxShadow: Paper.coverShadow),
+          child: ClipRRect(
+            borderRadius: BorderRadius.circular(6),
+            child: MediaQuery.withNoTextScaling(child: TextCover(title: title, top: true)),
+          ),
+        ),
+      ),
+    );
+    return ExcludeSemantics(
+      child: Center(
+        child: Container(
+          width: 220,
+          height: 216,
+          margin: const EdgeInsets.only(top: 20),
+          child: Stack(
+            clipBehavior: Clip.none,
+            children: [
+              Positioned(left: 10, top: 36, child: _piece(92, 60, const Color(0xFFB9693F), 14)),
+              Positioned(left: 10, right: 10, top: 52, bottom: 0, child: _piece(null, null, const Color(0xFFB9693F), 18)),
+              book('Harbor of Bells', 22, 22, -0.14),
+              book('Cloud Kitchen', 110, 24, 0.16),
+              book('Hollow Star', 66, 0, 0),
+              Positioned(
+                left: 0,
+                right: 0,
+                top: 104,
+                bottom: 0,
+                child: Container(
+                  decoration: const BoxDecoration(
+                    borderRadius: BorderRadius.vertical(top: Radius.circular(16), bottom: Radius.circular(22)),
+                    gradient: LinearGradient(
+                      begin: Alignment.topCenter,
+                      end: Alignment.bottomCenter,
+                      colors: [Color(0xFFDB9467), Color(0xFFCC7F52)],
+                    ),
+                    boxShadow: [
+                      BoxShadow(color: Color(0x403C1E0A), blurRadius: 14, offset: Offset(0, -4), spreadRadius: -6),
+                      BoxShadow(color: Color(0x553C1E0A), blurRadius: 24, offset: Offset(0, 16), spreadRadius: -14),
+                    ],
+                  ),
+                ),
+              ),
+            ],
+          ),
+        ),
+      ),
+    );
+  }
+
+  static Widget _piece(double? w, double? h, Color color, double r) => Container(
+    width: w,
+    height: h,
+    decoration: BoxDecoration(color: color, borderRadius: BorderRadius.circular(r)),
+  );
 }

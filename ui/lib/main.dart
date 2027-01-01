@@ -7,6 +7,7 @@ import 'package:material_ui/material_ui.dart';
 import 'package:path_provider/path_provider.dart';
 
 import 'features/listen/cloud_voices.dart' show dropRemovedServices;
+import 'features/library/folder_books.dart';
 import 'features/more/booktale_folder.dart' show bringLocalBooks, startLogging;
 import 'features/more/settings_extras.dart' show AppLockGate, ErrorScreen, bundledLicenses, syncAppIcon;
 import 'features/onboarding/onboarding.dart';
@@ -41,7 +42,7 @@ Future<void> _start() async {
   startLogging();
   bringLocalBooks();
   await dropRemovedServices();
-  _onboard.value = await needsOnboarding();
+  _onboard.value = FolderBooks.quiet = await needsOnboarding();
   if (_onboard.value) await setAppPref(key: 'whats-new-seen', value: appVersion); // fresh install: nothing new to show
   appLook.load();
   await loadLiquid();
@@ -113,11 +114,12 @@ class BooktaleApp extends StatelessWidget {
                     builder: (context, on, _) => on
                         ? Onboarding(
                             onDone: ({restored = false}) {
-                              _onboard.value = false;
+                              _onboard.value = FolderBooks.quiet = false;
                               if (restored) {
                                 appLook.load();
                                 _generation.value++;
                               }
+                              FolderBooks.tell(context); // the books added meanwhile
                             },
                           )
                         : const SizedBox.shrink(),

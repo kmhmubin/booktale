@@ -5,7 +5,7 @@ import '../../main.dart' show restartApp;
 import '../../src/rust/api/backup.dart';
 import '../../theme/components.dart';
 import '../../theme/paper.dart';
-import '../onboarding/onboarding.dart' show showBringHow;
+import '../onboarding/bring.dart';
 import 'import_backup.dart';
 import 'settings_extras.dart' show showPlainSheet;
 import 'settings_pages.dart' show SwitchRow;
