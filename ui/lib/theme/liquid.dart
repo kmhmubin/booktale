@@ -520,10 +520,16 @@ class _FadeStackState extends State<FadeStack> with SingleTickerProviderStateMix
     Widget tab(int i) {
       final shown = i == widget.index, leaving = i == _from;
       final c = widget.children[i];
-      return Visibility.maintain(
+      // Hidden, it keeps its state but isn't read aloud and nothing in it moves.
+      return Visibility(
         key: ValueKey(i),
         visible: shown || leaving,
-        child: IgnorePointer(
+        maintainState: true,
+        maintainAnimation: true,
+        maintainSize: true,
+        child: TickerMode(
+          enabled: shown || leaving,
+          child: IgnorePointer(
           ignoring: !shown,
           child: AnimatedBuilder(
             animation: _a,
@@ -542,6 +548,7 @@ class _FadeStackState extends State<FadeStack> with SingleTickerProviderStateMix
                     child: c!,
                   ),
                   ),
+          ),
           ),
         ),
       );

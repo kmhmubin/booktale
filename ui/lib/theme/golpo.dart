@@ -47,14 +47,27 @@ class _GolpoState extends State<Golpo> with TickerProviderStateMixin {
     if (still) {
       _shown = true;
       (_life..stop()).value = GolpoPainter.stillAt;
-    } else if (!_life.isAnimating) {
-      _life.repeat();
+    } else if (!_seen(context)) {
+      // Here, not by a TickerMode below: that only reaches the widgets under it, and these tickers are this state's. A
+      // kitten in a hidden tab kept the whole app drawing.
+      _life.stop();
+    } else {
+      _play();
     }
     if (_shown || !Visibility.of(context)) return;
     // One frame unseen first, so there is something to fade in from.
     WidgetsBinding.instance.addPostFrameCallback((_) {
       if (mounted) setState(() => _shown = true);
     });
+  }
+
+  /// Not in a hidden tab, nor under a page pushed on top.
+  static bool _seen(BuildContext context) => Visibility.of(context) && ModalRoute.isCurrentOf(context) != false;
+
+  /// Three rounds, then it sits still, where it began: drawing 60 times a second for a page left open empties the
+  /// battery. A tap, or coming back to the page, starts it again.
+  void _play() {
+    if (!_life.isAnimating) _life.repeat(count: 3);
   }
 
   @override
@@ -71,7 +84,12 @@ class _GolpoState extends State<Golpo> with TickerProviderStateMixin {
     return ExcludeSemantics(
       child: GestureDetector(
         behavior: HitTestBehavior.translucent,
-        onTap: still ? null : () => _hop.forward(from: 0),
+        onTap: still
+            ? null
+            : () {
+                _hop.forward(from: 0);
+                _play();
+              },
         child: AnimatedScale(
           scale: _shown ? 1 : 0.94,
           duration: Duration(milliseconds: still ? 0 : 320),
@@ -79,20 +97,16 @@ class _GolpoState extends State<Golpo> with TickerProviderStateMixin {
           child: AnimatedOpacity(
             opacity: _shown ? 1 : 0,
             duration: Duration(milliseconds: still ? 0 : 280),
-            // Nothing moves under a page pushed on top or in a hidden tab.
-            child: TickerMode(
-              enabled: Visibility.of(context) && ModalRoute.isCurrentOf(context) != false,
-              child: RepaintBoundary(
-                child: CustomPaint(
-                  size: Size.square(widget.size),
-                  painter: GolpoPainter(
-                    widget.pose,
-                    _life,
-                    _hop,
-                    circle: widget.circle
-                        ? p.accent.withValues(alpha: p.fg.computeLuminance() > 0.5 ? 0.16 : 0.12)
-                        : null,
-                  ),
+            child: RepaintBoundary(
+              child: CustomPaint(
+                size: Size.square(widget.size),
+                painter: GolpoPainter(
+                  widget.pose,
+                  _life,
+                  _hop,
+                  circle: widget.circle
+                      ? p.accent.withValues(alpha: p.fg.computeLuminance() > 0.5 ? 0.16 : 0.12)
+                      : null,
                 ),
               ),
             ),
