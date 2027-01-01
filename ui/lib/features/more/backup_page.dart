@@ -6,6 +6,7 @@ import '../../src/rust/api/backup.dart';
 import '../../theme/components.dart';
 import '../../theme/paper.dart';
 import '../../src/rust/api/found.dart' show missingCount;
+import '../browse/places.dart' show grouped;
 import '../onboarding/bring.dart';
 import '../onboarding/restore.dart' show BringBooksBack;
 import 'import_backup.dart';
@@ -45,7 +46,7 @@ class _BackupPageState extends State<BackupPage> {
     setState(() => _busy = true);
     try {
       final n = await backupNow();
-      if (mounted) Toast.show(context, 'Backed up · ${_novels(n)}', icon: 'check-circle', done: true);
+      if (mounted) Toast.show(context, 'Backed up · ${_books(n)}', icon: 'check-circle', done: true);
     } catch (e) {
       if (mounted) Toast.show(context, 'Couldn’t back up. $e', icon: 'alert');
     }
@@ -94,7 +95,7 @@ class _BackupPageState extends State<BackupPage> {
               ),
             ],
           ),
-          pageNote('Saves your library, progress and notes, but not downloads.'),
+          pageNote('Saves your library, progress and notes, but not book files or downloads.'),
           pageHead('Import'),
           Panel(
             indent: 16,
@@ -281,7 +282,7 @@ Future<String?> showSyncSheet(BuildContext context) async {
   );
 }
 
-String _novels(int n) => n == 1 ? '1 novel' : '$n novels';
+String _books(int n) => '${grouped(n)} book${n == 1 ? '' : 's'}';
 
 /// "Today, 9:12 AM", "Yesterday, 9:10 AM", "26 Nov, 9:08 AM" (Figma 7.36).
 String backupWhen(BuildContext context, int at) {
@@ -323,7 +324,7 @@ Future<void> showRestoreSheet(BuildContext context) async {
               MenuRow(
                 key: Key('restore-${b.at}'),
                 label: backupWhen(context, b.at.toInt()),
-                detail: '${_novels(b.novels)} · ${_size(b.bytes)}',
+                detail: '${_books(b.novels)} · ${_size(b.bytes)}',
                 trailing: b == picked ? BtIcon('tick', size: 18, color: Paper.accent) : null,
                 onTap: () => setState(() => picked = b),
               ),
@@ -361,7 +362,7 @@ Future<void> _restore(BuildContext context, String path) async {
     builder: (context) => BtAlert(
       title: 'Replace Your Library?',
       message:
-          'This backup takes the place of the novels, progress and notes on this device. You can’t undo this.',
+          'This backup takes the place of the books, progress and notes on this device. You can’t undo this.',
       action: 'Replace',
       actionKey: const Key('restore-replace'),
       onAction: () => Navigator.of(context).pop(true),
@@ -373,7 +374,7 @@ Future<void> _restore(BuildContext context, String path) async {
     final missing = await missingCount().catchError((_) => 0);
     if (!context.mounted) return;
     final nav = Navigator.of(context, rootNavigator: true);
-    restartApp(context, 'Library restored · ${_novels(n)}');
+    restartApp(context, 'Library restored · ${_books(n)}');
     // The backup doesn't carry the files of their own books.
     if (missing > 0) {
       nav.push(MaterialPageRoute<void>(builder: (_) => BringBooksBack(onDone: nav.pop))).ignore();

@@ -90,6 +90,7 @@ Logs) is made inside the one picked, and backups go there. New: the picked folde
 - The ticked list is saved first, so if the app is closed the rest are added at the next start.
 - Nothing stops for a question. A PDF with a password, a damaged file or a book with copy protection is passed over,
   and one message at the end says so: "Added 31 books. 1 couldn't be added." with the reasons in the log.
+- Books are added Z to A, so the shelf, newest first, starts with A.
 - TXT is split the automatic way, as in Booktale/Local.
 
 **New books later**
@@ -109,8 +110,10 @@ Logs) is made inside the one picked, and backups go there. New: the picked folde
   there opens page 3 first. Someone who picks their first folder in Settings gets page 3 too, and the switch on.
 - Changing the folder in Settings keeps the switch as it is; if on, page 3 opens for the new folder.
 
-Android 11 and later are expected to refuse the whole storage and the Downloads folder itself. To be checked on the
-test phone. If so, page 2 stays as designed and Choose Files covers those people.
+Checked on the test phone (Android 13 style picker, 2027-01-02): Android refuses the whole storage and the Downloads folder
+itself ("Can't use this folder"); folders inside them are fine. Choose Files covers people with books loose in Downloads.
+
+Measured there: 2,000 files are found in about 3 s and added in 60 s, behind whatever is on screen.
 
 ## Page 4: notifications
 | Switch | Starts | Setting it changes |

@@ -99,7 +99,8 @@ class _FoundBooksPageState extends State<FoundBooksPage> {
     _sent = true;
     final books = _books!;
     FolderBooks.confirm(
-      [for (final b in books) if (_ticked.contains(b.rel)) b.rel],
+      // The shelf shows what came last first: A to Z that way.
+      [for (final b in books.reversed) if (_ticked.contains(b.rel)) b.rel],
       [for (final b in books) if (!_ticked.contains(b.rel)) b.rel],
     ).catchError((Object e) => logLine('Folder: $e'));
     widget.onDone(first: books.where((b) => _ticked.contains(b.rel)).firstOrNull?.title);

@@ -497,6 +497,13 @@ impl Store {
         if root.join("backups").is_dir() && !root.join("Backups").exists() {
             let _ = fs::rename(root.join("backups"), root.join("Backups"));
         }
+        // Books half read when the app was closed; nothing in use is a day old.
+        for e in fs::read_dir(root.join("tmp")).into_iter().flatten().flatten() {
+            let old = e.metadata().and_then(|m| m.modified()).ok().and_then(|t| t.elapsed().ok()).is_some_and(|d| d.as_secs() > 86_400);
+            if old {
+                let _ = if e.path().is_dir() { fs::remove_dir_all(e.path()) } else { fs::remove_file(e.path()) };
+            }
+        }
         Ok(Store { conn, root, content_base, folder: None, quarantined })
     }
 
@@ -965,6 +972,23 @@ mod tests {
         assert_eq!((unread(&store), rows(&store)), (1, 3));
         store.conn.execute("INSERT OR IGNORE INTO chapters(book_id, chapter_index, title) VALUES (?1, 0, 'd')", [id]).unwrap();
         assert_eq!(rows(&store), 3, "an ignored insert isn't counted");
+    }
+
+    #[test]
+    fn what_a_closed_app_left_half_done_goes() {
+        let (dir, store, _) = setup();
+        let tmp = store.path("tmp");
+        drop(store);
+        let old = std::time::SystemTime::now() - std::time::Duration::from_secs(2 * 86_400);
+        fs::create_dir_all(tmp.join("book-1-2/c")).unwrap();
+        fs::write(tmp.join("found-1-2"), "x").unwrap();
+        fs::write(tmp.join("found-1-3"), "being copied now").unwrap();
+        for f in ["book-1-2", "found-1-2"] {
+            fs::File::open(tmp.join(f)).unwrap().set_modified(old).unwrap();
+        }
+        let _s = Store::open(dir.path().join("data")).unwrap();
+        let left: Vec<_> = fs::read_dir(&tmp).unwrap().map(|e| e.unwrap().file_name()).collect();
+        assert_eq!(left, ["found-1-3"]);
     }
 
     /// The library as it is on a new phone: everything but the files.
