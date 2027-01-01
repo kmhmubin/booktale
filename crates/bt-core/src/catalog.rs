@@ -77,8 +77,8 @@ pub struct Home {
     pub title: String,
     pub total: Option<u32>,
     pub facets: Vec<Facet>,
-    /// The newest books or series.
-    pub fresh: Vec<Entry>,
+    /// First page of the newest books or series.
+    pub fresh: Feed,
     /// First page of every book; none when the server only offers ways in ([rows](Home::rows)).
     pub all: Feed,
     pub rows: Vec<Entry>,
@@ -540,7 +540,7 @@ pub fn home(address: &str) -> Result<Home> {
                 f.count = if lettered(&feed) { Some(feed.entries.iter().filter_map(|e| e.count).sum()) } else { total(&feed) };
             });
         }
-        out.fresh = new.join().ok().flatten().unwrap_or_default().entries;
+        out.fresh = new.join().ok().flatten().unwrap_or_default();
         if let Some((n, feed)) = books.join().ok().flatten() {
             (out.total, out.all) = (n, feed);
         }
@@ -824,7 +824,7 @@ mod tests {
         assert_eq!(h.total, Some(62));
         assert_eq!(h.facets.iter().map(|f| (f.label.as_str(), f.count)).collect::<Vec<_>>(), [("Authors", Some(3)), ("Tags", Some(1))]);
         assert_eq!(h.rows.len(), 1, "the publishers stay a row");
-        let b = &h.fresh[0];
+        let b = &h.fresh.entries[0];
         assert_eq!((b.author.as_deref(), b.about.as_str()), (Some("Jane Austen"), "A story.\nOf sense."));
         assert_eq!(b.files.iter().map(|f| f.format.as_str()).collect::<Vec<_>>(), ["EPUB", "MOBI", "PDF"]);
         assert_eq!(b.cover.as_deref(), Some(format!("{root}/get/cover/1").as_str()));
@@ -849,8 +849,8 @@ mod tests {
         );
         let (address, _) = connect("kavita", &format!("{root}/api/opds/k"), "", "").unwrap();
         let h = home(&address).unwrap();
-        assert_eq!((h.fresh[0].title.as_str(), h.fresh[0].files.len()), ("Dune", 0));
-        assert!(h.fresh[0].cover.is_some() && h.fresh[0].href.is_some());
+        assert_eq!((h.fresh.entries[0].title.as_str(), h.fresh.entries[0].files.len()), ("Dune", 0));
+        assert!(h.fresh.entries[0].cover.is_some() && h.fresh.entries[0].href.is_some());
         assert_eq!(h.rows[0].title, "All Libraries");
         assert_eq!(connect("calibre", &root, "", ""), Err(CatalogError::NotCatalogue));
     }
@@ -970,7 +970,7 @@ mod tests {
         let (address, _) = connect("bookorbit", &format!("{root}/"), "ann", "pass").unwrap();
         assert_eq!(address, format!("{root}/api/v1/opds"));
         let h = home(&address).unwrap();
-        assert_eq!((h.total, h.fresh.len(), h.all.entries[0].files.len()), (Some(84), 1, 1));
+        assert_eq!((h.total, h.fresh.entries.len(), h.all.entries[0].files.len()), (Some(84), 1, 1));
         assert_eq!((h.facets[0].label.as_str(), h.facets[0].count), ("Authors", Some(51)));
         assert_eq!(h.rows.iter().map(|r| r.title.as_str()).collect::<Vec<_>>(), ["Libraries"]);
     }

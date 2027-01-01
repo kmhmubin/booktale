@@ -11507,7 +11507,7 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
       title: dco_decode_String(arr[0]),
       total: dco_decode_opt_box_autoadd_u_32(arr[1]),
       facets: dco_decode_list_place_facet(arr[2]),
-      fresh: dco_decode_list_place_entry(arr[3]),
+      fresh: dco_decode_place_page(arr[3]),
       all: dco_decode_place_page(arr[4]),
       rows: dco_decode_list_place_entry(arr[5]),
       search: dco_decode_opt_String(arr[6]),
@@ -14735,7 +14735,7 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
     var var_title = sse_decode_String(deserializer);
     var var_total = sse_decode_opt_box_autoadd_u_32(deserializer);
     var var_facets = sse_decode_list_place_facet(deserializer);
-    var var_fresh = sse_decode_list_place_entry(deserializer);
+    var var_fresh = sse_decode_place_page(deserializer);
     var var_all = sse_decode_place_page(deserializer);
     var var_rows = sse_decode_list_place_entry(deserializer);
     var var_search = sse_decode_opt_String(deserializer);
@@ -17715,7 +17715,7 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
     sse_encode_String(self.title, serializer);
     sse_encode_opt_box_autoadd_u_32(self.total, serializer);
     sse_encode_list_place_facet(self.facets, serializer);
-    sse_encode_list_place_entry(self.fresh, serializer);
+    sse_encode_place_page(self.fresh, serializer);
     sse_encode_place_page(self.all, serializer);
     sse_encode_list_place_entry(self.rows, serializer);
     sse_encode_opt_String(self.search, serializer);

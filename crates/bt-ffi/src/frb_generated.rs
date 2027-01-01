@@ -11886,7 +11886,7 @@ impl SseDecode for crate::api::catalog::PlaceHome {
         let mut var_title = <String>::sse_decode(deserializer);
         let mut var_total = <Option<u32>>::sse_decode(deserializer);
         let mut var_facets = <Vec<crate::api::catalog::PlaceFacet>>::sse_decode(deserializer);
-        let mut var_fresh = <Vec<crate::api::catalog::PlaceEntry>>::sse_decode(deserializer);
+        let mut var_fresh = <crate::api::catalog::PlacePage>::sse_decode(deserializer);
         let mut var_all = <crate::api::catalog::PlacePage>::sse_decode(deserializer);
         let mut var_rows = <Vec<crate::api::catalog::PlaceEntry>>::sse_decode(deserializer);
         let mut var_search = <Option<String>>::sse_decode(deserializer);
@@ -17595,7 +17595,7 @@ impl SseEncode for crate::api::catalog::PlaceHome {
         <String>::sse_encode(self.title, serializer);
         <Option<u32>>::sse_encode(self.total, serializer);
         <Vec<crate::api::catalog::PlaceFacet>>::sse_encode(self.facets, serializer);
-        <Vec<crate::api::catalog::PlaceEntry>>::sse_encode(self.fresh, serializer);
+        <crate::api::catalog::PlacePage>::sse_encode(self.fresh, serializer);
         <crate::api::catalog::PlacePage>::sse_encode(self.all, serializer);
         <Vec<crate::api::catalog::PlaceEntry>>::sse_encode(self.rows, serializer);
         <Option<String>>::sse_encode(self.search, serializer);

@@ -32,8 +32,29 @@ import 'links.dart';
 import 'move_source.dart' show checkAlreadyInLibrary;
 import 'novel_page.dart';
 
-/// Grid or list (5.40), kept in settings; read once per run.
-bool? _listView;
+/// Grid or list (5.40) for every source and catalogue, kept in settings; read once per run.
+bool? browseAsList;
+
+void readBrowseView(VoidCallback then) {
+  if (browseAsList != null) return;
+  browseListView().catchError((_) => false).then((on) {
+    browseAsList ??= on;
+    then();
+  });
+}
+
+void flipBrowseView() {
+  browseAsList = !(browseAsList ?? false);
+  setBrowseListView(on_: browseAsList!).ignore();
+}
+
+/// Show as Grid or List in a page's ⋯; pops 'view'.
+MenuRow browseViewRow(BuildContext context) => MenuRow(
+  key: const Key('source-menu-view'),
+  label: browseAsList == true ? l10n.showAsGrid : l10n.showAsList,
+  icon: browseAsList == true ? 'grid' : 'list',
+  onTap: () => Navigator.of(context).pop('view'),
+);
 
 /// Browse tab (Figma 5.3, 5.22): For You | Sources.
 class BrowsePage extends StatefulWidget {
@@ -624,16 +645,7 @@ class _SourcePageState extends State<SourcePage> {
   void initState() {
     super.initState();
     sourceOpened(sourceId: widget.source.id).ignore(); // "Last used today" on Sources
-    if (_listView == null) {
-      browseListView().then(
-        (on) {
-          if (mounted) setState(() => _listView = on);
-        },
-        onError: (_) {
-          _listView = false;
-        },
-      );
-    }
+    readBrowseView(() => mounted ? setState(() {}) : null);
     if (widget.query case final q?) {
       _field.text = q;
       _query = q;
@@ -850,12 +862,7 @@ class _SourcePageState extends State<SourcePage> {
       anchor: anchor,
       width: 240,
       items: (context) => [
-        MenuRow(
-          key: const Key('source-menu-view'),
-          label: _listView == true ? l10n.showAsGrid : l10n.showAsList,
-          icon: _listView == true ? 'grid' : 'list',
-          onTap: () => Navigator.of(context).pop('view'),
-        ),
+        browseViewRow(context),
         MenuRow(
           key: const Key('source-menu-pin'),
           label: _pinned ? l10n.unpinSource : l10n.pinSource,
@@ -866,8 +873,7 @@ class _SourcePageState extends State<SourcePage> {
       ],
     );
     if (v == 'view') {
-      setState(() => _listView = !(_listView ?? false));
-      setBrowseListView(on_: _listView!).ignore();
+      setState(flipBrowseView);
     }
     if (v == 'pin') {
       await sourcePin(sourceId: widget.source.id, pinned: !_pinned);
@@ -948,15 +954,15 @@ class _SourcePageState extends State<SourcePage> {
                         // Loading (5.38): grey covers where the novels will be.
                         gridDelegate: grid,
                         itemCount: 9,
-                        itemBuilder: (_, i) => _SkeletonCell(key: i == 0 ? const Key('source-skeleton') : null),
+                        itemBuilder: (_, i) => SkeletonCell(key: i == 0 ? const Key('source-skeleton') : null),
                       )
-                    : _listView == true
+                    : browseAsList == true
                     // List View (5.40).
                     ? SliverList.separated(
                         itemCount: _novels.length,
                         separatorBuilder: (_, _) =>
                             Container(height: 1, margin: const EdgeInsets.only(left: 60), color: Paper.sep),
-                        itemBuilder: (context, i) => _NovelRow(
+                        itemBuilder: (context, i) => NovelRow(
                           key: Key('novel-row-$i'),
                           novel: _novels[i],
                           onTap: () => _openNovel(_novels[i]),
@@ -1081,7 +1087,7 @@ class _SourcePageState extends State<SourcePage> {
               left: 16,
               right: 16,
               bottom: MediaQuery.viewInsetsOf(context).bottom > 0 ? 8 : barBottom(context),
-              child: _SearchBar(
+              child: SourceSearchBar(
                 controller: _field,
                 onSubmit: (q) => _search(q.trim().isEmpty ? null : q.trim()),
                 onClose: () {
@@ -1098,7 +1104,7 @@ class _SourcePageState extends State<SourcePage> {
               right: 0,
               bottom: barBottom(context),
               child: Center(
-                child: _ToolPill(
+                child: ToolPill(
                   filters: _groups.isEmpty ? null : _active.length,
                   onFilter: _filterSheet,
                   onSearch: () => setState(() => _searching = true),
@@ -1112,12 +1118,15 @@ class _SourcePageState extends State<SourcePage> {
 }
 
 /// Source search bar (Figma 5.47): glass field with a round close beside it.
-class _SearchBar extends StatelessWidget {
-  const _SearchBar({required this.controller, required this.onSubmit, required this.onClose});
+class SourceSearchBar extends StatelessWidget {
+  const SourceSearchBar({super.key, required this.controller, required this.onSubmit, required this.onClose, this.hint});
 
   final TextEditingController controller;
   final ValueChanged<String> onSubmit;
   final VoidCallback onClose;
+
+  /// "Search" when null.
+  final String? hint;
 
   @override
   Widget build(BuildContext context) => Row(
@@ -1142,7 +1151,7 @@ class _SearchBar extends StatelessWidget {
                     style: Txt.body,
                     cursorColor: Paper.accent,
                     decoration: InputDecoration.collapsed(
-                      hintText: l10n.search,
+                      hintText: hint ?? l10n.search,
                       hintStyle: Txt.body.copyWith(color: Paper.fg2),
                     ),
                   ),
@@ -1365,12 +1374,13 @@ Future<void> openInBrowser(String url) =>
     const MethodChannel('booktale/screen').invokeMethod<void>('openUrl', url).catchError((_) {});
 
 /// The source page's floating pill (Figma 5.37, 5.43): Sort & Filter | Search. When filters are set, the filter
-/// half turns accent with their count. `filters` null: the source has none, so Search stands alone.
-class _ToolPill extends StatelessWidget {
-  const _ToolPill({required this.filters, required this.onFilter, required this.onSearch});
+/// half turns accent with their count. `filters` null or no `onSearch`: the other half stands alone.
+class ToolPill extends StatelessWidget {
+  const ToolPill({super.key, required this.filters, required this.onFilter, required this.onSearch});
 
   final int? filters;
-  final VoidCallback onFilter, onSearch;
+  final VoidCallback onFilter;
+  final VoidCallback? onSearch;
 
   @override
   Widget build(BuildContext context) {
@@ -1424,9 +1434,10 @@ class _ToolPill extends StatelessWidget {
                       ],
                     ),
             ),
-            Container(width: 1, height: 22, color: Paper.sep),
+            if (onSearch != null) Container(width: 1, height: 22, color: Paper.sep),
           ],
-          tap(const Key('source-search'), 'Search', onSearch, const BtIcon('search', size: 22)),
+          if (onSearch case final search?)
+            tap(const Key('source-search'), 'Search', search, const BtIcon('search', size: 22)),
         ],
       ),
     );
@@ -1434,12 +1445,12 @@ class _ToolPill extends StatelessWidget {
 }
 
 /// List View row (Figma 5.40): small cover, title, genre · chapters, In Library.
-class _NovelRow extends StatelessWidget {
-  const _NovelRow({super.key, required this.novel, required this.onTap, required this.onHold});
+class NovelRow extends StatelessWidget {
+  const NovelRow({super.key, required this.novel, required this.onTap, this.onHold});
 
   final NovelCard novel;
   final VoidCallback onTap;
-  final ValueChanged<Rect> onHold;
+  final ValueChanged<Rect>? onHold;
 
   @override
   Widget build(BuildContext context) {
@@ -1451,7 +1462,7 @@ class _NovelRow extends StatelessWidget {
     return GestureDetector(
       behavior: HitTestBehavior.opaque,
       onTap: onTap,
-      onLongPress: () => onHold(rectOf(context)),
+      onLongPress: onHold == null ? null : () => onHold!(rectOf(context)),
       child: Padding(
         padding: const EdgeInsets.symmetric(vertical: 10),
         child: Row(
@@ -1491,8 +1502,8 @@ class _NovelRow extends StatelessWidget {
   }
 }
 
-class _SkeletonCell extends StatelessWidget {
-  const _SkeletonCell({super.key});
+class SkeletonCell extends StatelessWidget {
+  const SkeletonCell({super.key});
 
   @override
   Widget build(BuildContext context) {

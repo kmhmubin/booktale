@@ -286,7 +286,7 @@ class PlaceHome {
   final String title;
   final int? total;
   final List<PlaceFacet> facets;
-  final List<PlaceEntry> fresh;
+  final PlacePage fresh;
   final PlacePage all;
   final List<PlaceEntry> rows;
   final String? search;

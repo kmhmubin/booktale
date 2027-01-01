@@ -4,18 +4,32 @@ import 'dart:io' show File;
 import 'package:flutter/services.dart';
 import 'package:material_ui/material_ui.dart';
 
+import '../../l10n/l10n.dart';
 import '../../src/rust/api/catalog.dart';
 import '../../src/rust/api/extensions.dart' show extensionsView;
 import '../../src/rust/api/library.dart';
+import '../../src/rust/api/sources.dart' show NovelCard;
 import '../../theme/components.dart';
 import '../../theme/faq.dart' show helpButton;
+import '../../theme/golpo.dart';
 import '../../theme/loading_cat.dart';
 import '../../theme/paper.dart';
 import '../more/settings_help.dart' show addSourceFaq, cataloguesFaq, connectFaq;
 import '../library/library_page.dart' show BookCover, addPickedFiles, openBook, pickBookFiles;
 import '../library/spines.dart';
 import '../reader/pdf_import.dart' show bookKinds;
-import 'browse.dart' show FeedGrid, InLibraryBadge;
+import 'browse.dart'
+    show
+        FeedGrid,
+        InLibraryBadge,
+        NovelRow,
+        SkeletonCell,
+        SourceSearchBar,
+        ToolPill,
+        browseAsList,
+        browseViewRow,
+        flipBrowseView,
+        readBrowseView;
 import 'extensions.dart' show NovelSourcesPage;
 import 'novel_page.dart' show Synopsis;
 import 'places.dart';
@@ -60,12 +74,14 @@ Future<void> placeMenu(
   Rect anchor, {
   bool dim = false,
   VoidCallback? onRefresh,
+  VoidCallback? onView,
 }) async {
   final v = await showPopover<String>(
     context,
     anchor: anchor,
     dim: dim,
     items: (context) => [
+      if (onView != null) browseViewRow(context),
       MenuRow(
         key: const Key('place-pin'),
         label: p.pinned ? 'Unpin' : 'Pin',
@@ -98,6 +114,8 @@ Future<void> placeMenu(
   );
   if (!context.mounted) return;
   switch (v) {
+    case 'view':
+      onView?.call();
     case 'pin':
       await Places.pin(p, on: !p.pinned);
     case 'refresh':
@@ -1051,12 +1069,27 @@ Future<void> showCloudSheet(BuildContext context, PlaceKind k, {Place? place}) =
 
 /// A pushed page: large title, slivers, and its glass buttons.
 class _Page extends StatefulWidget {
-  const _Page({required this.title, this.sub, required this.slivers, this.action});
+  const _Page({
+    required this.title,
+    this.sub,
+    this.picked = false,
+    required this.slivers,
+    this.action,
+    this.controller,
+    this.bar,
+  });
 
   final String title;
   final String? sub;
+
+  /// [sub] says what is filtered, in accent.
+  final bool picked;
   final List<Widget> slivers;
   final Widget? action;
+  final ScrollController? controller;
+
+  /// Floats over the end, as on a novel source's page; the title then scrolls away for good.
+  final Widget? bar;
 
   @override
   State<_Page> createState() => _PageState();
@@ -1081,35 +1114,40 @@ class _PageState extends State<_Page> {
           NotificationListener<ScrollNotification>(
             onNotification: watchScroll(_edge, after: 38),
             child: CustomScrollView(
+              controller: widget.controller,
               keyboardDismissBehavior: ScrollViewKeyboardDismissBehavior.onDrag,
               slivers: [
                 SliverPadding(
-                  padding: EdgeInsets.fromLTRB(20, pad.top + 60, 20, 0),
+                  padding: EdgeInsets.fromLTRB(20, pad.top + 58, 20, 0),
                   sliver: SliverToBoxAdapter(
                     child: Column(
                       crossAxisAlignment: CrossAxisAlignment.start,
                       children: [
                         Text(widget.title, style: Txt.largeTitle),
                         if (widget.sub != null) ...[
-                          const SizedBox(height: 6),
-                          Text(widget.sub!, style: Txt.subhead.copyWith(color: Paper.fg2)),
+                          const SizedBox(height: 4),
+                          Text(widget.sub!, style: Txt.subhead.copyWith(color: widget.picked ? Paper.accent : Paper.fg2)),
                         ],
                       ],
                     ),
                   ),
                 ),
                 ...widget.slivers,
-                SliverToBoxAdapter(child: SizedBox(height: pad.bottom + 32)),
+                SliverToBoxAdapter(child: SizedBox(height: pad.bottom + (widget.bar == null ? 32 : 120))),
               ],
             ),
           ),
-          ScrollEdge(shown: _edge, title: widget.title),
+          if (widget.bar == null)
+            ScrollEdge(shown: _edge, title: widget.title)
+          else
+            Positioned(left: 0, right: 0, bottom: 0, height: 150 + pad.bottom, child: const BottomFade()),
           Positioned(
             top: pad.top + 6,
             left: 16,
             child: GlassButton(icon: 'back', label: 'Back', onTap: () => Navigator.of(context).maybePop()),
           ),
           if (widget.action != null) Positioned(top: pad.top + 6, right: 16, child: widget.action!),
+          ?widget.bar,
         ],
       ),
     );
@@ -1304,45 +1342,90 @@ Widget _entries(BuildContext context, Place place, List<PlaceEntry> entries, {Va
   if (entries.isNotEmpty && entries.every((e) => e.files.isEmpty && e.cover == null)) {
     return _GroupRows(place: place, groups: entries, covers: false, near: near);
   }
-  final width = MediaQuery.sizeOf(context).width;
-  final cols = ((width - 32 + 16) / (150 + 16)).ceil(); // as on a novel source's page
-  final cell = (width - 32 - (cols - 1) * 16) / cols;
-  return SliverPadding(
-    padding: const EdgeInsets.symmetric(horizontal: 16),
-    sliver: SliverGrid.builder(
-      gridDelegate: FeedGrid(
-        count: entries.length,
-        crossAxisCount: cols,
-        mainAxisExtent: cell * 1.5 + 8 + MediaQuery.textScalerOf(context).scale(18.0 * _titleLines),
-      ),
-      itemCount: entries.length,
-      itemBuilder: (context, i) {
-        near?.call(i);
-        final e = entries[i];
-        return Semantics(
-          button: true,
-          label: _said(place, e),
-          excludeSemantics: true,
-          child: Pressable(
-            key: Key('place-book-$i'),
-            onTap: () => _open(context, place, e),
-            child: Column(
-              crossAxisAlignment: CrossAxisAlignment.start,
-              children: [
-                AspectRatio(
-                  aspectRatio: 2 / 3,
-                  child: _Cover(place: place, entry: e),
+  if (browseAsList == true) {
+    return SliverPadding(
+      padding: const EdgeInsets.symmetric(horizontal: 16),
+      sliver: SliverList.separated(
+        itemCount: entries.length,
+        separatorBuilder: (_, _) => Container(height: 1, margin: const EdgeInsets.only(left: 60), color: Paper.sep),
+        itemBuilder: (context, i) {
+          near?.call(i);
+          final e = entries[i];
+          return Semantics(
+            button: true,
+            label: _said(place, e),
+            excludeSemantics: true,
+            child: ListenableBuilder(
+              listenable: Places.changed,
+              builder: (context, _) => NovelRow(
+                key: Key('place-book-$i'),
+                novel: NovelCard(
+                  title: e.title,
+                  url: e.id,
+                  cover: e.cover,
+                  inLibrary: Places.mine(place, e.id) != null,
+                  genre: switch (Places.percent(place, e.id)) {
+                    final p? => 'Downloading $p%',
+                    null => e.author ?? (e.count == null ? null : _books(e.count!)),
+                  },
                 ),
-                const SizedBox(height: 8),
-                Text(e.title, style: Txt.novelTitleS, maxLines: _titleLines, overflow: TextOverflow.ellipsis),
-              ],
+                onTap: () => _open(context, place, e),
+              ),
             ),
-          ),
-        );
-      },
-    ),
+          );
+        },
+      ),
+    );
+  }
+  return _grid(
+    count: entries.length,
+    itemBuilder: (context, i) {
+      near?.call(i);
+      final e = entries[i];
+      return Semantics(
+        button: true,
+        label: _said(place, e),
+        excludeSemantics: true,
+        child: Pressable(
+          key: Key('place-book-$i'),
+          onTap: () => _open(context, place, e),
+          child: _cell(e.title, _Cover(place: place, entry: e)),
+        ),
+      );
+    },
   );
 }
+
+String _books(int n) => '${grouped(n)} book${n == 1 ? '' : 's'}';
+
+/// Covers as wide as on a novel source's page.
+Widget _grid({required int count, required IndexedWidgetBuilder itemBuilder}) => SliverPadding(
+  padding: const EdgeInsets.symmetric(horizontal: 16),
+  sliver: SliverLayoutBuilder(
+    builder: (context, box) {
+      final cols = ((box.crossAxisExtent + 16) / (150 + 16)).ceil();
+      final cell = (box.crossAxisExtent - (cols - 1) * 16) / cols;
+      return SliverGrid.builder(
+        gridDelegate: FeedGrid(
+          count: count,
+          crossAxisCount: cols,
+          mainAxisExtent: cell * 1.5 + 8 + MediaQuery.textScalerOf(context).scale(18.0 * _titleLines),
+        ),
+        itemCount: count,
+        itemBuilder: itemBuilder,
+      );
+    },
+  ),
+);
+
+Widget _cell(String title, Widget cover) => Column(
+  crossAxisAlignment: CrossAxisAlignment.start,
+  children: [
+    AspectRatio(aspectRatio: 2 / 3, child: cover),
+    const SizedBox(height: 8),
+    Text(title, style: Txt.novelTitleS, maxLines: _titleLines, overflow: TextOverflow.ellipsis),
+  ],
+);
 
 /// Authors, series, tags or libraries: 68-high rows with a cover from inside, or 52-high plain ones.
 class _GroupRows extends StatelessWidget {
@@ -1467,9 +1550,18 @@ class CataloguePage extends StatefulWidget {
 class _CataloguePageState extends State<CataloguePage> {
   Place get _p => widget.place;
   final _query = TextEditingController();
+  final _scroll = ScrollController();
   Timer? _typing;
   PlaceHome? _home;
-  _Feed? _all, _results;
+  _Feed? _all, _fresh, _results;
+
+  /// Asked for; takes [_results]' place once it answers.
+  _Feed? _seeking;
+
+  /// What [_results] are for.
+  var _words = '';
+  var _searching = false; // field shown
+  var _new = false; // New instead of All Books
   var _trying = false;
   List<BookItem> _kept = [];
 
@@ -1478,6 +1570,7 @@ class _CataloguePageState extends State<CataloguePage> {
     super.initState();
     _query.addListener(_typed);
     Places.changed.addListener(_gone);
+    readBrowseView(_redraw);
     final known = Places.homes[_p.id];
     if (known != null && _p.offline == null) {
       _show(known);
@@ -1502,7 +1595,9 @@ class _CataloguePageState extends State<CataloguePage> {
     Places.changed.removeListener(_gone);
     _typing?.cancel();
     _query.dispose();
+    _scroll.dispose();
     _all?.dispose();
+    _fresh?.dispose();
     _results?.dispose();
     super.dispose();
   }
@@ -1511,9 +1606,13 @@ class _CataloguePageState extends State<CataloguePage> {
 
   void _show(PlaceHome h) {
     _all?.dispose();
+    _fresh?.dispose();
     _home = h;
     _all = _Feed.from(h.all)..addListener(_redraw);
+    _fresh = _Feed.from(h.fresh)..addListener(_redraw);
   }
+
+  void _top() => _scroll.hasClients ? _scroll.jumpTo(0) : null;
 
   Future<void> _refresh() async {
     setState(() => _trying = true);
@@ -1545,198 +1644,257 @@ class _CataloguePageState extends State<CataloguePage> {
     _typing?.cancel();
     final words = _query.text.trim();
     if (words.isEmpty) {
+      _seeking = null;
+      if (_results != null) _top();
       return setState(() {
         _results?.dispose();
         _results = null;
       });
     }
     setState(() {});
+    if (words == _words && _results != null) {
+      _seeking = _results;
+      return;
+    }
     _typing = Timer(const Duration(milliseconds: 350), () {
       final search = _home?.search;
       if (!mounted || search == null) return;
-      _results?.dispose();
-      _results = _Feed(() => placeSearch(search: search, words: words))
-        ..addListener(_redraw)
+      final feed = _seeking = _Feed(() => placeSearch(search: search, words: words));
+      feed
+        ..addListener(() {
+          if (!mounted || feed != _seeking) return;
+          if (_results != feed) {
+            _results?.dispose();
+            _results = feed;
+            _words = words;
+            _top();
+          }
+          setState(() {});
+        })
         ..more();
-      setState(() {});
     });
+  }
+
+  /// New is a choice only beside All Books.
+  bool get _choice => _all!.entries.isNotEmpty && _fresh!.entries.isNotEmpty;
+
+  /// A server of folders, or one without a list of every book, is looked through by its rows: they stay on the page.
+  bool get _rowsShown =>
+      _all!.entries.isEmpty || _fresh!.entries.isEmpty && _home!.facets.isEmpty;
+
+  void _pick(bool fresh) {
+    if (_new == fresh) return;
+    setState(() => _new = fresh);
+    _top();
+  }
+
+  /// Sort & Filter, as on a novel source's page: the pick shows behind the sheet, and the server's other lists open.
+  Future<void> _filterSheet() async {
+    final h = _home!, before = _new;
+    final ways = [
+      for (final f in h.facets) (f.label, f.count, f as Object),
+      if (!_rowsShown)
+        // "By Publisher" sits under Browse with Authors and Tags.
+        for (final e in h.rows) (e.title.replaceFirst(RegExp(r'^By (?=\S)'), ''), e.count, e as Object),
+    ];
+    final to = await showBtSheet<Object>(
+      context,
+      title: _choice ? l10n.sortFilter : 'Browse',
+      maxHeight: 0.6,
+      confirmKey: const Key('filter-done'),
+      onConfirm: _choice ? (context) async => Navigator.of(context).pop(true) : null,
+      onReset: _choice ? () => _pick(false) : null,
+      builder: (context, setSheet) => SingleChildScrollView(
+        child: Column(
+          crossAxisAlignment: CrossAxisAlignment.start,
+          children: [
+            if (_choice) ...[
+              Padding(
+                padding: const EdgeInsets.fromLTRB(4, 4, 4, 8),
+                child: Text('Show', style: Txt.footnote),
+              ),
+              Segments(
+                key: const Key('place-show'),
+                labels: const ['All Books', 'New'],
+                index: _new ? 1 : 0,
+                onChanged: (i) => setSheet(() => _pick(i == 1)),
+              ),
+              const SizedBox(height: 18),
+            ],
+            if (ways.isNotEmpty) ...[
+              if (_choice)
+                Padding(
+                  padding: const EdgeInsets.fromLTRB(4, 4, 4, 8),
+                  child: Text('Browse', style: Txt.footnote),
+                ),
+              Panel(
+                indent: 16,
+                color: Paper.selected,
+                children: [
+                  for (final (label, count, way) in ways)
+                    OptionRow(
+                      key: Key('place-facet-$label'),
+                      label: label,
+                      trailing: Row(
+                        mainAxisSize: MainAxisSize.min,
+                        children: [
+                          if (count != null) ...[
+                            Text(grouped(count), style: Txt.subhead.copyWith(color: Paper.fg2)),
+                            const SizedBox(width: 12),
+                          ],
+                          BtIcon('chev-right', size: 15, color: Paper.fg2),
+                        ],
+                      ),
+                      onTap: () => Navigator.of(context).pop(way),
+                    ),
+                ],
+              ),
+              const SizedBox(height: 18),
+            ],
+          ],
+        ),
+      ),
+    );
+    if (!mounted) return;
+    switch (to) {
+      case PlaceFacet f:
+        await _push<void>(context, GroupsPage(place: _p, facet: f));
+      case PlaceEntry e:
+        _open(context, _p, e);
+      case null:
+        _pick(before);
+    }
+  }
+
+  void _closeSearch() {
+    _query.clear();
+    FocusManager.instance.primaryFocus?.unfocus();
+    setState(() => _searching = false);
   }
 
   @override
   Widget build(BuildContext context) {
-    final h = _home;
+    final h = _home, results = _results;
     final offline = h == null && _p.offline != null;
+    final found = results != null && _query.text.trim().isNotEmpty;
+    final more = results?._next == null ? '' : '+';
+    final picked = h != null && !found && _new && _choice;
+    final ways = h != null && (_choice || h.facets.isNotEmpty || !_rowsShown && h.rows.isNotEmpty);
     return _Page(
       title: _p.name,
-      sub: _p.books ?? (offline ? null : Uri.tryParse(_p.address)?.host ?? 'Catalogue'),
+      sub: found && results.entries.isEmpty
+          ? null
+          : found
+          ? '${results.entries.length}$more result${results.entries.length == 1 && more.isEmpty ? '' : 's'} for “$_words”'
+          : picked
+          ? 'New'
+          : _p.books ?? (offline ? null : Uri.tryParse(_p.address)?.host ?? 'Catalogue'),
+      picked: picked,
+      controller: _scroll,
       action: Builder(
         builder: (b) => GlassButton(
           key: const Key('place-more'),
           icon: 'more',
           label: 'More for ${_p.name}',
-          onTap: () => placeMenu(
-            context,
-            _p,
-            rectOf(b),
-            onRefresh: () {
-              setState(() => _home = null);
-              _refresh();
-            },
-          ),
+          onTap: () => _menu(rectOf(b)),
         ),
       ),
-      slivers: offline
-          ? _offline(context)
-          : h == null
-          ? _waiting(context)
-          : _landing(context, h),
+      bar: h == null
+          ? null
+          : _searching
+          ? Positioned(
+              left: 16,
+              right: 16,
+              bottom: MediaQuery.viewInsetsOf(context).bottom > 0 ? 8 : barBottom(context),
+              child: SourceSearchBar(
+                controller: _query,
+                hint: 'Title or author',
+                onSubmit: (_) => FocusManager.instance.primaryFocus?.unfocus(),
+                onClose: _closeSearch,
+              ),
+            )
+          : ways || h.search != null
+          ? Positioned(
+              left: 0,
+              right: 0,
+              bottom: barBottom(context),
+              child: Center(
+                child: ToolPill(
+                  filters: !ways
+                      ? null
+                      : _new && _choice
+                      ? 1
+                      : 0,
+                  onFilter: _filterSheet,
+                  onSearch: h.search == null ? null : () => setState(() => _searching = true),
+                ),
+              ),
+            )
+          : null,
+      slivers: [
+        _box(const SizedBox(height: 16)),
+        ...offline
+            ? _offline(context)
+            : h == null
+            ? [_waiting()]
+            : _query.text.trim().isNotEmpty
+            ? _found(context)
+            : _landing(context, h),
+      ],
     );
+  }
+
+  void _menu(Rect anchor) => placeMenu(
+    context,
+    _p,
+    anchor,
+    onView: _home == null ? null : () => setState(flipBrowseView),
+    onRefresh: () {
+      setState(() => _home = null);
+      _refresh();
+    },
+  );
+
+  List<Widget> _found(BuildContext context) {
+    final r = _results;
+    if (r == null) return [_waiting()];
+    if (r.entries.isEmpty && r.problem == null) {
+      return [
+        _blank('No Results for “$_words”', 'Try part of the title, or the author’s name.', const Key('source-empty')),
+      ];
+    }
+    return [_entries(context, _p, r.entries, near: r.near), _tail(r)];
   }
 
   List<Widget> _landing(BuildContext context, PlaceHome h) {
-    final searching = _query.text.trim().isNotEmpty, results = _results;
+    final rows = _rowsShown && h.rows.isNotEmpty;
+    final feed = _all!.entries.isEmpty || _new && _choice ? _fresh! : _all!;
     return [
-      if (h.search != null)
-        _box(
-          _SearchField(controller: _query, hint: 'Title or author', label: 'Search this catalogue'),
-          padding: const EdgeInsets.fromLTRB(16, 14, 16, 0),
-        ),
-      if (searching) ...[
-        _section('Results'),
-        if (results != null) ...[
-          if (results.started && results.entries.isEmpty)
-            _note('Nothing here matches “${_query.text.trim()}”. Try part of the title, or the author’s name.'),
-          _entries(context, _p, results.entries, near: results.near),
-          _tail(results),
-        ],
-      ] else ...[
-        if (h.facets.isNotEmpty)
-          _box(
-            Container(
-              clipBehavior: Clip.antiAlias,
-              decoration: BoxDecoration(color: Paper.panel, borderRadius: BorderRadius.circular(16)),
-              child: IntrinsicHeight(
-                child: Row(
-                  children: [
-                    for (final (i, f) in h.facets.indexed) ...[
-                      if (i > 0) Center(child: Container(width: 1, height: 34, color: Paper.sep)),
-                      Expanded(
-                        child: Pressable(
-                          key: Key('place-facet-${f.label}'),
-                          onTap: () => _push<void>(context, GroupsPage(place: _p, facet: f)),
-                          highlight: Paper.selected,
-                          child: Semantics(
-                            button: true,
-                            child: Container(
-                              constraints: const BoxConstraints(minHeight: 62),
-                              child: Column(
-                                mainAxisAlignment: MainAxisAlignment.center,
-                                children: [
-                                  Text(f.count == null ? '…' : grouped(f.count!), style: Txt.headline),
-                                  Text(f.label, style: Txt.footnote),
-                                ],
-                              ),
-                            ),
-                          ),
-                        ),
-                      ),
-                    ],
-                  ],
-                ),
-              ),
-            ),
-            padding: const EdgeInsets.fromLTRB(16, 14, 16, 0),
-          ),
-        if (h.fresh.isNotEmpty) ...[
-          _section('New'),
-          _box(
-            SizedBox(
-              height: 168,
-              child: ListView.separated(
-                scrollDirection: Axis.horizontal,
-                clipBehavior: Clip.none,
-                padding: const EdgeInsets.fromLTRB(16, 0, 16, 6),
-                itemCount: h.fresh.length,
-                separatorBuilder: (_, _) => const SizedBox(width: 12),
-                itemBuilder: (context, i) => Semantics(
-                  button: true,
-                  label: _said(_p, h.fresh[i]),
-                  excludeSemantics: true,
-                  child: Pressable(
-                    onTap: () => _open(context, _p, h.fresh[i]),
-                    child: SizedBox(
-                      width: 108,
-                      child: _Cover(place: _p, entry: h.fresh[i]),
-                    ),
-                  ),
-                ),
-              ),
-            ),
-          ),
-        ],
-        if (_all!.entries.isNotEmpty) ...[
-          _section('All Books'),
-          _entries(context, _p, _all!.entries, near: _all!.near),
-          _tail(_all!),
-        ],
-        if (h.rows.isNotEmpty) ...[_section('Browse'), _entries(context, _p, h.rows)],
-        if (h.fresh.isEmpty && _all!.entries.isEmpty && h.rows.isEmpty)
-          _note('No $bookKinds books here yet.', top: 20),
-      ],
+      if (rows) _entries(context, _p, h.rows),
+      if (feed.entries.isNotEmpty) ...[
+        if (rows) _section(feed == _fresh ? 'New' : 'All Books'),
+        _entries(context, _p, feed.entries, near: feed.near),
+        _tail(feed),
+      ] else if (!rows)
+        _blank(l10n.nothingHereYet, 'No $bookKinds books here yet.'),
     ];
   }
 
-  List<Widget> _waiting(BuildContext context) {
-    final bone = Color.alphaBlend(Paper.selected, Paper.bg);
-    Widget block(double? w, double h, double r) => Container(
-      width: w,
-      height: h,
-      decoration: BoxDecoration(color: bone, borderRadius: BorderRadius.circular(r)),
-    );
-    final width = MediaQuery.sizeOf(context).width;
-    final cols = ((width - 32 + 16) / (150 + 16)).ceil();
-    final cell = (width - 32 - (cols - 1) * 16) / cols;
-    return [
-      _box(
-        Semantics(
-          label: 'Loading books',
-          child: _Breathing(
-            child: Column(
-              crossAxisAlignment: CrossAxisAlignment.start,
-              children: [
-                block(null, 40, 20),
-                const SizedBox(height: 14),
-                block(null, 62, 16),
-                const SizedBox(height: 28),
-                Padding(padding: const EdgeInsets.only(left: 4), child: block(64, 18, 6)),
-                const SizedBox(height: 13),
-                SizedBox(
-                  height: 162,
-                  child: ListView.separated(
-                    scrollDirection: Axis.horizontal,
-                    physics: const NeverScrollableScrollPhysics(),
-                    clipBehavior: Clip.none,
-                    itemCount: 8,
-                    separatorBuilder: (_, _) => const SizedBox(width: 12),
-                    itemBuilder: (_, _) => block(108, 162, 6),
-                  ),
-                ),
-                const SizedBox(height: 34),
-                Padding(padding: const EdgeInsets.only(left: 4), child: block(96, 18, 6)),
-                const SizedBox(height: 15),
-                Wrap(
-                  spacing: 16,
-                  runSpacing: 20,
-                  children: [for (var i = 0; i < cols * 2; i++) block(cell - 0.01, cell * 1.5, 6)],
-                ),
-              ],
-            ),
-          ),
-        ),
-        padding: const EdgeInsets.fromLTRB(16, 14, 16, 0),
+  Widget _blank(String title, String text, [Key? key]) => SliverFillRemaining(
+    hasScrollBody: false,
+    child: Padding(
+      padding: const EdgeInsets.only(bottom: 20),
+      child: Center(
+        child: StateView(key: key, art: Golpo('Search'), title: title, text: text),
       ),
-    ];
-  }
+    ),
+  );
+
+  /// Grey covers where the books will be.
+  Widget _waiting() => _grid(
+    count: 9,
+    itemBuilder: (_, i) => SkeletonCell(key: i == 0 ? const Key('source-skeleton') : null),
+  );
 
   List<Widget> _offline(BuildContext context) {
     final since = _p.offline!, now = DateTime.now();
@@ -1787,81 +1945,23 @@ class _CataloguePageState extends State<CataloguePage> {
             ],
           ),
         ),
-        padding: const EdgeInsets.fromLTRB(16, 14, 16, 0),
+        padding: const EdgeInsets.symmetric(horizontal: 16),
       ),
       if (_kept.isNotEmpty) ...[
         _section('On This Device'),
-        SliverPadding(
-          padding: const EdgeInsets.symmetric(horizontal: 16),
-          sliver: SliverLayoutBuilder(
-            builder: (context, box) {
-              final cols = ((box.crossAxisExtent + 16) / (150 + 16)).ceil();
-              final cell = (box.crossAxisExtent - (cols - 1) * 16) / cols;
-              return SliverGrid.builder(
-                gridDelegate: FeedGrid(
-                  count: _kept.length,
-                  crossAxisCount: cols,
-                  mainAxisExtent: cell * 1.5 + 8 + MediaQuery.textScalerOf(context).scale(18.0 * _titleLines),
-                ),
-                itemCount: _kept.length,
-                itemBuilder: (context, i) {
-                  final b = _kept[i];
-                  return Pressable(
-                    onTap: () => openBook(context, b, reader: true),
-                    child: Column(
-                      crossAxisAlignment: CrossAxisAlignment.start,
-                      children: [
-                        AspectRatio(
-                          aspectRatio: 2 / 3,
-                          child: BookCover(title: b.title, path: b.coverPath, url: b.coverUrl),
-                        ),
-                        const SizedBox(height: 8),
-                        Text(b.title, style: Txt.novelTitleS, maxLines: _titleLines, overflow: TextOverflow.ellipsis),
-                      ],
-                    ),
-                  );
-                },
-              );
-            },
-          ),
+        _grid(
+          count: _kept.length,
+          itemBuilder: (context, i) {
+            final b = _kept[i];
+            return Pressable(
+              onTap: () => openBook(context, b, reader: true),
+              child: _cell(b.title, BookCover(title: b.title, path: b.coverPath, url: b.coverUrl)),
+            );
+          },
         ),
       ],
     ];
   }
-}
-
-/// Fades its child in and out while something loads.
-class _Breathing extends StatefulWidget {
-  const _Breathing({required this.child});
-
-  final Widget child;
-
-  @override
-  State<_Breathing> createState() => _BreathingState();
-}
-
-class _BreathingState extends State<_Breathing> with SingleTickerProviderStateMixin {
-  late final _a = AnimationController(
-    vsync: this,
-    duration: const Duration(milliseconds: 1100),
-    lowerBound: 0.45,
-    value: 1,
-  );
-
-  @override
-  void didChangeDependencies() {
-    super.didChangeDependencies();
-    Paper.eink || MediaQuery.disableAnimationsOf(context) ? _a.value = 1 : _a.repeat(reverse: true);
-  }
-
-  @override
-  void dispose() {
-    _a.dispose();
-    super.dispose();
-  }
-
-  @override
-  Widget build(BuildContext context) => FadeTransition(opacity: _a, child: widget.child);
 }
 
 /// Every author, series or tag.
@@ -1968,9 +2068,9 @@ class _EntriesPageState extends State<EntriesPage> {
     final n = f.total ?? (f._next == null && f.started ? f.entries.length : null);
     return _Page(
       title: widget.title,
-      sub: books && n != null ? '${grouped(n)} book${n == 1 ? '' : 's'}' : null,
+      sub: books && n != null ? _books(n) : null,
       slivers: [
-        _box(const SizedBox(height: 14)),
+        _box(const SizedBox(height: 16)),
         if (f.started && f.entries.isEmpty) _note('No $bookKinds books here.'),
         _entries(context, widget.place, f.entries, near: f.near),
         _tail(f),

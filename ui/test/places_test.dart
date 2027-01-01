@@ -67,6 +67,10 @@ class _Rust implements RustLibApi {
   @override
   void crateApiCatalogPlaceLogin({required String address, required String user, required String pass}) {}
   @override
+  Future<bool> crateApiSourcesBrowseListView() async => false;
+  @override
+  Future<void> crateApiSourcesSetBrowseListView({required bool on_}) async => asked.add('list $on_');
+  @override
   int? crateApiCatalogPlaceProgress({required String id}) => 40;
 
   static PlaceEntry _book(int i) => PlaceEntry(
@@ -87,7 +91,7 @@ class _Rust implements RustLibApi {
       title: 'Library',
       total: 1284,
       facets: const [PlaceFacet(label: 'Authors', href: 'http://pc/authors', count: 412)],
-      fresh: [_book(1)],
+      fresh: PlacePage(title: '', entries: [_book(1)], next: 'http://pc/new/2'),
       all: PlacePage(title: '', entries: [for (var i = 0; i < 4; i++) _book(i)]),
       rows: const [],
       search: 'http://pc/{searchTerms}',
@@ -310,13 +314,55 @@ void main() {
 
     // Its front page, and nothing private readable in what was saved.
     expect(find.text('1,284 books'), findsOneWidget);
-    expect(find.text('412'), findsOneWidget);
+    expect(find.byKey(const Key('place-book-3')), findsOneWidget);
     expect(rust.prefs['places'], isNot(contains('secret')));
     expect(rust.prefs['places'], isNot(contains('pc:8080')));
 
-    await t.enterText(find.byKey(const Key('place-search')), 'moon');
+    // As on a novel source's page: Sort & Filter and Search float over the covers, grid or list is in the menu.
+    await t.tap(find.byKey(const Key('source-filter')));
     await settle(t);
-    expect(find.text('Results'), findsOneWidget);
+    expect(find.text('412'), findsOneWidget);
+    await t.tap(find.text('New'));
+    await settle(t);
+    await t.tap(find.byKey(const Key('filter-done')));
+    await settle(t);
+    expect(find.byKey(const Key('source-filter-count')), findsOneWidget);
+    expect(find.text('New'), findsOneWidget);
+    expect(find.text('Salt Road Heir'), findsWidgets);
+    expect(find.text('Star-Eater'), findsWidgets, reason: 'the second page of New');
+    expect(find.text('Moonwell'), findsNothing);
+    await t.tap(find.byKey(const Key('source-filter')));
+    await settle(t);
+    await t.tap(find.text('All Books'));
+    await settle(t);
+    expect(find.text('1,284 books'), findsOneWidget); // behind the sheet already
+    await t.tap(find.bySemanticsLabel('Close').last); // and back to what it was
+    await settle(t);
+    expect(find.text('1,284 books'), findsNothing);
+    await t.tap(find.byKey(const Key('source-filter')));
+    await settle(t);
+    await t.tap(find.byKey(const Key('sheet-reset')));
+    await settle(t);
+    await t.tap(find.byKey(const Key('filter-done')));
+    await settle(t);
+    expect(find.text('1,284 books'), findsOneWidget);
+    for (final list in [true, false]) {
+      await t.tap(find.byKey(const Key('place-more')));
+      await settle(t);
+      await t.tap(find.byKey(const Key('source-menu-view')));
+      await settle(t);
+      expect(rust.asked.last, 'list $list');
+      expect(find.byType(NovelRow), list ? findsNWidgets(4) : findsNothing);
+    }
+
+    await t.tap(find.byKey(const Key('source-search')));
+    await settle(t);
+    await t.enterText(find.byKey(const Key('source-search-field')), 'sun');
+    await settle(t);
+    expect(find.text('No Results for “sun”'), findsOneWidget);
+    await t.enterText(find.byKey(const Key('source-search-field')), 'moon');
+    await settle(t);
+    expect(find.text('1 result for “moon”'), findsOneWidget);
     await t.tap(find.byKey(const Key('place-book-0')));
     await settle(t);
     expect(find.text('EPUB · 2.4 MB'), findsOneWidget);
@@ -333,9 +379,12 @@ void main() {
     expect(find.text('Read'), findsOneWidget);
     await t.tapAt(const Offset(200, 40)); // beside the sheet
     await settle(t);
-    await t.enterText(find.byKey(const Key('place-search')), '');
+    await t.tap(find.byKey(const Key('source-search-close')));
     await settle(t);
+    expect(find.text('1,284 books'), findsOneWidget);
 
+    await t.tap(find.byKey(const Key('source-filter')));
+    await settle(t);
     await t.tap(find.byKey(const Key('place-facet-Authors')));
     await settle(t);
     await t.enterText(find.byKey(const Key('place-search')), 'chen');
