@@ -6,6 +6,7 @@ import 'package:material_ui/material_ui.dart';
 import '../../src/rust/api/folder.dart';
 import '../../src/rust/api/found.dart';
 import '../../theme/components.dart';
+import '../library/folder_books.dart';
 import '../library/library_page.dart' show libraryChanged;
 import '../reader/pdf_import.dart' show PdfText, bringLocalFiles;
 
@@ -62,7 +63,7 @@ Future<bool> _move(BuildContext context, bool toPicked, String? where, {bool say
   }
 }
 
-/// Book files dropped in Booktale/Local come into the library.
+/// Book files dropped in Booktale/Local come into the library, then new ones in the folder around it.
 Future<void> bringLocalBooks() async {
   try {
     if (await bringLocalFiles() > 0) libraryChanged.value++;
@@ -70,6 +71,7 @@ Future<void> bringLocalBooks() async {
   } catch (e) {
     logLine('Local: $e');
   }
+  await FolderBooks.resume();
 }
 
 /// One line in Booktale/Logs, stamped in the phone's time.

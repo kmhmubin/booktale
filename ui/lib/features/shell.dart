@@ -18,6 +18,7 @@ import '../theme/paper.dart';
 import 'browse/browse.dart';
 import 'browse/extensions.dart' show checkSources, sourceUpdates, warnChangedKeys;
 import 'library/hidden_shelf.dart';
+import 'library/folder_books.dart';
 import 'library/library_page.dart';
 import 'more/booktale_folder.dart' show bringLocalBooks;
 import 'listen/listen.dart';
@@ -65,6 +66,7 @@ class _HomeShellState extends State<HomeShell> with WidgetsBindingObserver {
     _screen.invokeMethod<String>('launchTab').then(_openTab).catchError((_) {});
     // ponytail: checked at start only; a check on resume would catch phones left open overnight.
     WidgetsBinding.instance.addObserver(this);
+    FolderBooks.result.addListener(_tellFolder);
     Sync.auto('start');
     Trackers.flush(); // tracker updates left waiting (offline, or closed within the Undo window)
     WidgetsBinding.instance.addPostFrameCallback((_) {
@@ -75,6 +77,10 @@ class _HomeShellState extends State<HomeShell> with WidgetsBindingObserver {
       });
       _checkSources();
     });
+  }
+
+  void _tellFolder() {
+    if (mounted) FolderBooks.tell(context);
   }
 
   /// Source updates, for the count on Browse.
@@ -149,6 +155,7 @@ class _HomeShellState extends State<HomeShell> with WidgetsBindingObserver {
   @override
   void dispose() {
     WidgetsBinding.instance.removeObserver(this);
+    FolderBooks.result.removeListener(_tellFolder);
     _hiddenShelf.dispose();
     _selecting.dispose();
     _mini.dispose();
