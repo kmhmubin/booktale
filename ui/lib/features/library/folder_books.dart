@@ -81,6 +81,10 @@ abstract final class FolderBooks {
             if (here.add(await addBookFile(copy.path, rel.split('/').last))) added++;
           } catch (e) {
             logLine('Folder: $rel: $e');
+            if ('$e'.contains('No space left')) {
+              skip.add(rel); // nothing wrong with the book
+              continue;
+            }
             failed++;
           }
           await foundDone(rel: rel, sha: copy.sha);

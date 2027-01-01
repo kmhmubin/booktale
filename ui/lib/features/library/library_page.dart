@@ -627,7 +627,7 @@ class _LibraryPageState extends State<LibraryPage> {
     return SliverPadding(
       padding: pad,
       sliver: SliverGrid.builder(
-        gridDelegate: _CoverGrid(
+        gridDelegate: CoverGrid(
           maxCell: maxCell,
           gap: gap,
           aspect: aspect,
@@ -1376,8 +1376,8 @@ Future<void> openBook(BuildContext context, BookItem book, {bool reader = false}
 
 /// Columns from the width: as many cells of at most [maxCell] as fit, cover [aspect] tall plus [below] for the
 /// title. A delegate, not a SliverLayoutBuilder: that rebuilt the whole grid on every scrolled frame.
-class _CoverGrid extends SliverGridDelegate {
-  const _CoverGrid({
+class CoverGrid extends SliverGridDelegate {
+  const CoverGrid({
     required this.maxCell,
     required this.gap,
     required this.aspect,
@@ -1400,6 +1400,6 @@ class _CoverGrid extends SliverGridDelegate {
   }
 
   @override
-  bool shouldRelayout(_CoverGrid old) =>
+  bool shouldRelayout(CoverGrid old) =>
       old.maxCell != maxCell || old.gap != gap || old.aspect != aspect || old.below != below || old.rowGap != rowGap;
 }

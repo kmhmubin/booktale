@@ -20,12 +20,18 @@ Future<String?> folderWhere() => _channel.invokeMethod<String>('where').catchErr
 /// Whether Android took back the access to it; picking it again gives it back.
 Future<bool> folderLost() async => await _channel.invokeMethod<bool>('lost').catchError((_) => null) ?? false;
 
+/// Test hook: the name of the folder the system picker would return, already set with `foundDir`.
+@visibleForTesting
+Future<String?> Function()? pickFolderForTest;
+String? _testRoot;
+
 /// The name of the folder that was picked, which the Booktale folder is in.
-Future<String?> folderRoot() => _channel.invokeMethod<String>('root').catchError((_) => null);
+Future<String?> folderRoot() async => _testRoot ?? await _channel.invokeMethod<String>('root').catchError((_) => null);
 
 /// Pick a folder and move everything there. True when it moved, or when it is the one in use. [say]: with a message on
 /// how it went; a problem is always told.
 Future<bool> chooseBooktaleFolder(BuildContext context, {bool say = true}) async {
+  if (pickFolderForTest case final pick?) return (_testRoot = await pick()) != null;
   final r = await _channel.invokeMapMethod<String, String>('pick').catchError((_) => null);
   if (r == null || !context.mounted) return false;
   final where = r['where'];

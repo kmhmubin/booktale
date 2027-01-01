@@ -500,7 +500,8 @@ class PillButton extends StatelessWidget {
           mainAxisAlignment: MainAxisAlignment.center, // centred when stretched full width (Figma 4.31)
           children: [
             if (icon != null) ...[BtIcon(icon!, size: 18, color: ink), const SizedBox(width: 8)],
-            Text(label, style: Txt.button.copyWith(color: ink)),
+            // Large text, a small phone: the words get smaller rather than run out of the button.
+            Flexible(child: FittedBox(fit: BoxFit.scaleDown, child: Text(label, style: Txt.button.copyWith(color: ink)))),
           ],
         ),
       ),
