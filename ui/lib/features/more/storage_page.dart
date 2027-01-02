@@ -135,10 +135,11 @@ class _StoragePageState extends State<StoragePage> {
     if (mounted) setState(() {});
   }
 
+  /// At first, and on coming back to this tab: books and the folder can change in the others.
   @override
-  void initState() {
-    super.initState();
-    _load();
+  void didChangeDependencies() {
+    super.didChangeDependencies();
+    if (TickerMode.valuesOf(context).enabled) _load();
   }
 
   Future<void> _load() async {

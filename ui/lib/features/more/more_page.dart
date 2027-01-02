@@ -336,10 +336,11 @@ class _SettingsPageState extends State<SettingsPage> {
   int? _bytes;
   var _notifyAllowed = true; // by Android
 
+  /// At first, and on coming back to this tab: books and the folder can change in the others.
   @override
-  void initState() {
-    super.initState();
-    _load();
+  void didChangeDependencies() {
+    super.didChangeDependencies();
+    if (TickerMode.valuesOf(context).enabled) _load();
   }
 
   Future<void> _load() async {
