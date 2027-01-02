@@ -160,3 +160,11 @@ short way), file layout, tests' structure, and motion, which follows the app's e
 - `ui/integration_test/onboarding_test.dart` rewritten for every path in the table above.
 - By hand on the test phone and tablet: a real folder with subfolders, a large folder, a locked PDF, closing the app while
   adding, both answers to the notification question. On the PC: the folder path, once merged.
+
+## Built on 2027-01-02 (branch `onboarding`), and what changed on the way
+- Going over the folder again shows what is not in the library; books left out or removed before start unticked.
+- Adding stops while the folder is changed, the library erased or a backup restored.
+- Storage counts "Your Books". Backup & Sync speaks of books, not novels.
+- Golpo rests after three rounds (21 s) until tapped or seen again, and hidden tabs stand still and are not read by
+  screen readers: after Recent had been opened once, the app used over half a processor core on every tab.
+- The tablet layout was checked on the phone at tablet size; HyperOS itself was not. The PC merge is still to do.
